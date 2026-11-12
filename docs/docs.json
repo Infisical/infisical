@@ -827,7 +827,8 @@
                       "documentation/platform/agent-vault/guides/modal",
                       "documentation/platform/agent-vault/guides/daytona",
                       "documentation/platform/agent-vault/guides/e2b",
-                      "documentation/platform/agent-vault/guides/vercel"
+                      "documentation/platform/agent-vault/guides/vercel",
+                      "documentation/platform/agent-vault/guides/boxd"
                     ]
                   },
                   {
