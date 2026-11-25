@@ -164,28 +164,65 @@ RUN rm -rf node_modules/@fastify/reply-from/test node_modules/ssh2/test node_mod
 
 RUN mkdir frontend-build
 
+# OpenSSL 3.1.2 FIPS provider, the validated module. Built here rather than in the
+# production stage so the toolchain it requires does not ship in the runtime image.
+# DESTDIR keeps install_fips's own paths (ossl-modules under lib on arm64 and lib64
+# on amd64, plus /usr/local/ssl/fipsmodule.cnf) without touching node in /usr/local.
+FROM base AS fips-provider-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    perl \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /openssl-build
+RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
+    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.1.2.tar.gz \
+    && cd openssl-3.1.2 \
+    && ./Configure enable-fips \
+    && make \
+    && make install_fips DESTDIR=/fips-root \
+    && cd / \
+    && rm -rf /openssl-build
+
+# OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificate support, installed to
+# /opt/openssl-pqc so it does not conflict with the FIPS provider. Built here for
+# the same reason as the FIPS provider.
+FROM base AS openssl-pqc-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    perl \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/openssl-pqc-build
+RUN wget -q https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
+    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
+    && tar -xf openssl-3.5.9.tar.gz \
+    && cd openssl-3.5.9 \
+    && ./Configure --prefix=/opt/openssl-pqc --openssldir=/opt/openssl-pqc/ssl no-docs \
+    && make -j"$(nproc)" \
+    && make install_sw \
+    && cd / \
+    && rm -rf /tmp/openssl-pqc-build
+
 # Production stage
 FROM base AS production
 
 # Install all required runtime packages
 ARG INFISICAL_CLI_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    autoconf \
-    automake \
-    libtool \
     wget \
-    perl \
-    libssl-dev \
     ca-certificates \
     curl \
     git \
-    python3 \
-    make \
-    g++ \
     unixodbc \
-    unixodbc-dev \
-    freetds-dev \
+    libodbccr2 \
     freetds-bin \
     tdsodbc \
     libaio1t64 \
@@ -237,31 +274,11 @@ RUN ARCH=$(dpkg --print-architecture) && \
 # Configure ODBC in production
 RUN printf "[FreeTDS]\nDescription = FreeTDS Driver\nDriver = /usr/lib/x86_64-linux-gnu/odbc/libtdsodbc.so\nSetup = /usr/lib/x86_64-linux-gnu/odbc/libtdsS.so\nFileUsage = 1\n" > /etc/odbcinst.ini
 
-WORKDIR /openssl-build
-RUN wget https://www.openssl.org/source/openssl-3.1.2.tar.gz \
-    && echo "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539  openssl-3.1.2.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.1.2.tar.gz \
-    && cd openssl-3.1.2 \
-    && ./Configure enable-fips \
-    && make \
-    && make install_fips \
-    && cd / \
-    && rm -rf /openssl-build \
-    && apt-get clean \
+# FIPS provider and PQC OpenSSL, built in fips-provider-builder and openssl-pqc-builder.
+COPY --from=fips-provider-builder /fips-root/ /
+COPY --from=openssl-pqc-builder /opt/openssl-pqc /opt/openssl-pqc
+RUN apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-
-# Build OpenSSL 3.5.9 for PQC (ML-DSA / SLH-DSA) certificate support.
-# Installed to /opt/openssl-pqc so it does not conflict with the FIPS OpenSSL above.
-WORKDIR /tmp/openssl-pqc-build
-RUN wget -q https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
-    && echo "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a  openssl-3.5.9.tar.gz" | sha256sum -c - \
-    && tar -xf openssl-3.5.9.tar.gz \
-    && cd openssl-3.5.9 \
-    && ./Configure --prefix=/opt/openssl-pqc --openssldir=/opt/openssl-pqc/ssl no-docs \
-    && make -j"$(nproc)" \
-    && make install_sw \
-    && cd / \
-    && rm -rf /tmp/openssl-pqc-build
 
 RUN groupadd -r -g 1001 nodejs && useradd -r -u 1001 -g nodejs non-root-user
 
