@@ -135,15 +135,30 @@ export const assertCanRevokeCertificate = async ({ certificate, ...dto }: TAsser
   });
 };
 
-// An actor who can't revoke directly may still request a revocation, so the caller must refuse them
-// unless a revocation approval policy covers the certificate.
-export const assertCanRevokeOrRequestRevocation = async (
-  dto: TAssertCanRevokeCertificateDTO
-): Promise<{ canRevokeDirectly: boolean }> => {
+export const assertCanDeleteCertificate = async (dto: TAssertCanEditCertificateDTO) => {
+  await assertCertificatePermission({
+    ...dto,
+    resourceAction: ApplicationCertificatePermissionActions.Delete,
+    projectAction: ProjectPermissionCertificateActions.Delete
+  });
+};
+
+// Revoking and deleting a certificate both need Delete. An actor with only the request action may still ask for
+// either, so the caller must refuse them unless an approval policy covers the certificate.
+const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificateDTO>(
+  dto: T,
+  {
+    requestAction,
+    assertCanActDirectly
+  }: {
+    requestAction: ApplicationCertificatePermissionActions;
+    assertCanActDirectly: (dto: T) => Promise<void>;
+  }
+): Promise<boolean> => {
   const { certificate } = dto;
   if (!certificate.applicationId) {
-    await assertCanRevokeCertificate(dto);
-    return { canRevokeDirectly: true };
+    await assertCanActDirectly(dto);
+    return true;
   }
 
   const permission = await dto.applicationPermissionService.getApplicationPermission({
@@ -152,19 +167,34 @@ export const assertCanRevokeOrRequestRevocation = async (
     applicationId: certificate.applicationId
   });
 
-  const canRevokeDirectly = permission.can({
+  const canActDirectly = permission.can({
     action: ApplicationCertificatePermissionActions.Delete,
     subject: ApplicationPermissionSub.Certificates
   });
-  if (!canRevokeDirectly) {
-    permission.assert({
-      action: ApplicationCertificatePermissionActions.RequestRevocation,
-      subject: ApplicationPermissionSub.Certificates
-    });
+  if (!canActDirectly) {
+    permission.assert({ action: requestAction, subject: ApplicationPermissionSub.Certificates });
   }
 
-  return { canRevokeDirectly };
+  return canActDirectly;
 };
+
+export const assertCanRevokeOrRequestRevocation = async (
+  dto: TAssertCanRevokeCertificateDTO
+): Promise<{ canRevokeDirectly: boolean }> => ({
+  canRevokeDirectly: await assertCanActOrRequestApproval(dto, {
+    requestAction: ApplicationCertificatePermissionActions.RequestRevocation,
+    assertCanActDirectly: assertCanRevokeCertificate
+  })
+});
+
+export const assertCanDeleteOrRequestDeletion = async (
+  dto: TAssertCanEditCertificateDTO
+): Promise<{ canDeleteDirectly: boolean }> => ({
+  canDeleteDirectly: await assertCanActOrRequestApproval(dto, {
+    requestAction: ApplicationCertificatePermissionActions.RequestDeletion,
+    assertCanActDirectly: assertCanDeleteCertificate
+  })
+});
 
 export const assertCanEditCertificateResult = ({
   projectPermission,

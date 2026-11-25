@@ -20,6 +20,7 @@ import {
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
 import { TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
+import { TCertDeletionRequestData } from "./cert-deletion/cert-deletion-policy-types";
 import {
   getRenewedCertificateId,
   getRenewedCertificateNameOfRequest
@@ -272,8 +273,10 @@ export const getApprovalRequestSubjectMetadata = (
     };
   }
 
-  if (request.type === ApprovalPolicyType.CertRevocation) {
-    const { certificateId, commonName, profileName } = requestData as TCertRevocationRequestData;
+  if (request.type === ApprovalPolicyType.CertRevocation || request.type === ApprovalPolicyType.CertDeletion) {
+    const { certificateId, commonName, profileName } = requestData as
+      | TCertRevocationRequestData
+      | TCertDeletionRequestData;
     return { certificateId, commonName, profileName };
   }
 
