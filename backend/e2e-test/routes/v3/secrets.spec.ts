@@ -954,76 +954,98 @@ describe.each([{ auth: AuthMode.JWT }, { auth: AuthMode.IDENTITY_ACCESS_TOKEN }]
 
     test("Get secret raw by version returns live generation after delete and recreate", async () => {
       const secretKey = `RECREATED-VER-${crypto.nativeCrypto.randomUUID().slice(0, 8)}`;
-      trackSecret("/api/v3/secrets/raw", "/", secretKey);
+      const projectId = seedData1.projectV3.id;
+      const environment = seedData1.environment.slug;
 
-      // Create generation 1 (versions 1..3) then delete
-      await createRawSecret({ path: "/", key: secretKey, value: "gen1-v1", comment: "" });
-      for (const value of ["gen1-v2", "gen1-v3"]) {
+      const patchValue = async (secretValue: string) => {
         const updateRes = await testServer.inject({
           method: "PATCH",
           url: `/api/v3/secrets/raw/${secretKey}`,
           headers: { authorization: `Bearer ${authToken}` },
           body: {
-            workspaceId: seedData1.project.id,
-            environment: seedData1.environment.slug,
+            workspaceId: projectId,
+            environment,
             type: SecretType.Shared,
             secretPath: "/",
-            secretValue: value
+            secretValue
           }
         });
         expect(updateRes.statusCode).toBe(200);
-      }
-      const delRes = await testServer.inject({
-        method: "DELETE",
-        url: `/api/v3/secrets/raw/${secretKey}`,
-        headers: { authorization: `Bearer ${authToken}` },
-        body: {
-          workspaceId: seedData1.project.id,
-          environment: seedData1.environment.slug,
-          type: SecretType.Shared,
-          secretPath: "/"
-        }
-      });
-      expect(delRes.statusCode).toBe(200);
+      };
 
-      // Deleted key must return 404 even when fetching an earlier version number
-      const deletedVerRes = await testServer.inject({
-        method: "GET",
-        url: `/api/v3/secrets/raw/${secretKey}`,
-        headers: { authorization: `Bearer ${authToken}` },
-        query: {
-          workspaceId: seedData1.project.id,
-          environment: seedData1.environment.slug,
-          secretPath: "/",
-          version: "1"
-        }
-      });
-      expect(deletedVerRes.statusCode).toBe(404);
-
-      // Recreate generation 2 (versions 1..2)
-      await createRawSecret({ path: "/", key: secretKey, value: "gen2-v1", comment: "" });
+      let testError: unknown;
       try {
-        const gen2UpdateRes = await testServer.inject({
-          method: "PATCH",
+        // Create generation 1 (versions 1..3) then delete
+        const gen1CreateRes = await testServer.inject({
+          method: "POST",
           url: `/api/v3/secrets/raw/${secretKey}`,
           headers: { authorization: `Bearer ${authToken}` },
           body: {
-            workspaceId: seedData1.project.id,
-            environment: seedData1.environment.slug,
+            workspaceId: projectId,
+            environment,
             type: SecretType.Shared,
             secretPath: "/",
-            secretValue: "gen2-v2"
+            secretValue: "gen1-v1",
+            secretComment: ""
           }
         });
-        expect(gen2UpdateRes.statusCode).toBe(200);
+        expect(gen1CreateRes.statusCode).toBe(200);
+
+        await patchValue("gen1-v2");
+        await patchValue("gen1-v3");
+
+        const delRes = await testServer.inject({
+          method: "DELETE",
+          url: `/api/v3/secrets/raw/${secretKey}`,
+          headers: { authorization: `Bearer ${authToken}` },
+          body: {
+            workspaceId: projectId,
+            environment,
+            type: SecretType.Shared,
+            secretPath: "/"
+          }
+        });
+        expect(delRes.statusCode).toBe(200);
+
+        // Deleted key must return 404 even when fetching an earlier version number
+        const deletedVerRes = await testServer.inject({
+          method: "GET",
+          url: `/api/v3/secrets/raw/${secretKey}`,
+          headers: { authorization: `Bearer ${authToken}` },
+          query: {
+            workspaceId: projectId,
+            environment,
+            secretPath: "/",
+            version: "1"
+          }
+        });
+        expect(deletedVerRes.statusCode).toBe(404);
+
+        // Recreate generation 2 (versions 1..2)
+        const gen2CreateRes = await testServer.inject({
+          method: "POST",
+          url: `/api/v3/secrets/raw/${secretKey}`,
+          headers: { authorization: `Bearer ${authToken}` },
+          body: {
+            workspaceId: projectId,
+            environment,
+            type: SecretType.Shared,
+            secretPath: "/",
+            secretValue: "gen2-v1",
+            secretComment: ""
+          }
+        });
+        expect(gen2CreateRes.statusCode).toBe(200);
+
+        await patchValue("gen2-v2");
 
         const gen2V1Res = await testServer.inject({
           method: "GET",
           url: `/api/v3/secrets/raw/${secretKey}`,
           headers: { authorization: `Bearer ${authToken}` },
           query: {
-            workspaceId: seedData1.project.id,
-            environment: seedData1.environment.slug,
+            workspaceId: projectId,
+            environment,
             secretPath: "/",
             version: "1"
           }
@@ -1037,25 +1059,32 @@ describe.each([{ auth: AuthMode.JWT }, { auth: AuthMode.IDENTITY_ACCESS_TOKEN }]
           url: `/api/v3/secrets/raw/${secretKey}`,
           headers: { authorization: `Bearer ${authToken}` },
           query: {
-            workspaceId: seedData1.project.id,
-            environment: seedData1.environment.slug,
+            workspaceId: projectId,
+            environment,
             secretPath: "/",
             version: "3"
           }
         });
         expect(gen2V3Res.statusCode).toBe(404);
-      } finally {
-        await testServer.inject({
-          method: "DELETE",
-          url: `/api/v3/secrets/raw/${secretKey}`,
-          headers: { authorization: `Bearer ${authToken}` },
-          body: {
-            workspaceId: seedData1.project.id,
-            environment: seedData1.environment.slug,
-            type: SecretType.Shared,
-            secretPath: "/"
-          }
-        });
+      } catch (err) {
+        testError = err;
+      }
+
+      const cleanupRes = await testServer.inject({
+        method: "DELETE",
+        url: `/api/v3/secrets/raw/${secretKey}`,
+        headers: { authorization: `Bearer ${authToken}` },
+        body: {
+          workspaceId: projectId,
+          environment,
+          type: SecretType.Shared,
+          secretPath: "/"
+        }
+      });
+
+      if (testError) throw testError;
+      if (cleanupRes.statusCode !== 200 && cleanupRes.statusCode !== 404) {
+        throw new Error(`cleanup: unexpected ${cleanupRes.statusCode} deleting "${secretKey}" — ${cleanupRes.payload}`);
       }
     });
 
