@@ -8,6 +8,7 @@ import {
   TEventConsumerResult
 } from "@app/domains/platform/events/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { logger } from "@app/lib/logger";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { AlertEventPayloadSchema } from "@app/services/alert/alert-event-consumer";
@@ -17,7 +18,6 @@ import {
   updateSlackAppMessage
 } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { buildResolvedSlackPayload } from "@app/services/alert/channels/alert-channel-slack-fns";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 import { withoutDecisionButtons } from "./approval-slack-dm-fns";
@@ -29,14 +29,14 @@ const RESOLUTION_ORG_CONCURRENCY = 5;
 export type TApprovalSlackDmResolutionConsumerDep = {
   alertProviderRegistry: Pick<TAlertProviderRegistry, "get" | "messageClosingKeys">;
   approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "findByRequestIds" | "deleteById">;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
+  chatDeliveryService: Pick<TChatDeliveryService, "update">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
 };
 
 export const approvalSlackDmResolutionConsumerFactory = ({
   alertProviderRegistry,
   approvalRequestSlackMessageDAL,
-  slackIntegrationDAL,
+  chatDeliveryService,
   kmsDataKeyService
 }: TApprovalSlackDmResolutionConsumerDep): TEventConsumer => {
   const resolveDirectMessages = async ({
@@ -81,7 +81,7 @@ export const approvalSlackDmResolutionConsumerFactory = ({
       const update = original
         ? // eslint-disable-next-line no-await-in-loop -- one message at a time keeps us under Slack's per-workspace rate limit
           await updateSlackAppMessage(
-            { slackIntegrationDAL, kmsDataKeyService },
+            { chatDeliveryService },
             {
               orgId,
               workflowIntegrationId: message.workflowIntegrationId,

@@ -14,6 +14,16 @@ import {
 export class FakeSlackClient implements TSlackClient {
   readonly posted: { botToken: string; channelId: string; message: TSlackMessage; limits?: TChatPostLimits }[] = [];
 
+  readonly updated: {
+    botToken: string;
+    channelId: string;
+    messageId: string;
+    message: TSlackMessage;
+    limits?: TChatPostLimits;
+  }[] = [];
+
+  private nextMessageId = 1700000000;
+
   // What the next OAuth callback hands to onInstall.
   nextInstall: Partial<TSlackOAuthInstall> = {};
 
@@ -76,6 +86,22 @@ export class FakeSlackClient implements TSlackClient {
       message: input.message,
       limits: input.limits
     });
-    return this.refusals.get(input.channelId) ?? null;
+    const refusal = this.refusals.get(input.channelId);
+    if (refusal) return { refused: refusal };
+    this.nextMessageId += 1;
+    return { posted: { channelId: input.channelId, messageId: `${this.nextMessageId}.000100` } };
+  };
+
+  updateMessage = async (input: {
+    botToken: string;
+    channelId: string;
+    messageId: string;
+    message: TSlackMessage;
+    limits?: TChatPostLimits;
+  }) => {
+    const refusal = this.refusals.get(input.channelId);
+    if (refusal) return refusal;
+    this.updated.push(input);
+    return null;
   };
 }

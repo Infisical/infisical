@@ -7,8 +7,8 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { TSlackBlock, TSlackPayload } from "@app/lib/slack/slack-webhook";
-import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { createSlackAppClient } from "@app/services/slack/slack-app-client";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { hasSlackDirectMessageScopes } from "@app/services/slack/slack-scopes";
 import { TUserDALFactory } from "@app/services/user/user-dal";

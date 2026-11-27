@@ -12,6 +12,10 @@ import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  TWorkflowIntegrationService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -19,7 +23,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApprovalAuditAction,
@@ -89,6 +92,7 @@ import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
 import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
+import { buildPamSlackMessage, PamChatEvent } from "./pam-chat-messages";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 
 type TPamAccessApprovalResourceDep = {
@@ -111,8 +115,9 @@ type TPamAccessApprovalResourceDep = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   kmsDataKeyService: TKmsDataKeyService;
-  pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
+  pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderId">;
   pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "findById">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg">;
 };
 
 type TPamRequestDecoration = {
@@ -186,7 +191,8 @@ export const pamAccessApprovalResourceFactory = ({
   eventBusService,
   kmsDataKeyService,
   pamFolderNotificationConfigDAL,
-  pamDeviceVerificationDAL
+  pamDeviceVerificationDAL,
+  workflowIntegrationService
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
   const $assertFolderInProject = async (folderId: string, projectId: string) => {
     const folder = await pamFolderDAL.findById(folderId);
@@ -813,9 +819,19 @@ export const pamAccessApprovalResourceFactory = ({
     });
   };
 
-  const $chatDeliveries = async (event: PamNotificationEvent, folderId: string) => {
-    const configs = await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId);
-    return getSlackSendTargets(configs, event);
+  const $chatDeliveries = async (event: PamNotificationEvent, folderId: string, orgId: string) => {
+    const configs = await pamFolderNotificationConfigDAL.findByFolderId(folderId);
+    if (configs.length === 0) return [];
+    const integrations = await workflowIntegrationService.listInOrg({
+      orgId,
+      ids: [...new Set(configs.map((config) => config.workflowIntegrationId))]
+    });
+    const installedSlackIds = new Set(
+      integrations
+        .filter((integration) => integration.isProvider(WorkflowIntegrationProvider.Slack) && integration.isInstalled())
+        .map((integration) => integration.id)
+    );
+    return getSlackSendTargets(configs, event, installedSlackIds);
   };
 
   const $grantedDurationMs = (duration: string, templatePolicies: unknown) =>
@@ -905,10 +921,10 @@ export const pamAccessApprovalResourceFactory = ({
               })
             }
           : undefined,
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequested, inputs.folderId)).map((target) => ({
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequested, inputs.folderId, orgId)).map((target) => ({
           ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUESTED,
+          message: buildPamSlackMessage({
+            type: PamChatEvent.AccessRequested,
             payload: {
               requesterFullName: requesterName,
               requesterEmail,
@@ -919,7 +935,7 @@ export const pamAccessApprovalResourceFactory = ({
               reason: inputs.reason,
               approvalUrl
             }
-          }
+          })
         }))
       };
     }
@@ -944,20 +960,22 @@ export const pamAccessApprovalResourceFactory = ({
             bypassReason
           }
         },
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestBypassed, inputs.folderId)).map((target) => ({
-          ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUEST_BYPASSED,
-            payload: {
-              requesterFullName: requesterName,
-              requesterEmail: request.requesterEmail ?? "",
-              accountName,
-              folderName,
-              accessDuration: $grantedDurationLabel(inputs.duration, account?.templatePolicies),
-              bypassReason: bypassReason ?? ""
-            }
-          }
-        }))
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestBypassed, inputs.folderId, orgId)).map(
+          (target) => ({
+            ...target,
+            message: buildPamSlackMessage({
+              type: PamChatEvent.AccessRequestBypassed,
+              payload: {
+                requesterFullName: requesterName,
+                requesterEmail: request.requesterEmail ?? "",
+                accountName,
+                folderName,
+                accessDuration: $grantedDurationLabel(inputs.duration, account?.templatePolicies),
+                bypassReason: bypassReason ?? ""
+              }
+            })
+          })
+        )
       };
     }
 
@@ -989,20 +1007,22 @@ export const pamAccessApprovalResourceFactory = ({
             folderUrl
           }
         },
-        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestApproved, inputs.folderId)).map((target) => ({
-          ...target,
-          notification: {
-            type: TriggerFeature.PAM_ACCESS_REQUEST_APPROVED,
-            payload: {
-              requesterFullName: requesterName,
-              requesterEmail,
-              accountName,
-              folderName,
-              autoApprovalRuleName: ruleName,
-              approvalUrl: folderUrl
-            }
-          }
-        }))
+        chat: (await $chatDeliveries(PamNotificationEvent.AccessRequestApproved, inputs.folderId, orgId)).map(
+          (target) => ({
+            ...target,
+            message: buildPamSlackMessage({
+              type: PamChatEvent.AccessRequestApproved,
+              payload: {
+                requesterFullName: requesterName,
+                requesterEmail,
+                accountName,
+                folderName,
+                autoApprovalRuleName: ruleName,
+                approvalUrl: folderUrl
+              }
+            })
+          })
+        )
       };
     }
 
@@ -1020,12 +1040,13 @@ export const pamAccessApprovalResourceFactory = ({
       chat: (
         await $chatDeliveries(
           approved ? PamNotificationEvent.AccessRequestApproved : PamNotificationEvent.AccessRequestDenied,
-          inputs.folderId
+          inputs.folderId,
+          orgId
         )
       ).map((target) => ({
         ...target,
-        notification: {
-          type: approved ? TriggerFeature.PAM_ACCESS_REQUEST_APPROVED : TriggerFeature.PAM_ACCESS_REQUEST_DENIED,
+        message: buildPamSlackMessage({
+          type: approved ? PamChatEvent.AccessRequestApproved : PamChatEvent.AccessRequestDenied,
           payload: {
             requesterFullName: requesterName,
             requesterEmail,
@@ -1034,7 +1055,7 @@ export const pamAccessApprovalResourceFactory = ({
             comment,
             approvalUrl: accountsUrl
           }
-        }
+        })
       }))
     };
   };

@@ -13,6 +13,7 @@ import {
   TChatPostRefusal,
   TMicrosoftTeamsBot,
   TMicrosoftTeamsClient,
+  TPostedMessage,
   TSlackClient,
   TWorkflowIntegrationsStores,
   TWorkflowIntegrationStore
@@ -29,9 +30,25 @@ export type TPostChatMessageInput = {
   limits?: TChatPostLimits;
 };
 
+// `message` says where a Slack message landed, for a caller that edits it later; Teams leaves it out.
 export type TChannelOutcome =
-  | { channelId: string; delivered: true }
+  | { channelId: string; delivered: true; message?: TPostedMessage }
   | ({ channelId: string; delivered: false } & TChatPostRefusal);
+
+export type TUpdateChatMessageInput = {
+  orgId: string;
+  integrationId: string;
+  // As post reported it.
+  channelId: string;
+  messageId: string;
+  message: ChatMessage;
+  limits?: TChatPostLimits;
+};
+
+export type TChatUpdateResult =
+  | { integrationMissing: true }
+  | { integrationMissing: false; updated: true }
+  | ({ integrationMissing: false; updated: false } & TChatPostRefusal);
 
 // integrationMissing: the id is not an integration of the org (deleted, or never was), so nothing was sent.
 export type TChatPostResult = { integrationMissing: true } | { integrationMissing: false; channels: TChannelOutcome[] };
@@ -43,6 +60,8 @@ export type TChatDeliveryService = {
   // Posts the message to each channel, one at a time. A channel that refuses is reported and the rest still get it;
   // it never throws for a refused channel or an unreachable provider.
   post(input: TPostChatMessageInput): Promise<TChatPostResult>;
+  // Replaces a Slack message post sent. Like post, it never throws for a refusal: the caller decides whether to retry.
+  update(input: TUpdateChatMessageInput): Promise<TChatUpdateResult>;
 };
 
 export class ChatDeliveryService implements TChatDeliveryService {
@@ -73,26 +92,59 @@ export class ChatDeliveryService implements TChatDeliveryService {
     const record = input.message.toJSON();
     if (record.provider !== WorkflowIntegrationProvider.Slack) return [];
 
-    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId: integration.orgId
-    });
-    const botToken = decryptor({
-      cipherTextBlob: integration.slackInstallation().encryptedBotAccessToken
-    }).toString("utf8");
+    const botToken = await this.slackBotToken(integration);
 
     const outcomes: TChannelOutcome[] = [];
     for (const channelId of input.channelIds) {
       // eslint-disable-next-line no-await-in-loop -- one channel at a time keeps us under Slack's per-workspace rate limit
-      const refusal = await this.slackClient.postMessage({
+      const result = await this.slackClient.postMessage({
         botToken,
         channelId,
         message: record.slack,
         limits: input.limits
       });
-      outcomes.push(toOutcome(channelId, refusal));
+      outcomes.push(
+        "refused" in result
+          ? { channelId, delivered: false, ...result.refused }
+          : { channelId, delivered: true, message: result.posted }
+      );
     }
     return outcomes;
+  }
+
+  async update(input: TUpdateChatMessageInput): Promise<TChatUpdateResult> {
+    const record = input.message.toJSON();
+    if (record.provider !== WorkflowIntegrationProvider.Slack) {
+      throw new RuleViolationError({ message: "Only a Slack message can be edited after it is posted" });
+    }
+    const integration = await this.workflowIntegrationStore.findById(input.integrationId);
+    if (
+      !integration ||
+      integration.orgId !== input.orgId ||
+      !integration.isProvider(WorkflowIntegrationProvider.Slack)
+    ) {
+      return { integrationMissing: true };
+    }
+
+    const botToken = await this.slackBotToken(integration);
+    const refusal = await this.slackClient.updateMessage({
+      botToken,
+      channelId: input.channelId,
+      messageId: input.messageId,
+      message: record.slack,
+      limits: input.limits
+    });
+    return refusal
+      ? { integrationMissing: false, updated: false, ...refusal }
+      : { integrationMissing: false, updated: true };
+  }
+
+  private async slackBotToken(integration: WorkflowIntegration): Promise<string> {
+    const { decryptor } = await this.kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.Organization,
+      orgId: integration.orgId
+    });
+    return decryptor({ cipherTextBlob: integration.slackInstallation().encryptedBotAccessToken }).toString("utf8");
   }
 
   private async postToMicrosoftTeams(integration: WorkflowIntegration, input: TPostChatMessageInput) {

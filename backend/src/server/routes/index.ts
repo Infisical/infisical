@@ -1037,7 +1037,7 @@ export const registerRoutes = async (
   const alertMessageResolution = alertMessageResolutionFactory({
     alertProviderRegistry,
     alertSlackMessageDAL,
-    slackIntegrationDAL,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
     kmsDataKeyService
   });
   const alertEngine = alertEngineFactory({
@@ -1048,10 +1048,11 @@ export const registerRoutes = async (
     alertRecipientResolver,
     kmsDataKeyService,
     smtpService,
-    slackIntegrationDAL,
     alertSlackMessageDAL,
     alertMessageResolution,
-    eventEmitter
+    eventEmitter,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService
   });
   const alertQueue = alertQueueServiceFactory({
     cronJob,
@@ -1079,7 +1080,7 @@ export const registerRoutes = async (
     approvalSlackDmResolutionConsumerFactory({
       alertProviderRegistry,
       approvalRequestSlackMessageDAL,
-      slackIntegrationDAL,
+      chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
       kmsDataKeyService
     })
   );
@@ -1091,7 +1092,7 @@ export const registerRoutes = async (
     projectDAL,
     groupDAL,
     emailDomainDAL,
-    slackIntegrationDAL,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     orgPermissionService
   });
   const alertService = alertServiceFactory({
@@ -1128,7 +1129,8 @@ export const registerRoutes = async (
     alertProviderRegistry,
     kmsDataKeyService,
     smtpService,
-    slackIntegrationDAL,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
     keyStore
   });
 
@@ -3654,6 +3656,7 @@ export const registerRoutes = async (
   const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
     eventBusService,
     projectPermissionService,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     pamPermissionService,
     pamFolderNotificationConfigDAL,
     approvalPolicyDAL,
@@ -3702,9 +3705,8 @@ export const registerRoutes = async (
     smtpService,
     userDAL,
     groupDAL,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL },
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
+    slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL, slackIntegrationDAL, kmsDataKeyService },
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
@@ -4043,7 +4045,7 @@ export const registerRoutes = async (
     userDAL,
     identityDAL,
     pamFolderNotificationConfigDAL,
-    workflowIntegrationDAL,
+    workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     approvalPolicyService,
     pamAccessApprovalResource,
     slackIntegrationDAL,
@@ -4620,8 +4622,7 @@ export const registerRoutes = async (
     identityDAL,
     inAppNotificationService,
     smtpService,
-    slackIntegrationDAL,
-    kmsDataKeyService,
+    chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
     approvalResources
   });
 

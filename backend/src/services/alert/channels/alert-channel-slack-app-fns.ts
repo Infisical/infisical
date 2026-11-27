@@ -1,5 +1,4 @@
-import { ErrorCode, WebClient } from "@slack/web-api";
-
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { TPermissionCheck } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -7,15 +6,19 @@ import {
   OrgPermissionSet,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
+import {
+  ChatMessage,
+  ChatPostFailure,
+  TChatDeliveryService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
-import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
 
 import {
   ALERT_CHANNEL_HTTP_TIMEOUT,
   SlackAppChannelConfigSchema,
-  TAlertChannelDeps,
   TAlertChannelScopeDeps,
   TAlertChannelSendContext,
   TChannelResult
@@ -31,37 +34,20 @@ export const SLACK_APP_REQUIRED_ORG_PERMISSION: { permission: TPermissionCheck<O
     "Posting through a Slack integration needs permission to read organization settings. Ask an organization admin, or use a Slack webhook URL instead."
 };
 
-const SLACK_AUTH_ERRORS = ["invalid_auth", "not_authed", "token_revoked", "account_inactive", "token_expired"];
-
-const findSlackIntegrationInOrg = async (
-  slackIntegrationDAL: TAlertChannelScopeDeps["slackIntegrationDAL"],
-  orgId: string,
-  workflowIntegrationId: string,
-  options?: { readFromPrimary?: boolean }
-) => {
-  const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-    workflowIntegrationId,
-    undefined,
-    options
-  );
-  if (
-    !slackIntegration ||
-    slackIntegration.orgId !== orgId ||
-    slackIntegration.integration !== WorkflowIntegration.SLACK
-  ) {
-    return null;
-  }
-  return slackIntegration;
-};
+// The SDK's default retry policy waits up to half an hour, which would stall the whole dispatch run.
+const SLACK_LIMITS = { timeoutMs: ALERT_CHANNEL_HTTP_TIMEOUT, retries: 2 };
 
 export const assertSlackAppConfigInScope = async (
   { orgId, config }: { orgId: string; config: Record<string, unknown> },
-  { slackIntegrationDAL }: TAlertChannelScopeDeps
+  { workflowIntegrationService }: TAlertChannelScopeDeps
 ) => {
   const { workflowIntegrationId } = SlackAppChannelConfigSchema.parse(config);
   // A replica can lag behind an integration that was connected moments ago.
-  const slackIntegration = await findSlackIntegrationInOrg(slackIntegrationDAL, orgId, workflowIntegrationId, {
-    readFromPrimary: true
+  const slackIntegration = await workflowIntegrationService.findInOrg({
+    orgId,
+    id: workflowIntegrationId,
+    provider: WorkflowIntegrationProvider.Slack,
+    readFrom: ReadFrom.Primary
   });
   if (!slackIntegration) {
     throw new BadRequestError({
@@ -73,44 +59,29 @@ export const assertSlackAppConfigInScope = async (
 export const getSlackAppWorkflowIntegrationId = (config: Record<string, unknown>) =>
   SlackAppChannelConfigSchema.parse(config).workflowIntegrationId;
 
-export const createSlackAppClient = async (
-  { slackIntegrationDAL, kmsDataKeyService }: Pick<TAlertChannelDeps, "slackIntegrationDAL" | "kmsDataKeyService">,
-  orgId: string,
-  workflowIntegrationId: string
-) => {
-  const slackIntegration = await findSlackIntegrationInOrg(slackIntegrationDAL, orgId, workflowIntegrationId);
-  if (!slackIntegration) return null;
-
-  const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
-  const botToken = decryptor({ cipherTextBlob: slackIntegration.encryptedBotAccessToken }).toString("utf8");
-
-  // The SDK's default retry policy waits up to half an hour, which would stall the whole dispatch run.
-  return new WebClient(botToken, {
-    timeout: ALERT_CHANNEL_HTTP_TIMEOUT,
-    retryConfig: { retries: 2, maxRetryTime: ALERT_CHANNEL_HTTP_TIMEOUT },
-    rejectRateLimitedCalls: true
-  });
-};
-
-export const describeSlackPostError = (err: unknown, channelName: string): string => {
-  const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
-  if (code === ErrorCode.PlatformError && data?.error) {
-    const slackError = data.error;
-    if (slackError === "not_in_channel") {
+export const describeSlackPostError = (
+  failure: ChatPostFailure,
+  providerError: string | undefined,
+  channelName: string
+): string => {
+  switch (failure) {
+    case ChatPostFailure.NotInChannel:
       return `The Infisical app isn't in #${channelName}. Add it to the channel in Slack, then try again.`;
-    }
-    if (slackError === "channel_not_found") {
+    case ChatPostFailure.ChannelNotFound:
       return `#${channelName} was not found. It may have been deleted, or it's a private channel the Infisical app isn't in.`;
-    }
-    if (slackError === "is_archived") return `#${channelName} is archived.`;
-    if (SLACK_AUTH_ERRORS.includes(slackError)) {
+    case ChatPostFailure.Archived:
+      return `#${channelName} is archived.`;
+    case ChatPostFailure.AuthRejected:
       return "Slack rejected the integration's access token. Reconnect the Slack integration under Integrations > Workflow Integrations in your organization.";
-    }
-    return `Slack refused the message to #${channelName} (${slackError}).`;
+    case ChatPostFailure.RateLimited:
+      return `Slack rate limited the message to #${channelName}.`;
+    case ChatPostFailure.Unreachable:
+      return `Could not reach Slack to post to #${channelName}.`;
+    default:
+      return providerError
+        ? `Slack refused the message to #${channelName} (${providerError}).`
+        : `Failed to post to #${channelName}.`;
   }
-  if (code === ErrorCode.RateLimitedError) return `Slack rate limited the message to #${channelName}.`;
-  if (code === ErrorCode.RequestError) return `Could not reach Slack to post to #${channelName}.`;
-  return `Failed to post to #${channelName}.`;
 };
 
 const $messageRememberer = (ctx: TAlertChannelSendContext, workflowIntegrationId: string, message: TSlackPayload) => {
@@ -153,17 +124,13 @@ export enum SlackMessageUpdateResult {
   Retry = "retry"
 }
 
-// An auth error clears once an admin reconnects the Slack app, so it is retried like an outage.
-const SLACK_RETRYABLE_ERRORS = [
-  "internal_error",
-  "fatal_error",
-  "service_unavailable",
-  "request_timeout",
-  ...SLACK_AUTH_ERRORS
-];
+// Slack rejects a bad edit the same way every time, so only outages, rate limits and auth are worth retrying; an auth
+// error clears once an admin reconnects the Slack app.
+const SLACK_RETRYABLE_ERRORS = ["internal_error", "fatal_error", "service_unavailable", "request_timeout"];
+const RETRYABLE_FAILURES = [ChatPostFailure.AuthRejected, ChatPostFailure.RateLimited, ChatPostFailure.Unreachable];
 
 export const updateSlackAppMessage = async (
-  deps: Pick<TAlertChannelDeps, "slackIntegrationDAL" | "kmsDataKeyService">,
+  { chatDeliveryService }: { chatDeliveryService: Pick<TChatDeliveryService, "update"> },
   {
     orgId,
     workflowIntegrationId,
@@ -172,50 +139,55 @@ export const updateSlackAppMessage = async (
     message
   }: { orgId: string; workflowIntegrationId: string; slackChannelId: string; messageTs: string; message: TSlackPayload }
 ): Promise<{ result: SlackMessageUpdateResult; error?: string }> => {
-  const client = await createSlackAppClient(deps, orgId, workflowIntegrationId);
-  if (!client) return { result: SlackMessageUpdateResult.Gone, error: SLACK_INTEGRATION_MISSING_MESSAGE };
+  const update = await chatDeliveryService.update({
+    orgId,
+    integrationId: workflowIntegrationId,
+    channelId: slackChannelId,
+    messageId: messageTs,
+    message: ChatMessage.slack(message),
+    limits: SLACK_LIMITS
+  });
+  if (update.integrationMissing)
+    return { result: SlackMessageUpdateResult.Gone, error: SLACK_INTEGRATION_MISSING_MESSAGE };
+  if (update.updated) return { result: SlackMessageUpdateResult.Updated };
 
-  try {
-    await client.chat.update({
-      channel: slackChannelId,
-      ts: messageTs,
-      text: message.text,
-      blocks: message.blocks,
-      attachments: message.attachments
-    });
-    return { result: SlackMessageUpdateResult.Updated };
-  } catch (err) {
-    const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
-    // Slack rejects a bad edit the same way every time, so only outages, auth and rate limits are worth retrying.
-    if (code === ErrorCode.PlatformError && data?.error && !SLACK_RETRYABLE_ERRORS.includes(data.error)) {
-      return { result: SlackMessageUpdateResult.Gone, error: data.error };
-    }
-    return { result: SlackMessageUpdateResult.Retry, error: data?.error ?? (err instanceof Error ? err.message : "") };
-  }
+  const retryable =
+    RETRYABLE_FAILURES.includes(update.failure) ||
+    !update.providerError ||
+    SLACK_RETRYABLE_ERRORS.includes(update.providerError);
+  return {
+    result: retryable ? SlackMessageUpdateResult.Retry : SlackMessageUpdateResult.Gone,
+    error: update.providerError ?? update.failure
+  };
 };
 
 export const sendSlackAppNotification = async (ctx: TAlertChannelSendContext): Promise<TChannelResult> => {
   const config = SlackAppChannelConfigSchema.parse(ctx.config);
-  const client = await createSlackAppClient(ctx.deps, ctx.payload.alert.orgId, config.workflowIntegrationId);
-  if (!client) return { success: false, error: SLACK_INTEGRATION_MISSING_MESSAGE };
-
   const payload = buildSlackPayload(ctx.payload);
-  const rememberMessage = $messageRememberer(ctx, config.workflowIntegrationId, payload);
+  const result = await ctx.deps.chatDeliveryService.post({
+    orgId: ctx.payload.alert.orgId,
+    integrationId: config.workflowIntegrationId,
+    message: ChatMessage.slack(payload),
+    channelIds: config.channels.map((channel) => channel.id),
+    limits: SLACK_LIMITS
+  });
+  if (result.integrationMissing) return { success: false, error: SLACK_INTEGRATION_MISSING_MESSAGE };
 
+  const rememberMessage = $messageRememberer(ctx, config.workflowIntegrationId, payload);
+  const nameOf = new Map(config.channels.map((channel) => [channel.id, channel.name]));
   const errors: string[] = [];
-  for (const channel of config.channels) {
-    try {
-      // eslint-disable-next-line no-await-in-loop -- one channel at a time keeps us under Slack's per-workspace rate limit
-      const posted = await client.chat.postMessage({
-        channel: channel.id,
-        text: payload.text,
-        blocks: payload.blocks,
-        attachments: payload.attachments
-      });
+  for (const outcome of result.channels) {
+    if (outcome.delivered) {
       // eslint-disable-next-line no-await-in-loop
-      if (posted.ts) await rememberMessage(posted.channel ?? channel.id, posted.ts);
-    } catch (err) {
-      errors.push(describeSlackPostError(err, channel.name));
+      if (outcome.message?.messageId) await rememberMessage(outcome.message.channelId, outcome.message.messageId);
+    } else {
+      errors.push(
+        describeSlackPostError(
+          outcome.failure,
+          outcome.providerError,
+          nameOf.get(outcome.channelId) ?? outcome.channelId
+        )
+      );
     }
   }
 
