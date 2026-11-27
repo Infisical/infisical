@@ -1,5 +1,5 @@
 import { InstanceEntitlements } from "../models/instance-entitlements";
-import { Meter } from "../models/meter";
+import { Meter, TCountMeterKey } from "../models/meter";
 import { Plan } from "../models/plan";
 import { TEntitlementOrg, TOrgDeletedResult } from "./helpers/license-server-types";
 
@@ -38,6 +38,14 @@ export type TUsageCounter = {
   // billed figure and its explanation agree. Reads that run apart can differ by a change made between them.
   breakdown(orgId: string | null): Promise<TUsageBreakdown>;
 };
+
+// What a product domain hands License for one of its meters.
+export type TProductUsageCounter = Pick<TUsageCounter, "count" | "breakdown">;
+
+// License counts the seat meters itself; every other "count" meter needs a counter from the domain owning its data.
+type TSeatMeterKey = typeof Meter.Identities.key | typeof Meter.UserIdentities.key;
+export type TProductCountMeterKey = Exclude<TCountMeterKey, TSeatMeterKey>;
+export type TProductUsageCounters = { [K in TProductCountMeterKey]: TProductUsageCounter };
 
 // All licensing decisions go through EE. No CE fallback on purpose, so the free tier stays EE-licensed.
 export type TLicensePolicyService = {
