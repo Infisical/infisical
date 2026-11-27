@@ -47,6 +47,7 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/powerdns"
 	"github.com/Infisical/infisical/tests/fakes/pwnedpasswords"
 	"github.com/Infisical/infisical/tests/fakes/servicenow"
+	"github.com/Infisical/infisical/tests/fakes/slack"
 	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fakes/ultradns"
 	"github.com/Infisical/infisical/tests/fakes/venaficloud"
@@ -79,7 +80,7 @@ func main() {
 		vercel.Service,
 		oauth.Google, oauth.GitHub, oauth.GitLab, oauth.GCPCertificateManager, oauth.GCPCloudDNS,
 		gcp.STS, gcpIAMCredentials{},
-		kubernetes.Service, azure.Service, azure.KeyVault, azure.DNS, alicloud.Service, oci.Service,
+		kubernetes.Service, azure.Service, azure.KeyVault, azure.DNS, azure.Graph, azure.BotConnector, slack.Service, alicloud.Service, oci.Service,
 		ldap.Service, linuxserver.Service,
 		acmeca.Service, cloudflare.Service, dnsmadeeasy.Service, powerdns.Service, ultradns.Service, website.Service,
 		f5bigip.Service, kemp.Service, netscaler.Service, nutanix.Service, panos.Service,
