@@ -4,9 +4,12 @@ import { z } from "zod";
 import { TPermissionCheck } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
+import type {
+  TChatDeliveryService,
+  TWorkflowIntegrationService
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { PAGERDUTY_INTEGRATION_KEY_ERROR, pagerDutyIntegrationKeyRegex } from "@app/lib/pagerduty/integration-key";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TAlertSlackMessageDALFactory } from "./alert-slack-message-dal";
@@ -73,12 +76,13 @@ export type TAlertRecipient = {
 };
 
 export type TAlertChannelScopeDeps = {
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
 };
 
 export type TAlertChannelDeps = TAlertChannelScopeDeps & {
   smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  chatDeliveryService: Pick<TChatDeliveryService, "post" | "update">;
   alertSlackMessageDAL?: Pick<TAlertSlackMessageDALFactory, "create">;
 };
 

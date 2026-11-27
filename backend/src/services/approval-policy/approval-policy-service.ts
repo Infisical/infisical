@@ -15,7 +15,6 @@ import {
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -25,6 +24,7 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -34,7 +34,6 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -109,8 +108,7 @@ type TApprovalPolicyServiceFactoryDep = {
   approvalRequestStepEligibleApproversDAL: TApprovalRequestStepEligibleApproversDALFactory;
   approvalRequestGrantsDAL: TApprovalRequestGrantsDALFactory;
   userGroupMembershipDAL: TUserGroupMembershipDALFactory;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: TKmsDataKeyService;
+  chatDeliveryService: Pick<TChatDeliveryService, "post">;
   inAppNotificationService: TInAppNotificationService;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -167,8 +165,7 @@ export const approvalPolicyServiceFactory = ({
   approvalRequestStepEligibleApproversDAL,
   approvalRequestGrantsDAL,
   userGroupMembershipDAL,
-  slackIntegrationDAL,
-  kmsDataKeyService,
+  chatDeliveryService,
   inAppNotificationService,
   orgPermissionService,
   projectPermissionService,
@@ -197,8 +194,7 @@ export const approvalPolicyServiceFactory = ({
     userDAL,
     inAppNotificationService,
     smtpService,
-    slackIntegrationDAL,
-    kmsDataKeyService
+    chatDeliveryService
   };
 
   const $notify = (args: {
