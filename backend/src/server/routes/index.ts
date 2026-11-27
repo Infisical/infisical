@@ -430,9 +430,6 @@ import { applicationMembershipCleanupServiceFactory } from "@app/services/member
 import { membershipDALFactory } from "@app/services/membership/membership-dal";
 import { membershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { projectAccessRevokeServiceFactory } from "@app/services/membership/project-access-revoke-service";
-import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
-import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
-import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
@@ -538,9 +535,6 @@ import { signerIssuanceJobDALFactory } from "@app/services/signer/signer-issuanc
 import { signerIssuanceServiceFactory } from "@app/services/signer/signer-issuance-service";
 import { signerPolicyServiceFactory } from "@app/services/signer/signer-policy-service";
 import { signerRevocationDALFactory } from "@app/services/signer/signer-revocation-dal";
-import { projectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
-import { slackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
-import { slackServiceFactory } from "@app/services/slack/slack-service";
 import { createSmtpOAuthProvisionCallback } from "@app/services/smtp/smtp-oauth";
 import { smtpOAuthRefreshTokenDALFactory } from "@app/services/smtp/smtp-oauth-refresh-token-dal";
 import { smtpOAuthRefreshTokenStoreFactory } from "@app/services/smtp/smtp-oauth-refresh-token-store";
@@ -556,8 +550,6 @@ import { userDALFactory } from "@app/services/user/user-dal";
 import { userDeletionServiceFactory } from "@app/services/user/user-deletion-service";
 import { webhookDALFactory } from "@app/services/webhook/webhook-dal";
 import { webhookServiceFactory } from "@app/services/webhook/webhook-service";
-import { workflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
-import { workflowIntegrationServiceFactory } from "@app/services/workflow-integration/workflow-integration-service";
 
 import { ActorContextBuilder } from "../lib/actor-context-builder";
 import { AuditConfigSource } from "../lib/audit-config-source";
@@ -767,10 +759,6 @@ export const registerRoutes = async (
   const dynamicSecretLeaseDAL = dynamicSecretLeaseDALFactory(db);
   const emailDomainDAL = emailDomainDALFactory(db);
 
-  const slackIntegrationDAL = slackIntegrationDALFactory(db);
-  const projectSlackConfigDAL = projectSlackConfigDALFactory(db);
-  const workflowIntegrationDAL = workflowIntegrationDALFactory(db);
-
   const resourceMetadataDAL = resourceMetadataDALFactory(db);
   const kmipClientDAL = kmipClientDALFactory(db);
   const kmipClientCertificateDAL = kmipClientCertificateDALFactory(db);
@@ -788,8 +776,6 @@ export const registerRoutes = async (
   const orgAgentProxyConfigDAL = orgAgentProxyConfigDALFactory(db);
 
   const secretRotationV2DAL = secretRotationV2DALFactory(db, folderDAL);
-  const microsoftTeamsIntegrationDAL = microsoftTeamsIntegrationDALFactory(db);
-  const projectMicrosoftTeamsConfigDAL = projectMicrosoftTeamsConfigDALFactory(db);
   const secretScanningV2DAL = secretScanningV2DALFactory(db);
   const keyValueStoreDAL = keyValueStoreDALFactory(db);
 
@@ -1436,14 +1422,6 @@ export const registerRoutes = async (
     signInService,
     signupService: domains.userAccounts.signupService,
     usageMeteringService
-  });
-
-  const microsoftTeamsService = microsoftTeamsServiceFactory({
-    orgPermissionService,
-    microsoftTeamsIntegrationDAL,
-    workflowIntegrationDAL,
-    kmsDataKeyService,
-    instanceConfigService
   });
 
   const superAdminService = superAdminServiceFactory({
@@ -2107,9 +2085,7 @@ export const registerRoutes = async (
     instanceConfigService,
     licenseService,
     inAppNotificationService,
-    projectSlackConfigDAL,
-    projectMicrosoftTeamsConfigDAL,
-    microsoftTeamsService,
+    secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     telemetryService,
     projectFolderGrantDAL,
     orgDAL,
@@ -2226,10 +2202,7 @@ export const registerRoutes = async (
     keyStore,
     kmsKeyService,
     certificateTemplateDAL,
-    projectSlackConfigDAL,
-    slackIntegrationDAL,
-    projectMicrosoftTeamsConfigDAL,
-    microsoftTeamsIntegrationDAL,
+    projectChatConfigService: domains.secrets.projectChatConfigService,
     projectTemplateService: domains.projectManagementEe.projectTemplateService,
     smtpService,
     inAppNotificationService,
@@ -2340,9 +2313,7 @@ export const registerRoutes = async (
     secretValidationRuleService,
     userDAL,
     identityDAL,
-    projectSlackConfigDAL,
-    projectMicrosoftTeamsConfigDAL,
-    microsoftTeamsService,
+    secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     smtpService,
     inAppNotificationService,
     queueService,
@@ -2985,20 +2956,6 @@ export const registerRoutes = async (
     pkiAlertService
   });
 
-  const slackService = slackServiceFactory({
-    orgPermissionService,
-    instanceConfigService,
-    kmsDataKeyService,
-    slackIntegrationDAL,
-    workflowIntegrationDAL,
-    alertChannelDAL
-  });
-
-  const workflowIntegrationService = workflowIntegrationServiceFactory({
-    orgPermissionService,
-    workflowIntegrationDAL
-  });
-
   const cmekService = cmekServiceFactory({
     kmsPermissionService,
     kmsKeyService,
@@ -3080,10 +3037,7 @@ export const registerRoutes = async (
     delegatedApprovalService,
     smtpService,
     inAppNotificationService,
-    kmsDataKeyService,
-    projectSlackConfigDAL,
-    microsoftTeamsService,
-    projectMicrosoftTeamsConfigDAL,
+    secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     queueService,
     secretAccessApprovalGlobalResource,
     licenseService
@@ -4789,7 +4743,6 @@ export const registerRoutes = async (
   caAutoRenewalQueue.startDailyAutoRenewalJob();
   signerAutoRenewalQueue.start();
   signerIssuanceService.start();
-  await microsoftTeamsService.start();
   await domains.workflowIntegrations.start();
   await eventBusService.init();
 
@@ -4940,8 +4893,6 @@ export const registerRoutes = async (
     externalKms: externalKmsService,
     cmek: cmekService,
     projectAccessNotifier,
-    slack: slackService,
-    workflowIntegration: workflowIntegrationService,
     migration: migrationService,
     appConnection: appConnectionService,
     hsmConnector: hsmConnectorService,
@@ -4952,7 +4903,6 @@ export const registerRoutes = async (
     kmipServerAuth: kmipServerAuthService,
     gatewayTokenCheck: domains.gatewayEe.gatewayTokenCheckService,
     secretRotationV2: secretRotationV2Service,
-    microsoftTeams: microsoftTeamsService,
     assumePrivileges: assumePrivilegeService,
     insights: insightsService,
     secretReadActivity: secretReadActivityService,
@@ -5010,10 +4960,6 @@ export const registerRoutes = async (
       cronJobs.push(licenseSyncJob);
     }
 
-    const microsoftTeamsSyncJob = await microsoftTeamsService.initializeBackgroundSync();
-    if (microsoftTeamsSyncJob) {
-      cronJobs.push(microsoftTeamsSyncJob);
-    }
     const workflowIntegrationsSyncJob = domains.workflowIntegrations.startBackgroundSync();
     if (workflowIntegrationsSyncJob) {
       cronJobs.push(workflowIntegrationsSyncJob);
