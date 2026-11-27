@@ -4,6 +4,7 @@ import type { SamlProviders, TLdapConfigAuditFields, TSamlConfigAuditFields } fr
 import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/domains/platform/gateway/ce/module";
 import type { ResourceAuthMethodType, TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
+import type { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
 import type {
@@ -85,7 +86,6 @@ import type { TDuplicateSecretAttributes } from "@app/services/secret-v2-bridge/
 import type { CertKeySource } from "@app/services/signer/signer-enums";
 import type { TSignerExternalConfigurationInput } from "@app/services/signer/signer-types";
 import type { TWebhookPayloads } from "@app/services/webhook/webhook-types";
-import type { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
 
 // The audit log catalog owns its payload types instead of importing the producing modules' types, so a change to
 // a producer's type can't silently change what is stored. These checks pin the copies to their sources at compile
@@ -127,7 +127,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${SecretSync}`>().toEqualTypeOf<Catalog.TAuditLogSecretSync>();
     expectTypeOf<`${SecretSyncImportBehavior}`>().toEqualTypeOf<Catalog.TAuditLogSecretSyncImportBehavior>();
     expectTypeOf<`${CertKeySource}`>().toEqualTypeOf<Catalog.TAuditLogCertKeySource>();
-    expectTypeOf<`${WorkflowIntegration}`>().toEqualTypeOf<Catalog.TAuditLogWorkflowIntegration>();
+    expectTypeOf<`${WorkflowIntegrationProvider}`>().toEqualTypeOf<Catalog.TAuditLogWorkflowIntegration>();
     expectTypeOf<`${KmipPermission}`>().toEqualTypeOf<Catalog.TAuditLogKmipPermission>();
     expectTypeOf<`${AcmeChallengeType}`>().toEqualTypeOf<Catalog.TAuditLogAcmeChallengeType>();
     expectTypeOf<`${AcmeIdentifierType}`>().toEqualTypeOf<Catalog.TAuditLogAcmeIdentifierType>();
