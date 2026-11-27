@@ -15,7 +15,7 @@ import {
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const postEphemeral = vi.fn();
-vi.mock("@app/services/alert/channels/alert-channel-slack-app-fns", () => ({
+vi.mock("@app/services/slack/slack-app-client", () => ({
   createSlackAppClient: vi.fn(async () => ({ chat: { postEphemeral }, views: { open: vi.fn() } }))
 }));
 

@@ -12,7 +12,7 @@ import { buildResolvedSlackPayload } from "./channels/alert-channel-slack-fns";
 export type TAlertMessageResolutionDep = {
   alertProviderRegistry: Pick<TAlertProviderRegistry, "get">;
   alertSlackMessageDAL: Pick<TAlertSlackMessageDALFactory, "findByTargets" | "deleteById">;
-  slackIntegrationDAL: TAlertChannelDeps["slackIntegrationDAL"];
+  chatDeliveryService: TAlertChannelDeps["chatDeliveryService"];
   kmsDataKeyService: TAlertChannelDeps["kmsDataKeyService"];
 };
 
@@ -21,7 +21,7 @@ export type TAlertMessageResolutionService = ReturnType<typeof alertMessageResol
 export const alertMessageResolutionFactory = ({
   alertProviderRegistry,
   alertSlackMessageDAL,
-  slackIntegrationDAL,
+  chatDeliveryService,
   kmsDataKeyService
 }: TAlertMessageResolutionDep) => {
   // Returns the errors worth retrying; every message it could finish with is deleted.
@@ -107,7 +107,7 @@ export const alertMessageResolutionFactory = ({
         const update = original
           ? // eslint-disable-next-line no-await-in-loop -- one message at a time keeps us under Slack's per-workspace rate limit
             await updateSlackAppMessage(
-              { slackIntegrationDAL, kmsDataKeyService },
+              { chatDeliveryService },
               {
                 orgId,
                 workflowIntegrationId: message.workflowIntegrationId,

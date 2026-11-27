@@ -73,11 +73,11 @@ describe("ChatDeliveryService.post to Slack", () => {
     // Assert
     expect(result).toEqual({
       integrationMissing: false,
-      channels: [
-        { channelId: "C1", delivered: true },
-        { channelId: "C2", delivered: true },
-        { channelId: "C3", delivered: true }
-      ]
+      channels: ["C1", "C2", "C3"].map((channelId) => ({
+        channelId,
+        delivered: true,
+        message: { channelId, messageId: expect.any(String) as string }
+      }))
     });
     expect(h.slackClient.posted.map((post) => [post.channelId, post.botToken, post.message])).toEqual([
       ["C1", "xoxb-secret", { text: "Secret expiring" }],
@@ -105,9 +105,9 @@ describe("ChatDeliveryService.post to Slack", () => {
     expect(result).toEqual({
       integrationMissing: false,
       channels: [
-        { channelId: "C1", delivered: true },
+        { channelId: "C1", delivered: true, message: { channelId: "C1", messageId: expect.any(String) as string } },
         { channelId: "C2", delivered: false, failure: ChatPostFailure.NotInChannel, providerError: "not_in_channel" },
-        { channelId: "C3", delivered: true }
+        { channelId: "C3", delivered: true, message: { channelId: "C3", messageId: expect.any(String) as string } }
       ]
     });
     expect(h.slackClient.posted.map((post) => post.channelId)).toEqual(["C1", "C2", "C3"]);
@@ -186,6 +186,94 @@ describe("ChatDeliveryService.post to Slack", () => {
     await expect(result).rejects.toBeInstanceOf(RuleViolationError);
     await expect(result).rejects.toThrow("is a Slack integration, not a Microsoft Teams integration");
     expect([h.slackClient.posted, h.microsoftTeamsClient.sent]).toEqual([[], []]);
+  });
+});
+
+describe("ChatDeliveryService.update", () => {
+  test("should edit the Slack message post sent, with the decrypted bot token", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-secret");
+    const edited = ChatMessage.slack({ text: "Secret rotated" });
+
+    // Action
+    const result = await h.module.chatDeliveryService.update({
+      orgId,
+      integrationId: integration.id,
+      channelId: "C1",
+      messageId: "1700000001.000100",
+      message: edited
+    });
+
+    // Assert
+    expect(result).toEqual({ integrationMissing: false, updated: true });
+    expect(h.slackClient.updated.map((u) => [u.channelId, u.messageId, u.botToken, u.message])).toEqual([
+      ["C1", "1700000001.000100", "xoxb-secret", { text: "Secret rotated" }]
+    ]);
+  });
+
+  test("should report Slack's refusal without throwing", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlack(h, orgId, "xoxb-secret");
+    h.slackClient.refuse("C1", { failure: ChatPostFailure.Other, providerError: "message_not_found" });
+
+    // Action
+    const result = await h.module.chatDeliveryService.update({
+      orgId,
+      integrationId: integration.id,
+      channelId: "C1",
+      messageId: "1700000001.000100",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({
+      integrationMissing: false,
+      updated: false,
+      failure: ChatPostFailure.Other,
+      providerError: "message_not_found"
+    });
+  });
+
+  test("should report the integration missing for another org's integration and edit nothing", async () => {
+    // Setup
+    const h = await build();
+    const integration = await seedSlack(h, randomUUID(), "xoxb-secret");
+
+    // Action
+    const result = await h.module.chatDeliveryService.update({
+      orgId: randomUUID(),
+      integrationId: integration.id,
+      channelId: "C1",
+      messageId: "1700000001.000100",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({ integrationMissing: true });
+    expect(h.slackClient.updated).toEqual([]);
+  });
+
+  test("should refuse to edit a Microsoft Teams message", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedTeams(h, orgId);
+
+    // Action
+    const result = h.module.chatDeliveryService.update({
+      orgId,
+      integrationId: integration.id,
+      channelId: "ch-1",
+      messageId: "activity-1",
+      message: teamsMessage
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("Only a Slack message can be edited after it is posted");
   });
 });
 

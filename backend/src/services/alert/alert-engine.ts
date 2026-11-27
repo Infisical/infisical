@@ -57,7 +57,8 @@ export type TAlertEngineDep = {
   alertRecipientResolver: Pick<TAlertRecipientResolver, "resolveMany">;
   kmsDataKeyService: TKmsDataKeyService;
   smtpService: Pick<TSmtpService, "sendMail">;
-  slackIntegrationDAL: TAlertChannelDeps["slackIntegrationDAL"];
+  workflowIntegrationService: TAlertChannelDeps["workflowIntegrationService"];
+  chatDeliveryService: TAlertChannelDeps["chatDeliveryService"];
   alertSlackMessageDAL: NonNullable<TAlertChannelDeps["alertSlackMessageDAL"]>;
   alertMessageResolution: Pick<TAlertMessageResolutionService, "resolveMessages">;
   eventEmitter: TEventEmitter;
@@ -73,7 +74,8 @@ export const alertEngineFactory = ({
   alertRecipientResolver,
   kmsDataKeyService,
   smtpService,
-  slackIntegrationDAL,
+  workflowIntegrationService,
+  chatDeliveryService,
   alertSlackMessageDAL,
   alertMessageResolution,
   eventEmitter
@@ -121,7 +123,13 @@ export const alertEngineFactory = ({
       });
     }
 
-    const deps: TAlertChannelDeps = { smtpService, kmsDataKeyService, slackIntegrationDAL, alertSlackMessageDAL };
+    const deps: TAlertChannelDeps = {
+      smtpService,
+      kmsDataKeyService,
+      workflowIntegrationService,
+      chatDeliveryService,
+      alertSlackMessageDAL
+    };
 
     const sendLimit = pLimit(ALERT_DELIVERY_CONCURRENCY);
 

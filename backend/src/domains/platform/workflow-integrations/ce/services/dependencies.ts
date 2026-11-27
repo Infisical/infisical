@@ -62,6 +62,12 @@ export type TChatPostLimits = { timeoutMs: number; retries: number };
 // `data.error`), for callers that word their own message.
 export type TChatPostRefusal = { failure: ChatPostFailure; providerError?: string };
 
+// Where a posted message landed, for a caller that edits it later. Slack names it by channel and `ts`; the channel can
+// differ from the one asked for.
+export type TPostedMessage = { channelId: string; messageId?: string };
+
+export type TSlackPostResult = { posted: TPostedMessage } | { refused: TChatPostRefusal };
+
 export type TSlackClient = {
   generateInstallUrl(input: {
     credentials: TSlackAppCredentials;
@@ -80,10 +86,17 @@ export type TSlackClient = {
   }): Promise<void>;
   // Public and private channels the bot can see, capped at the legacy page limit.
   listChannels(botToken: string): Promise<TSlackChannel[]>;
-  // null when Slack accepted the message.
   postMessage(input: {
     botToken: string;
     channelId: string;
+    message: TSlackMessage;
+    limits?: TChatPostLimits;
+  }): Promise<TSlackPostResult>;
+  // Replaces a message the bot posted. null when Slack accepted the edit.
+  updateMessage(input: {
+    botToken: string;
+    channelId: string;
+    messageId: string;
     message: TSlackMessage;
     limits?: TChatPostLimits;
   }): Promise<TChatPostRefusal | null>;
