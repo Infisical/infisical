@@ -585,7 +585,9 @@ const ImportSecretsContent = ({
         path: string,
         secrets: TParsedEnv,
         // Only nested imports pass a queue; they also split batches by size
-        enqueue?: <T>(request: () => Promise<T>) => Promise<T>
+        enqueue?: <T>(request: () => Promise<T>) => Promise<T>,
+        // Flat imports pass one when the instance's batch limit splits them into several requests
+        flatQueue?: <T>(request: () => Promise<T>) => Promise<T>
       ) => {
         // Fetch existing secrets to detect conflicts
         const fetchExisting = () =>
@@ -644,16 +646,23 @@ const ImportSecretsContent = ({
         }
 
         if (!enqueue) {
+          const sendCreate = (chunk: typeof secretsToCreate) => {
+            const request = { projectId, environment, secretPath: path, secrets: chunk };
+            return flatQueue
+              ? flatQueue(() => createNestedSecretBatch(request))
+              : createSecretBatch(request);
+          };
+          const sendUpdate = (chunk: typeof secretsToUpdate) => {
+            const request = { projectId, environment, secretPath: path, secrets: chunk };
+            return flatQueue
+              ? flatQueue(() => updateNestedSecretBatch(request))
+              : updateSecretBatch(request);
+          };
           return {
             oversizedKeys: [] as string[],
             results: await Promise.allSettled([
               ...chunkByCount(secretsToCreate, maxSecretsPerBatchRequest).map((chunk) =>
-                createSecretBatch({
-                  projectId,
-                  environment,
-                  secretPath: path,
-                  secrets: chunk
-                }).then((result) => {
+                sendCreate(chunk).then((result) => {
                   addCount(createdCountByEnv, environment, result, chunk.length);
                   if (!("approval" in result)) {
                     const chunkKeys = new Set(chunk.map(({ secretKey }) => secretKey));
@@ -675,12 +684,7 @@ const ImportSecretsContent = ({
                 ? chunkByCount(secretsToUpdate, maxSecretsPerBatchRequest)
                 : []
               ).map((chunk) =>
-                updateSecretBatch({
-                  projectId,
-                  environment,
-                  secretPath: path,
-                  secrets: chunk
-                }).then((result) => {
+                sendUpdate(chunk).then((result) => {
                   addCount(updatedCountByEnv, environment, result, chunk.length);
                   if (!("approval" in result)) {
                     const chunkKeys = new Set(chunk.map(({ secretKey }) => secretKey));
@@ -762,13 +766,15 @@ const ImportSecretsContent = ({
         environment: string,
         path: string,
         secrets: TParsedEnv,
-        enqueue?: <T>(request: () => Promise<T>) => Promise<T>
+        enqueue?: <T>(request: () => Promise<T>) => Promise<T>,
+        flatQueue?: <T>(request: () => Promise<T>) => Promise<T>
       ) => {
         const { results, oversizedKeys } = await importSecretsAtPath(
           environment,
           path,
           secrets,
-          enqueue
+          enqueue,
+          flatQueue
         ).catch((error) => {
           if (enqueue) failureCount += 1;
           throw error;
@@ -814,7 +820,13 @@ const ImportSecretsContent = ({
         await ensureFolder(env.slug, secretPath);
 
         if (!nestedImport) {
-          const { status, hasApproval } = await writeSecrets(env.slug, secretPath, activeSecrets);
+          const { status, hasApproval } = await writeSecrets(
+            env.slug,
+            secretPath,
+            activeSecrets,
+            undefined,
+            maxSecretsPerBatchRequest ? enqueue : undefined
+          );
           const isWritten = status === "written";
           return {
             environment: env.name,
