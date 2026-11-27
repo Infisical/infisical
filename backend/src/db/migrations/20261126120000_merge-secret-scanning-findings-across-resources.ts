@@ -94,14 +94,19 @@ const mergeValue = async (tx: Knex, findings: TFinding[]) => {
   await tx(LOCATION).whereIn("findingId", loserIds).update({ findingId: winner.id });
 
   const verdict = findings.reduce((best, finding) => (isSafer(finding, best) ? finding : best));
+  // Triage saved before triagedAt existed has none, so a verdict or a comment counts too, or its reason would be lost.
   const notes = findings
-    .filter((finding): finding is TFinding & { triagedAt: Date } => finding !== verdict && Boolean(finding.triagedAt))
-    .sort((a, b) => a.triagedAt.getTime() - b.triagedAt.getTime())
+    .filter(
+      (finding) =>
+        finding !== verdict &&
+        Boolean(finding.triagedAt || finding.status !== SecretScanningFindingStatus.Unresolved || finding.triageComment)
+    )
+    .sort((a, b) => (a.triagedAt?.getTime() ?? -Infinity) - (b.triagedAt?.getTime() ?? -Infinity))
     .map(
       ({ resourceName, status, triagedAt, triageComment }) =>
-        `Merged from ${resourceName}: ${STATUS_LABEL[status]} on ${triagedAt.toISOString().slice(0, 10)}${
-          triageComment ? `: ${triageComment}` : ""
-        }`
+        `Merged from ${resourceName}: ${STATUS_LABEL[status]}${
+          triagedAt ? ` on ${triagedAt.toISOString().slice(0, 10)}` : ""
+        }${triageComment ? `: ${triageComment}` : ""}`
     );
 
   // The verdict's timestamps are copied in SQL, since a JS Date would drop their microseconds.

@@ -389,17 +389,22 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
       const candidates = isFromThisScan ? losers : [winner, ...losers];
       const verdict = candidates.reduce((best, finding) => (isSaferFinding(finding, best) ? finding : best));
       const isReopened = isFromThisScan && verdict.status === SecretScanningFindingStatus.Resolved;
+      // Triage saved before triagedAt existed has none, so a verdict or a comment counts too, or its reason would be
+      // lost.
       const notes = candidates
         .filter(
-          (finding): finding is TMergedFinding & { triagedAt: Date } =>
-            finding !== verdict && Boolean(finding.triagedAt)
+          (finding) =>
+            finding !== verdict &&
+            Boolean(
+              finding.triagedAt || finding.status !== SecretScanningFindingStatus.Unresolved || finding.triageComment
+            )
         )
-        .sort((a, b) => a.triagedAt.getTime() - b.triagedAt.getTime())
+        .sort((a, b) => (a.triagedAt?.getTime() ?? -Infinity) - (b.triagedAt?.getTime() ?? -Infinity))
         .map(
           ({ resourceId, status, triagedAt, triageComment }) =>
-            `Merged from ${resourceNameById.get(resourceId)}: ${MERGED_STATUS_LABEL[status as SecretScanningFindingStatus]} on ${triagedAt
-              .toISOString()
-              .slice(0, 10)}${triageComment ? `: ${triageComment}` : ""}`
+            `Merged from ${resourceNameById.get(resourceId)}: ${MERGED_STATUS_LABEL[status as SecretScanningFindingStatus]}${
+              triagedAt ? ` on ${triagedAt.toISOString().slice(0, 10)}` : ""
+            }${triageComment ? `: ${triageComment}` : ""}`
         );
 
       if (isReopened) reopenedFindings.push({ id: winner.id, rule: winner.rule });
