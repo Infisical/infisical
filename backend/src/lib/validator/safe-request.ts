@@ -440,9 +440,8 @@ const pickReachableEntry = (validated: TValidatedHost, port: number) =>
 // (ldapjs): put one of the validated IPs in the URL, so a second DNS answer cannot redirect the connection.
 // The certificate is still checked against the original name through checkServerIdentity. servername is left
 // alone on purpose: setting it would start sending SNI on connections that send none today.
-export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedOptions): Promise<TSsrfSafeUrl> => {
-  const validated = await validateAndPinUrl(url, options);
-  if (!validated || isIP(validated.hostname)) return { url };
+export const buildUrlForValidatedHost = async (url: string, validated: TValidatedHost): Promise<TSsrfSafeUrl> => {
+  if (isIP(validated.hostname) || !validated.entries.length) return { url };
 
   const pinnedUrl = new URL(url);
   const port = Number(pinnedUrl.port) || DEFAULT_PORTS[pinnedUrl.protocol];
@@ -457,6 +456,11 @@ export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedO
     url: pinnedUrl.toString(),
     checkServerIdentity: (_host, cert) => tls.checkServerIdentity(hostname, cert)
   };
+};
+
+export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedOptions): Promise<TSsrfSafeUrl> => {
+  const validated = await validateAndPinUrl(url, options);
+  return validated ? buildUrlForValidatedHost(url, validated) : { url };
 };
 
 type TSharedHttpsAgentOptions = {
