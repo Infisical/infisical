@@ -56,9 +56,17 @@ export type TChatPostResult = { integrationMissing: true } | { integrationMissin
 const toOutcome = (channelId: string, refusal: TChatPostRefusal | null): TChannelOutcome =>
   refusal ? { channelId, delivered: false, ...refusal } : { channelId, delivered: true };
 
+const failEvery = (channelIds: string[], error: unknown): TChannelOutcome[] =>
+  channelIds.map((channelId) => ({
+    channelId,
+    delivered: false,
+    failure: ChatPostFailure.Other,
+    providerError: error instanceof Error ? error.message : undefined
+  }));
+
 export type TChatDeliveryService = {
   // Posts the message to each channel, one at a time. A channel that refuses is reported and the rest still get it;
-  // it never throws for a refused channel or an unreachable provider.
+  // it never throws for a refused channel, an unreachable provider or an id it cannot post to.
   post(input: TPostChatMessageInput): Promise<TChatPostResult>;
   // Replaces a Slack message post sent. Like post, it never throws for a refusal: the caller decides whether to retry.
   update(input: TUpdateChatMessageInput): Promise<TChatUpdateResult>;
@@ -78,8 +86,10 @@ export class ChatDeliveryService implements TChatDeliveryService {
 
   async post(input: TPostChatMessageInput): Promise<TChatPostResult> {
     const integration = await this.workflowIntegrationStore.findById(input.integrationId);
-    if (!integration || integration.orgId !== input.orgId) return { integrationMissing: true };
-    integration.assertProvider(input.message.provider);
+    // A message for the other provider has nowhere to go here, the same as an id that is not this org's.
+    if (!integration || integration.orgId !== input.orgId || !integration.isProvider(input.message.provider)) {
+      return { integrationMissing: true };
+    }
 
     const channels =
       integration.provider === WorkflowIntegrationProvider.Slack
@@ -92,7 +102,13 @@ export class ChatDeliveryService implements TChatDeliveryService {
     const record = input.message.toJSON();
     if (record.provider !== WorkflowIntegrationProvider.Slack) return [];
 
-    const botToken = await this.slackBotToken(integration);
+    let botToken: string;
+    try {
+      botToken = await this.slackBotToken(integration);
+    } catch (error) {
+      logger.error(error, `Unable to read the Slack bot token [integrationId=${integration.id}]`);
+      return failEvery(input.channelIds, error);
+    }
 
     const outcomes: TChannelOutcome[] = [];
     for (const channelId of input.channelIds) {
@@ -126,7 +142,14 @@ export class ChatDeliveryService implements TChatDeliveryService {
       return { integrationMissing: true };
     }
 
-    const botToken = await this.slackBotToken(integration);
+    let botToken: string;
+    try {
+      botToken = await this.slackBotToken(integration);
+    } catch (error) {
+      // Without a providerError the caller treats this as worth retrying, like any outage on our side.
+      logger.error(error, `Unable to read the Slack bot token [integrationId=${integration.id}]`);
+      return { integrationMissing: false, updated: false, failure: ChatPostFailure.Other };
+    }
     const refusal = await this.slackClient.updateMessage({
       botToken,
       channelId: input.channelId,
@@ -187,7 +210,7 @@ export class ChatDeliveryService implements TChatDeliveryService {
 
     const outcomes: TChannelOutcome[] = [];
     for (const channelId of input.channelIds) {
-      // eslint-disable-next-line no-await-in-loop -- channels are posted in order, as they always were
+      // eslint-disable-next-line no-await-in-loop -- in order, so a channel list reads top to bottom in the team
       const refusal = await this.microsoftTeamsClient.sendChannelCard({
         botToken,
         teamId,

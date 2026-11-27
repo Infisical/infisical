@@ -40,6 +40,17 @@ const seedSlack = async (h: TH, orgId: string, token: string) =>
     })
   );
 
+const seedSlackWithUnreadableToken = async (h: TH, orgId: string) =>
+  h.seed(
+    slackIntegration({
+      orgId,
+      installation: SlackInstallation.restore({
+        ...slackInstallation().toJSON(),
+        encryptedBotAccessToken: await h.encryptForOrg(randomUUID(), "xoxb-other-org")
+      })
+    })
+  );
+
 const seedTeams = async (h: TH, orgId: string, bot?: { value: string; expiresInMs: number }) => {
   const integration = microsoftTeamsIntegration({ orgId });
   integration.markInstalled();
@@ -132,6 +143,31 @@ describe("ChatDeliveryService.post to Slack", () => {
     expect(h.slackClient.posted.map((post) => post.limits)).toEqual([{ timeoutMs: 2000, retries: 1 }]);
   });
 
+  test("should report every channel as failed instead of throwing when the bot token cannot be decrypted", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlackWithUnreadableToken(h, orgId);
+
+    // Action
+    const result = await h.module.chatDeliveryService.post({
+      orgId,
+      integrationId: integration.id,
+      message: slackMessage,
+      channelIds: ["C1", "C2"]
+    });
+
+    // Assert
+    expect(result).toMatchObject({
+      integrationMissing: false,
+      channels: [
+        { channelId: "C1", delivered: false, failure: ChatPostFailure.Other },
+        { channelId: "C2", delivered: false, failure: ChatPostFailure.Other }
+      ]
+    });
+    expect(h.slackClient.posted).toHaveLength(0);
+  });
+
   test("should report another org's integration as missing and post nothing", async () => {
     // Setup
     const h = await build();
@@ -167,7 +203,7 @@ describe("ChatDeliveryService.post to Slack", () => {
     expect(h.slackClient.posted).toEqual([]);
   });
 
-  test("should refuse a Microsoft Teams message for a Slack integration and post nothing", async () => {
+  test("should report the integration missing and post nothing when a Microsoft Teams message names a Slack integration", async () => {
     // Setup
     const h = await build();
     const orgId = randomUUID();
@@ -183,8 +219,7 @@ describe("ChatDeliveryService.post to Slack", () => {
     });
 
     // Assert
-    await expect(result).rejects.toBeInstanceOf(RuleViolationError);
-    await expect(result).rejects.toThrow("is a Slack integration, not a Microsoft Teams integration");
+    await expect(result).resolves.toEqual({ integrationMissing: true });
     expect([h.slackClient.posted, h.microsoftTeamsClient.sent]).toEqual([[], []]);
   });
 });
@@ -236,6 +271,26 @@ describe("ChatDeliveryService.update", () => {
       failure: ChatPostFailure.Other,
       providerError: "message_not_found"
     });
+  });
+
+  test("should report an edit with an unreadable bot token as failed, without a provider error, instead of throwing", async () => {
+    // Setup
+    const h = await build();
+    const orgId = randomUUID();
+    const integration = await seedSlackWithUnreadableToken(h, orgId);
+
+    // Action
+    const result = await h.module.chatDeliveryService.update({
+      orgId,
+      integrationId: integration.id,
+      channelId: "C1",
+      messageId: "1700000001.000100",
+      message: slackMessage
+    });
+
+    // Assert
+    expect(result).toEqual({ integrationMissing: false, updated: false, failure: ChatPostFailure.Other });
+    expect(h.slackClient.updated).toHaveLength(0);
   });
 
   test("should report the integration missing for another org's integration and edit nothing", async () => {
