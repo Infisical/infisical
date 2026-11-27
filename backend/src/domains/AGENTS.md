@@ -29,6 +29,7 @@ src/domains/
 │   ├── in-app-notifications/
 │   ├── resource-auth/          # login for gateways, relays, KMIP servers and Agent Vault proxies
 │   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
+│   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── project-management/     # admin plane above products; no domain imports it
 │   └── org-management/         # org admin plane above User Accounts and Federation; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
@@ -44,7 +45,8 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 [pam](pam/pam/AGENTS.md), [agent-vault](agent-vault/agent-vault/AGENTS.md),
 [cert-manager](certificates/cert-manager/AGENTS.md), [kms-core](platform/kms-core/AGENTS.md),
 [events](platform/events/AGENTS.md), [audit-log](platform/audit-log/AGENTS.md), [instance-config-core](platform/instance-config-core/AGENTS.md), [code-signing](certificates/code-signing/AGENTS.md),
-[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md).
+[kms](kms/kms/AGENTS.md), [in-app-notifications](platform/in-app-notifications/AGENTS.md), [resource-auth](platform/resource-auth/AGENTS.md), [gateway](platform/gateway/AGENTS.md),
+[workflow-integrations](platform/workflow-integrations/AGENTS.md).
 
 `lib/` holds infrastructure every domain uses, one folder per concern. Each folder exports its public API from
 `index.ts` and keeps its test doubles in its own `testing/`:
