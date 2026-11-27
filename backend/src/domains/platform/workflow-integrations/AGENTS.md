@@ -32,7 +32,7 @@ Slack also offers approver DMs (Approvals is the one caller): `slackDirectMessag
 
 - **Posting never throws for a channel.** `post` tries every channel in order and returns each one's outcome
   (`delivered`, or a `ChatPostFailure` with the provider's own code in `providerError`), or `{ integrationMissing: true }`
-  when the id is not an integration of the org. A message for the other provider is a `RuleViolationError`. Callers that
+  when the id is not an integration of the org or of the message's provider. Callers that
   cannot wait (alert dispatch) pass `limits`, which also turns a rate limit into an immediate `RateLimited`.
 - **Ask for the DM scopes only when the instance's Slack app has a signing secret** (`slackInstallScopes`). Requesting
   a scope the Slack app lacks fails the install, and the signing secret is also what verifies clicks. An install
