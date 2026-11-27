@@ -2,9 +2,13 @@ import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
-import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import {
+  registerWorkflowIntegrationsRouter,
+  WorkflowIntegrationAuditEvent
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
 import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
@@ -23,6 +27,25 @@ import { registerV1Routes } from "./v1";
 import { registerV2Routes } from "./v2";
 import { registerV3Routes } from "./v3";
 import { registerV4Routes } from "./v4";
+
+// Every Workflow Integrations audit event on the audit catalog's type; a new event fails to compile until it is listed.
+const WORKFLOW_INTEGRATION_AUDIT_EVENTS: Record<WorkflowIntegrationAuditEvent, EventType> = {
+  [WorkflowIntegrationAuditEvent.AttemptCreateSlackIntegration]: EventType.ATTEMPT_CREATE_SLACK_INTEGRATION,
+  [WorkflowIntegrationAuditEvent.AttemptReinstallSlackIntegration]: EventType.ATTEMPT_REINSTALL_SLACK_INTEGRATION,
+  [WorkflowIntegrationAuditEvent.DeleteSlackIntegration]: EventType.DELETE_SLACK_INTEGRATION,
+  [WorkflowIntegrationAuditEvent.GetSlackIntegration]: EventType.GET_SLACK_INTEGRATION,
+  [WorkflowIntegrationAuditEvent.UpdateSlackIntegration]: EventType.UPDATE_SLACK_INTEGRATION,
+  [WorkflowIntegrationAuditEvent.CheckMicrosoftTeamsInstallationStatus]:
+    EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_CHECK_INSTALLATION_STATUS,
+  [WorkflowIntegrationAuditEvent.CreateMicrosoftTeamsIntegration]:
+    EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_CREATE,
+  [WorkflowIntegrationAuditEvent.DeleteMicrosoftTeamsIntegration]:
+    EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_DELETE,
+  [WorkflowIntegrationAuditEvent.GetMicrosoftTeamsIntegration]: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_GET,
+  [WorkflowIntegrationAuditEvent.GetMicrosoftTeamsTeams]: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_GET_TEAMS,
+  [WorkflowIntegrationAuditEvent.ListMicrosoftTeamsIntegrations]: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_LIST,
+  [WorkflowIntegrationAuditEvent.UpdateMicrosoftTeamsIntegration]: EventType.MICROSOFT_TEAMS_WORKFLOW_INTEGRATION_UPDATE
+};
 
 const histogram = monitorEventLoopDelay({ resolution: 20 });
 histogram.enable();
@@ -131,7 +154,15 @@ export const registerApiRoutes = async (
               workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
               slackIntegrationService: workflowIntegrations.slackIntegrationService,
               microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
-              siteUrl: getConfig().SITE_URL
+              siteUrl: getConfig().SITE_URL,
+              auditLog: {
+                record: (req, { orgId, type, metadata }) =>
+                  server.services.auditLog.createAuditLog({
+                    ...req.auditLogInfo,
+                    orgId: orgId ?? req.actor.orgId,
+                    event: { type: WORKFLOW_INTEGRATION_AUDIT_EVENTS[type], metadata }
+                  } as Parameters<typeof server.services.auditLog.createAuditLog>[0])
+              }
             });
           },
           { prefix: "/workflow-integrations" }
