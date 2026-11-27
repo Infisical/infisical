@@ -11,8 +11,8 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
-import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
+import { createSlackAppClient } from "@app/services/slack/slack-app-client";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 

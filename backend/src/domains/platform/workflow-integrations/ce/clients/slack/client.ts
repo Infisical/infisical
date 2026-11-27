@@ -10,6 +10,7 @@ import { TSlackMessage } from "../../models/chat-message";
 import {
   TChatPostLimits,
   TChatPostRefusal,
+  TSlackPostResult,
   TSlackAppCredentials,
   TSlackChannel,
   TSlackClient,
@@ -20,6 +21,16 @@ import { toChatPostRefusal } from "./errors";
 const SLACK_SCOPES = ["chat:write.public", "chat:write", "channels:read", "groups:read"];
 const CHANNEL_LIST_MAX_PAGES = 50;
 const CHANNEL_LIST_TIMEOUT_MS = 10 * 1000;
+
+// Without limits the SDK's defaults apply; with them a rate-limited call fails at once instead of waiting.
+const webClient = (botToken: string, limits?: TChatPostLimits) =>
+  limits
+    ? new WebClient(botToken, {
+        timeout: limits.timeoutMs,
+        retryConfig: { retries: limits.retries, maxRetryTime: limits.timeoutMs },
+        rejectRateLimitedCalls: true
+      })
+    : new WebClient(botToken);
 
 export class SlackClient implements TSlackClient {
   constructor(private readonly stateSecret: string) {}
@@ -98,20 +109,33 @@ export class SlackClient implements TSlackClient {
     channelId: string;
     message: TSlackMessage;
     limits?: TChatPostLimits;
-  }): Promise<TChatPostRefusal | null> {
-    const { limits } = input;
-    // Without limits the SDK's defaults apply; with them a rate-limited call fails at once instead of waiting.
-    const client = limits
-      ? new WebClient(input.botToken, {
-          timeout: limits.timeoutMs,
-          retryConfig: { retries: limits.retries, maxRetryTime: limits.timeoutMs },
-          rejectRateLimitedCalls: true
-        })
-      : new WebClient(input.botToken);
-
+  }): Promise<TSlackPostResult> {
+    const client = webClient(input.botToken, input.limits);
     try {
-      await client.chat.postMessage({
+      const posted = await client.chat.postMessage({
         channel: input.channelId,
+        text: input.message.text,
+        blocks: input.message.blocks as never,
+        attachments: input.message.attachments as never
+      });
+      return { posted: { channelId: posted.channel ?? input.channelId, messageId: posted.ts } };
+    } catch (err) {
+      return { refused: toChatPostRefusal(err) };
+    }
+  }
+
+  async updateMessage(input: {
+    botToken: string;
+    channelId: string;
+    messageId: string;
+    message: TSlackMessage;
+    limits?: TChatPostLimits;
+  }): Promise<TChatPostRefusal | null> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      await client.chat.update({
+        channel: input.channelId,
+        ts: input.messageId,
         text: input.message.text,
         blocks: input.message.blocks as never,
         attachments: input.message.attachments as never

@@ -34,12 +34,15 @@ export type {
   TChannelOutcome,
   TChatDeliveryService,
   TChatPostResult,
+  TChatUpdateResult,
+  TUpdateChatMessageInput,
   TPostChatMessageInput
 } from "./services/chat-delivery/service";
 export type {
   TBotRequest,
   TChatPostLimits,
   TChatPostRefusal,
+  TPostedMessage,
   TMicrosoftTeamsTeam,
   TSlackChannel
 } from "./services/dependencies";

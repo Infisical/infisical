@@ -1,3 +1,4 @@
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 
 import { alertMessageResolutionFactory } from "./alert-message-resolution-fns";
@@ -72,7 +73,7 @@ const setup = ({
       get: () => ({ messageResolver: { openingEvents: [], closingEvents: [], resolveTargets } }) as never
     },
     alertSlackMessageDAL: { findByTargets: vi.fn(async () => messages) as never, deleteById: deleteById as never },
-    slackIntegrationDAL: { findByIdWithWorkflowIntegrationDetails: vi.fn() },
+    chatDeliveryService: new FakeChatDeliveryService(),
     kmsDataKeyService: kmsDataKeyService as never
   });
   const resolve = () =>
