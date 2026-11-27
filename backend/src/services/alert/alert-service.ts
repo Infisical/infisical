@@ -4,6 +4,7 @@ import { z } from "zod";
 import { TableName, TAlertChannels, TAlerts, TAlertsInsert } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TSlackIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { Event as TAuditEvent, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -62,7 +63,10 @@ import {
 
 export type TAlertServiceFactoryDep = {
   alertDAL: TAlertDALFactory;
-  alertChannelDAL: Pick<TAlertChannelDALFactory, "findByAlertId" | "findByAlertIds" | "delete" | "create">;
+  alertChannelDAL: Pick<
+    TAlertChannelDALFactory,
+    "findByAlertId" | "findByAlertIds" | "delete" | "create" | "countAlertsByWorkflowIntegrationId"
+  >;
   alertChannelMembershipDAL: Pick<TAlertChannelMembershipDALFactory, "insertMany">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "findByChannelIds" | "insertMany">;
   alertChannelService: Pick<
@@ -79,6 +83,7 @@ export type TAlertServiceFactoryDep = {
   alertSlackMessageDAL: Pick<TAlertSlackMessageDALFactory, "detachFromAlerts">;
   alertProviderRegistry: TAlertProviderRegistry;
   alertHistoryDAL: Pick<TAlertHistoryDALFactory, "findLatestByAlertIds">;
+  slackIntegrationService: TSlackIntegrationService;
 };
 
 export type TAlertServiceFactory = ReturnType<typeof alertServiceFactory>;
@@ -146,7 +151,8 @@ export const alertServiceFactory = ({
   kmsDataKeyService,
   alertProviderRegistry,
   alertHistoryDAL,
-  alertSlackMessageDAL
+  alertSlackMessageDAL,
+  slackIntegrationService
 }: TAlertServiceFactoryDep) => {
   const $getProvider = (resourceType: string): IResourceAlertProvider => {
     const provider = alertProviderRegistry.get(resourceType);
@@ -1073,7 +1079,15 @@ export const alertServiceFactory = ({
       eventType: alert.eventType
     });
 
+  // For the Slack integration delete dialog: how many alerts would stop posting. The integration's read check (and its
+  // not-found message) comes from Workflow Integrations.
+  const countAlertsUsingSlackIntegration = async ({ actor, id }: { actor: TActorContext; id: string }) => {
+    await slackIntegrationService.assertCanRead({ actor, id });
+    return alertChannelDAL.countAlertsByWorkflowIntegrationId(id);
+  };
+
   return {
+    countAlertsUsingSlackIntegration,
     getTelemetryEvent,
     getAuditEvent,
     createAlert,

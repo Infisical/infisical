@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
+import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerOauthServerMetadataRouter } from "@app/domains/platform/oauth-server/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
@@ -141,6 +142,17 @@ export const registerApiRoutes = async (
             });
           },
           { prefix: "/notifications" }
+        );
+        await v1Server.register(
+          async (workflowIntegrationsServer: FastifyZodProvider) => {
+            await registerWorkflowIntegrationsRouter(workflowIntegrationsServer, {
+              workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
+              slackIntegrationService: domains.workflowIntegrations.slackIntegrationService,
+              microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
+              siteUrl: getConfig().SITE_URL
+            });
+          },
+          { prefix: "/workflow-integrations" }
         );
         await v1Server.register(registerV1EERoutes, { domains });
         await v1Server.register(registerV1Routes, { domains });
