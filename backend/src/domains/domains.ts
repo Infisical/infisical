@@ -43,6 +43,7 @@ import { UserAccountsModule } from "./platform/user-accounts/ce/module";
 import { UserAccountsEeModule } from "./platform/user-accounts/ee/module";
 import { UserFederationModule } from "./platform/user-federation/ce/module";
 import { UserFederationEeModule } from "./platform/user-federation/ee/module";
+import { WorkflowIntegrationsModule } from "./platform/workflow-integrations/ce/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -474,6 +475,18 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
+
+  const workflowIntegrations = new WorkflowIntegrationsModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    siteUrl: deps.envConfig.SITE_URL,
+    authSecret: deps.envConfig.AUTH_SECRET,
+    isCloud: deps.envConfig.isCloud,
+    isProductionMode: deps.envConfig.isProductionMode,
+    startLocalRefresh
+  });
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -645,6 +658,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     kmsCore,
     externalKms,
     instanceConfigCore,
+    workflowIntegrations,
     organizations,
     organizationsEe,
     orgManagement,
