@@ -28,6 +28,7 @@ import { InstanceFeature, LicenseModule, Meter, PlanFeature, productUsageCounter
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { WorkflowIntegrationsModule } from "./platform/workflow-integrations/ce/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -68,6 +69,8 @@ export type TDomainDeps = {
     | "DISABLE_AUDIT_LOG_GENERATION"
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
+    | "SITE_URL"
+    | "AUTH_SECRET"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -250,6 +253,18 @@ export const createDomains = async (deps: TDomainDeps) => {
     processEnv: { ...process.env }
   });
 
+  const workflowIntegrations = new WorkflowIntegrationsModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    siteUrl: deps.envConfig.SITE_URL,
+    authSecret: deps.envConfig.AUTH_SECRET,
+    isCloud: deps.envConfig.isCloud,
+    isProductionMode: deps.envConfig.isProductionMode,
+    startLocalRefresh
+  });
+
   // Products, built after the foundation so they can depend on any platform domain.
   const secrets = new SecretsModule({
     db: deps.db,
@@ -307,6 +322,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     kmsCore,
     externalKms,
     instanceConfigCore,
+    workflowIntegrations,
     organizations,
     projects,
     secrets,

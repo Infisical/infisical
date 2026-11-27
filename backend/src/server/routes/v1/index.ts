@@ -16,6 +16,7 @@ import {
 import { registerAccountRecoveryRouter } from "./account-recovery-router";
 import { registerAdminRouter } from "./admin-router";
 import { registerAlertRouter } from "./alert-router";
+import { registerAlertSlackIntegrationRouter } from "./alert-slack-integration-router";
 import { registerAnnouncementRouter } from "./announcement-router";
 import { APPROVAL_POLICY_REGISTER_ROUTER_MAP } from "./approval-policy-routers";
 import { registerAuthRoutes } from "./auth-router";
@@ -71,7 +72,6 @@ import { registerInstanceRouter } from "./instance-router";
 import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
-import { registerMicrosoftTeamsRouter } from "./microsoft-teams-router";
 import { registerOAuthRouter } from "./oauth-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
 import { registerOrgAdminRouter } from "./org-admin-router";
@@ -99,14 +99,12 @@ import { registerSecretSharingRouter } from "./secret-sharing-router";
 import { registerSecretTagRouter } from "./secret-tag-router";
 import { registerSignerMembershipRoutes } from "./signer-membership-routers";
 import { registerSignerRouter } from "./signer-routers";
-import { registerSlackRouter } from "./slack-router";
 import { registerSsoRouter } from "./sso-router";
 import { registerUserActionRouter } from "./user-action-router";
 import { registerUserActivationRouter } from "./user-activation-router";
 import { registerUserEngagementRouter } from "./user-engagement-router";
 import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
-import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
 
 export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(registerSsoRouter, { prefix: "/sso" });
@@ -159,14 +157,8 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(registerProjectFolderGrantRouter, { prefix: "/project-folder-grants" });
   await server.register(registerDeprecatedSecretFolderRouter, { prefix: "/folders" });
 
-  await server.register(
-    async (workflowIntegrationRouter) => {
-      await workflowIntegrationRouter.register(registerWorkflowIntegrationRouter);
-      await workflowIntegrationRouter.register(registerSlackRouter, { prefix: "/slack" });
-      await workflowIntegrationRouter.register(registerMicrosoftTeamsRouter, { prefix: "/microsoft-teams" });
-    },
-    { prefix: "/workflow-integrations" }
-  );
+  // Alerting's count, at the URL of the Workflow Integrations routes mounted in api-routes.ts.
+  await server.register(registerAlertSlackIntegrationRouter, { prefix: "/workflow-integrations/slack" });
 
   await server.register(registerGitHubAppRouter, { prefix: "/github-apps" });
 

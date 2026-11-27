@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
+import { registerWorkflowIntegrationsRouter } from "@app/domains/platform/workflow-integrations/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
@@ -30,6 +31,7 @@ type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
   billing: TDomains["billing"];
   inAppNotifications: TDomains["inAppNotifications"];
+  workflowIntegrations: TDomains["workflowIntegrations"];
   isApiRunModeEnabled: boolean;
 };
 
@@ -37,7 +39,7 @@ type TApiRoutesDeps = {
 // building the services behind them: route definitions alone decide the OpenAPI spec.
 export const registerApiRoutes = async (
   server: FastifyZodProvider,
-  { instanceConfigService, billing, inAppNotifications, isApiRunModeEnabled }: TApiRoutesDeps
+  { instanceConfigService, billing, inAppNotifications, workflowIntegrations, isApiRunModeEnabled }: TApiRoutesDeps
 ) => {
   server.route({
     method: "GET",
@@ -122,6 +124,17 @@ export const registerApiRoutes = async (
             await registerInAppNotificationsRouter(notificationsServer, inAppNotifications);
           },
           { prefix: "/notifications" }
+        );
+        await v1Server.register(
+          async (workflowIntegrationsServer: FastifyZodProvider) => {
+            await registerWorkflowIntegrationsRouter(workflowIntegrationsServer, {
+              workflowIntegrationService: workflowIntegrations.workflowIntegrationService,
+              slackIntegrationService: workflowIntegrations.slackIntegrationService,
+              microsoftTeamsIntegrationService: workflowIntegrations.microsoftTeamsIntegrationService,
+              siteUrl: getConfig().SITE_URL
+            });
+          },
+          { prefix: "/workflow-integrations" }
         );
         await v1Server.register(registerV1EERoutes);
         await v1Server.register(registerV1Routes);

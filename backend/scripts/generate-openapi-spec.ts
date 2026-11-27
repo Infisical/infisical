@@ -82,6 +82,7 @@ const run = async () => {
     instanceConfigService,
     billing: {} as never,
     inAppNotifications: {} as never,
+    workflowIntegrations: {} as never,
     isApiRunModeEnabled: true
   });
 
