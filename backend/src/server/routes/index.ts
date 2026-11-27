@@ -1103,7 +1103,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     alertProviderRegistry,
     alertHistoryDAL,
-    alertSlackMessageDAL
+    alertSlackMessageDAL,
+    slackIntegrationService: domains.workflowIntegrations.slackIntegrationService
   });
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     honeyTokenDAL,
@@ -1461,7 +1462,7 @@ export const registerRoutes = async (
     licenseService,
     usageMeteringService,
     kmsRootKeyService,
-    microsoftTeamsService,
+    microsoftTeamsIntegrationService: domains.workflowIntegrations.microsoftTeamsIntegrationService,
     invalidateCacheQueue,
     smtpService,
     oneTimeTokenService,
@@ -4784,6 +4785,7 @@ export const registerRoutes = async (
   signerAutoRenewalQueue.start();
   signerIssuanceService.start();
   await microsoftTeamsService.start();
+  await domains.workflowIntegrations.start();
   await eventBusService.init();
 
   const memberPermissionAuditService = memberPermissionAuditServiceFactory({
@@ -5007,6 +5009,10 @@ export const registerRoutes = async (
     const microsoftTeamsSyncJob = await microsoftTeamsService.initializeBackgroundSync();
     if (microsoftTeamsSyncJob) {
       cronJobs.push(microsoftTeamsSyncJob);
+    }
+    const workflowIntegrationsSyncJob = domains.workflowIntegrations.startBackgroundSync();
+    if (workflowIntegrationsSyncJob) {
+      cronJobs.push(workflowIntegrationsSyncJob);
     }
   }
 
