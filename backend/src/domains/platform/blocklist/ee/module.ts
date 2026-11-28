@@ -10,6 +10,7 @@ export type { TBlockMatch, TBlockSubject } from "./models/blocklist";
 export type { TBlocklistService } from "./services/blocklist/service";
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const INITIAL_LOAD_RETRY_MS = 30 * 1000;
 
 export type TBlocklistDeps = {
   licenseBlocklist: TLicenseServerBlocklist;
@@ -22,6 +23,8 @@ export type TBlocklistDeps = {
 export class BlocklistEeModule {
   readonly blocklistService: TBlocklistService;
 
+  private loaded = false;
+
   private constructor(private readonly deps: TBlocklistDeps) {
     this.blocklistService = new BlocklistService(new BlocklistCache(), deps.licenseBlocklist);
   }
@@ -31,19 +34,43 @@ export class BlocklistEeModule {
   static async create(deps: TBlocklistDeps): Promise<BlocklistEeModule> {
     const module = new BlocklistEeModule(deps);
     if (deps.isCloud) {
-      await module.blocklistService.refresh().catch((error: unknown) => {
-        logger.error(error, "blocklist: initial load from the License Server failed; starting with an empty list");
-      });
+      await module
+        .refresh()
+        .catch((error: unknown) =>
+          logger.error(error, "blocklist: initial load from the License Server failed; starting with an empty list")
+        );
     }
     return module;
   }
 
   startBackgroundSync(): TLocalRefreshHandle | undefined {
     if (!this.deps.isCloud) return undefined;
-    return this.deps.startLocalRefresh({
+    const sync = this.deps.startLocalRefresh({
       name: "cloud-blocklist-sync",
       intervalMs: REFRESH_INTERVAL_MS,
-      task: () => this.blocklistService.refresh()
+      task: () => this.refresh()
     });
+    if (this.loaded) return sync;
+
+    // A pod that booted without a list enforces nothing, so it retries quickly until the first load succeeds.
+    const retry: TLocalRefreshHandle = this.deps.startLocalRefresh({
+      name: "cloud-blocklist-initial-load",
+      intervalMs: INITIAL_LOAD_RETRY_MS,
+      task: async () => {
+        if (!this.loaded) await this.refresh();
+        retry.stop();
+      }
+    });
+    return {
+      stop: () => {
+        sync.stop();
+        retry.stop();
+      }
+    };
+  }
+
+  private async refresh(): Promise<void> {
+    await this.blocklistService.refresh();
+    this.loaded = true;
   }
 }
