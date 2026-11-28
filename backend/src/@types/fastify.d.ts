@@ -276,6 +276,9 @@ declare module "fastify" {
     // The route switches away from the token's org and checks the destination org's sign-in policy itself, so
     // the current org's policy doesn't apply.
     skipCurrentOrgSsoCheck?: boolean;
+    // The route lets a member of a blocklisted org leave it (load the account, list orgs, switch, log out), so
+    // only account blocks apply.
+    skipOrgBlocklistCheck?: boolean;
   }
 
   interface Session {

@@ -589,6 +589,17 @@ describe("LicenseServerClient.getBlocklist", () => {
     await expect(read).rejects.toThrow();
   });
 
+  test("should throw on a reply without entries, so the caller keeps its list", async () => {
+    // Setup
+    stubFetch(200, {});
+
+    // Action
+    const read = new LicenseServerClient(cloud()).getBlocklist();
+
+    // Assert
+    await expect(read).rejects.toThrow();
+  });
+
   test("should not ask a self-hosted license or an unconfigured instance for the blocklist", async () => {
     // Setup
     const fetchMock = stubFetch(200, { entries: [] });

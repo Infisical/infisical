@@ -108,8 +108,9 @@ export const injectActorContext = fp(async (server) => {
       throw new UnauthorizedError({ name: ssoRefusal.name, message: ssoRefusal.message });
     // Infisical Cloud's blocklist (empty elsewhere). Runs for org-less user sessions too, so a blocked user is
     // refused right after signing in.
+    const checkOrg = org && !req.routeOptions.config?.skipOrgBlocklistCheck;
     const block = server.services.blocklistService.findBlock({
-      orgIds: org ? [org.id, org.rootOrgId] : [],
+      orgIds: checkOrg ? [org.id, org.rootOrgId] : [],
       userId: principal.type === ActorType.USER ? principal.id : undefined,
       email: principal.type === ActorType.USER ? principal.email : null
     });

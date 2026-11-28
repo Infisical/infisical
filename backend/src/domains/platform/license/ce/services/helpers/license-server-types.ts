@@ -672,7 +672,8 @@ export const blocklistEntrySchema = z.object({
 });
 
 // Entries are parsed one at a time by the client, so a new entry type or one malformed row can't drop the whole list.
-export const blocklistResponseSchema = z.object({ entries: z.array(z.unknown()).default([]) }).passthrough();
+// entries has no default: a reply without it must fail the refresh, which keeps the last list, rather than lift every block.
+export const blocklistResponseSchema = z.object({ entries: z.array(z.unknown()) }).passthrough();
 
 export type TBlocklistEntry = {
   id: string;

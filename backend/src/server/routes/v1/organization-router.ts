@@ -95,7 +95,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
     method: "GET",
     url: "/accessible-with-sub-orgs",
     config: {
-      rateLimit: readLimit
+      rateLimit: readLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "listAccessibleOrganizationsWithSubOrgs",
