@@ -1,0 +1,91 @@
+import { TAdditionalPrivileges } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
+
+import { Privilege } from "../models/privilege";
+import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import { InMemoryGrantStore } from "./in-memory-grant-store";
+
+const ownedBy = (scope: TActorPrivilegeScope, row: TAdditionalPrivileges) =>
+  row.projectId === scope.projectId &&
+  (scope.actor.type === ActorType.IDENTITY ? row.actorIdentityId : row.actorUserId) === scope.actor.id;
+
+// PrivilegeStore over the in-memory grant rows, so privileges it writes show up in grants.
+export class InMemoryPrivilegeStore implements TPrivilegeStore {
+  // Secret access approval behind a privilege, standing in for the approval tables. Keyed by privilege id.
+  readonly approvals = new Map<string, TPrivilegeApprovalStatus>();
+
+  // Approval grants a delete revoked, standing in for approval_request_grants.
+  readonly revokedGrantIds: string[] = [];
+
+  constructor(private readonly grantStore: InMemoryGrantStore) {}
+
+  private get rows() {
+    return this.grantStore.rows.privileges;
+  }
+
+  private static restored(row: TAdditionalPrivileges | undefined) {
+    return row ? Privilege.restore(structuredClone(row)) : null;
+  }
+
+  async findById(id: string) {
+    return InMemoryPrivilegeStore.restored(this.rows.get(id));
+  }
+
+  async findByNameInProject({ projectId, name }: { projectId: string; name: string }) {
+    return InMemoryPrivilegeStore.restored(
+      [...this.rows.values()].find((row) => row.projectId === projectId && row.name === name)
+    );
+  }
+
+  async findForActor(
+    input: TActorPrivilegeScope & ({ id: string } | { name: string }) & { includeFolderGrants?: boolean }
+  ) {
+    return InMemoryPrivilegeStore.restored(
+      [...this.rows.values()].find(
+        (row) =>
+          ownedBy(input, row) &&
+          (input.includeFolderGrants || !row.folderId) &&
+          ("id" in input ? row.id === input.id : row.name === input.name)
+      )
+    );
+  }
+
+  async listForActor(scope: TActorPrivilegeScope) {
+    return [...this.rows.values()]
+      .filter((row) => ownedBy(scope, row) && !row.folderId)
+      .map((row) => Privilege.restore(structuredClone(row)));
+  }
+
+  async listForActorWithApprovalStatus(scope: TActorPrivilegeScope) {
+    return (await this.listForActor(scope)).map((privilege) => ({
+      privilege,
+      approval: this.approvals.get(privilege.id) ?? {
+        isLinkedToAccessApproval: false,
+        accessApprovalRequestId: null,
+        policyApproverUserIds: []
+      }
+    }));
+  }
+
+  async isLinkedToAccessApproval(id: string) {
+    return Boolean(this.rows.has(id) && this.approvals.get(id)?.isLinkedToAccessApproval);
+  }
+
+  async insert(privilege: Privilege) {
+    this.rows.set(privilege.id, structuredClone(privilege.toJSON()));
+    return Privilege.restore(structuredClone(privilege.toJSON()));
+  }
+
+  async save(privilege: Privilege) {
+    this.rows.set(privilege.id, { ...structuredClone(privilege.toJSON()), updatedAt: new Date() });
+    return Privilege.restore(structuredClone(this.rows.get(privilege.id)!));
+  }
+
+  async deleteById(id: string) {
+    const row = this.rows.get(id);
+    if (!row) return null;
+    this.rows.delete(id);
+    if (row.grantId) this.revokedGrantIds.push(row.grantId);
+    return Privilege.restore(structuredClone(row));
+  }
+}

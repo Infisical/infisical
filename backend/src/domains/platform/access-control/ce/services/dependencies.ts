@@ -150,6 +150,46 @@ export type TPrivilegeWriteStore = {
   deleteForActorsInProjects(input: { projectIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
 };
 
+// A user's or identity's additional privileges in one project. Folder grants live in the same table but are the
+// folder-permission service's, so none of these find, change or delete one.
+export type TActorPrivilegeScope = { projectId: string; actor: ActorRef };
+
+export type TPrivilegeApprovalStatus = {
+  isLinkedToAccessApproval: boolean;
+  accessApprovalRequestId: string | null;
+  policyApproverUserIds: string[];
+};
+
+export type TPrivilegeStore = {
+  // Any privilege, folder grants included: callers that only have the id need to tell whose it is.
+  findById(id: string, options?: TReadOptions): Promise<Privilege | null>;
+  // Any actor's privilege with the name in the project, folder grants included.
+  findByNameInProject(input: { projectId: string; name: string }, options?: TReadOptions): Promise<Privilege | null>;
+  // includeFolderGrants: a new privilege's name must not repeat any of the actor's privileges in the project.
+  findForActor(
+    input: TActorPrivilegeScope & ({ id: string } | { name: string }) & { includeFolderGrants?: boolean },
+    options?: TReadOptions
+  ): Promise<Privilege | null>;
+  listForActor(input: TActorPrivilegeScope, options?: TReadOptions): Promise<Privilege[]>;
+  // Declared exception: reads the secret access approval request and policy approvers behind each privilege, until
+  // Approvals exposes them.
+  listForActorWithApprovalStatus(
+    input: TActorPrivilegeScope,
+    options?: TReadOptions
+  ): Promise<{ privilege: Privilege; approval: TPrivilegeApprovalStatus }[]>;
+  isLinkedToAccessApproval(id: string, options?: TReadOptions): Promise<boolean>;
+  // Return the stored row, with the timestamps Postgres set.
+  insert(privilege: Privilege): Promise<Privilege>;
+  save(privilege: Privilege): Promise<Privilege>;
+  // Also revokes the approval grant behind it while active (the grantId foreign key only nulls itself).
+  deleteById(id: string): Promise<Privilege | null>;
+};
+
+export type TPrivilegeStores = {
+  privilegeStore: TPrivilegeStore;
+  locks: TStoreLocks;
+};
+
 export type TGroupMemberWriteStore = {
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;

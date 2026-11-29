@@ -12,12 +12,14 @@ import { GroupMembershipReadStore } from "./data-access/group-membership-read-st
 import { IdentityAttributeWriteStore } from "./data-access/identity-attribute-write-store";
 import { MembershipQueryStore } from "./data-access/membership-query-store";
 import { MembershipStore } from "./data-access/membership-store";
+import { PrivilegeStore } from "./data-access/privilege-store";
 import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
 import { RoleStore } from "./data-access/role-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
-import { TAccessControlStores } from "./services/dependencies";
+import { TAccessControlStores, TPrivilegeStores } from "./services/dependencies";
 import { GroupService, TGroupService } from "./services/groups/service";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
+import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
 import { RoleService, TRoleService } from "./services/roles/service";
 
 export * from "./models/actor-grants";
@@ -43,6 +45,8 @@ export type {
   TGroupMembershipView
 } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
+export type { TActorPrivilegeScope, TPrivilegeApprovalStatus } from "./services/dependencies";
+export type { TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
   TChangeMembershipRequest,
@@ -91,6 +95,8 @@ export class AccessControlModule {
 
   readonly membershipService: TMembershipService;
 
+  readonly privilegeService: TPrivilegeService;
+
   constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
     const connection = poolStoreConnection(db);
     const grantStore = new GrantStore(connection);
@@ -101,6 +107,13 @@ export class AccessControlModule {
     );
     this.roleService = new RoleService(grantStore, new RoleStore(connection));
     this.groupService = new GroupService(grantStore, new GroupMembershipReadStore(connection));
+    this.privilegeService = new PrivilegeService(
+      new PrivilegeStore(connection),
+      new TransactionRunner<TPrivilegeStores>(db, (trx, locks) => ({
+        privilegeStore: new PrivilegeStore(singleStoreConnection(trx)),
+        locks
+      }))
+    );
     this.membershipService = new MembershipService(
       new MembershipStore(connection),
       grantStore,

@@ -7,6 +7,7 @@ import { ActorGrantsService } from "../services/actor-grants/service";
 import { TAccessControlStores } from "../services/dependencies";
 import { GroupService } from "../services/groups/service";
 import { MembershipService } from "../services/memberships/service";
+import { PrivilegeService } from "../services/privileges/service";
 import { RoleService } from "../services/roles/service";
 import { InMemoryAccessControlLocks } from "./in-memory-access-control-locks";
 import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
@@ -16,6 +17,7 @@ import { InMemoryGroupMembershipReadStore } from "./in-memory-group-membership-r
 import { InMemoryIdentityAttributeWriteStore } from "./in-memory-identity-attribute-write-store";
 import { InMemoryMembershipQueryStore } from "./in-memory-membership-query-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
+import { InMemoryPrivilegeStore } from "./in-memory-privilege-store";
 import { InMemoryPrivilegeWriteStore } from "./in-memory-privilege-write-store";
 import { InMemoryRoleStore } from "./in-memory-role-store";
 
@@ -33,6 +35,7 @@ export const buildAccessControl = () => {
   const grantStore = new InMemoryGrantStore();
   const eventEmitterService = new FakeEventEmitterService();
   const privilegeWriteStore = new InMemoryPrivilegeWriteStore(grantStore);
+  const privilegeStore = new InMemoryPrivilegeStore(grantStore);
   const lockLog: InMemoryAccessControlLocks[] = [];
   const transactionRunner = new InMemoryTransactionRunner<TAccessControlStores>(
     {
@@ -75,8 +78,13 @@ export const buildAccessControl = () => {
       transactionRunner,
       eventEmitterService
     ),
+    privilegeService: new PrivilegeService(
+      privilegeStore,
+      new InMemoryTransactionRunner({ snapshot: () => null, restore: () => {} }, (locks) => ({ privilegeStore, locks }))
+    ),
     eventEmitterService,
     privilegeWriteStore,
+    privilegeStore,
     // For tests that open the transaction a within(tx) call joins.
     transactionRunner,
     // Locks each run took, newest last.
