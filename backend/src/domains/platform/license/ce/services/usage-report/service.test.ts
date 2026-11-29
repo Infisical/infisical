@@ -1,6 +1,7 @@
 import { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
 import { InstanceType } from "../../models/instance-entitlements";
 import { Meter } from "../../models/meter";
@@ -9,6 +10,7 @@ import { buildLicense, ROOT, SUB_ORG_ID } from "../../testing/build-license";
 import { FakeLicenseServer } from "../../testing/fake-license-server";
 import { FakeUsageCounter } from "../../testing/fake-usage-counter";
 import { enterprisePlan } from "../../testing/test-features";
+import { TUsageCounters } from "../dependencies";
 import { UsageQueues } from "../helpers/usage-queue";
 
 vi.mock("@app/lib/logger", () => ({
@@ -257,10 +259,9 @@ describe("LicenseModule", () => {
     ]);
   });
 
-  test("should refuse to start before the org directory and the usage counters are registered", async () => {
-    // Setup
+  const buildUnregisteredLicense = async () => {
     const licenseServer = new FakeLicenseServer();
-    const module = await LicenseModule.create({
+    return LicenseModule.create({
       keyStore: new InMemoryKeyStore(),
       queueService: new FakeQueue() as unknown as TDomainQueue,
       cronJob: { register: () => undefined },
@@ -269,11 +270,41 @@ describe("LicenseModule", () => {
       licensePolicyService: licenseServer,
       licenseServer
     });
+  };
+
+  test("should refuse to start before the org directory is registered", async () => {
+    // Setup
+    const module = await buildUnregisteredLicense();
+    module.registerUsageCounters({} as TUsageCounters);
 
     // Action
     const start = () => module.start();
 
     // Assert
     expect(start).toThrow("License's org directory was never registered");
+  });
+
+  test("should refuse to start before the usage counters are registered", async () => {
+    // Setup
+    const module = await buildUnregisteredLicense();
+    module.registerOrgDirectory(new FakeOrganizationsService());
+
+    // Action
+    const start = () => module.start();
+
+    // Assert
+    expect(start).toThrow("Usage counters were never registered");
+  });
+
+  test("should refuse a second org directory", async () => {
+    // Setup
+    const module = await buildUnregisteredLicense();
+    module.registerOrgDirectory(new FakeOrganizationsService());
+
+    // Action
+    const register = () => module.registerOrgDirectory(new FakeOrganizationsService());
+
+    // Assert
+    expect(register).toThrow("License's org directory was already registered");
   });
 });

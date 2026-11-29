@@ -125,7 +125,9 @@ rule about it shows up.
 - Constructors (service and module) only store references. No I/O, queries or client creation.
 - If a module needs to read something before it can answer (the instance license), give it a private
   constructor and `static async create(deps)` (`LicenseModule.create`). Never a holder that throws until
-  something fills it later.
+  something fills it later. The one exception is what a foundation needs from domains built after it: it takes
+  that through a register call `createDomains` makes once before returning (`LicenseModule.registerOrgDirectory`,
+  `registerUsageCounters`, `EventsModule.registerConsumer`), and its `start()` refuses to run until it happened.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
   gets its own method returning a handle that `routes/index.ts` stops on shutdown (`LicenseModule.startBackgroundSync`).
