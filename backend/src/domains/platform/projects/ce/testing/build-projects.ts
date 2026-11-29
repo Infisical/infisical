@@ -1,6 +1,7 @@
 import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { TProjectRoles } from "../models/standard-project-roles";
@@ -17,8 +18,13 @@ import { InMemoryProjectStore } from "./in-memory-project-store";
 // memberships, roles and privileges; `projectStore.add` writes projects.
 export const buildProjects = ({
   projectRoles = [],
-  onProjectAccess
-}: { projectRoles?: TProjectRoles[]; onProjectAccess?: TProjectAccessListener } = {}) => {
+  onProjectAccess,
+  licenseService = new FakeLicenseService()
+}: {
+  projectRoles?: TProjectRoles[];
+  onProjectAccess?: TProjectAccessListener;
+  licenseService?: FakeLicenseService;
+} = {}) => {
   const accessControl = buildAccessControl();
   const projectStore = new InMemoryProjectStore();
   const projectCache = new InMemoryProjectCache();
@@ -67,10 +73,13 @@ export const buildProjects = ({
     orgPermissionService,
     accessControl.membershipService,
     projectStore,
-    transactionRunner
+    transactionRunner,
+    projectPermissionService,
+    licenseService
   );
   return {
     ...accessControl,
+    licenseService,
     projectMembershipService,
     projectLifecycleStore,
     projectLifecycleService,

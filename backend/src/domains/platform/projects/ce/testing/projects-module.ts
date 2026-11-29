@@ -3,6 +3,7 @@ import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-k
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 import { TProjectRoles } from "../models/standard-project-roles";
@@ -24,6 +25,7 @@ export const buildProjectsModule = (
     ...accessControl,
     eventEmitterService,
     orgPermissionService: organizations.orgPermissionService,
+    licenseService: new FakeLicenseService(),
     projectRoles,
     cacheMarkerTtlSeconds: 0
   });

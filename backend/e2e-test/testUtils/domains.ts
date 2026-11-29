@@ -43,6 +43,7 @@ export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
     membershipService: accessControl.membershipService,
     eventEmitterService: new FakeEventEmitterService(),
     orgPermissionService: organizations.orgPermissionService,
+    licenseService: new FakeLicenseService(),
     projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
     cacheMarkerTtlSeconds: 0
   });

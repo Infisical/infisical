@@ -10,6 +10,7 @@ import {
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { ProjectCache } from "./data-access/project-cache";
@@ -54,7 +55,18 @@ export type {
   TProjectLifecycleService,
   TProjectLifecycleTransaction
 } from "./services/project-lifecycle/service";
-export type { TGrantAdminAccessResult, TProjectMembershipService } from "./services/project-membership/service";
+export { ProjectMemberKind, ProjectMemberRules } from "./models/project-member-rules";
+export type {
+  TAuthorizeProjectMemberAddInput,
+  TAuthorizeProjectMemberRemovalInput,
+  TAuthorizeProjectMemberUpdateInput,
+  TGrantAdminAccessResult,
+  TProjectMemberAddition,
+  TProjectMemberChange,
+  TProjectMemberRemoval,
+  TProjectMembershipService,
+  TProjectMembershipTransaction
+} from "./services/project-membership/service";
 export type { TProjectsTransaction } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
 export type {
@@ -78,6 +90,7 @@ export type TProjectsDeps = {
   membershipService: TMembershipService;
   eventEmitterService: TEventEmitterService;
   orgPermissionService: TOrgPermissionService;
+  licenseService: Pick<TLicenseService, "getPlan">;
   // Only for products whose roles differ from the standard ones.
   projectRoles: TProjectRoles[];
   // Seconds a cached project is served unchecked. 0 checks on every read (tests).
@@ -105,6 +118,7 @@ export class ProjectsModule {
     membershipService,
     eventEmitterService,
     orgPermissionService,
+    licenseService,
     projectRoles,
     cacheMarkerTtlSeconds,
     onProjectAccess
@@ -145,7 +159,9 @@ export class ProjectsModule {
       orgPermissionService,
       membershipService,
       projectStore,
-      transactionRunner
+      transactionRunner,
+      this.projectPermissionService,
+      licenseService
     );
   }
 }
