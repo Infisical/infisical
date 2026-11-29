@@ -852,7 +852,7 @@ export const userServiceFactory = ({
 
     // Orgs first, one tx each. If one fails the account sticks around so a retry can finish the job.
     for await (const org of lastMemberOrgs) {
-      await orgDeletionService.deleteOrganization(org.id, undefined, async (tx) => {
+      await orgDeletionService.deleteOrganization(org.id, async (tx) => {
         if (tx) await orgDAL.lockOrgTreeAccessForDeletion(org.id, tx);
         const lastMemberOrgsNow = await orgDAL.findOrgsWhereUserIsLastMember(userId, tx);
         if (!lastMemberOrgsNow.some((orgNow) => orgNow.id === org.id)) {

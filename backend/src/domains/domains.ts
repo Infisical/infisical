@@ -68,6 +68,7 @@ export type TDomainDeps = {
     | "DISABLE_AUDIT_LOG_GENERATION"
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
+    | "JWT_REFRESH_LIFETIME"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -219,6 +220,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     groupService: accessControl.groupService,
     membershipService: accessControl.membershipService,
     licenseService: license.licenseService,
+    eventEmitterService: events.eventEmitterService,
+    defaultUserTokenExpiration: deps.envConfig.JWT_REFRESH_LIFETIME,
     actorOrgCacheTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
   const { organizationsService } = organizations;

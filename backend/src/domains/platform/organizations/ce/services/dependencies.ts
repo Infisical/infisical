@@ -1,6 +1,10 @@
+import { TOrganizations } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+
+import { IncidentContact } from "../models/incident-contact";
+import { NewOrganization } from "../models/new-organization";
 
 // projectId is null when the identity is org-owned.
 export type TIdentityOwnership = { orgId: string; projectId: string | null; count: number };
@@ -15,6 +19,25 @@ export type TListRootOrganizationsQuery = { search?: string; limit: number; offs
 
 export type TOrganizationPage = { organizations: TOrganization[]; totalCount: number };
 
+// The full org row, columns other domains own included (see ../../AGENTS.md). orgAuthMethod is "saml" or "oidc" when
+// that SSO config is active, else "".
+export type TOrganizationRow = TOrganizations;
+export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };
+
+// A root org the user holds a direct membership in, with that membership's role and status.
+export type TUserOrganization = TOrganizationWithAuthMethod & {
+  userRole: string;
+  userStatus: string | null;
+  userJoinedAt: Date;
+};
+
+export type TSubOrganizationSummary = { id: string; name: string; slug: string; userJoinedAt: Date | null };
+
+export type TOrganizationWithSubOrgs = TOrganizationWithAuthMethod & {
+  userJoinedAt: Date | null;
+  subOrganizations: TSubOrganizationSummary[];
+};
+
 export type TOrganizationStore = {
   findRootOrgId(orgId: string, options?: TReadOptions): Promise<string | null>;
   findById(orgId: string, options?: TReadOptions): Promise<TOrganization | null>;
@@ -25,6 +48,39 @@ export type TOrganizationStore = {
   listAllOrgNames(options?: TReadOptions): Promise<TOrganizationName[]>;
   // Ordered by name.
   listRootOrganizations(query: TListRootOrganizationsQuery, options?: TReadOptions): Promise<TOrganizationPage>;
+  // Root orgs only: a sub-org id gives null.
+  findRootWithAuthMethod(orgId: string, options?: TReadOptions): Promise<TOrganizationWithAuthMethod | null>;
+  findSubOrg(rootOrgId: string, subOrgId: string, options?: TReadOptions): Promise<TOrganizationRow | null>;
+  // The org's newest PAM project. Reads projects, which Projects will own.
+  findLatestPamProjectId(orgId: string, options?: TReadOptions): Promise<string | null>;
+  // One row per role of each direct root org membership, invitations included.
+  listUserOrganizations(userId: string, options?: TReadOptions): Promise<TUserOrganization[]>;
+  // Root orgs the user is a direct member of, each with the sub-orgs it reaches directly or through a group.
+  listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
+  // Root orgs the user created and still holds an accepted, active membership in.
+  countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
+  insert(organization: NewOrganization): Promise<TOrganizationRow>;
+  // Null when the org doesn't exist.
+  deleteById(orgId: string): Promise<TOrganizationRow | null>;
+  // Only when the org is still on the old privilege system; null otherwise.
+  markPrivilegeSystemUpgraded(
+    orgId: string,
+    { initiatedByUsername, at }: { initiatedByUsername: string; at: Date }
+  ): Promise<TOrganizationRow | null>;
+};
+
+export type TIncidentContactStore = {
+  listByOrg(orgId: string, options?: TReadOptions): Promise<IncidentContact[]>;
+  findByEmail(orgId: string, email: string, options?: TReadOptions): Promise<IncidentContact | null>;
+  insert(contact: IncidentContact): Promise<IncidentContact>;
+  // Null when the org has no contact with that id.
+  deleteById(orgId: string, id: string): Promise<IncidentContact | null>;
+};
+
+// Frozen keys a legacy writer may still take; see data-access/organization-locks.ts.
+export type TOrganizationLocks = {
+  // Tried, not waited on: false when another transaction holds it.
+  tryLockOrganizationCreation(userId: string): Promise<boolean>;
 };
 
 // Per process and short-lived, for actors the org's sign-in policy never applies to.
@@ -41,5 +97,6 @@ export type TBillableActorStore = {
 export type TOrganizationsStores = {
   organizationStore: TOrganizationStore;
   billableActorStore: TBillableActorStore;
+  organizationLocks: TOrganizationLocks;
   locks: TStoreLocks;
 };

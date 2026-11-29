@@ -133,7 +133,7 @@ export const registerApiRoutes = async (
     await server.register(
       async (v2Server) => {
         await v2Server.register(registerV2EERoutes);
-        await v2Server.register(registerV2Routes);
+        await v2Server.register(registerV2Routes, { domains });
       },
       { prefix: "/api/v2" }
     );

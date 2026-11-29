@@ -84,6 +84,9 @@ export class OrgMemberRules {
 
   static readonly builtInRoles = BUILT_IN_ORG_ROLES;
 
+  // What an org's creator holds.
+  static readonly creatorRole = OrgMembershipRole.Admin;
+
   static isBuiltInRole(slug: string): boolean {
     return BUILT_IN_ORG_ROLES.includes(slug);
   }

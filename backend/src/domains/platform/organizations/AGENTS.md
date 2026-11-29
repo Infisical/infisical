@@ -43,7 +43,20 @@ What every request and every domain needs about orgs.
     callers and the callbacks move with them.
   - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
     they return user profiles, which User Accounts will compose.
-- **Router:** `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
+- **Org create and delete join the orchestrator's transaction.** `organizationsService.within(sealKnexTransaction(trx))`
+  `.createOrganization` inserts the org and its creator's admin membership (through Access Control) and enforces the
+  one-org-per-creator limit under the frozen `PgSqlLock.CreateOrganization` key (`data-access/organization-locks.ts`),
+  tried rather than waited on; legacy `orgService.createOrganization` keeps the transaction because the product
+  bootstraps (Cert Manager, PAM, Secret Scanning) run in it. `.deleteOrganization` deletes the row and emits
+  `OrganizationModifiedEventV1` (defined here, frozen) in the same transaction; legacy `orgDeletionService` runs the
+  other domains' cleanup first and keeps the transaction for the user-deletion path's last-member check. Seat sync,
+  usage events and the new session after a delete wait for commit and stay with the caller.
+- **The org's own reads and settings:** `orgDetailsService` (the request's org with its PAM project, the user's org
+  lists, the privilege-system upgrade) and `incidentContactsService`. Each write is one statement, so no transaction.
+- **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
+  `/:organizationId`, the incident contacts under `/:organizationId/incidentContactOrg`,
+  `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`; the response schemas
+  live in `router/organization-schemas.ts`. `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
   under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
   `detachGroupFromOrg` runs legacy cleanup in its transaction. Audit events go through the `auditLog` router dep
   (`OrganizationsAuditEvent`), mapped onto the catalog in `server/routes/v1/index.ts`.
@@ -51,8 +64,10 @@ What every request and every domain needs about orgs.
   counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to
   `license.registerUsageCounters`. They move to User Accounts and Machine Identities when those own users and identities.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
-  `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's service
-  once it exists.
+  `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs` for an org's
+  `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
+  those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
+  domain's service once it exists.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.

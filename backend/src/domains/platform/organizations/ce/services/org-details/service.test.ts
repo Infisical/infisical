@@ -1,0 +1,184 @@
+import { randomUUID } from "node:crypto";
+
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+
+import { actorContext, actorOrg, userPrincipal } from "../../testing/actor-context-fixture";
+import { buildOrganizations } from "../../testing/build-organizations";
+
+const arrange = async ({
+  role = OrgMembershipRole.Admin,
+  newPrivilegeSystem = true
+}: { role?: string; newPrivilegeSystem?: boolean } = {}) => {
+  const accessControl = buildAccessControl();
+  const { organizationStore, orgDetailsService } = buildOrganizations(accessControl);
+  const root = actorOrg({ shouldUseNewPrivilegeSystem: newPrivilegeSystem });
+  const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
+  organizationStore.add(root);
+  organizationStore.add(subOrg);
+  const principal = userPrincipal({ username: "ada@acme.com" });
+  for (const orgId of [root.id, subOrg.id]) {
+    // eslint-disable-next-line no-await-in-loop
+    await accessControl.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId: principal.id },
+      roles: [{ role }]
+    });
+  }
+  return {
+    service: orgDetailsService,
+    organizationStore,
+    root,
+    subOrg,
+    principal,
+    inRoot: () => actorContext({ principal, org: root }),
+    inSubOrg: () => actorContext({ principal, org: subOrg })
+  };
+};
+
+describe("OrgDetailsService.getOrganization", () => {
+  test("should give the root org with the instance's session lifetime and its newest PAM project", async () => {
+    // Setup
+    const { service, organizationStore, root, inRoot } = await arrange();
+    const pamProjectId = randomUUID();
+    organizationStore.pamProjects.set(root.id, pamProjectId);
+
+    // Action
+    const organization = await service.getOrganization({ actor: inRoot(), orgId: root.id });
+
+    // Assert
+    expect(organization).toMatchObject({ id: root.id, userTokenExpiration: "90d", pamProjectId });
+  });
+
+  test("should give the sub-org when the actor is in one", async () => {
+    // Setup
+    const { service, subOrg, inSubOrg } = await arrange();
+
+    // Action
+    const organization = await service.getOrganization({ actor: inSubOrg(), orgId: subOrg.id });
+
+    // Assert
+    expect(organization).toMatchObject({ id: subOrg.id, pamProjectId: null });
+  });
+
+  test("should refuse a non-member", async () => {
+    // Setup
+    const { service, root } = await arrange();
+    const stranger = actorContext({ principal: userPrincipal(), org: root });
+
+    // Action
+    const result = service.getOrganization({ actor: stranger, orgId: root.id });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
+});
+
+describe("OrgDetailsService.listUserOrganizations", () => {
+  test("should leave out orgs the user is only invited to", async () => {
+    // Setup
+    const { service, organizationStore, root, principal } = await arrange();
+    const invitedTo = actorOrg();
+    organizationStore.add(invitedTo);
+    organizationStore.addUserMembership({
+      orgId: root.id,
+      userId: principal.id,
+      role: OrgMembershipRole.Admin,
+      status: OrgMembershipStatus.Accepted,
+      joinedAt: new Date()
+    });
+    organizationStore.addUserMembership({
+      orgId: invitedTo.id,
+      userId: principal.id,
+      role: OrgMembershipRole.Member,
+      status: OrgMembershipStatus.Invited,
+      joinedAt: new Date()
+    });
+
+    // Action
+    const organizations = await service.listUserOrganizations(principal.id);
+
+    // Assert
+    expect(organizations.map((organization) => [organization.id, organization.userRole])).toEqual([
+      [root.id, OrgMembershipRole.Admin]
+    ]);
+  });
+});
+
+describe("OrgDetailsService.upgradePrivilegeSystem", () => {
+  test("should switch the org to the new privilege system and record who did it", async () => {
+    // Setup
+    const { service, root, inRoot } = await arrange({ newPrivilegeSystem: false });
+
+    // Action
+    const organization = await service.upgradePrivilegeSystem({ actor: inRoot(), orgId: root.id });
+
+    // Assert
+    expect(organization).toMatchObject({
+      id: root.id,
+      shouldUseNewPrivilegeSystem: true,
+      privilegeUpgradeInitiatedByUsername: "ada@acme.com"
+    });
+    expect(organization.privilegeUpgradeInitiatedAt).toBeInstanceOf(Date);
+  });
+
+  test("should refuse an org already on the new privilege system", async () => {
+    // Setup
+    const { service, root, inRoot } = await arrange({ newPrivilegeSystem: true });
+
+    // Action
+    const result = service.upgradePrivilegeSystem({ actor: inRoot(), orgId: root.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(new RuleViolationError({ message: "Privilege system already upgraded" }));
+  });
+
+  test("should refuse anyone but an admin and change nothing", async () => {
+    // Setup
+    const { service, organizationStore, root, inRoot } = await arrange({
+      role: OrgMembershipRole.Member,
+      newPrivilegeSystem: false
+    });
+
+    // Action
+    const result = service.upgradePrivilegeSystem({ actor: inRoot(), orgId: root.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new PermissionDeniedError({
+        message: "Insufficient privileges - only the organization admin can upgrade the privilege system."
+      })
+    );
+    expect((await organizationStore.findRootWithAuthMethod(root.id))?.shouldUseNewPrivilegeSystem).toBe(false);
+  });
+
+  test("should refuse from a sub-org", async () => {
+    // Setup
+    const { service, subOrg, inSubOrg } = await arrange({ newPrivilegeSystem: false });
+
+    // Action
+    const result = service.upgradePrivilegeSystem({ actor: inSubOrg(), orgId: subOrg.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new PermissionDeniedError({ message: "Child organization cannot do this operation" })
+    );
+  });
+});
+
+describe("OrgDetailsService errors", () => {
+  test("should answer a root org missing from the store as not found", async () => {
+    // Setup
+    const { service, organizationStore, root, inRoot } = await arrange();
+    await organizationStore.deleteById(root.id);
+    organizationStore.add({ ...root, rootOrgId: randomUUID() });
+
+    // Action
+    const result = service.getOrganization({ actor: inRoot(), orgId: root.id });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+  });
+});

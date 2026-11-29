@@ -1,12 +1,32 @@
+import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { ActorRef, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
+import { EventModificationType, TEventEmitterTransaction } from "@app/domains/platform/events/ce/module";
 
-import { TOrganizationsStores } from "../dependencies";
+import { NewOrganization } from "../../models/new-organization";
+import { OrgMemberRules } from "../../models/org-member-rules";
+import { TOrganizationRow, TOrganizationsStores } from "../dependencies";
+import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
-// Locks the count until the caller's tx ends and reads on that tx (primary), so concurrent writers on the same
-// limit queue up and see each other's rows.
+export type TCreateOrganizationInput = {
+  name: string;
+  // Becomes the org's admin. Orgs created from the admin console have none; their admins are invited afterwards.
+  creatorUserId?: string;
+  // A user may create one root org they still belong to (cloud signup spam). Needs creatorUserId.
+  limitToOneOrgPerCreator?: boolean;
+};
+
+// Writes on the caller's transaction (primary), so concurrent writers on the same limit queue up and see each other's
+// rows. No network, no cache: what has to wait for commit (seat sync, usage events, new sessions) is the caller's.
 export type TOrganizationsTransaction = {
   // Counts the root org's tree for any org in it; null orgId = whole instance. Null when the org doesn't exist.
   lockAndCountBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number } | null>;
+  // The org and its creator's admin membership, committed together with whatever else the caller writes.
+  createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationRow>;
+  // Cascades the org's rows and emits OrganizationModifiedEventV1 in the same transaction, so License hears about it
+  // even if the pod dies right after commit.
+  deleteOrganization(orgId: string): Promise<TOrganizationRow>;
 };
 
 const CountLocks = {
@@ -14,7 +34,11 @@ const CountLocks = {
 };
 
 export class OrganizationsTransaction implements TOrganizationsTransaction {
-  constructor(private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>) {}
+  constructor(
+    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>,
+    private readonly memberships: TMembershipsTransaction,
+    private readonly events: TEventEmitterTransaction
+  ) {}
 
   lockAndCountBillableOrgActors(orgId: string | null) {
     return this.transactionRunner.run(async ({ stores }) => {
@@ -22,6 +46,55 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
       if (orgId !== null && rootOrgId === null) return null;
       await stores.locks.acquire(CountLocks.billableActors(rootOrgId));
       return stores.billableActorStore.countBillableOrgActors(rootOrgId);
+    });
+  }
+
+  createOrganization({ name, creatorUserId, limitToOneOrgPerCreator }: TCreateOrganizationInput) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      if (limitToOneOrgPerCreator && creatorUserId) {
+        // Tried rather than waited on, so the loser answers at once instead of holding a pool connection until the
+        // winner commits.
+        if (!(await stores.organizationLocks.tryLockOrganizationCreation(creatorUserId))) {
+          throw new StateConflictError({
+            message: "Another organization is already being created for your account. Try again in a moment."
+          });
+        }
+        if ((await stores.organizationStore.countJoinedRootOrgsCreatedBy(creatorUserId)) > 0) {
+          throw new StateConflictError({
+            message:
+              "You have already created an organization. Ask an administrator of an existing organization to invite you."
+          });
+        }
+      }
+
+      const organization = await stores.organizationStore.insert(
+        NewOrganization.create({ name, createdByUserId: creatorUserId ?? null })
+      );
+      if (creatorUserId) {
+        await this.memberships.addMembers({
+          scope: { scope: AccessScope.Organization, orgId: organization.id },
+          actors: [ActorRef.user(creatorUserId)],
+          roles: [{ role: OrgMemberRules.creatorRole, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: OrgMembershipStatus.Accepted
+        });
+      }
+      return organization;
+    });
+  }
+
+  deleteOrganization(orgId: string) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const deleted = await stores.organizationStore.deleteById(orgId);
+      if (!deleted) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
+      await this.events.emit([
+        OrganizationModifiedEventV1.build({
+          organizationId: deleted.id,
+          rootOrgId: deleted.rootOrgId ?? null,
+          modificationType: EventModificationType.Deleted
+        })
+      ]);
+      return deleted;
     });
   }
 }

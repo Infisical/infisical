@@ -56,6 +56,12 @@ export class FakeOrganizationsService implements TOrganizationsService {
       if (orgId === null) return this.countBillableOrgActors(null);
       const rootOrgId = await this.findRootOrgId(orgId);
       return rootOrgId ? this.countBillableOrgActors(rootOrgId) : null;
+    },
+    createOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not create organizations");
+    },
+    deleteOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not delete organizations");
     }
   });
 }

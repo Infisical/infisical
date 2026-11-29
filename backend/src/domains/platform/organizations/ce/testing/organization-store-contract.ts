@@ -1,0 +1,232 @@
+import { randomUUID } from "node:crypto";
+
+import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+
+import { IncidentContact } from "../models/incident-contact";
+import { NewOrganization } from "../models/new-organization";
+import { TIncidentContactStore, TOrganizationStore } from "../services/dependencies";
+import { actorOrg } from "./actor-context-fixture";
+import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store";
+import { InMemoryOrganizationStore } from "./in-memory-organization-store";
+
+export type TNewOrgInput = { rootOrgId?: string; shouldUseNewPrivilegeSystem?: boolean };
+
+export type TUserMembershipInput = {
+  orgId: string;
+  userId: string;
+  role?: string;
+  status?: OrgMembershipStatus;
+  isActive?: boolean;
+};
+
+// Users, memberships and projects aren't owned by these stores, so each backend creates its own.
+export type TOrganizationStoreFixture = {
+  organizationStore: TOrganizationStore;
+  incidentContactStore: TIncidentContactStore;
+  newOrg: (input?: TNewOrgInput) => Promise<string>;
+  newUser: () => Promise<string>;
+  addUserMembership: (input: TUserMembershipInput) => Promise<void>;
+  addPamProject: (orgId: string) => Promise<string>;
+};
+
+export const inMemoryOrganizationStoreFixture = async (): Promise<TOrganizationStoreFixture> => {
+  const organizationStore = new InMemoryOrganizationStore();
+  return {
+    organizationStore,
+    incidentContactStore: new InMemoryIncidentContactStore(),
+    newOrg: async ({ rootOrgId, shouldUseNewPrivilegeSystem = true } = {}) => {
+      const org = actorOrg({
+        shouldUseNewPrivilegeSystem,
+        ...(rootOrgId ? { rootOrgId, parentOrgId: rootOrgId } : {})
+      });
+      organizationStore.add(org);
+      return org.id;
+    },
+    newUser: async () => randomUUID(),
+    addUserMembership: async ({
+      orgId,
+      userId,
+      role = OrgMembershipRole.Member,
+      status = OrgMembershipStatus.Accepted,
+      isActive = true
+    }) => organizationStore.addUserMembership({ orgId, userId, role, status, isActive, joinedAt: new Date() }),
+    addPamProject: async (orgId) => {
+      const projectId = randomUUID();
+      organizationStore.pamProjects.set(orgId, projectId);
+      return projectId;
+    }
+  };
+};
+
+export const describeOrganizationStoreContract = (name: string, setup: () => Promise<TOrganizationStoreFixture>) => {
+  describe(`OrganizationStore contract: ${name}`, () => {
+    test("should insert a root org that can be read back and then deleted once", async () => {
+      // Setup
+      const { organizationStore, newUser } = await setup();
+      const creatorUserId = await newUser();
+
+      // Action
+      const inserted = await organizationStore.insert(
+        NewOrganization.create({ name: "Acme", createdByUserId: creatorUserId })
+      );
+
+      // Assert
+      expect(inserted).toMatchObject({
+        name: "Acme",
+        createdByUserId: creatorUserId,
+        orgWideSecretValueTrackingEnabled: true
+      });
+      expect(await organizationStore.findRootWithAuthMethod(inserted.id)).toMatchObject({
+        id: inserted.id,
+        orgAuthMethod: ""
+      });
+      expect((await organizationStore.deleteById(inserted.id))?.id).toBe(inserted.id);
+      expect(await organizationStore.deleteById(inserted.id)).toBeNull();
+      expect(await organizationStore.findById(inserted.id)).toBeNull();
+    });
+
+    test("should read a sub-org only under its own root, and not as a root", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+      const otherRoot = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+
+      // Action
+      const underRoot = await organizationStore.findSubOrg(root, subOrg);
+      const underOther = await organizationStore.findSubOrg(otherRoot, subOrg);
+      const asRoot = await organizationStore.findRootWithAuthMethod(subOrg);
+
+      // Assert
+      expect(underRoot?.id).toBe(subOrg);
+      expect(underOther).toBeNull();
+      expect(asRoot).toBeNull();
+    });
+
+    test("should upgrade the privilege system only once", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const orgId = await newOrg({ shouldUseNewPrivilegeSystem: false });
+      const at = new Date();
+
+      // Action
+      const first = await organizationStore.markPrivilegeSystemUpgraded(orgId, { initiatedByUsername: "ada", at });
+      const second = await organizationStore.markPrivilegeSystemUpgraded(orgId, { initiatedByUsername: "bob", at });
+
+      // Assert
+      expect(first).toMatchObject({ shouldUseNewPrivilegeSystem: true, privilegeUpgradeInitiatedByUsername: "ada" });
+      expect(second).toBeNull();
+    });
+
+    test("should count only created root orgs the creator still actively belongs to", async () => {
+      // Setup
+      const { organizationStore, newUser, addUserMembership } = await setup();
+      const creatorUserId = await newUser();
+      const kept = await organizationStore.insert(
+        NewOrganization.create({ name: "Kept", createdByUserId: creatorUserId })
+      );
+      const left = await organizationStore.insert(
+        NewOrganization.create({ name: "Left", createdByUserId: creatorUserId })
+      );
+      const invited = await organizationStore.insert(
+        NewOrganization.create({ name: "Invited", createdByUserId: creatorUserId })
+      );
+      await addUserMembership({ orgId: kept.id, userId: creatorUserId });
+      await addUserMembership({ orgId: left.id, userId: creatorUserId, isActive: false });
+      await addUserMembership({ orgId: invited.id, userId: creatorUserId, status: OrgMembershipStatus.Invited });
+
+      // Action
+      const count = await organizationStore.countJoinedRootOrgsCreatedBy(creatorUserId);
+
+      // Assert
+      expect(count).toBe(1);
+    });
+
+    test("should list a user's root orgs with role and status, invitations included, sub-orgs left out", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const root = await newOrg();
+      const invitedTo = await newOrg();
+      const subOrg = await newOrg({ rootOrgId: root });
+      await addUserMembership({ orgId: root, userId, role: OrgMembershipRole.Admin });
+      await addUserMembership({ orgId: invitedTo, userId, status: OrgMembershipStatus.Invited });
+      await addUserMembership({ orgId: subOrg, userId });
+
+      // Action
+      const organizations = await organizationStore.listUserOrganizations(userId);
+
+      // Assert
+      expect(
+        organizations
+          .map((org) => [org.id, org.userRole, org.userStatus])
+          .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      ).toEqual(
+        [
+          [root, OrgMembershipRole.Admin, OrgMembershipStatus.Accepted],
+          [invitedTo, OrgMembershipRole.Member, OrgMembershipStatus.Invited]
+        ].sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+      );
+    });
+
+    test("should list each root org with the sub-orgs the user belongs to directly", async () => {
+      // Setup
+      const { organizationStore, newOrg, newUser, addUserMembership } = await setup();
+      const userId = await newUser();
+      const root = await newOrg();
+      const joined = await newOrg({ rootOrgId: root });
+      await newOrg({ rootOrgId: root });
+      await addUserMembership({ orgId: root, userId });
+      await addUserMembership({ orgId: joined, userId });
+
+      // Action
+      const organizations = await organizationStore.listUserOrganizationsWithSubOrgs(userId);
+
+      // Assert
+      expect(organizations.map((org) => [org.id, org.subOrganizations.map((subOrg) => subOrg.id)])).toEqual([
+        [root, [joined]]
+      ]);
+    });
+
+    test("should find the org's PAM project", async () => {
+      // Setup
+      const { organizationStore, newOrg, addPamProject } = await setup();
+      const orgId = await newOrg();
+      const emptyOrgId = await newOrg();
+      const projectId = await addPamProject(orgId);
+
+      // Action
+      const found = await organizationStore.findLatestPamProjectId(orgId);
+      const none = await organizationStore.findLatestPamProjectId(emptyOrgId);
+
+      // Assert
+      expect(found).toBe(projectId);
+      expect(none).toBeNull();
+    });
+  });
+
+  describe(`IncidentContactStore contract: ${name}`, () => {
+    test("should keep each org's contacts to itself", async () => {
+      // Setup
+      const { incidentContactStore, newOrg } = await setup();
+      const orgId = await newOrg();
+      const otherOrgId = await newOrg();
+      const contact = await incidentContactStore.insert(IncidentContact.create({ orgId, email: "sec@acme.com" }));
+      await incidentContactStore.insert(IncidentContact.create({ orgId: otherOrgId, email: "sec@acme.com" }));
+
+      // Action
+      const listed = await incidentContactStore.listByOrg(orgId);
+      const found = await incidentContactStore.findByEmail(orgId, "sec@acme.com");
+      const deletedElsewhere = await incidentContactStore.deleteById(otherOrgId, contact.id);
+      const deleted = await incidentContactStore.deleteById(orgId, contact.id);
+
+      // Assert
+      expect(listed.map((row) => row.id)).toEqual([contact.id]);
+      expect(found?.id).toBe(contact.id);
+      expect(deletedElsewhere).toBeNull();
+      expect(deleted?.email).toBe("sec@acme.com");
+      expect(await incidentContactStore.listByOrg(orgId)).toEqual([]);
+      expect(await incidentContactStore.listByOrg(otherOrgId)).toHaveLength(1);
+    });
+  });
+};

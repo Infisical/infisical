@@ -30,7 +30,9 @@ export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
     groupService: accessControl.groupService,
     membershipService: accessControl.membershipService,
     // These specs only read permissions, so the plan is never read.
-    licenseService: new FakeLicenseService()
+    licenseService: new FakeLicenseService(),
+    eventEmitterService: new FakeEventEmitterService(),
+    defaultUserTokenExpiration: "90d"
   });
   const projects = new ProjectsModule({
     db,

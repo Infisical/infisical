@@ -8,19 +8,25 @@ import {
   TMembershipService,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { ActorOrgCache } from "./data-access/actor-org-cache";
 import { BillableActorStore } from "./data-access/billable-actor-store";
+import { IncidentContactStore } from "./data-access/incident-contact-store";
+import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
 import { ActorContextService, TActorContextService } from "./services/actor-context/service";
 import { TOrganizationsStores } from "./services/dependencies";
 import { seatUsageCounters } from "./services/helpers/seat-usage-counters";
+import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
+import { OrgDetailsService, TOrgDetailsService } from "./services/org-details/service";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
+export * from "./models/incident-contact";
 export * from "./models/organization";
 export * from "./models/org-permission";
 export * from "./models/permissions/org-permission-set";
@@ -50,13 +56,30 @@ export type {
   TListRootOrganizationsQuery,
   TOrganization,
   TOrganizationName,
-  TOrganizationPage
+  TOrganizationPage,
+  TOrganizationRow,
+  TOrganizationWithSubOrgs,
+  TUserOrganization
 } from "./services/dependencies";
+export type { TIncidentContactsService } from "./services/incident-contacts/service";
+export type { TOrganizationDetails, TOrgDetailsService } from "./services/org-details/service";
+export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
+export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
+export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
 export { OrganizationsAuditEvent } from "./router/audit";
 export type { TOrganizationsAuditEntry, TOrganizationsAuditLog } from "./router/audit";
 export { registerOrgGroupMembershipRouter } from "./router/org-group-membership-router";
+export {
+  registerOrganizationRouter,
+  registerOrganizationV2Router,
+  registerUserOrganizationsRouter
+} from "./router/organization-router";
+export type { TOrganizationRouterDeps } from "./router/organization-router";
 export type { TOrganizationsRouterDeps } from "./router/types";
-export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
+export type {
+  TCreateOrganizationInput,
+  TOrganizationsTransaction
+} from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
 export { seatUsageCounters } from "./services/helpers/seat-usage-counters";
 
@@ -67,6 +90,9 @@ export type TOrganizationsDeps = {
   groupService: TGroupService;
   membershipService: TMembershipService;
   licenseService: TLicenseService;
+  eventEmitterService: TEventEmitterService;
+  // JWT_REFRESH_LIFETIME: the session lifetime of an org without its own.
+  defaultUserTokenExpiration: string;
   // Tests pass 0 so an org change shows up on the next request.
   actorOrgCacheTtlSeconds?: number;
 };
@@ -83,6 +109,10 @@ export class OrganizationsModule {
 
   readonly orgMembershipService: TOrgMembershipService;
 
+  readonly incidentContactsService: TIncidentContactsService;
+
+  readonly orgDetailsService: TOrgDetailsService;
+
   // The seat meters, registered with License from domains.ts.
   readonly usageCounters: ReturnType<typeof seatUsageCounters>;
 
@@ -93,6 +123,8 @@ export class OrganizationsModule {
     groupService,
     membershipService,
     licenseService,
+    eventEmitterService,
+    defaultUserTokenExpiration,
     actorOrgCacheTtlSeconds
   }: TOrganizationsDeps) {
     const connection = poolStoreConnection(db);
@@ -110,8 +142,20 @@ export class OrganizationsModule {
       new TransactionRunner<TOrganizationsStores>(db, (trx, locks) => ({
         organizationStore: new OrganizationStore(singleStoreConnection(trx)),
         billableActorStore: new BillableActorStore(singleStoreConnection(trx)),
+        organizationLocks: new PostgresOrganizationLocks(trx),
         locks
-      }))
+      })),
+      membershipService,
+      eventEmitterService
+    );
+    this.incidentContactsService = new IncidentContactsService(
+      this.orgPermissionService,
+      new IncidentContactStore(connection)
+    );
+    this.orgDetailsService = new OrgDetailsService(
+      this.orgPermissionService,
+      organizationStore,
+      defaultUserTokenExpiration
     );
     this.usageCounters = seatUsageCounters(this.organizationsService);
     this.orgMembershipService = new OrgMembershipService(

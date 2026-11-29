@@ -1,0 +1,174 @@
+import { randomUUID } from "node:crypto";
+
+import { AccessScope, TableName, TEventOutbox } from "@app/db/schemas";
+import { StateConflictError } from "@app/domains/lib/errors";
+import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
+import { PgSqlLock } from "@app/keystore/keystore";
+
+import { ORGANIZATION_LOCK_IDS } from "../../data-access/organization-locks";
+import { buildOrganizationsModule } from "../../testing/organizations-module";
+import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
+
+// Org create and delete as their legacy orchestrators run them: their own Knex transaction, Organizations joined through
+// within(tx).
+describe("OrganizationsTransaction create and delete on Postgres", () => {
+  const h = setupIntegration();
+
+  const build = () => {
+    const consumer = `it-org-deleted-${randomUUID().slice(0, 8)}`;
+    const events = new EventsModule({
+      db: h.db,
+      queueService: {} as never,
+      cronJob: {} as never,
+      isSecondaryInstance: false,
+      isGeneralWorkerRunModeEnabled: false,
+      isTelemetryEnabled: false
+    });
+    events.registerConsumer({
+      name: consumer,
+      dataSchema: OrganizationModifiedEventV1.data,
+      subscribesTo: (type) => type === OrganizationModifiedEventV1.type,
+      handle: async (batch) => batch.map((event) => ({ id: event.id, status: EventResultStatus.Delivered }))
+    });
+    const { organizationsService } = buildOrganizationsModule(h.db, {
+      eventEmitterService: events.eventEmitterService
+    });
+    const outbox = () => h.db(TableName.EventOutbox).where({ consumer }).select<TEventOutbox[]>("*");
+    return { organizationsService, outbox };
+  };
+
+  const membershipsOf = (orgId: string) =>
+    h.db(TableName.Membership).where({ scope: AccessScope.Organization, scopeOrgId: orgId }).select("*");
+
+  test("should take the same create lock legacy writers take", () => {
+    // Setup
+    const userId = randomUUID();
+
+    // Action
+    const key = ORGANIZATION_LOCK_IDS.createOrganization(userId);
+
+    // Assert
+    expect(key).toBe(PgSqlLock.CreateOrganization(userId));
+  });
+
+  test("should refuse a creator's second org while the first is still being created", async () => {
+    // Setup
+    const { organizationsService } = build();
+    const user = await h.factories.user();
+    let releaseFirst!: () => void;
+    const firstHolds = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let firstCreated!: () => void;
+    const created = new Promise<void>((resolve) => {
+      firstCreated = resolve;
+    });
+    const input = { name: "First", creatorUserId: user.id, limitToOneOrgPerCreator: true };
+
+    // Action
+    const first = h.db.transaction(async (trx) => {
+      const org = await organizationsService.within(sealKnexTransaction(trx)).createOrganization(input);
+      firstCreated();
+      await firstHolds;
+      return org;
+    });
+    await created;
+    const second = h.db
+      .transaction((trx) =>
+        organizationsService.within(sealKnexTransaction(trx)).createOrganization({ ...input, name: "Second" })
+      )
+      .then(
+        () => null,
+        (error: unknown) => error
+      );
+    const secondError = await second;
+    releaseFirst();
+    const firstOrg = await first;
+
+    // Assert
+    expect(secondError).toBeInstanceOf(StateConflictError);
+    expect((secondError as Error).message).toBe(
+      "Another organization is already being created for your account. Try again in a moment."
+    );
+    const createdOrgs = await h.db(TableName.Organization).where({ createdByUserId: user.id }).select("id");
+    expect(createdOrgs.map((row) => row.id)).toEqual([firstOrg.id]);
+  });
+
+  test("should refuse a creator's second org once the first committed", async () => {
+    // Setup
+    const { organizationsService } = build();
+    const user = await h.factories.user();
+    const input = { name: "First", creatorUserId: user.id, limitToOneOrgPerCreator: true };
+    await h.db.transaction((trx) => organizationsService.within(sealKnexTransaction(trx)).createOrganization(input));
+
+    // Action
+    const result = h.db.transaction((trx) =>
+      organizationsService.within(sealKnexTransaction(trx)).createOrganization({ ...input, name: "Second" })
+    );
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "You have already created an organization. Ask an administrator of an existing organization to invite you."
+    );
+  });
+
+  test("should leave no org and no membership when the caller's transaction rolls back", async () => {
+    // Setup
+    const { organizationsService } = build();
+    const user = await h.factories.user();
+    let orgId = "";
+
+    // Action
+    const result = h.db.transaction(async (trx) => {
+      const org = await organizationsService
+        .within(sealKnexTransaction(trx))
+        .createOrganization({ name: "Doomed", creatorUserId: user.id });
+      orgId = org.id;
+      throw new Error("product bootstrap failed");
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("product bootstrap failed");
+    expect(orgId).not.toBe("");
+    expect(await h.db(TableName.Organization).where({ id: orgId }).first()).toBeUndefined();
+    expect(await membershipsOf(orgId)).toEqual([]);
+  });
+
+  test("should delete the org with its memberships and write one deletion event in the same transaction", async () => {
+    // Setup
+    const { organizationsService, outbox } = build();
+    const user = await h.factories.user();
+    const org = await h.db.transaction((trx) =>
+      organizationsService.within(sealKnexTransaction(trx)).createOrganization({ name: "Gone", creatorUserId: user.id })
+    );
+
+    // Action
+    await h.db.transaction((trx) => organizationsService.within(sealKnexTransaction(trx)).deleteOrganization(org.id));
+
+    // Assert
+    expect(await h.db(TableName.Organization).where({ id: org.id }).first()).toBeUndefined();
+    expect(await membershipsOf(org.id)).toEqual([]);
+    const rows = await outbox();
+    expect(rows.map((row) => row.eventType)).toEqual([OrganizationModifiedEventV1.type]);
+    expect(rows[0].payload).toMatchObject({ organizationId: org.id, rootOrgId: null, modificationType: "deleted" });
+  });
+
+  test("should keep the org and write no event when the delete's transaction rolls back", async () => {
+    // Setup
+    const { organizationsService, outbox } = build();
+    const org = await h.factories.organization();
+
+    // Action
+    const result = h.db.transaction(async (trx) => {
+      await organizationsService.within(sealKnexTransaction(trx)).deleteOrganization(org.id);
+      throw new Error("last member check failed");
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("last member check failed");
+    expect(await h.db(TableName.Organization).where({ id: org.id }).first()).toBeDefined();
+    expect(await outbox()).toEqual([]);
+  });
+});

@@ -1,4 +1,6 @@
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import {
   TBillableActorStore,
@@ -30,7 +32,8 @@ export type TOrganizationsService = {
   // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
   getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TIdentityOwnership[]>;
-  // Joins the caller's transaction. Only for a limit check that must be atomic with the write it guards.
+  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and org create and
+  // delete while their orchestrators (product bootstraps, the cleanup of other domains' rows) still own the transaction.
   within(tx: TTransaction): TOrganizationsTransaction;
 };
 
@@ -40,7 +43,9 @@ export class OrganizationsService implements TOrganizationsService {
   constructor(
     private readonly organizationStore: TOrganizationStore,
     private readonly billableActorStore: TBillableActorStore,
-    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>
+    private readonly transactionRunner: TTransactionRunner<TOrganizationsStores>,
+    private readonly membershipService: TMembershipService,
+    private readonly eventEmitterService: TEventEmitterService
   ) {}
 
   async findRootOrgId(orgId: string): Promise<string | null> {
@@ -85,6 +90,10 @@ export class OrganizationsService implements TOrganizationsService {
   }
 
   within(tx: TTransaction): TOrganizationsTransaction {
-    return new OrganizationsTransaction(this.transactionRunner.within(tx));
+    return new OrganizationsTransaction(
+      this.transactionRunner.within(tx),
+      this.membershipService.within(tx),
+      this.eventEmitterService.within(tx)
+    );
   }
 }

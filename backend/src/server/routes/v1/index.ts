@@ -1,6 +1,7 @@
 import type { TDomains } from "@app/domains/domains";
 import {
   OrganizationsAuditEvent,
+  registerOrganizationRouter,
   registerOrgGroupMembershipRouter
 } from "@app/domains/platform/organizations/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -149,6 +150,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
+      await orgRouter.register(registerOrganizationRouter, {
+        orgDetailsService: domains.organizations.orgDetailsService,
+        incidentContactsService: domains.organizations.incidentContactsService
+      });
       await orgRouter.register(registerOrgAiConfigRouter);
       await orgRouter.register(registerOrgSsoSettingsRouter);
       await orgRouter.register(registerOrgIdentityRouter);
