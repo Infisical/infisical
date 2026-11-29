@@ -60,6 +60,24 @@ What every request and every domain needs about orgs.
   under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
   `detachGroupFromOrg` runs legacy cleanup in its transaction. Audit events go through the `auditLog` router dep
   (`OrganizationsAuditEvent`), mapped onto the catalog in `server/routes/v1/index.ts`.
+- **Org roles:** `orgRoleService` (ce) decides an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
+  root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and lists the
+  built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
+  also answers `GET /api/v1/organization/permissions`.
+- **EE half (`ee/module.ts`, `OrganizationsEeModule`):**
+  - `emailDomainService`: claim, verify over DNS (`clients/dns/`), list, delete. Claims and verifications take the
+    frozen `PgSqlLock.EmailDomainCreationLock` key (`data-access/email-domain-locks.ts`), which the admin console's
+    legacy assignment still takes. `EmailDomainVerificationError` names are matched by clients; never rename them. SSO
+    login still reads `email_domains` through the legacy DAL (`email-domain-fns`) until User Federation moves.
+  - `orgGroupService`: create, update, read and list groups (plan, privilege boundary, a rename bounded like adding a
+    member, a linked group's name fixed in the sub-org) over Access Control's `TGroupManagementService`.
+  - `subOrgService`: list, rename, join, plus `authorizeCreate`/`authorizeDelete` and `within(tx).createSubOrg` for
+    legacy `sub-org-service`, which keeps create (product bootstraps in its transaction) and delete (org deletion).
+    Sub-orgs are checked against the root org, so a request made inside a sub-org builds a root-org actor first.
+- **EE routers** (`ee/router/`): email domains, org roles and permissions, groups (POST, GET, GET /:id, PATCH) and
+  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which maps
+  `OrganizationsEeAuditEvent` and `OrganizationsEeTelemetryEvent` onto the catalogs. Group delete, group members and
+  sub-org create and delete stay in the legacy routers.
 - **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
   counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to
   `license.registerUsageCounters`. They move to User Accounts and Machine Identities when those own users and identities.
@@ -67,7 +85,10 @@ What every request and every domain needs about orgs.
   `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs` for an org's
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
-  domain's service once it exists.
+  domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
+  email domain) and `external_group_org_role_mappings` (User Federation's). `ee/data-access/sub-org-store.ts` writes
+  sub-org rows of `organizations` beside `OrganizationStore`; fold it into `OrganizationStore` (and sub-org create into
+  `createOrganization`) rather than adding to it.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.

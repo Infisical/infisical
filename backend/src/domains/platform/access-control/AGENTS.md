@@ -32,6 +32,17 @@ permission from what Access Control returns.
   stays a plain `Permission`, which has no bounds methods.
 - **Role slugs resolve through `roleService.resolveRoles`**: the owner passes its built-in slugs, every other slug
   is read as one of its custom roles, and a missing one is refused unless `ignoreUnresolvedRoles` is set.
+- **Custom roles are managed through `roleService`** (`createRole`, `updateRole`, `deleteRole`, `listRoles`,
+  `findRoleById`, `findRoleBySlug`, over `RoleStore`) for any owner. It keeps only the rules every custom role
+  follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules exactly as
+  legacy did, so stored roles stay valid), and no delete while a membership role uses it (the assignment foreign key
+  catches one added after the count). Who may manage roles, the RBAC plan and built-in roles belong to the owner
+  (Organizations' `OrgRoleService`; project roles still go through legacy `role-service`).
+- **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
+  renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
+  (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
+  `testing/in-memory-group-management-service.ts`. Group deletion and group member rows stay with their legacy
+  writers (see Deferred legacy writers).
 - **Caching:** `getCachedProjectGrants` serves an actor's project grants from `ActorGrantsCache` (Redis, marker 10s,
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
@@ -76,6 +87,8 @@ permission from what Access Control returns.
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
     project bootstraps and resolvers.
   - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
+  - Groups: `ee/services/group/group-service` delete (alert recipients, folder grants, Agent Vault values and PAM
+    sessions in its transaction) and the group member routes.
   - Projects, next in this migration: the project-scope paths of `membership-user`, `membership-group` and
     `project-membership`, and `org-admin-service`.
 - **Depends only on Events** and does no permission checks: callers authorize first.
