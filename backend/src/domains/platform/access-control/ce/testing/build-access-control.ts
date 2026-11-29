@@ -17,6 +17,7 @@ import { InMemoryIdentityAttributeWriteStore } from "./in-memory-identity-attrib
 import { InMemoryMembershipQueryStore } from "./in-memory-membership-query-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
 import { InMemoryPrivilegeWriteStore } from "./in-memory-privilege-write-store";
+import { InMemoryRoleStore } from "./in-memory-role-store";
 
 const copyRows = (rows: TInMemoryGrantRows): TInMemoryGrantRows =>
   Object.fromEntries(
@@ -66,7 +67,7 @@ export const buildAccessControl = () => {
       new ActorGrantsCache(new InMemoryKeyStore(), 0),
       inMemoryGrantTransactions(grantStore)
     ),
-    roleService: new RoleService(grantStore),
+    roleService: new RoleService(grantStore, new InMemoryRoleStore(grantStore)),
     groupService: new GroupService(grantStore, new InMemoryGroupMembershipReadStore(grantStore)),
     membershipService: new MembershipService(
       new InMemoryMembershipStore(grantStore),

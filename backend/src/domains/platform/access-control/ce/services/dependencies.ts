@@ -60,6 +60,21 @@ export type TGrantStore = {
   findGroupsByIds(ids: string[], options?: TReadOptions): Promise<TGroup[]>;
 };
 
+// Custom roles by owner, for managing them. The grant hot path reads them through TGrantStore.
+export type TRoleStore = {
+  findById(owner: TRoleOwner, id: string, options?: TReadOptions): Promise<Role | null>;
+  findBySlug(owner: TRoleOwner, slug: string, options?: TReadOptions): Promise<Role | null>;
+  // By slug.
+  listByOwner(owner: TRoleOwner, options?: TReadOptions): Promise<Role[]>;
+  // Membership role assignments using it, in any scope.
+  countAssignments(roleId: string, options?: TReadOptions): Promise<number>;
+  // Each returns the stored row. insert and save refuse a slug the owner already uses; delete refuses a role still
+  // referenced.
+  insert(role: Role): Promise<Role>;
+  save(role: Role): Promise<Role>;
+  delete(role: Role): Promise<Role>;
+};
+
 export type TActorGrantsCache = {
   getOrLoad(input: {
     actor: TGrantActor;
@@ -204,6 +219,43 @@ export type TGroupMembershipReadStore = {
     groupId: string,
     options?: TReadOptions
   ): Promise<TGroupMembershipView | null>;
+};
+
+// A group's role in its org as group management reads it: the slug for a built-in role, or "custom" with the role.
+export type TOrgGroupRole = {
+  id: string;
+  role: string;
+  customRoleId: string | null;
+  customRoleSlug: string | null;
+  customRoleName: string | null;
+  isTemporary: boolean;
+  temporaryAccessEndTime: Date | null;
+};
+
+// A group with a membership in the org (its own, or a root org's group linked into a sub-org), and that membership's
+// roles.
+export type TOrgGroup = { group: TGroups; membershipId: string; roles: TOrgGroupRole[] };
+
+// The org role a group is given: a built-in slug, or a custom role's slug and id.
+export type TGroupRoleInput = { slug: string; customRoleId: string | null };
+
+// Groups (EE): creating, renaming and changing a group's org role. Implemented in ee/ and wired in domains.ts; the
+// scope owner authorizes first.
+export type TGroupManagementService = {
+  // Creates the group owned by the org and its org membership with the role, in one transaction. Refuses a name or slug
+  // another group of the org uses.
+  createGroup(input: { orgId: string; name: string; slug: string; role: TGroupRoleInput }): Promise<TGroups>;
+  // Renames the group and replaces its org membership's role, either or both, in one transaction. Returns the group
+  // as stored after the change.
+  updateGroup(input: {
+    orgId: string;
+    groupId: string;
+    rename?: { name?: string; slug?: string };
+    role?: TGroupRoleInput;
+  }): Promise<TGroups>;
+  findOrgGroup(input: { orgId: string; groupId: string }): Promise<TOrgGroup | null>;
+  // One entry per role of each group's org membership.
+  listOrgGroups(orgId: string): Promise<(TGroups & { role: string; roleId: string | null })[]>;
 };
 
 export type TAccessControlStores = {

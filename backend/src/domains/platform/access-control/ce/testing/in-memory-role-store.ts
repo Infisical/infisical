@@ -1,0 +1,71 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
+
+import { Role } from "../models/role";
+import { TRoleOwner, TRoleStore } from "../services/dependencies";
+import { InMemoryGrantStore } from "./in-memory-grant-store";
+
+const ownedBy = (owner: TRoleOwner, row: { orgId?: string | null; projectId?: string | null }) =>
+  "orgId" in owner ? row.orgId === owner.orgId : row.projectId === owner.projectId;
+
+// RoleStore over the in-memory grant rows, so roles it writes resolve in grants and memberships.
+export class InMemoryRoleStore implements TRoleStore {
+  constructor(private readonly grantStore: InMemoryGrantStore) {}
+
+  private get rows() {
+    return this.grantStore.rows.roles;
+  }
+
+  private owned(owner: TRoleOwner) {
+    return [...this.rows.values()]
+      .filter((row) => ownedBy(owner, row))
+      .map((row) => Role.restore(structuredClone(row)));
+  }
+
+  async findById(owner: TRoleOwner, id: string) {
+    return this.owned(owner).find((role) => role.id === id) ?? null;
+  }
+
+  async findBySlug(owner: TRoleOwner, slug: string) {
+    return this.owned(owner).find((role) => role.slug === slug) ?? null;
+  }
+
+  async listByOwner(owner: TRoleOwner) {
+    return this.owned(owner).sort((a, b) => a.slug.localeCompare(b.slug));
+  }
+
+  async countAssignments(roleId: string) {
+    return [...this.grantStore.rows.membershipRoles.values()].filter((row) => row.customRoleId === roleId).length;
+  }
+
+  async insert(role: Role) {
+    this.assertSlugFree(role);
+    this.rows.set(role.id, structuredClone(role.toJSON()));
+    return Role.restore(structuredClone(role.toJSON()));
+  }
+
+  async save(role: Role) {
+    this.assertSlugFree(role);
+    this.rows.set(role.id, { ...structuredClone(role.toJSON()), updatedAt: new Date() });
+    return Role.restore(structuredClone(this.rows.get(role.id)!));
+  }
+
+  async delete(role: Role) {
+    if ([...this.grantStore.rows.membershipRoles.values()].some((row) => row.customRoleId === role.id)) {
+      throw new RuleViolationError({
+        message:
+          "Role is in use. Re-assign every membership and external group mapping that uses it, then delete this role."
+      });
+    }
+    const row = this.rows.get(role.id)!;
+    this.rows.delete(role.id);
+    return Role.restore(structuredClone(row));
+  }
+
+  private assertSlugFree(role: Role) {
+    const { orgId, projectId } = role.toJSON();
+    const owner: TRoleOwner = orgId ? { orgId } : { projectId: projectId as string };
+    if (this.owned(owner).some((other) => other.slug === role.slug && other.id !== role.id)) {
+      throw new RuleViolationError({ message: `Role with ${role.slug} already exists` });
+    }
+  }
+}

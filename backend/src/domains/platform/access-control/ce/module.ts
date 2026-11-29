@@ -13,6 +13,7 @@ import { IdentityAttributeWriteStore } from "./data-access/identity-attribute-wr
 import { MembershipQueryStore } from "./data-access/membership-query-store";
 import { MembershipStore } from "./data-access/membership-store";
 import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
+import { RoleStore } from "./data-access/role-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
 import { TAccessControlStores } from "./services/dependencies";
 import { GroupService, TGroupService } from "./services/groups/service";
@@ -61,8 +62,15 @@ export type {
   TRevokeProjectAccessInput
 } from "./services/memberships/membership-writes";
 export type { TAdminCountScope, TOrgActors } from "./services/dependencies";
+export type { TGroupManagementService, TGroupRoleInput, TOrgGroup, TOrgGroupRole } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
-export type { TResolvedRole, TResolveRolesInput, TRoleService } from "./services/roles/service";
+export type {
+  TCreateRoleInput,
+  TResolvedRole,
+  TResolveRolesInput,
+  TRoleService,
+  TUpdateRoleInput
+} from "./services/roles/service";
 
 export type TAccessControlDeps = {
   db: TDbClient;
@@ -91,7 +99,7 @@ export class AccessControlModule {
       new ActorGrantsCache(keyStore, cacheMarkerTtlSeconds),
       new TransactionRunner(db, (trx) => ({ grantStore: new GrantStore(singleStoreConnection(trx)) }))
     );
-    this.roleService = new RoleService(grantStore);
+    this.roleService = new RoleService(grantStore, new RoleStore(connection));
     this.groupService = new GroupService(grantStore, new GroupMembershipReadStore(connection));
     this.membershipService = new MembershipService(
       new MembershipStore(connection),
