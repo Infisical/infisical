@@ -436,6 +436,14 @@ const pickReachableEntry = (validated: TValidatedHost, port: number) =>
     socket.once("error", () => finish(fallback));
   });
 
+// For clients that take the host name and, separately, the address to connect to (smbclient and rpcclient take -I):
+// one of the validated addresses, preferring one that answers on the port when there are several.
+export const pickValidatedAddress = async (validated: TValidatedHost, port: number): Promise<string> => {
+  const entry =
+    validated.entries.length > 1 ? await pickReachableEntry(validated, port) : pickPreferredEntry(validated.entries);
+  return entry.address;
+};
+
 // For clients that resolve the URL's host themselves when they connect and accept no lookup function or agent
 // (ldapjs): put one of the validated IPs in the URL, so a second DNS answer cannot redirect the connection.
 // The certificate is still checked against the original name through checkServerIdentity. servername is left

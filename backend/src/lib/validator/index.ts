@@ -9,6 +9,7 @@ export {
   buildSsrfSafeJwksFetcher,
   buildSsrfSafeUrl,
   buildUncachedSsrfSafeAgent,
+  pickValidatedAddress,
   PRIVATE_ADDRESS_REFUSED_MESSAGE,
   safeRequest,
   ssrfSafeLookup,
