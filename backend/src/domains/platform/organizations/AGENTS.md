@@ -31,9 +31,18 @@ What every request and every domain needs about orgs.
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `OrgMemberRules.permissionsFor`), checks the privilege boundary and applies the org's rules (`models/org-member-rules.ts`:
   built-in role slugs, the org must keep an admin, a sub-org links only its root org's groups and can't unlink its own),
-  then writes through Access Control's `membershipService`. Groups are the first kind moved; users and identities come
-  with User Accounts and Machine Identities, which will resolve their actors and call it. The plan is read here
-  (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
+  then writes through Access Control's `membershipService`. The plan is read here (`PlanFeature.Rbac`, only when a role
+  is custom) and handed to Access Control as values.
+  - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
+  - Users and identities: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,
+    `authorizeIdentityUpdate`, `authorizeIdentityRemoval` decide the change, and the legacy caller, which still owns the
+    transaction (PAM session termination, identity revocation markers, the org exit cleanup), applies it with
+    `orgMembershipService.within(sealKnexTransaction(trx))`. A check only the actor's owner can make (the identity's
+    org, a user updating itself, with legacy error classes) is passed in as a callback and runs where it always ran,
+    so refusal order and messages don't change. When User Accounts and Machine Identities move, they become the
+    callers and the callbacks move with them.
+  - Member reads (`findAllOrgMembers`, `listOrgUserAccess`, `getOrgMembership`) stay in legacy `org-service` for now:
+    they return user profiles, which User Accounts will compose.
 - **Router:** `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
   under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
   `detachGroupFromOrg` runs legacy cleanup in its transaction. Audit events go through the `auditLog` router dep

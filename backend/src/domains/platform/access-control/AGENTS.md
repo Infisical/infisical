@@ -49,19 +49,35 @@ permission from what Access Control returns.
   `ORG_ACCESS_LOCK_ESCALATION_THRESHOLD` actors), then each actor's lock in sorted, lowercased order. Membership rows:
   `FOR UPDATE` in id order. Legacy writers that still take these locks themselves therefore serialize with Access
   Control; a test asserts the keys equal `PgSqlLock`'s.
-- **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change, remove
-  only), the third deliberate join after KMS Core and Events. It exists so a scope owner can write a membership
+- **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change and remove
+  members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
+  or delete their attributes; the org-access lock, with or without the recheck), the third deliberate join after KMS
+  Core and Events. It exists so a scope owner can write a membership
   atomically with its own write (an org and its creator's admin membership) and so legacy orchestrators that keep their
-  transaction (org exit, the org-access reconcile) stay atomic. Resolve custom roles with `resolveRoles` before the
-  transaction; nothing in it calls the network or a cache.
+  transaction (`deleteOrgMembershipsFn`, `removeIdentityFromOrg`, the org-access reconcile,
+  `projectAccessRevokeService.revokeActorsInOrgs`) stay atomic with the legacy deletes they make beside it. Resolve
+  custom roles with `resolveRoles` before the transaction; nothing in it calls the network or a cache.
+  `changeMembership` locks the row (after the last-admin lock when a role must stay held) and returns what it read
+  under that lock, so a caller deciding on the previous state (identity token revocation) reads committed state.
 - **Removal emits events in the write's transaction.** Org scope: `organization.membership.removed.v1` for users and
   identities (the definitions in `services/helpers/membership-events.ts`, frozen; `services/org/org-membership-events.ts`
   re-exports them for legacy emitters). Project and resource scopes: `access-control.membership.removed.v1`. A
-  group's org link removal is still emitted by its legacy orchestrator, which snapshots the members.
+  group's org link removal is still emitted by its legacy orchestrator, which snapshots the members. A path that removes
+  through Access Control must not emit the org removal itself (one event per removal); pass
+  `emitRemovalEvent: false` for rows another emitted event already covers (an org exit's sub-org rows, which the
+  reconcile consumer expands to).
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
-  until their own domain moves (Step 5 of the Organizations & Projects migration lists them): SCIM, SAML, OIDC, LDAP,
-  GitHub org sync, auth login and signup, identity v1/v2, PAM / Agent Vault / PKI application / signer member
-  services, product bootstraps, approval grants, folder grants.
+  until their own domain moves:
+  - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
+    SAML, OIDC, LDAP, GitHub org sync, `auth-login-service.oauth2Login`, `auth-signup-service`, `group-fns` add and
+    remove, `membership-user` org and project adds.
+  - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
+    metadata), and the project-scope paths of `membership-identity`.
+  - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
+    project bootstraps and resolvers.
+  - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
+  - Projects, next in this migration: the project-scope paths of `membership-user`, `membership-group` and
+    `project-membership`, and `org-admin-service`.
 - **Depends only on Events** and does no permission checks: callers authorize first.
 - Tests: `testing/build-access-control.ts` builds the services on `InMemoryGrantStore`, seeded through
   `testing/grant-fixture.ts`, with the writer stores on the same rows and a rollback-restoring runner; the grant store
