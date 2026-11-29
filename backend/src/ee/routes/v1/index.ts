@@ -16,7 +16,6 @@ import { registerDeprecatedSecretApprovalPolicyRouter } from "./deprecated-secre
 import { registerDynamicSecretLeaseRouter } from "./dynamic-secret-lease-router";
 import { registerKubernetesDynamicSecretLeaseRouter } from "./dynamic-secret-lease-routers/kubernetes-lease-router";
 import { registerDynamicSecretRouter } from "./dynamic-secret-router";
-import { registerEmailDomainRouter } from "./email-domain-router";
 import { registerExternalKmsRouter } from "./external-kms-router";
 import { EXTERNAL_KMS_REGISTER_ROUTER_MAP } from "./external-kms-routers";
 import { registerGatewayPoolRouter } from "./gateway-pool-router";
@@ -31,7 +30,6 @@ import { registerKmipServerRouter } from "./kmip-server-router";
 import { registerKmipSpecRouter } from "./kmip-spec-router";
 import { registerLdapRouter } from "./ldap-router";
 import { registerOidcRouter } from "./oidc-router";
-import { registerOrgRoleRouter } from "./org-role-router";
 import { registerPamRouters } from "./pam-routers";
 import { registerPITRouter } from "./pit-router";
 import { registerPkiAcmeRouter } from "./pki-acme-router";
@@ -54,9 +52,7 @@ import { registerUserAdditionalPrivilegeRouter } from "./user-additional-privile
 
 export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   // org role starts with organization
-  await server.register(registerOrgRoleRouter, { prefix: "/organization" });
   await server.register(registerSubOrgRouter, { prefix: "/sub-organizations" });
-  await server.register(registerEmailDomainRouter, { prefix: "/email-domains" });
 
   // depreciated in favour of infisical workspace
   await server.register(

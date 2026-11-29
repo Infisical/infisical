@@ -22,26 +22,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TIdentityGroupMembershipDALFactory } from "./identity-group-membership-dal";
 
-export type TCreateGroupDTO = {
-  name: string;
-  slug?: string;
-  role: string;
-} & TActorInput;
-
-export type TUpdateGroupDTO = {
-  id: string;
-} & Partial<{
-  name: string;
-  slug: string;
-  role: string;
-}> &
-  TActorInput;
-
 export type TDeleteGroupDTO = {
-  id: string;
-} & TActorInput;
-
-export type TGetGroupByIdDTO = {
   id: string;
 } & TActorInput;
 

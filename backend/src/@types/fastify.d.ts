@@ -37,7 +37,6 @@ import { TCertificateAuthorityOcspServiceFactory } from "@app/ee/services/certif
 import { TCertificateEstServiceFactory } from "@app/ee/services/certificate-est/certificate-est-service";
 import { TDynamicSecretLeaseServiceFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-types";
 import { TDynamicSecretServiceFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-types";
-import { TEmailDomainServiceFactory } from "@app/ee/services/email-domain/email-domain-service";
 import { TEventBusService as TInternalEventBusService } from "@app/ee/services/event-bus";
 import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/external-kms-service";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -465,7 +464,6 @@ declare module "fastify" {
     updateCheck: TUpdateCheckServiceFactory;
     dynamicSecret: TDynamicSecretServiceFactory;
     dynamicSecretLease: TDynamicSecretLeaseServiceFactory;
-    emailDomain: TEmailDomainServiceFactory;
     secretSharing: TSecretSharingServiceFactory;
     userActivation: TUserActivationServiceFactory;
     userEngagement: TUserEngagementServiceFactory;

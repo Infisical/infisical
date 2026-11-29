@@ -87,6 +87,7 @@ import { registerOrgAiConfigRouter } from "./organization-ai-config-router";
 import { registerOrganizationMembershipsRouter } from "./organization-memberships-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerOrgSsoSettingsRouter } from "./organization-sso-settings-router";
+import { registerOrganizationsEeRouters } from "./organizations-ee-routers";
 import { registerPasswordRouter } from "./password-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiApplicationRouter } from "./pki-application-router";
@@ -179,6 +180,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     },
     { prefix: "/organizations" }
   );
+  await registerOrganizationsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(registerInstanceRouter, { prefix: "/instance" });
   await server.register(registerOrgAdminRouter, { prefix: "/organization-admin" });

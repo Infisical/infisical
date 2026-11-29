@@ -3,7 +3,6 @@ import { requestContext } from "@fastify/request-context";
 import { AccessScope, TableName } from "@app/db/schemas";
 import { Membership } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -15,11 +14,9 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
-import { TExternalGroupOrgRoleMappingDALFactory } from "../external-group-org-role-mapping/external-group-org-role-mapping-dal";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TUserDALFactory } from "../user/user-dal";
-import { newOrgRoleFactory } from "./org/org-role-factory";
 import { newProjectRoleFactory } from "./project/project-role-factory";
 import { TRoleDALFactory } from "./role-dal";
 import {
@@ -46,45 +43,41 @@ type TRoleServiceFactoryDep = {
   roleDAL: TRoleDALFactory;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
   secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  externalGroupOrgRoleMappingDAL: Pick<TExternalGroupOrgRoleMappingDALFactory, "findOne">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   licenseService: TLicenseService;
 };
 
 export type TRoleServiceFactory = ReturnType<typeof roleServiceFactory>;
 
+// Project roles. Org roles are served by Organizations (OrgRoleService).
 export const roleServiceFactory = ({
   roleDAL,
-  orgPermissionService,
   projectPermissionService,
   secretsPermissionService,
   projectDAL,
   identityDAL,
   userDAL,
-  externalGroupOrgRoleMappingDAL,
   membershipRoleDAL,
   licenseService
 }: TRoleServiceFactoryDep) => {
-  const orgRoleFactory = newOrgRoleFactory({
-    orgPermissionService,
-    externalGroupOrgRoleMappingDAL
-  });
   const projectRoleFactory = newProjectRoleFactory({
     projectPermissionService,
     projectDAL
   });
   const scopeFactory = {
-    [AccessScope.Organization]: orgRoleFactory,
     [AccessScope.Project]: projectRoleFactory
+  };
+  const factoryFor = (scopeData: TCreateRoleDTO["scopeData"]) => {
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Invalid scope defined" });
+    return scopeFactory[scopeData.scope];
   };
 
   const createRole = async (dto: TCreateRoleDTO) => {
     const { data, scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
     await factory.onCreateRoleGuard(dto);
 
     const plan = await licenseService.getPlan(dto.actor.org.id);
@@ -121,7 +114,7 @@ export const roleServiceFactory = ({
 
   const updateRole = async (dto: TUpdateRoleDTO) => {
     const { data, scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
     const scope = factory.getScopeField(scopeData);
 
     await factory.onUpdateRoleGuard(dto);
@@ -167,7 +160,7 @@ export const roleServiceFactory = ({
 
   const deleteRole = async (dto: TDeleteRoleDTO) => {
     const { scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
     const scope = factory.getScopeField(scopeData);
     await factory.onDeleteRoleGuard(dto);
 
@@ -204,7 +197,7 @@ export const roleServiceFactory = ({
 
   const listRoles = async (dto: TListRoleDTO) => {
     const { scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
 
     await factory.onListRoleGuard(dto);
 
@@ -224,7 +217,7 @@ export const roleServiceFactory = ({
 
   const getRoleById = async (dto: TGetRoleByIdDTO) => {
     const { scopeData, selector } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
 
     await factory.onGetRoleByIdGuard(dto);
 
@@ -279,7 +272,7 @@ export const roleServiceFactory = ({
 
   const getRoleBySlug = async (dto: TGetRoleBySlugDTO) => {
     const { scopeData, selector } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    const factory = factoryFor(scopeData);
 
     await factory.onGetRoleBySlugGuard(dto);
 
@@ -302,15 +295,6 @@ export const roleServiceFactory = ({
   };
 
   const getUserPermission = async (dto: TGetUserPermissionDTO) => {
-    if (dto.scopeData.scope === AccessScope.Organization) {
-      const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
-      return {
-        permissions: permission.pack(),
-        memberships: membershipRows(permission.memberships),
-        assumedPrivilegeDetails: undefined
-      };
-    }
-
     if (dto.scopeData.scope === AccessScope.Project) {
       const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
         actor: dto.actor,

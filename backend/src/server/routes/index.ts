@@ -81,7 +81,6 @@ import { dynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic
 import { dynamicSecretServiceFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-service";
 import { buildDynamicSecretProviders } from "@app/ee/services/dynamic-secret/providers";
 import { emailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
-import { emailDomainServiceFactory } from "@app/ee/services/email-domain/email-domain-service";
 import { eventBusServiceFactory } from "@app/ee/services/event-bus/event-bus-service";
 import { externalKmsServiceFactory } from "@app/ee/services/external-kms/external-kms-service";
 import { gatewayPoolDalFactory } from "@app/ee/services/gateway-pool/gateway-pool-dal";
@@ -962,14 +961,12 @@ export const registerRoutes = async (
   });
 
   const roleService = roleServiceFactory({
-    orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
     roleDAL,
     projectDAL,
     identityDAL,
     userDAL,
-    externalGroupOrgRoleMappingDAL,
     membershipRoleDAL,
     licenseService
   });
@@ -1371,7 +1368,6 @@ export const registerRoutes = async (
     usageMeteringService,
     oidcConfigDAL,
     membershipGroupDAL,
-    membershipRoleDAL,
     pamPermissionService,
     identityAccessTokenService,
     alertChannelRecipientDAL,
@@ -1746,9 +1742,7 @@ export const registerRoutes = async (
   });
 
   const subOrgService = subOrgServiceFactory({
-    orgPermissionService,
-    actorContextService,
-    licenseService,
+    subOrgService: domains.organizationsEe.subOrgService,
     usageMeteringService,
     membershipDAL,
     membershipRoleDAL,
@@ -3251,13 +3245,6 @@ export const registerRoutes = async (
     userDAL,
     identityDAL,
     secretValidationRuleService
-  });
-
-  const emailDomainService = emailDomainServiceFactory({
-    orgPermissionService,
-    emailDomainDAL,
-    orgDAL,
-    licenseService
   });
 
   const healthAlert = healthAlertServiceFactory({
@@ -5230,7 +5217,6 @@ export const registerRoutes = async (
     secretChangeRequest: secretChangeRequestService,
     dynamicSecret: dynamicSecretService,
     dynamicSecretLease: dynamicSecretLeaseService,
-    emailDomain: emailDomainService,
     saml: samlService,
     ldap: ldapService,
     auditLog: auditLogService,
