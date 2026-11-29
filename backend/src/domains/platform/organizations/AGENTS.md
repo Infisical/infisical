@@ -27,6 +27,9 @@ What every request and every domain needs about orgs.
   (`findOrganization`), and the billable actor count (`countBillableOrgActors`) with its billing portal breakdown.
   Identity create calls `within(tx).lockAndCountBillableOrgActors` with the scope from
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
+- **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
+  counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to
+  `license.registerUsageCounters`. They move to User Accounts and Machine Identities when those own users and identities.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
   `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's service
   once it exists.

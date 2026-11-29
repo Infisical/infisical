@@ -1,5 +1,5 @@
 import { InstanceEntitlements } from "../models/instance-entitlements";
-import { Meter } from "../models/meter";
+import { Meter, TCountMeterKey } from "../models/meter";
 import { Plan } from "../models/plan";
 import { TEntitlementOrg, TOrgDeletedResult } from "./helpers/license-server-types";
 
@@ -37,6 +37,21 @@ export type TUsageCounter = {
   // Same scope and the same query rules as count (one shared query, or queries built on the same filter), so the
   // billed figure and its explanation agree. Reads that run apart can differ by a change made between them.
   breakdown(orgId: string | null): Promise<TUsageBreakdown>;
+};
+
+// One counter per count meter, keyed by the meter. domains.ts names every key, so a count meter added to the catalog
+// without a counter does not compile.
+export type TUsageCounters = { [K in TCountMeterKey]: TUsageCounter };
+
+// The org facts License needs, registered by Organizations after it is built (LicenseModule.registerOrgDirectory),
+// so License depends on no other domain.
+export type TLicenseOrgDirectory = {
+  // Null when the org doesn't exist.
+  findRootOrgId(orgId: string): Promise<string | null>;
+  // Falls back to the org itself when it doesn't exist.
+  resolveRootOrgId(orgId: string): Promise<string>;
+  // Null orgId counts the whole instance.
+  countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
 };
 
 // All licensing decisions go through EE. No CE fallback on purpose, so the free tier stays EE-licensed.

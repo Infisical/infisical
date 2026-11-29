@@ -1,8 +1,7 @@
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TLicenseServer, TUsageReportCache, TUsageSource } from "../dependencies";
+import { TLicenseOrgDirectory, TLicenseServer, TUsageReportCache, TUsageSource } from "../dependencies";
 import { SELF_HOSTED_LICENSE_ORG_ID } from "../helpers/license-server-types";
 import { CounterRegistry } from "../helpers/usage-counters";
 import { TMeteringEventPayload, UsageQueue } from "../helpers/usage-queue";
@@ -22,7 +21,7 @@ export class UsageReportService implements TUsageReportService {
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
     private readonly licenseServer: TLicenseServer,
-    private readonly organizationsService: TOrganizationsService
+    private readonly orgDirectory: TLicenseOrgDirectory
   ) {}
 
   // Skips unpaid cloud orgs: they have no license on the server, so a report would 404. observedAt is stamped at
@@ -43,8 +42,7 @@ export class UsageReportService implements TUsageReportService {
 
     let reportOrgId = SELF_HOSTED_LICENSE_ORG_ID;
     if (cloud) {
-      reportOrgId =
-        counter.meter.scope === "org-tree" ? await this.organizationsService.resolveRootOrgId(orgId) : orgId;
+      reportOrgId = counter.meter.scope === "org-tree" ? await this.orgDirectory.resolveRootOrgId(orgId) : orgId;
     }
 
     try {
@@ -90,7 +88,7 @@ export class UsageReportService implements TUsageReportService {
 
     try {
       if (this.isCloud()) {
-        reportOrgId = meter?.scope === "org-tree" ? await this.organizationsService.resolveRootOrgId(orgId) : orgId;
+        reportOrgId = meter?.scope === "org-tree" ? await this.orgDirectory.resolveRootOrgId(orgId) : orgId;
       }
 
       const outcome = await this.licenseServer.reportEvents(reportOrgId, events, this.source);

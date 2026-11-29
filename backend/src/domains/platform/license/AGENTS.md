@@ -22,7 +22,7 @@ anyone can edit into a paid one.
 | `ce/models/`                  | `Plan`, `InstanceEntitlements`, `SeatUsage`, `Meter`. No feature data                                                                                                                                                                                                                                   |
 | `ce/data-access/`             | `PlanCache`, `UsageReportCache` (key store) and their key names; `InstanceEntitlementsCache` (in memory)                                                                                                                                                                                                |
 | `ce/services/`                | `license/`, `usage-metering/`, `usage-report/`, `dependencies.ts`                                                                                                                                                                                                                                       |
-| `ce/services/helpers/`        | `UsageQueue`, `usage-counters.ts` (`CounterRegistry` and the seat counters), and the License Server billing and entitlement shapes (`license-server-types.ts`, with `TLicenseServerBilling`)                                                                                                            |
+| `ce/services/helpers/`        | `UsageQueue`, `usage-counters.ts` (`CounterRegistry`), `org-directory-registration.ts`, and the License Server billing and entitlement shapes (`license-server-types.ts`, with `TLicenseServerBilling`)                                                                                                            |
 | `ee/services/license-policy/` | `LicensePolicyService` (the instance's license: cloud, online or offline key, or community; and cloud org plans), with `default-features.ts` (the free tier only), `license-key.ts` (key parsing, offline key shape), entitlement projection (the only place the free tier is applied), feature mapping |
 | `ee/clients/license-server/`  | `LicenseServerClient` (entitlements, billing, usage) for both cloud and self-hosted, the self-hosted token provider, error mapping                                                                                                                                                                      |
 
@@ -67,7 +67,7 @@ Rules:
 - **License never joins a caller's transaction.** It owns no rows, so it hands out values before the
   transaction and the domain owning the rows does the locked count. For a seat limit that must hold under
   concurrency (identity create), read the plan and `getSeatCountScope(orgId)` before your transaction, then
-  call `organizationsService.within(sealKnexTransaction(trx)).lockAndCountBillableOrgActors(scope)`
+  call Organizations' `organizationsService.within(sealKnexTransaction(trx)).lockAndCountBillableOrgActors(scope)`
   inside it, before the insert, and check
   `plan.exceeds(PlanLimit.Identities, SeatUsage.fromBillableActors(counts).identitiesUsed)`. Paths that never locked
   (SSO, SCIM, invites) read `getSeatUsage` before the transaction and call `seatUsage.assertAvailable(plan, via)`
@@ -82,13 +82,17 @@ Rules:
 - **Deleted orgs close from the outbox.** Only the `license-org-deleted` consumer
   (`services/org/license-org-deleted-consumer.ts`) calls `closeDeletedOrg`, for root orgs on cloud. It throws so
   the outbox retries; the License Server delete is idempotent.
-- **License knows no product.** It sits on `organizationsService` (roots, org reads, billable actors) and `projectsService`
-  (workspaces), and builds the two seat meters
-  (`identities`, `user_identities`) itself (`seatUsageCounters` in `services/helpers/usage-counters.ts`). Every other meter comes in as a
-  `TUsageCounter` from the owning product domain. Organizations and Projects never import License. A meter's
-  `scope` picks the reporter: `org-tree` reports at the root, `org` at the org that changed. Metering events
-  (`recordMeteringEvents`) follow the same rule, from their meter's scope. Self-hosted reports
-  everything once as `self-hosted`, counting the whole instance (`count(null)`).
+- **License depends on no domain and is built right after Events.** What it needs from domains built later arrives
+  through two calls `domains.ts` makes once, after building them: `registerOrgDirectory` (Organizations'
+  `TLicenseOrgDirectory`: root lookups and billable actor counts) and `registerUsageCounters` (one `TUsageCounter` per
+  count meter, keyed by the meter: the seat meters from Organizations, the rest from the owning product). Every count
+  meter is a required key of `TUsageCounters`, so one added to the catalog without a counter does not compile; a
+  second registration throws, and `start()` refuses to run until both happened. Nothing may read the directory while
+  domains are being built (the instance license, the FIPS check and the HSM entitlement don't). License keeps the
+  root conversion itself (`getPlan`, seats, metering, the usage worker), so queue payloads stay unchanged. Plan
+  fetches send only the root org's id. A meter's `scope` picks the reporter: `org-tree` reports at the root, `org` at
+  the org that changed. Metering events (`recordMeteringEvents`) follow the same rule, from their meter's scope.
+  Self-hosted reports everything once as `self-hosted`, counting the whole instance (`count(null)`).
 - **The instance license lives in `InstanceEntitlementsCache`** (in memory, per process), not in a service.
   `LicenseService.refreshInstanceEntitlements` is its only writer, called by the module's background sync and by
   `refreshPlan` on self-hosted. Inside `LicenseService`, read it only through `this.getInstanceEntitlements()`: the
@@ -115,6 +119,7 @@ Rules:
   `.github/workflows/run-backend-bdd-tests.yml` `sed`s feature lines in it by path, so update that workflow if the
   file moves.
 - **Tests:** `ce/testing/build-license.ts` builds the module on an in-memory key store and queue, with
-  `FakeLicenseServer` (policy and License Server) `FakeOrganizationsService` and `FakeProjectsService`. `testFeatures()` is
+  `FakeLicenseServer` (policy and License Server), registering `FakeOrganizationsService` as the org directory and the
+  seat counters the way `domains.ts` does. `testFeatures()` is
   test data, not product defaults. Consumers use `FakeLicenseService` (records `refreshes`) / `FakeUsageMeteringService` (scripted `setBreakdown`); product
   domains read their counters with `usageCounter(module.usageCounters, Meter.X)`.

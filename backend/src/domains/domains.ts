@@ -137,10 +137,12 @@ export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-rou
 export { BlockScope } from "./platform/blocklist/ee/module";
 export type { TBlocklistService } from "./platform/blocklist/ee/module";
 
-// Only file outside a domain that imports ee/. Products build before License and hand it their counters;
-// a product that needs License builds after it, so its counters have to come from data access.
+// Only file outside a domain that imports ee/.
 export const createDomains = async (deps: TDomainDeps) => {
-  // Built first: any domain may emit through it.
+  // Foundations first, then the domains built on them. A foundation never takes a domain built after it: those hand it
+  // what it needs through a register call at the end.
+
+  // Any domain may emit through it.
   const events = new EventsModule({
     db: deps.db,
     queueService: deps.queueService,
@@ -158,6 +160,49 @@ export const createDomains = async (deps: TDomainDeps) => {
     keyStore: deps.keyStore,
     useTimeOrderedIds: isClickHouseAuditLogEnabled,
     isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
+  });
+
+  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
+  const license = await LicenseModule.create({
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    cronJob: deps.cronJob,
+    isProductionMode: deps.envConfig.isProductionMode,
+    startLocalRefresh,
+    licensePolicyService: licenseEe.licensePolicyService,
+    licenseServer: licenseEe.licenseServerClient
+  });
+
+  // Before KMS Core writes the root key on a fresh instance: an unlicensed FIPS instance must refuse to boot before
+  // anything gets wrapped with its FIPS-format key.
+  crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
+
+  // Its EE edition (HSM, external keys) reads the HSM entitlement from License.
+  const { kmsCoreEe, kmsCore } = await buildKmsCore({
+    db: deps.db,
+    readKnex: () => deps.db.replicaNode(),
+    envConfig: deps.envConfig,
+    isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
+    keyStore: deps.keyStore
+  });
+  const externalKms = new ExternalKmsEeModule({
+    db: deps.db,
+    readKnex: () => deps.db.replicaNode(),
+    kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+
+  const instanceConfigCore = await InstanceConfigCoreModule.create({
+    db: deps.db,
+    keyStore: deps.keyStore,
+    kmsRootKeyService: kmsCore.kmsRootKeyService,
+    // A copy taken at boot: the values an admin can override are parsed from it, overrides on top.
+    processEnv: { ...process.env }
+  });
+
+  const blocklist = await BlocklistEeModule.create({
+    licenseBlocklist: licenseEe.licenseServerClient,
+    isCloud: deps.envConfig.isCloud,
+    startLocalRefresh
   });
 
   const accessControl = new AccessControlModule({
@@ -186,6 +231,8 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
+
+  // Products.
   const secrets = new SecretsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -203,18 +250,13 @@ export const createDomains = async (deps: TDomainDeps) => {
   const certManager = new CertManagerModule({ db: deps.db, organizationsService, projectResourcePermissionService });
   const codeSigning = new CodeSigningModule({ projectResourcePermissionService });
   const kms = new KmsModule({ projectPermissionService });
-
-  const licenseEe = new LicenseEeModule({ envConfig: deps.envConfig });
-  const license = await LicenseModule.create({
+  const agentVault = new AgentVaultEeModule({
     keyStore: deps.keyStore,
-    queueService: deps.queueService,
-    cronJob: deps.cronJob,
-    isProductionMode: deps.envConfig.isProductionMode,
-    startLocalRefresh,
-    licensePolicyService: licenseEe.licensePolicyService,
-    licenseServer: licenseEe.licenseServerClient,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
     organizationsService,
-    usageCounters: [...secrets.usageCounters, ...pam.usageCounters, ...certManager.usageCounters]
+    projectPermissionService,
+    actorGrantsService: accessControl.actorGrantsService
   });
 
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.
@@ -228,45 +270,17 @@ export const createDomains = async (deps: TDomainDeps) => {
     config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
   });
 
-  const blocklist = await BlocklistEeModule.create({
-    licenseBlocklist: licenseEe.licenseServerClient,
-    isCloud: deps.envConfig.isCloud,
-    startLocalRefresh
-  });
-
-  const agentVault = new AgentVaultEeModule({
-    keyStore: deps.keyStore,
-    licenseService: license.licenseService,
-    usageMeteringService: license.usageMeteringService,
-    organizationsService,
-    projectPermissionService,
-    actorGrantsService: accessControl.actorGrantsService
-  });
-
-  // Before KMS Core writes the root key on a fresh instance: an unlicensed FIPS instance must refuse to boot before
-  // anything gets wrapped with its FIPS-format key.
-  crypto.verifyFipsLicense(license.licenseService.getInstanceEntitlements().has(InstanceFeature.Fips));
-
-  // KMS Core depends on no other domain. Its EE edition (HSM, external keys) reads the HSM entitlement from License.
-  const { kmsCoreEe, kmsCore } = await buildKmsCore({
-    db: deps.db,
-    readKnex: () => deps.db.replicaNode(),
-    envConfig: deps.envConfig,
-    isHsmEntitled: () => license.licenseService.getInstanceEntitlements().plan().has(PlanFeature.Hsm),
-    keyStore: deps.keyStore
-  });
-  const externalKms = new ExternalKmsEeModule({
-    db: deps.db,
-    readKnex: () => deps.db.replicaNode(),
-    kmsDataKeyService: kmsCore.kmsDataKeyService
-  });
-
-  const instanceConfigCore = await InstanceConfigCoreModule.create({
-    db: deps.db,
-    keyStore: deps.keyStore,
-    kmsRootKeyService: kmsCore.kmsRootKeyService,
-    // A copy taken at boot: the values an admin can override are parsed from it, overrides on top.
-    processEnv: { ...process.env }
+  // What License needs from the domains built after it. Each count meter is named, so one added to the catalog
+  // without a counter does not compile.
+  license.registerOrgDirectory(organizationsService);
+  license.registerUsageCounters({
+    identities: organizations.usageCounters.identities,
+    user_identities: organizations.usageCounters.user_identities,
+    secret_identities: secrets.usageCounters.secret_identities,
+    pam_identities: pam.usageCounters.pam_identities,
+    internal_cas: certManager.usageCounters.internal_cas,
+    active_certs: certManager.usageCounters.active_certs,
+    wildcard_certs: certManager.usageCounters.wildcard_certs
   });
 
   const auditLogEe = new AuditLogEeModule({

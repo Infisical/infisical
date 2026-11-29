@@ -1,8 +1,7 @@
-import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
 import { Meter } from "../../models/meter";
-import { TUsageBreakdown } from "../dependencies";
+import { TLicenseOrgDirectory, TUsageBreakdown } from "../dependencies";
 import { CounterRegistry } from "../helpers/usage-counters";
 import { UsageQueue } from "../helpers/usage-queue";
 import { TLicenseService } from "../license/service";
@@ -34,7 +33,7 @@ export class UsageMeteringService implements TUsageMeteringService {
     private readonly counterRegistry: CounterRegistry,
     private readonly usageQueue: UsageQueue,
     private readonly licenseService: TLicenseService,
-    private readonly organizationsService: TOrganizationsService
+    private readonly orgDirectory: TLicenseOrgDirectory
   ) {}
 
   async countUsage(orgId: string, meter: Meter): Promise<number | null> {
@@ -59,7 +58,7 @@ export class UsageMeteringService implements TUsageMeteringService {
 
   async syncSeats(orgId: string): Promise<void> {
     try {
-      const rootOrgId = await this.organizationsService.resolveRootOrgId(orgId);
+      const rootOrgId = await this.orgDirectory.resolveRootOrgId(orgId);
       this.usageQueue.emit(rootOrgId, Meter.UserIdentities);
       await this.licenseService.refreshPlan(rootOrgId);
     } catch (error) {

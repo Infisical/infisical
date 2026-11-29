@@ -1,10 +1,11 @@
 import { TDomainQueue } from "@app/domains/lib/jobs";
 import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+import { seatUsageCounters } from "@app/domains/platform/organizations/ce/module";
 import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 
 import { LicenseModule } from "../module";
-import { TUsageCounter } from "../services/dependencies";
+import { TUsageCounter, TUsageCounters } from "../services/dependencies";
 import { FakeLicenseServer } from "./fake-license-server";
 
 export const ROOT = { id: "11111111-1111-4111-8111-111111111111" };
@@ -53,10 +54,15 @@ export const buildLicense = async ({
     startLocalRefresh: () => ({ stop: () => undefined }) as never,
     licensePolicyService: licenseServer,
     licenseServer,
-    organizationsService: buildOrganizations(organizations),
-    now,
-    usageCounters: counters
+    now
   });
+  const organizationsService = buildOrganizations(organizations);
+  module.registerOrgDirectory(organizationsService);
+  // The seat counters as domains.ts registers them, plus the product counters a test exercises.
+  module.registerUsageCounters({
+    ...seatUsageCounters(organizationsService),
+    ...Object.fromEntries(counters.map((counter) => [counter.meter.key, counter]))
+  } as unknown as TUsageCounters);
   module.start();
   return {
     module,

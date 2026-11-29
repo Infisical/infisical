@@ -1,5 +1,10 @@
+import { TDomainQueue } from "@app/domains/lib/jobs";
+import { FakeQueue } from "@app/domains/lib/jobs/testing/fake-queue";
+import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
+
 import { InstanceType } from "../../models/instance-entitlements";
 import { Meter } from "../../models/meter";
+import { LicenseModule } from "../../module";
 import { buildLicense, ROOT, SUB_ORG_ID } from "../../testing/build-license";
 import { FakeLicenseServer } from "../../testing/fake-license-server";
 import { FakeUsageCounter } from "../../testing/fake-usage-counter";
@@ -252,14 +257,23 @@ describe("LicenseModule", () => {
     ]);
   });
 
-  test("should refuse two counters for one dimension", async () => {
+  test("should refuse to start before the org directory and the usage counters are registered", async () => {
     // Setup
-    const counters = [new FakeUsageCounter(Meter.SecretIdentities), new FakeUsageCounter(Meter.SecretIdentities)];
+    const licenseServer = new FakeLicenseServer();
+    const module = await LicenseModule.create({
+      keyStore: new InMemoryKeyStore(),
+      queueService: new FakeQueue() as unknown as TDomainQueue,
+      cronJob: { register: () => undefined },
+      isProductionMode: false,
+      startLocalRefresh: () => ({ stop: () => undefined }) as never,
+      licensePolicyService: licenseServer,
+      licenseServer
+    });
 
     // Action
-    const result = buildLicense({ counters });
+    const start = () => module.start();
 
     // Assert
-    await expect(result).rejects.toThrow("Two usage counters were given for 'secret_identities'");
+    expect(start).toThrow("License's org directory was never registered");
   });
 });
