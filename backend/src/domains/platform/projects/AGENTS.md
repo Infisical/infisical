@@ -37,7 +37,18 @@ meters need about projects.
   membership services through their DALs.
 - **Routers:** `router/` serves `/api/v1/organization-admin/projects*` and `GET /api/v1/projects/deleted`, with deps typed
   in `router/types.ts` and audit events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
-- **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
+- **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`, `groups`,
   `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's service
   once it exists.
-- Tests: model and service tests on in-memory stores; `testing/projects-module.ts` builds the module on Postgres.
+- **EE (`ee/module.ts`, `ProjectsEeModule`):** project templates (`projectTemplateService`) and the project's own
+  encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and its
+  members are written in one domain transaction. Project create applies a template through
+  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
+  project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
+  `server/routes/v1/projects-ee-routers.ts`, which maps `ProjectsEeAuditEvent` and `ProjectsEeTelemetryEvent` onto the
+  catalogs. The template store also reads `users`, `groups` and `identities` to resolve the members a template names,
+  under the declared exception above.
+- **Built-in roles for display** (`getPredefinedProjectRoles`): the name, slug and rules of each built-in role a project
+  type offers. The legacy `getPredefinedRoles` re-exports it.
+- Tests: model and service tests on in-memory stores; `testing/projects-module.ts` builds the module on Postgres;
+  `ee/testing/project-template-store-contract.ts` runs on the in-memory store and on Postgres.
