@@ -1,8 +1,8 @@
 import { AxiosError } from "axios";
 
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { connectionRequest } from "@app/lib/validator";
 import { getCircleCIApiUrl } from "@app/services/app-connection/circleci";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -35,9 +35,12 @@ const getProjectSlug = async (
 
   // First attempt: Try to get project details using the project ID
   try {
-    const { data: projectDetails } = await request.get<{ slug: string }>(`${apiUrl}/v2/project/${projectId}`, {
-      headers
-    });
+    const { data: projectDetails } = await connectionRequest.get<{ slug: string }>(
+      `${apiUrl}/v2/project/${projectId}`,
+      {
+        headers
+      }
+    );
     return projectDetails.slug;
   } catch (err) {
     if (err instanceof AxiosError) {
@@ -50,7 +53,7 @@ const getProjectSlug = async (
 
   // Fallback: Construct slug from org + project name
   try {
-    const { data: collaborations } = await request.get<{ slug: string; name: string }[]>(
+    const { data: collaborations } = await connectionRequest.get<{ slug: string; name: string }[]>(
       `${apiUrl}/v2/me/collaborations`,
       { headers }
     );
@@ -89,7 +92,7 @@ const listEnvVars = async (
     const url = `${apiUrl}/v2/project/${projectSlug}/envvar${nextPageToken ? `?page-token=${nextPageToken}` : ""}`;
 
     // eslint-disable-next-line no-await-in-loop
-    const response = await request.get<TCircleCIEnvVarListResponse>(url, {
+    const response = await connectionRequest.get<TCircleCIEnvVarListResponse>(url, {
       headers: {
         "Circle-Token": apiToken,
         "Accept-Encoding": "application/json"
@@ -112,7 +115,7 @@ const createOrUpdateEnvVar = async (
 ) => {
   const url = `${apiUrl}/v2/project/${projectId}/envvar`;
 
-  await request.post(
+  await connectionRequest.post(
     url,
     { name, value },
     {
@@ -124,7 +127,7 @@ const createOrUpdateEnvVar = async (
 const deleteEnvVar = async (projectId: string, apiToken: string, name: string, apiUrl: string) => {
   const url = `${apiUrl}/v2/project/${projectId}/envvar/${encodeURIComponent(name)}`;
 
-  await request.delete(url, {
+  await connectionRequest.delete(url, {
     headers: getHeaders(apiToken)
   });
 };
