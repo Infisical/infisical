@@ -10,7 +10,6 @@ export {
   buildSsrfSafeUrl,
   buildUncachedSsrfSafeAgent,
   buildUrlForValidatedHost,
-  connectionRequest,
   lookupFromCheckedAddresses,
   pickValidatedAddress,
   PRIVATE_ADDRESS_REFUSED_MESSAGE,

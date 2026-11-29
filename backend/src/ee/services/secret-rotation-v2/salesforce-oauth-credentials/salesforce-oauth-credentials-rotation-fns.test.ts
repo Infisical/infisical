@@ -12,7 +12,7 @@ const salesforce = vi.hoisted(() => ({
 
 vi.mock("@app/lib/validator", async () => ({
   blockLocalAndPrivateIpAddresses: vi.fn(),
-  connectionRequest: (await import("@app/lib/config/request")).request
+  safeRequest: (await import("@app/lib/config/request")).request
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@app/lib/config/request", () => ({

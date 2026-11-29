@@ -14,7 +14,7 @@ import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { HCVaultAuthType, HCVaultConnectionMethod } from "./hc-vault-connection-enums";
@@ -164,11 +164,10 @@ export const requestWithHCVaultGateway = async <T>(
       : directGatewayId;
 
   const url = new URL(requestConfig.url as string);
-  await blockLocalAndPrivateIpAddresses(url.toString(), Boolean(gatewayId));
 
   // If gateway isn't set up, don't proxy request
   if (!gatewayId) {
-    return connectionRequest.request(requestConfig);
+    return safeRequest.request({ ...requestConfig, url: requestConfig.url as string });
   }
 
   let gatewayConnectionDetails: TGatewayV2ConnectionDetails | undefined;

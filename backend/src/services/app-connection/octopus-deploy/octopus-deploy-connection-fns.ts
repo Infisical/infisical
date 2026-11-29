@@ -2,7 +2,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 
 import { AppConnection } from "../app-connection-enums";
 import { OctopusDeployConnectionMethod } from "./octopus-deploy-connection-enums";
@@ -20,8 +20,6 @@ import {
 export const getOctopusDeployInstanceUrl = async (config: TOctopusDeployConnectionConfig) => {
   const instanceUrl = removeTrailingSlash(config.credentials.instanceUrl);
 
-  await blockLocalAndPrivateIpAddresses(instanceUrl);
-
   return instanceUrl;
 };
 
@@ -37,7 +35,7 @@ export const validateOctopusDeployConnectionCredentials = async (config: TOctopu
   const instanceUrl = await getOctopusDeployInstanceUrl(config);
   const { apiKey } = config.credentials;
   try {
-    await connectionRequest.get(`${instanceUrl}/api/users/me`, {
+    await safeRequest.get(`${instanceUrl}/api/users/me`, {
       headers: {
         "X-Octopus-ApiKey": apiKey,
         "X-NuGet-ApiKey": apiKey,
@@ -66,7 +64,7 @@ export const getOctopusDeploySpaces = async (
   const { apiKey } = appConnection.credentials;
 
   try {
-    const { data } = await connectionRequest.get<TOctopusDeploySpaceResponse[]>(`${instanceUrl}/api/spaces/all`, {
+    const { data } = await safeRequest.get<TOctopusDeploySpaceResponse[]>(`${instanceUrl}/api/spaces/all`, {
       headers: {
         "X-Octopus-ApiKey": apiKey,
         "X-NuGet-ApiKey": apiKey,
@@ -105,7 +103,7 @@ export const getOctopusDeployProjects = async (
   const { apiKey } = appConnection.credentials;
 
   try {
-    const { data } = await connectionRequest.get<TOctopusDeployProjectResponse[]>(
+    const { data } = await safeRequest.get<TOctopusDeployProjectResponse[]>(
       `${instanceUrl}/api/${spaceId}/projects/all`,
       {
         headers: {
@@ -147,7 +145,7 @@ export const getOctopusDeployScopeValues = async (
   const { apiKey } = appConnection.credentials;
 
   try {
-    const { data } = await connectionRequest.get<TOctopusDeployScopeValuesResponse>(
+    const { data } = await safeRequest.get<TOctopusDeployScopeValuesResponse>(
       `${instanceUrl}/api/${spaceId}/projects/${projectId}/variables`,
       {
         headers: {

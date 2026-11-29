@@ -11,7 +11,7 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { delay as delayMs } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 import { getOktaInstanceUrl } from "@app/services/app-connection/okta";
 
 import {
@@ -67,7 +67,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await connectionRequest.post<TOktaClientSecret>(
+      const { data } = await safeRequest.post<TOktaClientSecret>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets`,
         {},
         {
@@ -113,7 +113,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await connectionRequest.get<TOktaClientSecret[]>(
+      const { data } = await safeRequest.get<TOktaClientSecret[]>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets`,
         {
           headers: {
@@ -138,7 +138,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const instanceUrl = await getOktaInstanceUrl(connection);
 
     try {
-      const { data } = await connectionRequest.get<TOktaClientSecret>(
+      const { data } = await safeRequest.get<TOktaClientSecret>(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`,
         {
           headers: {
@@ -169,7 +169,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
 
     try {
       // First deactivate the secret
-      await connectionRequest.post(
+      await safeRequest.post(
         `${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}/lifecycle/deactivate`,
         undefined,
         {
@@ -180,7 +180,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
       );
 
       // Then delete it
-      await connectionRequest.delete(`${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`, {
+      await safeRequest.delete(`${instanceUrl}/api/v1/apps/${clientId}/credentials/secrets/${secretId}`, {
         headers: {
           Authorization: `SSWS ${connection.credentials.apiToken}`
         }
@@ -273,11 +273,10 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const apiURL = instanceUrl.replace("-admin", "");
 
     const tokenUrl = `${apiURL}/oauth2/default/v1/introspect`;
-    await blockLocalAndPrivateIpAddresses(tokenUrl);
     const basicAuth = Buffer.from(`${activeClientId}:${clientSecret}`).toString("base64");
 
     try {
-      await connectionRequest.post(
+      await safeRequest.post(
         tokenUrl,
         new URLSearchParams({
           token: "access_token", // this can be anything

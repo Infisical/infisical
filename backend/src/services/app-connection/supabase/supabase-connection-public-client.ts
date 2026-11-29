@@ -4,7 +4,7 @@ import { AxiosRequestConfig, AxiosResponse, HttpStatusCode } from "axios";
 
 import { delay } from "@app/lib/delay";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 
 import { SupabaseConnectionMethod } from "./supabase-connection-constants";
 import { TSupabaseConnectionConfig, TSupabaseProject, TSupabaseSecret } from "./supabase-connection-types";
@@ -13,8 +13,6 @@ export const getSupabaseInstanceUrl = async (config: TSupabaseConnectionConfig) 
   const instanceUrl = config.credentials.instanceUrl
     ? removeTrailingSlash(config.credentials.instanceUrl)
     : "https://api.supabase.com";
-
-  await blockLocalAndPrivateIpAddresses(instanceUrl);
 
   return instanceUrl;
 };
@@ -52,8 +50,9 @@ class SupabasePublicClient {
     config: AxiosRequestConfig,
     retryAttempt = 0
   ): Promise<T | undefined> {
-    const response = await connectionRequest.request<T>({
+    const response = await safeRequest.request<T>({
       ...config,
+      url: config.url as string,
       baseURL: await getSupabaseInstanceUrl(connection),
       validateStatus: (status) => (status >= 200 && status < 300) || status === HttpStatusCode.TooManyRequests,
       headers: { "Content-Type": "application/json", ...getSupabaseAuthHeaders(connection) }

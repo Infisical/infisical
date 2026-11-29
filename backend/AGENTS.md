@@ -928,7 +928,6 @@ Note that `logger.ts` also has a `redactedKeys` list applied to structured-objec
 - neither (ldapjs): `buildSsrfSafeUrl`, which puts a validated IP in the URL and keeps the certificate check on the original name.
   A caller that checks the host with `verifyHostInputValidity` instead passes the addresses it returns to `buildUrlForValidatedHost`.
 - a command-line client that takes the address separately (smbclient and rpcclient `-I`): `validateAndPinUrl`, then pass the address from `pickValidatedAddress`.
-- an app connection, or a sync or rotation that uses one, calling `request` after `blockLocalAndPrivateIpAddresses`: `connectionRequest`, which sends through `request` and refuses a private address for the request's host when it connects.
 
 Do not hand such a URL to a vendor SDK that makes its own requests; it follows redirects and resolves the host again, so call the API through `safeRequest`. To prove a client is pinned, use `src/lib/validator/dns-rebinding.test-utils.ts`, whose DNS answers differently at validation and at connect.
 

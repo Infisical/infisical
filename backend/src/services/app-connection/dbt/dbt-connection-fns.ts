@@ -3,7 +3,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { DbtConnectionMethod } from "./dbt-connection-constants";
@@ -32,7 +32,6 @@ export const getDbtUrl = async (config: {
   }
 
   const baseUrl = `https://${hostname}`;
-  await blockLocalAndPrivateIpAddresses(baseUrl);
 
   return baseUrl;
 };
@@ -53,7 +52,7 @@ export const retrieveDbtAccount = async (config: TDbtConnectionConfig) => {
 
   const dbtUrl = await getDbtUrl(config);
 
-  await connectionRequest.get(`${dbtUrl}/api/v2/accounts/${credentials.accountId}/`, {
+  await safeRequest.get(`${dbtUrl}/api/v2/accounts/${credentials.accountId}/`, {
     headers: {
       Authorization: `Bearer ${credentials.apiToken}`
     }
@@ -90,7 +89,7 @@ export const listDbtProjects = async (config: TDbtConnectionConfig) => {
 
     const dbtUrl = await getDbtUrl(config);
 
-    const res = await connectionRequest.get<TDbtListProjectsResponse>(
+    const res = await safeRequest.get<TDbtListProjectsResponse>(
       `${dbtUrl}/api/v3/accounts/${credentials.accountId}/projects`,
       {
         headers: {

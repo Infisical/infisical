@@ -1,6 +1,6 @@
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses, connectionRequest } from "@app/lib/validator";
+import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { SalesforceConnectionMethod } from "./salesforce-connection-enums";
@@ -41,9 +41,8 @@ export const getSalesforceConnectionAccessToken = async (
 ): Promise<{ accessToken: string; instanceUrl: string }> => {
   const { instanceUrl, consumerKey, consumerSecret } = credentials;
   const normalizedInstanceUrl = normalizeInstanceUrl(instanceUrl);
-  await blockLocalAndPrivateIpAddresses(normalizedInstanceUrl);
 
-  const { data } = await connectionRequest.request<TSalesforceTokenResponse>({
+  const { data } = await safeRequest.request<TSalesforceTokenResponse>({
     method: "POST",
     url: `${normalizedInstanceUrl}/services/oauth2/token`,
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -78,7 +77,7 @@ export const listSalesforceConnectionOauthApps = async (
   for (let page = 0; page < SALESFORCE_OAUTH_APPS_PAGE_LIMIT && nextUrl; page += 1) {
     const url = resolveSalesforcePath(instanceUrl, nextUrl);
     // eslint-disable-next-line no-await-in-loop
-    const response = await connectionRequest.request<TSalesforceOauthUsageResponse>({
+    const response = await safeRequest.request<TSalesforceOauthUsageResponse>({
       method: "GET",
       url,
       headers
