@@ -64,6 +64,7 @@ export type {
 } from "./services/dependencies";
 export { ProjectsAuditEvent } from "./router/audit";
 export type { TProjectsAuditLog } from "./router/audit";
+export { deletedBySchema, registerDeletedProjectRouter } from "./router/deleted-project-router";
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
 export type { TProjectsRouterDeps } from "./router/types";
 

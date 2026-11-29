@@ -14,6 +14,7 @@ import {
   SortDirection
 } from "@app/db/schemas";
 import { ProjectMicrosoftTeamsConfigsSchema } from "@app/db/schemas/project-microsoft-teams-configs";
+import { deletedBySchema } from "@app/domains/platform/projects/ce/module";
 import { MAX_PROJECT_AUDIT_LOG_RETENTION_DAYS } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import {
   AuditLogSettingsResponseSchema,
@@ -51,24 +52,6 @@ import {
 } from "../sanitizedSchemas";
 import { sanitizedServiceTokenSchema } from "../v2/service-token-router";
 import { ProjectAccessRequestCommentSchema } from "./project-access-request-schema";
-
-const deletedBySchema = z
-  .discriminatedUnion("type", [
-    z.object({
-      type: z.literal("user"),
-      id: z.string(),
-      email: z.string().nullable(),
-      username: z.string().nullable(),
-      firstName: z.string().nullable(),
-      lastName: z.string().nullable()
-    }),
-    z.object({
-      type: z.literal("identity"),
-      id: z.string(),
-      name: z.string()
-    })
-  ])
-  .nullable();
 
 const projectWithEnv = SanitizedProjectSchema.merge(
   z.object({
@@ -494,50 +477,6 @@ export const registerProjectRouter = async (server: FastifyZodProvider) => {
       });
 
       return { project };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/deleted",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "listDeletedProjects",
-      tags: [ApiDocsTags.Projects],
-      description: "List soft-deleted projects that can still be restored",
-      security: [
-        {
-          bearerAuth: []
-        }
-      ],
-      querystring: z.object({
-        type: z.nativeEnum(ProjectType).optional().describe(PROJECTS.LIST_DELETED.type)
-      }),
-      response: {
-        200: z.object({
-          projects: z
-            .object({
-              id: z.string(),
-              name: z.string(),
-              type: z.string(),
-              deleteAfter: z.date(),
-              softDeletedAt: z.date(),
-              deletedBy: deletedBySchema
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
-      const projects = await server.services.project.listDeletedProjects({
-        actor: req.actor,
-        type: req.query.type
-      });
-      return { projects };
     }
   });
 

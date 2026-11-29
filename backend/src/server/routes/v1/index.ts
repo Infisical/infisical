@@ -6,6 +6,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectsAuditEvent,
+  registerDeletedProjectRouter,
   registerOrgAdminProjectRouter,
   TProjectsRouterDeps
 } from "@app/domains/platform/projects/ce/module";
@@ -246,6 +247,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
+      await projectRouter.register(registerDeletedProjectRouter, projectsRouterDeps(server, domains));
       await projectRouter.register(registerProjectMembershipRouter);
       await projectRouter.register(registerProjectIdentityRouter);
       await projectRouter.register(registerProjectEnvRouter);
