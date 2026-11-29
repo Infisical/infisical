@@ -164,5 +164,18 @@ describe("fetchRemoteBundleJwks", () => {
         })
       })
     );
+
+    const { httpsAgent } = requestRequestMock.mock.calls[0][0] as {
+      httpsAgent: { options: { lookup?: (...args: unknown[]) => void } };
+    };
+    const resolved = await new Promise<{ address: string; family: number }>((resolve, reject) => {
+      httpsAgent.options.lookup?.("spiffe.example.org", (err: Error | null, address: string, family: number) => {
+        if (err) reject(err);
+        else resolve({ address, family });
+      });
+    });
+
+    expect(resolved).toEqual({ address: "93.184.216.34", family: 4 });
+    expect(lookupMock).toHaveBeenCalledTimes(1);
   });
 });
