@@ -50,7 +50,6 @@ import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
 import { TMembershipUserDALFactory } from "./membership-user-dal";
-import { assertWillRetainOrgAdmin } from "./membership-user-fns";
 import {
   TCreateMembershipUserDTO,
   TDeleteMembershipUserDTO,
@@ -650,134 +649,8 @@ export const membershipUserServiceFactory = ({
     return { memberships: membershipDoc, signUpTokens };
   };
 
-  const updateMembership = async (dto: TUpdateMembershipUserDTO) => {
-    if (dto.scopeData.scope === AccessScope.Project) return $updateProjectMembership(dto);
-    const { scopeData, data } = dto;
-    const factory = orgFactory;
-
-    await factory.onUpdateMembershipUserGuard(dto);
-
-    const customInputRoles = data.roles.filter((el) => factory.isCustomRole(el.role));
-    const hasCustomRole = customInputRoles.length > 0;
-    if (hasCustomRole) {
-      const plan = await licenseService.getPlan(scopeData.orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message:
-            "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role."
-        });
-    }
-
-    const hasNoPermanentRole = data.roles.every((el) => el.isTemporary);
-    if (hasNoPermanentRole) {
-      throw new BadRequestError({
-        message: "User must have at least one permanent role"
-      });
-    }
-    const isInvalidTemporaryRole = data.roles.some((el) => {
-      if (el.isTemporary) {
-        if (!el.temporaryAccessStartTime || !el.temporaryRange) {
-          return true;
-        }
-      }
-      return false;
-    });
-    if (isInvalidTemporaryRole) {
-      throw new BadRequestError({
-        message: "Temporary role must have access start time and range"
-      });
-    }
-
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const existingMembership = await membershipUserDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      actorUserId: dto.selector.userId
-    });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "User doesn't have membership"
-      });
-
-    const newIsActive = typeof data.isActive === "undefined" ? existingMembership.isActive : data.isActive;
-    const newRolesHavePermanentAdmin =
-      newIsActive && data.roles.some((r) => r.role === OrgMembershipRole.Admin && !r.isTemporary);
-
-    const scopeField = factory.getScopeField(dto.scopeData);
-    const customRoles = hasCustomRole
-      ? await roleDAL.find({
-          [scopeField.key]: scopeField.value,
-          $in: { slug: customInputRoles.map(({ role }) => role) }
-        })
-      : [];
-    if (customRoles.length !== customInputRoles.length) {
-      throw new NotFoundError({ message: "One or more custom roles not found" });
-    }
-
-    const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
-
-    const membershipDoc = await membershipUserDAL.transaction(async (tx) => {
-      if (!newRolesHavePermanentAdmin && scopeData.scope === AccessScope.Organization) {
-        await assertWillRetainOrgAdmin({
-          scopeOrgId: scopeData.orgId,
-          excludeMembershipIds: [existingMembership.id],
-          dal: membershipUserDAL,
-          tx
-        });
-      }
-
-      const doc =
-        typeof data?.isActive === "undefined"
-          ? existingMembership
-          : await membershipUserDAL.updateById(
-              existingMembership.id,
-              {
-                isActive: data.isActive
-              },
-              tx
-            );
-
-      const roleDocs: TMembershipRolesInsert[] = [];
-      data.roles.forEach((membershipRole) => {
-        const isCustomRole = Boolean(customRolesGroupBySlug?.[membershipRole.role]?.[0]);
-        if (membershipRole.isTemporary) {
-          const relativeTimeInMs = membershipRole.temporaryRange ? ms(membershipRole.temporaryRange) : null;
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null,
-            isTemporary: true,
-            temporaryMode: TemporaryPermissionMode.Relative,
-            temporaryRange: membershipRole.temporaryRange,
-            temporaryAccessStartTime: new Date(membershipRole.temporaryAccessStartTime as string),
-            temporaryAccessEndTime: new Date(
-              new Date(membershipRole.temporaryAccessStartTime as string).getTime() + (relativeTimeInMs as number)
-            )
-          });
-        } else {
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null
-          });
-        }
-      });
-      await membershipRoleDAL.delete(
-        {
-          membershipId: doc.id
-        },
-        tx
-      );
-      const insertedRoles = await membershipRoleDAL.insertMany(roleDocs, tx);
-      return { ...doc, roles: insertedRoles };
-    });
-
-    return { membership: membershipDoc };
-  };
+  // Every route updates a project membership; org members are updated through orgService.updateOrgMembership.
+  const updateMembership = (dto: TUpdateMembershipUserDTO) => $updateProjectMembership(dto);
 
   const deleteMembership = async (dto: TDeleteMembershipUserDTO, externalTx?: Knex) => {
     if (dto.scopeData.scope === AccessScope.Project) return $deleteProjectMembership(dto, externalTx);

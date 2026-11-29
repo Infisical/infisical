@@ -50,7 +50,6 @@ const createService = ({
   const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
   const deleteAlertsForResource = vi.fn().mockResolvedValue(0);
   const emit = vi.fn().mockResolvedValue(undefined);
-  const deleteByIdentityIdsInGroupsOwnedByOrgs = vi.fn().mockResolvedValue(undefined);
   const deleteMetadata = vi.fn().mockResolvedValue([]);
   const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
   const membershipWrites = {
@@ -191,7 +190,6 @@ const createService = ({
     insertOrgMembershipRevocationMarker,
     removeOrgMembershipRevocationMarkers,
     deleteAlertsForResource,
-    deleteByIdentityIdsInGroupsOwnedByOrgs,
     deleteMetadata,
     lockActorsForOrgAccess,
     revokeActorsInOrgs,
