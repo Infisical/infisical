@@ -9,7 +9,6 @@ import {
   ProjectVersion,
   SortDirection,
   TableName,
-  TMemberships,
   TProjects,
   TProjectsUpdate
 } from "@app/db/schemas";
@@ -446,73 +445,6 @@ export const projectDALFactory = (db: TDbClient) => {
     } catch (error) {
       throw new DatabaseError({ error, name: "Find actor accessible project ids" });
     }
-  };
-
-  /**
-   * Returns all effective project memberships for an actor (user or identity) in a project: direct
-   * membership and any memberships via groups the actor belongs to. Single query.
-   */
-  const findEffectiveProjectMemberships = async (dto: {
-    actorType: ActorType;
-    actorId: string;
-    orgId: string;
-    projectId: string;
-    tx?: Knex;
-  }): Promise<TMemberships[]> => {
-    try {
-      if (dto.actorType !== ActorType.USER && dto.actorType !== ActorType.IDENTITY) {
-        return [];
-      }
-
-      const conn = dto.tx ?? db.replicaNode();
-      const isUser = dto.actorType === ActorType.USER;
-      const groupMembershipTable = isUser ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
-      const groupMembershipActorColumn = isUser ? "userId" : "identityId";
-      const actorColumn = isUser ? "actorUserId" : "actorIdentityId";
-
-      const groupIdsSubquery = conn(TableName.Groups)
-        .join(groupMembershipTable, `${groupMembershipTable}.groupId`, `${TableName.Groups}.id`)
-        .where(`${groupMembershipTable}.${groupMembershipActorColumn}`, dto.actorId)
-        .select(db.ref("id").withSchema(TableName.Groups));
-
-      const rows = await conn(TableName.Membership)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .where(`${TableName.Membership}.scopeOrgId`, dto.orgId)
-        .where(`${TableName.Membership}.scopeProjectId`, dto.projectId)
-        .join(TableName.Project, `${TableName.Membership}.scopeProjectId`, `${TableName.Project}.id`)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .andWhere((qb) => {
-          void qb
-            .where(`${TableName.Membership}.${actorColumn}`, dto.actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, groupIdsSubquery);
-        })
-        .select(selectAllTableCols(TableName.Membership));
-
-      return rows as TMemberships[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find effective project memberships" });
-    }
-  };
-
-  /**
-   * Returns the first effective project membership for an actor (user or identity): direct or via group.
-   * Use for access checks and to get a single membership id/role. For all memberships use findEffectiveProjectMemberships.
-   */
-  const findEffectiveProjectMembership = async (dto: {
-    actorType: ActorType;
-    actorId: string;
-    orgId: string;
-    projectId: string;
-    tx?: Knex;
-  }): Promise<TMemberships | null> => {
-    const list = await findEffectiveProjectMemberships(dto);
-    const directMembership = list.find((membership) =>
-      dto.actorType === ActorType.USER
-        ? membership.actorUserId === dto.actorId
-        : membership.actorIdentityId === dto.actorId
-    );
-
-    return directMembership ?? list[0] ?? null;
   };
 
   /**
@@ -1047,8 +979,6 @@ export const projectDALFactory = (db: TDbClient) => {
     findActorProjects,
     findIdentityProjects,
     findActorAccessibleProjectIds,
-    findEffectiveProjectMemberships,
-    findEffectiveProjectMembership,
     findEffectiveProjectSubjectsMembership,
     findProjectTypesByIds,
     findOrgProjectIds,

@@ -58,29 +58,12 @@ export type TGetProjectDTO = {
   filter: Filter;
 } & TActorInput;
 
-export type TToggleProjectAutoCapitalizationDTO = {
-  autoCapitalization: boolean;
-} & TProjectActorInput;
-
-export type TToggleProjectDeleteProtectionDTO = {
-  hasDeleteProtection: boolean;
-} & TProjectActorInput;
-
 export type TEnableSecretBlindIndexDTO = TProjectActorInput;
-
-export type TUpdateProjectVersionLimitDTO = {
-  pitVersionLimit: number;
-  workspaceSlug: string;
-} & TActorInput;
 
 export type TUpdateAuditLogsRetentionDTO = {
   auditLogsRetentionDays: number;
   filter: Filter;
 } & TActorInput;
-
-export type TUpdateProjectNameDTO = {
-  name: string;
-} & TProjectActorInput;
 
 export type TUpdateProjectDTO = {
   filter: Filter;

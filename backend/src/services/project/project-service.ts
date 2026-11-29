@@ -131,12 +131,8 @@ import {
   TListProjectsDTO,
   TProjectAccessRequestDTO,
   TSearchProjectsDTO,
-  TToggleProjectAutoCapitalizationDTO,
-  TToggleProjectDeleteProtectionDTO,
   TUpdateAuditLogsRetentionDTO,
   TUpdateProjectDTO,
-  TUpdateProjectNameDTO,
-  TUpdateProjectVersionLimitDTO,
   TUpdateProjectWorkflowIntegration,
   TUpgradeProjectDTO
 } from "./project-types";
@@ -1037,53 +1033,6 @@ export const projectServiceFactory = ({
     }
   };
 
-  const toggleAutoCapitalization = async ({
-    projectId,
-    actor,
-    autoCapitalization
-  }: TToggleProjectAutoCapitalizationDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, {
-      autoCapitalization,
-      enforceCapitalization: autoCapitalization
-    });
-
-    return updatedProject;
-  };
-
-  const toggleDeleteProtection = async ({
-    projectId,
-    actor,
-    hasDeleteProtection
-  }: TToggleProjectDeleteProtectionDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, { hasDeleteProtection });
-
-    return updatedProject;
-  };
-
-  const updateVersionLimit = async ({ actor, pitVersionLimit, workspaceSlug }: TUpdateProjectVersionLimitDTO) => {
-    const project = await projectDAL.findProjectBySlug(workspaceSlug, actor.org.id);
-    if (!project) {
-      throw new NotFoundError({
-        message: `Project with slug '${workspaceSlug}' not found`
-      });
-    }
-
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
-
-    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin }))
-      throw new ForbiddenRequestError({
-        message: "Insufficient privileges, only admins are allowed to take this action"
-      });
-
-    return projectDAL.updateById(project.id, { pitVersionLimit });
-  };
-
   const updateAuditLogsRetention = async ({ actor, auditLogsRetentionDays, filter }: TUpdateAuditLogsRetentionDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
@@ -1105,14 +1054,6 @@ export const projectServiceFactory = ({
     }
 
     return projectDAL.updateById(project.id, { auditLogsRetentionDays });
-  };
-
-  const updateName = async ({ projectId, actor, name }: TUpdateProjectNameDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, { name });
-    return updatedProject;
   };
 
   const upgradeProject = async ({ projectId, actor, userPrivateKey }: TUpgradeProjectDTO) => {
@@ -2012,9 +1953,6 @@ export const projectServiceFactory = ({
     updateProject,
     getProjectUpgradeStatus,
     getAProject,
-    toggleAutoCapitalization,
-    toggleDeleteProtection,
-    updateName,
     upgradeProject,
     listProjectCas,
     listProjectCertificates,
@@ -2026,7 +1964,6 @@ export const projectServiceFactory = ({
     listProjectPkiCollections,
     listProjectCertificateTemplates,
     listProjectPkiSubscribers,
-    updateVersionLimit,
     updateAuditLogsRetention,
     getProjectWorkflowIntegrationConfig,
     updateProjectWorkflowIntegration,

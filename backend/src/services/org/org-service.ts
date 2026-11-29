@@ -82,7 +82,6 @@ import {
   TDeleteOrgMembershipsDTO,
   TFindAllOrgMembersDTO,
   TFindAllWorkspacesDTO,
-  TFindOrgMembersByEmailDTO,
   TGetOrgGroupsDTO,
   TGetOrgMembershipDTO,
   TListProjectMembershipsByOrgMembershipIdDTO,
@@ -266,15 +265,6 @@ export const orgServiceFactory = ({
     permission.assert({ action: OrgPermissionGroupActions.Read, subject: OrgPermissionSubjects.Groups });
     const groups = await groupDAL.findByOrgId(orgId);
     return groups;
-  };
-
-  const findOrgMembersByUsername = async ({ actor, orgId, emails }: TFindOrgMembersByEmailDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
-
-    const members = await orgDAL.findOrgMembersByUsername(orgId, emails);
-
-    return members;
   };
 
   const findOrgBySlug = async (slug: string) => {
@@ -1272,7 +1262,6 @@ export const orgServiceFactory = ({
     findIdentityOrganization,
     verifyUserToOrg,
     updateOrg,
-    findOrgMembersByUsername,
     createOrganization,
     deleteOrganizationById,
     getOrgMembership,

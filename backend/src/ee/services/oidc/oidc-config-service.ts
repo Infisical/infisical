@@ -120,14 +120,7 @@ type TOidcConfigServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
-    | "createMembership"
-    | "updateMembershipById"
-    | "findMembership"
-    | "findOrgById"
-    | "findOne"
-    | "find"
-    | "updateById"
-    | "lockActorsForOrgAccess"
+    "createMembership" | "findMembership" | "findOrgById" | "findOne" | "find" | "updateById" | "lockActorsForOrgAccess"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
   pamPermissionService: Pick<TPamPermissionService, "within">;

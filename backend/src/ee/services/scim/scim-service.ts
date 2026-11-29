@@ -128,9 +128,7 @@ type TScimServiceFactoryDep = {
     | "findEffectiveOrgMembership"
     | "findMembershipWithScimFilter"
     | "countMembershipWithScimFilter"
-    | "deleteMembershipById"
     | "transaction"
-    | "updateMembershipById"
     | "findOrgById"
   >;
   membershipUserDAL: TMembershipUserDALFactory;

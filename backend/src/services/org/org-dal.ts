@@ -562,20 +562,6 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findOrgByProjectId = async (projectId: string): Promise<TOrganizations> => {
-    try {
-      const [org] = await db
-        .replicaNode()(TableName.Project)
-        .where({ [`${TableName.Project}.id` as "id"]: projectId })
-        .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-        .select(selectAllTableCols(TableName.Organization));
-
-      return org;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find org by project id" });
-    }
-  };
-
   // special query
   const findAllOrgMembers = async (orgId: string) => {
     try {
@@ -882,58 +868,12 @@ export const orgDALFactory = (db: TDbClient) => {
     }
   };
 
-  const bulkCreateMemberships = async (data: TMembershipsInsert[], tx?: Knex) => {
-    try {
-      const memberships = await (tx || db)(TableName.Membership).insert(data).returning("*");
-      return memberships;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create org memberships" });
-    }
-  };
-
-  const updateMembershipById = async (id: string, data: TMembershipsUpdate, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership).where({ id }).update(data).returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update org membership" });
-    }
-  };
-
   const updateMembership = async (filter: Partial<TMemberships>, data: TMembershipsUpdate, tx?: Knex) => {
     try {
       const membership = await (tx || db)(TableName.Membership).where(filter).update(data).returning("*");
       return membership;
     } catch (error) {
       throw new DatabaseError({ error, name: "Update org memberships" });
-    }
-  };
-
-  const deleteMembershipById = async (id: string, orgId: string, tx?: Knex) => {
-    try {
-      const [membership] = await (tx || db)(TableName.Membership)
-        .where({ id, scopeOrgId: orgId, scope: AccessScope.Organization })
-        .delete()
-        .returning("*");
-      return membership;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete org membership" });
-    }
-  };
-
-  const deleteMembershipsById = async (ids: string[], orgId: string, tx?: Knex) => {
-    try {
-      const memberships = await (tx || db)(TableName.Membership)
-        .where({
-          scopeOrgId: orgId,
-          scope: AccessScope.Organization
-        })
-        .whereIn("id", ids)
-        .delete()
-        .returning("*");
-      return memberships;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete org memberships" });
     }
   };
 
@@ -1515,7 +1455,6 @@ export const orgDALFactory = (db: TDbClient) => {
 
   return withTransaction(db, {
     ...orgOrm,
-    findOrgByProjectId,
     findAllOrgMembers,
     findAllOrgGroupUserAccess,
     countAllOrgMembers,
@@ -1544,10 +1483,6 @@ export const orgDALFactory = (db: TDbClient) => {
     findMembershipWithScimFilter,
     countMembershipWithScimFilter,
     createMembership,
-    bulkCreateMemberships,
-    updateMembershipById,
-    deleteMembershipById,
-    deleteMembershipsById,
     updateMembership,
     findIdentityOrganization,
     findRootOrgDetails,

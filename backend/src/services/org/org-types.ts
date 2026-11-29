@@ -55,11 +55,6 @@ export type TVerifyUserToOrgDTO = {
   code: string;
 };
 
-export type TFindOrgMembersByEmailDTO = {
-  orgId: string;
-  emails: string[];
-} & TActorInput;
-
 export type TFindAllWorkspacesDTO = {
   orgId: string;
 } & TActorInput;
