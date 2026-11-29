@@ -1,6 +1,7 @@
 import { ProjectType } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../../models/project";
@@ -20,7 +21,8 @@ export type TProjectsService = {
     orgId?: string
   ): Promise<{ users: number; identities: number }>;
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
-  // Joins the caller's transaction. Only for a limit check that must be atomic with the write it guards.
+  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and project create,
+  // whose environments and folders the caller still writes in the same transaction.
   within(tx: TTransaction): TProjectsTransaction;
 };
 
@@ -28,7 +30,8 @@ export class ProjectsService implements TProjectsService {
   constructor(
     private readonly projectStore: TProjectStore,
     private readonly projectIdentityStore: TProjectIdentityStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectsStores>
+    private readonly transactionRunner: TTransactionRunner<TProjectsStores>,
+    private readonly membershipService: TMembershipService
   ) {}
 
   findProject(projectId: string): Promise<Project | null> {
@@ -56,6 +59,6 @@ export class ProjectsService implements TProjectsService {
   }
 
   within(tx: TTransaction): TProjectsTransaction {
-    return new ProjectsTransaction(this.transactionRunner.within(tx));
+    return new ProjectsTransaction(this.transactionRunner.within(tx), this.membershipService.within(tx));
   }
 }

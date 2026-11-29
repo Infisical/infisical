@@ -1,4 +1,3 @@
-import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
 import {
@@ -7,7 +6,6 @@ import {
   OrgMembershipStatus,
   ProjectMembershipRole,
   ProjectType,
-  ProjectVersion,
   TableName,
   TProjectEnvironments,
   TProjects
@@ -19,6 +17,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
@@ -34,6 +33,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import type { TInitialProjectMember } from "@app/domains/platform/projects/ce/module";
 import {
   ProjectDeletion,
   TProjectLifecycleService,
@@ -72,7 +72,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getResourceLimits, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
@@ -89,7 +88,6 @@ import { TCertificateTemplateDALFactory } from "../certificate-template/certific
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TMembershipGroupDALFactory } from "../membership-group/membership-group-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
@@ -160,7 +158,6 @@ type TProjectServiceFactoryDep = {
   projectEnvDAL: Pick<TProjectEnvDALFactory, "insertMany" | "find">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "create" | "findOne" | "delete" | "find" | "insertMany">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "delete" | "insertMany">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne" | "insertMany">;
@@ -270,7 +267,6 @@ export const projectServiceFactory = ({
   identityDAL,
   membershipIdentityDAL,
   membershipUserDAL,
-  membershipGroupDAL,
   membershipRoleDAL,
   roleDAL,
   groupDAL,
@@ -417,48 +413,108 @@ export const projectServiceFactory = ({
         });
       }
 
-      const slug = projectSlug || slugify(`${workspaceName}-${alphaNumericNanoId(4)}`);
+      // Template members are resolved here: users by username among the org's members (any status), groups by slug
+      // and identities by id among the org's own.
+      const templateMembers: TInitialProjectMember[] = [];
+      let creatorAddedViaTemplate = false;
+      if (projectTemplate) {
+        const templateHasAdmin = projectTemplate.users?.some((u) => u.roles.includes(ProjectMembershipRole.Admin));
 
-      // Checked up front because a failed insert aborts this transaction. Generated slugs carry a random suffix,
-      // so only a chosen one is worth the lookup.
-      if (projectSlug) await $throwIfSlugHeldByDeletedProject(organization.id, slug, tx);
-
-      let project: TProjects;
-      try {
-        project = await projectDAL.create(
-          {
-            name: workspaceName,
-            type,
-            description: workspaceDescription,
-            orgId: organization.id,
-            slug,
-            kmsSecretManagerKeyId: kmsKeyId,
-            version: ProjectVersion.V3,
-            pitVersionLimit: 10,
-            hasDeleteProtection
-          },
-          tx
-        );
-      } catch (err) {
-        if (err instanceof DatabaseError) {
-          const code = (err.error as { code?: string })?.code;
-          if (code === DatabaseErrorCode.UniqueViolation) {
-            throw new BadRequestError({
-              message: `A project with the slug "${slug}" already exists in your organization. Please choose a different name or slug.`
-            });
+        if (projectTemplate.users?.length) {
+          const users = await userDAL.find({
+            $in: { username: projectTemplate.users.map((u) => u.username.toLowerCase()) }
+          });
+          // If template has an admin, include the creator in template users, otherwise exclude them
+          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actor.principal.id);
+          if (usersToProcess.length) {
+            const orgMemberships = await membershipUserDAL.find(
+              {
+                scopeOrgId: organization.id,
+                scope: AccessScope.Organization,
+                $in: { actorUserId: usersToProcess.map((u) => u.id) }
+              },
+              { tx }
+            );
+            const orgMemberIds = new Set(orgMemberships.map((m) => m.actorUserId));
+            const usernameToRoles = new Map(projectTemplate.users.map((u) => [u.username.toLowerCase(), u.roles]));
+            for (const user of usersToProcess.filter((u) => orgMemberIds.has(u.id))) {
+              if (templateHasAdmin && user.id === actor.principal.id) creatorAddedViaTemplate = true;
+              templateMembers.push({
+                actor: ActorRef.user(user.id),
+                roles: usernameToRoles.get(user.username.toLowerCase()) ?? []
+              });
+            }
           }
-          if (code === DatabaseErrorCode.StringDataRightTruncation) {
-            throw new BadRequestError({
-              message: "One or more fields exceed the allowed length. Please shorten and try again."
+        }
+
+        if (projectTemplate.groups?.length) {
+          const groups = await groupDAL.find({
+            orgId: organization.id,
+            $in: { slug: projectTemplate.groups.map((g) => g.groupSlug.toLowerCase()) }
+          });
+          const groupSlugToRoles = new Map(projectTemplate.groups.map((g) => [g.groupSlug.toLowerCase(), g.roles]));
+          for (const group of groups) {
+            templateMembers.push({
+              actor: ActorRef.group(group.id),
+              roles: groupSlugToRoles.get(group.slug.toLowerCase()) ?? []
             });
           }
         }
-        throw err;
+
+        if (projectTemplate.identities?.length) {
+          const orgIdentities = await identityDAL.find({
+            orgId: organization.id,
+            $in: { id: projectTemplate.identities.map((i) => i.identityId) }
+          });
+          const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
+          for (const identity of orgIdentities) {
+            templateMembers.push({
+              actor: ActorRef.identity(identity.id),
+              roles: identityIdToRoles.get(identity.id) ?? []
+            });
+          }
+        }
       }
+
+      // The creator becomes the project's admin, unless the template already added it with the roles it gives.
+      let creator: ActorRef | null = null;
+      if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
+        const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
+        if (!user) {
+          throw new Error("User not found");
+        }
+        creator = ActorRef.user(user.id);
+      } else if (actor.principal.type === ActorType.IDENTITY) {
+        const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
+          actorType: ActorType.IDENTITY,
+          actorId: actor.principal.id,
+          orgId: organization.id,
+          tx
+        });
+        if (!identityOrgMembership) {
+          throw new NotFoundError({
+            message: `Failed to find identity with id '${actor.principal.id}'`
+          });
+        }
+        creator = ActorRef.identity(actor.principal.id);
+      }
+
+      const project = await projectsService.within(sealKnexTransaction(tx)).createProject({
+        project: {
+          orgId: organization.id,
+          name: workspaceName,
+          description: workspaceDescription,
+          slug: projectSlug,
+          type,
+          kmsSecretManagerKeyId: kmsKeyId,
+          hasDeleteProtection
+        },
+        template: projectTemplate ? { roles: projectTemplate.packedRoles, members: templateMembers } : null,
+        creator
+      });
 
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];
-      let creatorAddedViaTemplate = false;
 
       if (projectTemplate) {
         if (projectTemplate.environments) {
@@ -470,211 +526,6 @@ export const projectServiceFactory = ({
             envs.map(({ id }) => ({ name: ROOT_FOLDER_NAME, envId: id, version: 1 })),
             tx
           );
-        }
-        await roleDAL.insertMany(
-          projectTemplate.packedRoles.map((role) => ({
-            ...role,
-            permissions: JSON.stringify(role.permissions),
-            projectId: project.id
-          })),
-          tx
-        );
-
-        // Add template users to the project
-        const templateHasAdmin = projectTemplate.users?.some((u) => u.roles.includes(ProjectMembershipRole.Admin));
-
-        if (projectTemplate.users?.length) {
-          const templateUsernames = projectTemplate.users.map((u) => u.username.toLowerCase());
-          const users = await userDAL.find({
-            $in: { username: templateUsernames }
-          });
-
-          // If template has an admin, include the creator in template users, otherwise exclude them
-          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actor.principal.id);
-          const userIds = usersToProcess.map((u) => u.id);
-
-          if (userIds.length) {
-            const orgMemberships = await membershipUserDAL.find(
-              {
-                scopeOrgId: project.orgId,
-                scope: AccessScope.Organization,
-                $in: { actorUserId: userIds }
-              },
-              { tx }
-            );
-
-            const userIdToOrgMembership = new Map(orgMemberships.map((m) => [m.actorUserId, m]));
-            const usersToAdd = usersToProcess.filter((u) => userIdToOrgMembership.has(u.id));
-
-            if (templateHasAdmin && usersToAdd.some((u) => u.id === actor.principal.id)) {
-              creatorAddedViaTemplate = true;
-            }
-
-            if (usersToAdd.length) {
-              const usernameToRoles = new Map(projectTemplate.users.map((u) => [u.username.toLowerCase(), u.roles]));
-
-              // Create project memberships
-              const projectMemberships = await membershipUserDAL.insertMany(
-                usersToAdd.map((user) => ({
-                  scopeProjectId: project.id,
-                  actorUserId: user.id,
-                  scope: AccessScope.Project,
-                  scopeOrgId: project.orgId
-                })),
-                tx
-              );
-
-              const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-              const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-              // Create role assignments for each membership
-              const roleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-              for (const membership of projectMemberships) {
-                const user = usersToAdd.find((u) => u.id === membership.actorUserId);
-                if (user) {
-                  const roles = usernameToRoles.get(user.username.toLowerCase()) ?? [];
-
-                  for (const roleSlug of roles) {
-                    if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                      roleAssignments.push({
-                        membershipId: membership.id,
-                        role: roleSlug
-                      });
-                    } else {
-                      const customRoleId = roleSlugToId.get(roleSlug);
-                      if (customRoleId) {
-                        roleAssignments.push({
-                          membershipId: membership.id,
-                          role: ProjectMembershipRole.Custom,
-                          customRoleId
-                        });
-                      }
-                    }
-                  }
-                }
-              }
-
-              if (roleAssignments.length) {
-                await membershipRoleDAL.insertMany(roleAssignments, tx);
-              }
-            }
-          }
-        }
-
-        // Add template groups to the project
-        if (projectTemplate.groups?.length) {
-          const templateGroupSlugs = projectTemplate.groups.map((g) => g.groupSlug.toLowerCase());
-          const groups = await groupDAL.find({
-            orgId: project.orgId,
-            $in: { slug: templateGroupSlugs }
-          });
-
-          if (groups.length) {
-            const groupSlugToRoles = new Map(projectTemplate.groups.map((g) => [g.groupSlug.toLowerCase(), g.roles]));
-
-            // Create group memberships
-            const groupProjectMemberships = await membershipGroupDAL.insertMany(
-              groups.map((group) => ({
-                scopeProjectId: project.id,
-                actorGroupId: group.id,
-                scope: AccessScope.Project,
-                scopeOrgId: project.orgId
-              })),
-              tx
-            );
-
-            const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-            const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-            // Create role assignments for each group membership
-            const groupRoleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-            for (const membership of groupProjectMemberships) {
-              const group = groups.find((g) => g.id === membership.actorGroupId);
-              if (group) {
-                const roles = groupSlugToRoles.get(group.slug.toLowerCase()) ?? [];
-
-                for (const roleSlug of roles) {
-                  if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                    groupRoleAssignments.push({
-                      membershipId: membership.id,
-                      role: roleSlug
-                    });
-                  } else {
-                    const customRoleId = roleSlugToId.get(roleSlug);
-                    if (customRoleId) {
-                      groupRoleAssignments.push({
-                        membershipId: membership.id,
-                        role: ProjectMembershipRole.Custom,
-                        customRoleId
-                      });
-                    }
-                  }
-                }
-              }
-            }
-
-            if (groupRoleAssignments.length) {
-              await membershipRoleDAL.insertMany(groupRoleAssignments, tx);
-            }
-          }
-        }
-
-        // Add template (org owned) identities to the project
-        if (projectTemplate.identities?.length) {
-          const templateIdentityIds = projectTemplate.identities.map((i) => i.identityId);
-          const orgIdentities = await identityDAL.find({
-            orgId: project.orgId,
-            $in: { id: templateIdentityIds }
-          });
-
-          if (orgIdentities.length) {
-            const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
-
-            // Create org identity memberships
-            const identityProjectMemberships = await membershipIdentityDAL.insertMany(
-              orgIdentities.map((identity) => ({
-                scopeProjectId: project.id,
-                actorIdentityId: identity.id,
-                scope: AccessScope.Project,
-                scopeOrgId: project.orgId
-              })),
-              tx
-            );
-
-            const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-            const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-            // Create role assignments for each identity membership
-            const identityRoleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-            for (const membership of identityProjectMemberships) {
-              const identity = orgIdentities.find((i) => i.id === membership.actorIdentityId);
-              if (identity) {
-                const roles = identityIdToRoles.get(identity.id) ?? [];
-
-                for (const roleSlug of roles) {
-                  if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                    identityRoleAssignments.push({
-                      membershipId: membership.id,
-                      role: roleSlug
-                    });
-                  } else {
-                    const customRoleId = roleSlugToId.get(roleSlug);
-                    if (customRoleId) {
-                      identityRoleAssignments.push({
-                        membershipId: membership.id,
-                        role: ProjectMembershipRole.Custom,
-                        customRoleId
-                      });
-                    }
-                  }
-                }
-              }
-            }
-
-            if (identityRoleAssignments.length) {
-              await membershipRoleDAL.insertMany(identityRoleAssignments, tx);
-            }
-          }
         }
 
         // Add template (project owned) identities to the project
@@ -748,66 +599,6 @@ export const projectServiceFactory = ({
         );
         await folderDAL.insertMany(
           envs.map(({ id }) => ({ name: ROOT_FOLDER_NAME, envId: id, version: 1 })),
-          tx
-        );
-      }
-
-      // If the project is being created by a user, add the user to the project as an admin
-      // Skip this if the creator was already added via template with their configured roles
-      if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
-        // Find public key of user
-        const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
-
-        if (!user) {
-          throw new Error("User not found");
-        }
-
-        // Create a membership for the user
-        const userProjectMembership = await membershipUserDAL.create(
-          {
-            scopeProjectId: project.id,
-            actorUserId: user.id,
-            scope: AccessScope.Project,
-            scopeOrgId: project.orgId
-          },
-          tx
-        );
-        await membershipRoleDAL.create(
-          { membershipId: userProjectMembership.id, role: ProjectMembershipRole.Admin },
-          tx
-        );
-      }
-
-      // If the project is being created by an identity, add the identity to the project as an admin
-      else if (actor.principal.type === ActorType.IDENTITY) {
-        const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
-          actorType: ActorType.IDENTITY,
-          actorId: actor.principal.id,
-          orgId: project.orgId,
-          tx
-        });
-
-        if (!identityOrgMembership) {
-          throw new NotFoundError({
-            message: `Failed to find identity with id '${actor.principal.id}'`
-          });
-        }
-
-        const identityProjectMembership = await membershipIdentityDAL.create(
-          {
-            actorIdentityId: actor.principal.id,
-            scopeProjectId: project.id,
-            scope: AccessScope.Project,
-            scopeOrgId: project.orgId
-          },
-          tx
-        );
-
-        await membershipRoleDAL.create(
-          {
-            membershipId: identityProjectMembership.id,
-            role: ProjectMembershipRole.Admin
-          },
           tx
         );
       }

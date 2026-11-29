@@ -3,6 +3,7 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { ActorRef } from "../../models/actor-ref";
 import { Membership, TMembershipScope } from "../../models/membership";
+import { Role } from "../../models/role";
 import { TAccessControlStores, TOrgActors } from "../dependencies";
 import {
   addMembers,
@@ -29,6 +30,8 @@ export type TMembershipsTransaction = {
   // Read in the transaction, so it sees what the caller wrote moments ago.
   findMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
+  // Custom roles of a scope created in the same transaction (a project and its template's roles). Returns them stored.
+  createRoles(roles: Role[]): Promise<Role[]>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
@@ -68,6 +71,17 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   addMembers(input: TAddMembersInput) {
     return this.transactionRunner.run(({ stores }) => addMembers(stores, input));
+  }
+
+  createRoles(roles: Role[]) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const created: Role[] = [];
+      for (const role of roles) {
+        // eslint-disable-next-line no-await-in-loop
+        created.push(await stores.roleStore.insert(role));
+      }
+      return created;
+    });
   }
 
   changeMembership(input: TChangeMembershipInput) {

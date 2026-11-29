@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { ProjectsSchema, ProjectType } from "@app/db/schemas";
+import { ProjectsSchema, ProjectType, TProjects } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 
+import { NewProject } from "../models/new-project";
 import { Project, TProjectRecord } from "../models/project";
 import { TOrgProjectPage, TProjectName, TProjectStore } from "../services/dependencies";
 
@@ -89,6 +91,33 @@ export class InMemoryProjectStore implements TProjectStore {
       ),
       count: page.length ? matching.length : 0
     };
+  }
+
+  async findSlugHolder(orgId: string, slug: string): Promise<{ deleteAfter: Date | null } | null> {
+    const holder = [...this.projects.values()].find((project) => project.orgId === orgId && project.slug === slug);
+    return holder ? { deleteAfter: holder.deleteAfter } : null;
+  }
+
+  async insert(project: NewProject): Promise<TProjects> {
+    const record = project.toJSON();
+    if ([...this.projects.values()].some((stored) => stored.orgId === record.orgId && stored.slug === record.slug)) {
+      throw new RuleViolationError({
+        message: `A project with the slug "${record.slug}" already exists in your organization. Please choose a different name or slug.`
+      });
+    }
+    this.add(
+      {
+        id: record.id,
+        name: record.name,
+        slug: record.slug,
+        orgId: record.orgId,
+        type: record.type,
+        enforceEncryptedSecretManagerSecretMetadata: false
+      },
+      // Tests pass root orgs here; a sub-org's projects are added with add() and their root org id.
+      { rootOrgId: record.orgId }
+    );
+    return ProjectsSchema.parse(record);
   }
 
   private static toProject({ deleteAfter: _deleteAfter, rootOrgId: _rootOrgId, ...record }: TStoredProject): Project {

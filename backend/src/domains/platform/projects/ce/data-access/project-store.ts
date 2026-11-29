@@ -1,8 +1,11 @@
 import { ProjectType, TableName, TProjects } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 
+import { NewProject } from "../models/new-project";
 import { Project } from "../models/project";
 import { TOrgProjectPage, TProjectName, TProjectStore } from "../services/dependencies";
 
@@ -108,6 +111,45 @@ export class ProjectStore implements TProjectStore {
       return { projects: rows.map(({ count: _count, ...project }) => project), count };
     } catch (error) {
       throw new DatabaseError({ error, name: "List org projects" });
+    }
+  }
+
+  async findSlugHolder(
+    orgId: string,
+    slug: string,
+    options?: TReadOptions
+  ): Promise<{ deleteAfter: Date | null } | null> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, slug })
+        .first("deleteAfter")) as { deleteAfter: Date | null } | undefined;
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project slug holder" });
+    }
+  }
+
+  async insert(project: NewProject): Promise<TProjects> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .insert(project.toJSON())
+        .returning("*")) as TProjects[];
+      return row;
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === DatabaseErrorCode.UniqueViolation) {
+        throw new RuleViolationError({
+          message: `A project with the slug "${project.slug}" already exists in your organization. Please choose a different name or slug.`
+        });
+      }
+      if (code === DatabaseErrorCode.StringDataRightTruncation) {
+        throw new RuleViolationError({
+          message: "One or more fields exceed the allowed length. Please shorten and try again."
+        });
+      }
+      throw new DatabaseError({ error, name: "Create project" });
     }
   }
 }

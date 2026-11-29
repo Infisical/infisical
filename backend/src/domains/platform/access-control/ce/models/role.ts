@@ -65,6 +65,24 @@ export class Role {
     });
   }
 
+  // A role whose rules were checked when first stored (a project template's), copied to a new owner as stored.
+  static copyStored(
+    { owner, name, slug, permissions }: { owner: TRoleOwnerRef; name: string; slug: string; permissions: unknown[] },
+    now: Date = new Date()
+  ): Role {
+    return new Role({
+      id: randomUUID(),
+      name,
+      slug,
+      description: null,
+      permissions,
+      orgId: "orgId" in owner ? owner.orgId : null,
+      projectId: "projectId" in owner ? owner.projectId : null,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
   static restore(record: TRoleRecord): Role {
     return new Role({ ...record, createdAt: asDate(record.createdAt), updatedAt: asDate(record.updatedAt) });
   }

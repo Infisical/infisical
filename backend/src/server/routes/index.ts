@@ -2545,7 +2545,6 @@ export const registerRoutes = async (
     smtpService,
     inAppNotificationService,
     identityDAL,
-    membershipGroupDAL,
     membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,

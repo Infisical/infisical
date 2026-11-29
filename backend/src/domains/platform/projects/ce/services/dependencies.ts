@@ -4,6 +4,7 @@ import { TStoreLocks } from "@app/domains/lib/transactions";
 import type { ActorGrants, TGrantActor } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
+import { NewProject } from "../models/new-project";
 import { Project } from "../models/project";
 import { TSoftDeleteChanges } from "../models/project-deletion";
 
@@ -30,6 +31,10 @@ export type TProjectStore = {
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
+  // Any project of the org holding the slug, including one scheduled for deletion.
+  findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
+  // Refuses a slug the org already uses and fields longer than their columns. Returns the stored row.
+  insert(project: NewProject): Promise<TProjects>;
 };
 
 export type TDeletedProjectView = {

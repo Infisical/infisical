@@ -126,6 +126,7 @@ export class AccessControlModule {
           groupMemberWriteStore: new GroupMemberWriteStore(single),
           identityAttributeWriteStore: new IdentityAttributeWriteStore(single),
           grantStore: new GrantStore(single),
+          roleStore: new RoleStore(single),
           accessControlLocks: new PostgresAccessControlLocks(trx),
           locks
         };

@@ -305,6 +305,7 @@ export type TAccessControlStores = {
   groupMemberWriteStore: TGroupMemberWriteStore;
   identityAttributeWriteStore: TIdentityAttributeWriteStore;
   grantStore: TGrantStore;
+  roleStore: TRoleStore;
   accessControlLocks: TAccessControlLocks;
   locks: TStoreLocks;
 };

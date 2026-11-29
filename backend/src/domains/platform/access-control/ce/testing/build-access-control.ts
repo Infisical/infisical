@@ -58,6 +58,7 @@ export const buildAccessControl = () => {
         groupMemberWriteStore: new InMemoryGroupMemberWriteStore(grantStore),
         identityAttributeWriteStore: new InMemoryIdentityAttributeWriteStore(grantStore),
         grantStore,
+        roleStore: new InMemoryRoleStore(grantStore),
         accessControlLocks,
         locks
       };

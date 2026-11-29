@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { Knex } from "knex";
 
-import { ProjectType, TableName } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType, TableName } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 
 import { buildProjectsModule } from "../../testing/projects-module";
 
@@ -60,7 +62,9 @@ describe("ProjectsService.within", () => {
           if (counted === creates) allCounted();
           await raceWindow();
           if (used >= workspaceLimit) throw new Error("limit reached");
-          await insertProject(trx, root.id);
+          await service.within(sealKnexTransaction(trx)).createProject({
+            project: { orgId: root.id, name: `project-${randomUUID()}`, type: ProjectType.SecretManager }
+          });
         })
       )
     );
@@ -84,5 +88,122 @@ describe("ProjectsService.within", () => {
 
     // Assert
     expect(used).toBe(2);
+  });
+
+  const projectMembers = async (projectId: string) =>
+    h
+      .db(TableName.Membership)
+      .join(TableName.MembershipRole, `${TableName.MembershipRole}.membershipId`, `${TableName.Membership}.id`)
+      .where({ scope: AccessScope.Project, scopeProjectId: projectId })
+      .select("actorUserId", "actorIdentityId", "actorGroupId", "role", "customRoleId");
+
+  test("should create the project with its creator as admin and the template's roles and members", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const creator = await h.factories.user();
+    const member = await h.factories.user();
+    const roleless = await h.factories.user();
+    const service = build();
+
+    // Action
+    const project = await h.db.transaction((trx) =>
+      service.within(sealKnexTransaction(trx)).createProject({
+        project: {
+          orgId: root.id,
+          name: "Payments",
+          slug: `payments-${randomUUID().slice(0, 8)}`,
+          type: ProjectType.SecretManager
+        },
+        template: {
+          roles: [{ slug: "auditor", name: "Auditor", permissions: [] }],
+          members: [
+            { actor: ActorRef.user(member.id), roles: ["auditor", ProjectMembershipRole.Viewer, "unknown-role"] },
+            { actor: ActorRef.user(roleless.id), roles: ["unknown-role"] }
+          ]
+        },
+        creator: ActorRef.user(creator.id)
+      })
+    );
+
+    // Assert
+    const [role] = await h.db(TableName.Role).where({ projectId: project.id });
+    expect(role).toMatchObject({ slug: "auditor", name: "Auditor" });
+    const members = await projectMembers(project.id);
+    expect(members).toHaveLength(3);
+    expect(members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ actorUserId: creator.id, role: ProjectMembershipRole.Admin, customRoleId: null }),
+        expect.objectContaining({ actorUserId: member.id, role: ProjectMembershipRole.Custom, customRoleId: role.id }),
+        expect.objectContaining({ actorUserId: member.id, role: ProjectMembershipRole.Viewer, customRoleId: null })
+      ])
+    );
+  });
+
+  test("should refuse a chosen slug a project scheduled for deletion still holds", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const { project: held } = await h.factories.project({ orgId: root.id });
+    await h
+      .db(TableName.Project)
+      .where({ id: held.id })
+      .update({ deleteAfter: new Date(Date.now() + 60_000) });
+    const service = build();
+
+    // Action
+    const create = h.db.transaction((trx) =>
+      service.within(sealKnexTransaction(trx)).createProject({
+        project: { orgId: root.id, name: "Again", slug: held.slug, type: ProjectType.SecretManager }
+      })
+    );
+
+    // Assert
+    await expect(create).rejects.toThrow(
+      new RuleViolationError({
+        message: `Project slug '${held.slug}' is held by a pending-deletion project. Permanently delete that project first, then retry.`
+      })
+    );
+  });
+
+  test("should refuse a slug a live project of the org already uses", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const { project: taken } = await h.factories.project({ orgId: root.id });
+    const service = build();
+
+    // Action
+    const create = h.db.transaction((trx) =>
+      service.within(sealKnexTransaction(trx)).createProject({
+        project: { orgId: root.id, name: "Dup", slug: taken.slug, type: ProjectType.SecretManager }
+      })
+    );
+
+    // Assert
+    await expect(create).rejects.toThrow(
+      `A project with the slug "${taken.slug}" already exists in your organization. Please choose a different name or slug.`
+    );
+  });
+
+  test("should leave no project, role or membership when the caller's transaction rolls back", async () => {
+    // Setup
+    const { root } = await orgTree();
+    const creator = await h.factories.user();
+    const service = build();
+    const slug = `rollback-${randomUUID().slice(0, 8)}`;
+
+    // Action
+    const create = h.db.transaction(async (trx) => {
+      await service.within(sealKnexTransaction(trx)).createProject({
+        project: { orgId: root.id, name: "Rollback", slug, type: ProjectType.SecretManager },
+        template: { roles: [{ slug: "auditor", name: "Auditor", permissions: [] }], members: [] },
+        creator: ActorRef.user(creator.id)
+      });
+      throw new Error("caller failed after the create");
+    });
+
+    // Assert
+    await expect(create).rejects.toThrow("caller failed after the create");
+    const project = await h.db(TableName.Project).where({ orgId: root.id, slug }).first();
+    expect(project).toBeUndefined();
+    expect(await h.db(TableName.Membership).where({ scope: AccessScope.Project, actorUserId: creator.id })).toEqual([]);
   });
 });

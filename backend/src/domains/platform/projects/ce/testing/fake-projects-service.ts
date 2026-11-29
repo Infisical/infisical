@@ -29,6 +29,9 @@ export class FakeProjectsService implements TProjectsService {
   getProjectIdentityBreakdown: TProjectsService["getProjectIdentityBreakdown"] = async () => [];
 
   within = () => ({
-    lockAndCountWorkspaces: (orgId: string) => this.countWorkspaces(orgId)
+    lockAndCountWorkspaces: (orgId: string) => this.countWorkspaces(orgId),
+    createProject: async (): Promise<never> => {
+      throw new Error("FakeProjectsService doesn't create projects");
+    }
   });
 }

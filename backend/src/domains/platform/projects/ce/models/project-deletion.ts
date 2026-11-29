@@ -66,6 +66,17 @@ export class ProjectDeletion {
     };
   }
 
+  // A deleted project keeps its slug until the cleanup worker removes it, so a new project can't take it yet.
+  static assertSlugFree(slug: string, holder: { deleteAfter: Date | null } | null, now: Date = new Date()): void {
+    if (!holder?.deleteAfter) return;
+    throw new RuleViolationError({
+      message:
+        new Date(holder.deleteAfter).getTime() > now.getTime()
+          ? `Project slug '${slug}' is held by a pending-deletion project. Permanently delete that project first, then retry.`
+          : `Project slug '${slug}' is held by a project that is being permanently deleted. Try again in a few minutes.`
+    });
+  }
+
   static notFound(projectId: string): EntityNotFoundError {
     return new EntityNotFoundError({ message: `Deleted project with ID '${projectId}' not found` });
   }

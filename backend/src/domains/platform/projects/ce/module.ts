@@ -67,7 +67,12 @@ export type {
   TProjectMembershipService,
   TProjectMembershipTransaction
 } from "./services/project-membership/service";
-export type { TProjectsTransaction } from "./services/projects/projects-transaction";
+export type {
+  TCreateProjectInput,
+  TInitialProjectMember,
+  TProjectsTransaction,
+  TProjectTemplateRole
+} from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
 export type {
   TDeletedProjectView,
@@ -146,7 +151,12 @@ export class ProjectsModule {
       projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
       locks
     }));
-    this.projectsService = new ProjectsService(projectStore, new ProjectIdentityStore(connection), transactionRunner);
+    this.projectsService = new ProjectsService(
+      projectStore,
+      new ProjectIdentityStore(connection),
+      transactionRunner,
+      membershipService
+    );
     this.projectLifecycleService = new ProjectLifecycleService(
       this.projectPermissionService,
       orgPermissionService,
