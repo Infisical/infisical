@@ -62,7 +62,9 @@ permission from what Access Control returns.
   Control; a test asserts the keys equal `PgSqlLock`'s.
 - **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change and remove
   members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
-  or delete their attributes; the org-access lock, with or without the recheck), the third deliberate join after KMS
+  or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
+  with the project-add message; `findMember` read in the transaction; `removeAllInScope` for a scope being deleted,
+  which emits nothing because the scope's own event covers it), the third deliberate join after KMS
   Core and Events. It exists so a scope owner can write a membership
   atomically with its own write (an org and its creator's admin membership) and so legacy orchestrators that keep their
   transaction (`deleteOrgMembershipsFn`, `removeIdentityFromOrg`, the org-access reconcile,

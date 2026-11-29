@@ -1,6 +1,7 @@
 # Projects domain
 
-What a project permission is, and what License and the product meters need about projects.
+What a project permission is, a project's deletion, org admins' access to projects, and what License and the product
+meters need about projects.
 
 - **Project permission:** `projectPermissionService.getProjectPermission({ actor, projectId, type? })` for checks
   every project type shares and for products whose roles are all they need (Cert Manager, Secret Scanning, KMS);
@@ -20,6 +21,22 @@ What a project permission is, and what License and the product meters need about
 - **Billing reads:** the workspace count (`countWorkspaces`, with `within(tx).lockAndCountWorkspaces` for project
   create and restore) and the per-project-type user and identity counts the product meters bill. `findProject`
   reads a project for a caller that need not be a member.
+- **Deleting a project:** `projectLifecycleService` owns the row's deletion state. Legacy `projectService.deleteProject`,
+  `restoreProject` and `permanentlyDeleteProject` keep the cross-pod `ProjectDeleteLock` and what a delete or restore
+  does to other domains' rows (Cert Manager checks, cross-project sharing, honey tokens, secret caches, dynamic secret
+  leases, sync and honey token limits), and call `authorizeDelete` before anything else, then `softDelete`,
+  `findDeletedProject`, `within(tx).restoreProject` (inside the transaction that checks the workspace limit) or
+  `expireDeletedProject`. The cleanup worker calls `within(tx).hardDeleteProject` for its last step, which removes the
+  project's memberships and row and emits `ProjectDeletedEventV1` in that transaction; consume that event rather than
+  adding a step to the worker.
+- **Project memberships:** `projectMembershipService` lists an org's projects for an org admin and makes an org admin a
+  project's admin (`grantAdminAccessAsOrgAdmin`, checked under the org-access locks). Telling the project's other
+  admins is `TProjectAccessNotifier`, a router dependency called after the grant commits, only for a new membership.
+  `PendingProjectAccessNotifier` (legacy `services/org-admin/`) stands in until In-app Notifications provides one;
+  replace it before this work ships. Project user, identity and group memberships are still written by the legacy
+  membership services through their DALs.
+- **Routers:** `router/` serves `/api/v1/organization-admin/projects*` and `GET /api/v1/projects/deleted`, with deps typed
+  in `router/types.ts` and audit events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
   `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's service
   once it exists.
