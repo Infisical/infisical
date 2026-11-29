@@ -1,6 +1,13 @@
 import picomatch from "picomatch";
 
-export const doesFieldValueMatchJwtPolicy = (fieldValue: string | boolean | number, policyValue: string) => {
+export const doesFieldValueMatchJwtPolicy = (
+  fieldValue: string | boolean | number | string[],
+  policyValue: string
+) => {
+  if (Array.isArray(fieldValue)) {
+    return fieldValue.some((value) => doesFieldValueMatchJwtPolicy(value, policyValue));
+  }
+
   if (typeof fieldValue === "boolean") {
     return fieldValue === (policyValue === "true");
   }
