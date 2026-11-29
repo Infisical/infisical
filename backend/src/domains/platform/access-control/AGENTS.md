@@ -83,16 +83,16 @@ permission from what Access Control returns.
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
     SAML, OIDC, LDAP, GitHub org sync, `auth-login-service.oauth2Login`, `auth-signup-service`, `group-fns` add and
-    remove, `membership-user` org and project adds.
+    remove, `membership-user` org adds.
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
-    metadata), and the project-scope paths of `membership-identity`.
+    metadata).
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
     project bootstraps and resolvers.
   - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
   - Groups: `ee/services/group/group-service` delete (alert recipients, folder grants, Agent Vault values and PAM
     sessions in its transaction) and the group member routes.
-  - Projects, next in this migration: the project-scope paths of `membership-user`, `membership-group` and
-    `project-membership`, and `org-admin-service`.
+  - Groups' project rows: a removed group's members' project privileges are deleted by `membership-group` itself, after
+    `projectMembershipService.within(tx).removeMembers` takes the group's row, until group membership moves here.
 - **Depends only on Events** and does no permission checks: callers authorize first.
 - Tests: `testing/build-access-control.ts` builds the services on `InMemoryGrantStore`, seeded through
   `testing/grant-fixture.ts`, with the writer stores on the same rows and a rollback-restoring runner; the grant store

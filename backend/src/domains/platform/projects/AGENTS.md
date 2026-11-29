@@ -33,8 +33,17 @@ meters need about projects.
   project's admin (`grantAdminAccessAsOrgAdmin`, checked under the org-access locks). Telling the project's other
   admins is `TProjectAccessNotifier`, a router dependency called after the grant commits, only for a new membership.
   `PendingProjectAccessNotifier` (legacy `services/org-admin/`) stands in until In-app Notifications provides one;
-  replace it before this work ships. Project user, identity and group memberships are still written by the legacy
-  membership services through their DALs.
+  replace it before this work ships.
+- **Project user, identity and group memberships:** decided by `projectMembershipService` and written through Access
+  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
+  `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
+  call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
+  `authorizeRemoval`, and apply the result with `within(tx)`. Pass the actor's permission in (Secrets resolves it with
+  folder grants, and Projects never imports Secrets) and the checks only the actor's owner can make as callbacks
+  (`beforeRoleRules`, `checkTargets`, `checkTarget`), which run where legacy ran them so refusals keep their order and
+  return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`). Product role rules
+  (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on `ProjectMemberRules`; a
+  removal that skips authorization asks `within(tx).retainAdminFor(projectId)` for the rule.
 - **Routers:** `router/` serves `/api/v1/organization-admin/projects*` and `GET /api/v1/projects/deleted`, with deps typed
   in `router/types.ts` and audit events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`, `groups`,
