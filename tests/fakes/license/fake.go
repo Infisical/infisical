@@ -38,6 +38,11 @@ func (service) Scope(r *http.Request) (string, bool) {
 	if org := orgFromPath(r.URL.Path); org != "" {
 		return org, true
 	}
+	// Every cloud instance polls this on a timer, so it stays out of "instance", where a
+	// self-hosted suite checks that nothing was sent on the shared fake.
+	if r.URL.Path == "/v1/cloud/blocklist" {
+		return "cloud-blocklist", true
+	}
 	return "instance", true
 }
 
@@ -124,6 +129,10 @@ func (o *Org) routes() *http.ServeMux {
 	}
 	mux.HandleFunc("GET /v1/organizations/{orgId}/entitlements", entitlements)
 	mux.HandleFunc("GET /v1/entitlements", entitlements)
+
+	mux.HandleFunc("GET /v1/cloud/blocklist", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"entries": []any{}, "request_id": "fake"})
+	})
 
 	// Without this, every deleted tenant keeps retrying through the outbox all run.
 	mux.HandleFunc("DELETE /v1/organizations/{orgId}", func(w http.ResponseWriter, _ *http.Request) {
