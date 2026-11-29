@@ -1,23 +1,22 @@
 import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { groupBy } from "@app/lib/fn";
 
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TProjectKeyDALFactory } from "../project-key/project-key-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "./application-membership-cleanup-service";
-import { TMembershipDALFactory } from "./membership-dal";
 
 type TProjectAccessRevokeServiceFactoryDep = {
-  membershipDAL: Pick<TMembershipDALFactory, "delete">;
+  membershipService: Pick<TMembershipService, "within">;
   projectDAL: Pick<TProjectDALFactory, "findIncludingExpired">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "delete">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorsApplicationMembershipsInProjects"
@@ -38,7 +37,18 @@ export type TRevokedProjectAccess = {
   resources: TRevokedProjectResource[];
 };
 
-const toRevoked = (rows: TMemberships[]) => ({
+type TRevokedRow = Pick<
+  TMemberships,
+  | "scope"
+  | "scopeOrgId"
+  | "scopeProjectId"
+  | "scopeResourceType"
+  | "scopeResourceId"
+  | "actorUserId"
+  | "actorIdentityId"
+>;
+
+const toRevoked = (rows: TRevokedRow[]) => ({
   projectIds: rows.filter((row) => row.scope === AccessScope.Project).map((row) => row.scopeProjectId as string),
   resources: rows
     .filter((row) => row.scope === RESOURCE_SCOPE)
@@ -51,12 +61,12 @@ const toRevoked = (rows: TMemberships[]) => ({
 
 // The one list of what leaving an org's projects takes away: project and resource rows, keys, privileges,
 // approver and alert recipient slots, live PAM sessions. Actor + project stuff is reaped across every
-// project in the orgs, since it can exist in group-only projects. Roles cascade from the membership row.
+// project in the orgs, since it can exist in group-only projects. Access Control removes the project memberships and
+// privileges in the caller's transaction; the rest is legacy cleanup that stays in it.
 export const projectAccessRevokeServiceFactory = ({
-  membershipDAL,
+  membershipService,
   projectDAL,
   projectKeyDAL,
-  additionalPrivilegeDAL,
   applicationMembershipCleanupService,
   alertChannelRecipientDAL,
   pamSessionDAL,
@@ -71,18 +81,14 @@ export const projectAccessRevokeServiceFactory = ({
       return { revoked: [], sendPamCancellations: () => {} };
     }
 
-    const projectScope = { scope: AccessScope.Project, $in: { scopeOrgId: orgIds } };
-    const userRows = userIds.length
-      ? await membershipDAL.delete({ ...projectScope, $in: { ...projectScope.$in, actorUserId: userIds } }, tx)
-      : [];
-    const identityRows = identityIds.length
-      ? await membershipDAL.delete({ ...projectScope, $in: { ...projectScope.$in, actorIdentityId: identityIds } }, tx)
-      : [];
-
     // Includes projects pending deletion, so restoring one can't bring back an offboarded actor's privileges.
     const projectIds = (await projectDAL.findIncludingExpired({ $in: { orgId: orgIds } }, { tx })).map(
       (project) => project.id
     );
+    const { removed } = await membershipService
+      .within(sealKnexTransaction(tx))
+      .revokeProjectAccessInOrgs({ orgIds, projectIds, userIds, identityIds });
+    const projectRows: TRevokedRow[] = removed.map((membership) => membership.toJSON());
     const resourceRows = projectIds.length
       ? await applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInProjects(
           { projectIds, userIds, identityIds },
@@ -92,10 +98,6 @@ export const projectAccessRevokeServiceFactory = ({
 
     if (projectIds.length && userIds.length) {
       await projectKeyDAL.delete({ $in: { receiverId: userIds, projectId: projectIds } }, tx);
-      await additionalPrivilegeDAL.delete({ $in: { actorUserId: userIds, projectId: projectIds } }, tx);
-    }
-    if (projectIds.length && identityIds.length) {
-      await additionalPrivilegeDAL.delete({ $in: { actorIdentityId: identityIds, projectId: projectIds } }, tx);
     }
 
     if (userIds.length) {
@@ -110,9 +112,7 @@ export const projectAccessRevokeServiceFactory = ({
       tx
     });
 
-    const rows = [...userRows, ...identityRows, ...resourceRows].filter(
-      (row) => row.actorUserId || row.actorIdentityId
-    );
+    const rows = [...projectRows, ...resourceRows].filter((row) => row.actorUserId || row.actorIdentityId);
     const revoked: TRevokedProjectAccess[] = Object.values(
       groupBy(rows, (row) => `${row.scopeOrgId}|${row.actorUserId ?? ""}|${row.actorIdentityId ?? ""}`)
     ).map((actorRows) => {

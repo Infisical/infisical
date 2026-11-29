@@ -7,7 +7,9 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
+import { GroupMemberWriteStore } from "./data-access/group-member-write-store";
 import { GroupMembershipReadStore } from "./data-access/group-membership-read-store";
+import { IdentityAttributeWriteStore } from "./data-access/identity-attribute-write-store";
 import { MembershipQueryStore } from "./data-access/membership-query-store";
 import { MembershipStore } from "./data-access/membership-store";
 import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
@@ -47,16 +49,17 @@ export type {
   TMembershipService,
   TResolveMembershipRolesInput
 } from "./services/memberships/service";
-export type { TMembershipsTransaction } from "./services/memberships/memberships-transaction";
+export type { TMembershipsTransaction, TOrgAccessCheckInput } from "./services/memberships/memberships-transaction";
 export type {
   TAddMembersInput,
   TAddMembersResult,
   TChangeMembershipInput,
   TRemoveMembersInput,
   TRemoveMembersResult,
-  TRetainRole
+  TRetainRole,
+  TRevokeProjectAccessInput
 } from "./services/memberships/membership-writes";
-export type { TAdminCountScope } from "./services/dependencies";
+export type { TAdminCountScope, TOrgActors } from "./services/dependencies";
 export * from "./services/helpers/membership-events";
 export type { TResolvedRole, TResolveRolesInput, TRoleService } from "./services/roles/service";
 
@@ -98,6 +101,8 @@ export class AccessControlModule {
           membershipStore: new MembershipStore(single),
           membershipQueryStore: new MembershipQueryStore(single),
           privilegeWriteStore: new PrivilegeWriteStore(single),
+          groupMemberWriteStore: new GroupMemberWriteStore(single),
+          identityAttributeWriteStore: new IdentityAttributeWriteStore(single),
           grantStore: new GrantStore(single),
           accessControlLocks: new PostgresAccessControlLocks(trx),
           locks

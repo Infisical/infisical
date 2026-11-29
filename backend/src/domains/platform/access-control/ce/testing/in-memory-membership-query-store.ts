@@ -73,4 +73,34 @@ export class InMemoryMembershipQueryStore implements TMembershipQueryStore {
       )
     };
   }
+
+  async findActorsWithOrgAccess({
+    orgId,
+    userIds,
+    identityIds
+  }: {
+    orgId: string;
+    userIds: string[];
+    identityIds: string[];
+  }): Promise<{ userIds: Set<string>; identityIds: Set<string> }> {
+    const { memberships, userGroupMembers, identityGroupMembers } = this.grantStore.rows;
+    const orgRows = [...memberships.values()].filter(
+      (membership) => membership.scope === AccessScope.Organization && membership.scopeOrgId === orgId
+    );
+    const reaching = (ids: string[], column: "actorUserId" | "actorIdentityId", groupIdsOf: (id: string) => string[]) =>
+      new Set(
+        ids.filter((id) => {
+          const groupIds = groupIdsOf(id);
+          return orgRows.some((row) => row[column] === id || (row.actorGroupId && groupIds.includes(row.actorGroupId)));
+        })
+      );
+    return {
+      userIds: reaching(userIds, "actorUserId", (id) =>
+        [...userGroupMembers.values()].filter((member) => member.userId === id).map((member) => member.groupId)
+      ),
+      identityIds: reaching(identityIds, "actorIdentityId", (id) =>
+        [...identityGroupMembers.values()].filter((member) => member.identityId === id).map((member) => member.groupId)
+      )
+    };
+  }
 }

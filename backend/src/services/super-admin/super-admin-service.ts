@@ -1,5 +1,6 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -19,7 +20,6 @@ import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-ty
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -28,7 +28,6 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TIp } from "@app/lib/ip";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
@@ -86,10 +85,9 @@ type TSuperAdminServiceFactoryDep = {
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "deleteByUserIdsInGroupsOwnedByOrgs">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  eventEmitter: TEventEmitter;
   emailDomainDAL: TEmailDomainDALFactory;
   authService: Pick<TAuthLoginFactory, "generateUserTokens">;
   kmsRootKeyService: TKmsRootKeyService;
@@ -130,10 +128,9 @@ export const superAdminServiceFactory = ({
   alertChannelRecipientDAL,
   pamSessionDAL,
   gatewayV2Service,
-  userGroupMembershipDAL,
   projectAccessRevokeService,
-  auditLogService,
-  eventEmitter
+  membershipService,
+  auditLogService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
     // The lockout guard protects a user admin. A machine identity admin signs in with none of these
@@ -757,14 +754,12 @@ export const superAdminServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId: organizationId,
       orgDAL,
+      membershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actorType === ActorType.USER ? actorId : undefined,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     usageMeteringService.emit(organizationId, Meter.SecretIdentities);

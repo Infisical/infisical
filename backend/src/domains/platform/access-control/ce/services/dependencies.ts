@@ -87,6 +87,7 @@ export type TAccessControlLocks = {
 export type TMembershipStore = {
   findByActors(scope: TMembershipScope, actors: ActorRef[], options?: TReadOptions): Promise<Membership[]>;
   findById(id: string, options?: TReadOptions): Promise<Membership | null>;
+  findByIds(ids: string[], options?: TReadOptions): Promise<Membership[]>;
   listByScope(
     scope: TMembershipScope,
     filter: { actorType?: ActorRef["type"] },
@@ -96,9 +97,14 @@ export type TMembershipStore = {
   // Writes isActive, status and replaces the role assignments.
   save(membership: Membership): Promise<void>;
   deleteByIds(ids: string[]): Promise<void>;
+  // The actors' project memberships in any project of these orgs, with their roles. Returns what it deleted.
+  deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
   // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
   lockByIds(ids: string[]): Promise<string[]>;
 };
+
+// Users and identities across one or more orgs, for an org exit.
+export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
 
 export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
 
@@ -114,12 +120,30 @@ export type TMembershipQueryStore = {
     input: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Any org membership, direct or through a group, whatever its status: what the org-access reconcile keeps.
+  findActorsWithOrgAccess(
+    input: { orgId: string; userIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
 };
 
 export type TPrivilegeWriteStore = {
   // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
   // the approval grants behind them. Returns how many were deleted.
   deleteForActorInScope(input: { scope: TMembershipScope; actor: ActorRef }): Promise<number>;
+  // The actors' privileges in these projects, folder grants included, revoking their approval grants.
+  deleteForActorsInProjects(input: { projectIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+};
+
+export type TGroupMemberWriteStore = {
+  // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
+  removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
+};
+
+// identity_metadata: the attributes a user or identity holds in one org.
+export type TIdentityAttributeWriteStore = {
+  replace(input: { orgId: string; actor: ActorRef; attributes: { key: string; value: string }[] }): Promise<void>;
+  deleteForActor(input: { orgId: string; actor: ActorRef }): Promise<void>;
 };
 
 // Scopes a group can hold a membership in, for the group membership listings.
@@ -186,6 +210,8 @@ export type TAccessControlStores = {
   membershipStore: TMembershipStore;
   membershipQueryStore: TMembershipQueryStore;
   privilegeWriteStore: TPrivilegeWriteStore;
+  groupMemberWriteStore: TGroupMemberWriteStore;
+  identityAttributeWriteStore: TIdentityAttributeWriteStore;
   grantStore: TGrantStore;
   accessControlLocks: TAccessControlLocks;
   locks: TStoreLocks;

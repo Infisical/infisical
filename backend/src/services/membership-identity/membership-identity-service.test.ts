@@ -37,10 +37,14 @@ const buildDto = (): TDeleteMembershipIdentityDTO => ({
   selector: { identityId: IDENTITY_ID }
 });
 
+// sealKnexTransaction only accepts a Knex transaction, which carries executionPromise.
+const txWith = (fields: Record<string, unknown> = {}) =>
+  ({ executionPromise: Promise.resolve(), ...fields }) as unknown as Knex;
+
 const createService = ({
   existingMembership = { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID },
   projectType,
-  tx = {} as Knex
+  tx = txWith()
 }: { existingMembership?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
   const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
   const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
@@ -50,6 +54,12 @@ const createService = ({
   const deleteByIdentityIdsInGroupsOwnedByOrgs = vi.fn().mockResolvedValue(undefined);
   const deleteMetadata = vi.fn().mockResolvedValue([]);
   const lockActorsForOrgAccess = vi.fn().mockResolvedValue(undefined);
+  const membershipWrites = {
+    lockOrgAccess: vi.fn().mockResolvedValue(undefined),
+    deleteAttributes: vi.fn().mockResolvedValue(undefined),
+    removeFromOrgOwnedGroups: vi.fn().mockResolvedValue(undefined),
+    removeMembers: vi.fn().mockResolvedValue({ removed: [] })
+  };
   const revoked = [{ orgId: SUB_ORG_ID, identityId: IDENTITY_ID, projectIds: ["project-1"], resources: [] }];
   const revokeActorsInOrgs = vi.fn().mockResolvedValue({ revoked, sendPamCancellations: () => {} });
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
@@ -70,6 +80,7 @@ const createService = ({
   };
 
   const service = membershipIdentityServiceFactory({
+    membershipService: { within: vi.fn(() => membershipWrites) } as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
     roleDAL: { find: vi.fn().mockResolvedValue([]) } as never,
     membershipRoleDAL: {
@@ -116,8 +127,6 @@ const createService = ({
     identityDAL: {
       findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
     } as never,
-    identityMetadataDAL: { delete: deleteMetadata },
-    identityGroupMembershipDAL: { deleteByIdentityIdsInGroupsOwnedByOrgs },
     licenseService,
     usageMeteringService: new FakeUsageMeteringService(),
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
@@ -134,7 +143,6 @@ const createService = ({
       removeOrgMembershipRevocationMarkers,
       bumpIdentityRevocationVersion
     } as never,
-    eventEmitter: { emit },
     projectAccessRevokeService: { revokeActorsInOrgs },
     auditLogService: { createAuditLog }
   });
@@ -151,7 +159,8 @@ const createService = ({
     lockActorsForOrgAccess,
     revokeActorsInOrgs,
     createAuditLog,
-    emit
+    emit,
+    membershipWrites
   };
 };
 
@@ -176,7 +185,7 @@ describe("deleteMembership org revocation bump ordering", () => {
     const { service, membershipIdentityDAL, bumpIdentityRevocationVersion, insertOrgMembershipRevocationMarker } =
       createService();
 
-    const result = await service.deleteMembership(buildDto(), {} as Knex);
+    const result = await service.deleteMembership(buildDto(), txWith());
 
     // The caller owns the tx, so we cannot know when it commits: never bump inline.
     expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
@@ -190,7 +199,7 @@ describe("deleteMembership org project access", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("revokes everything the org granted the identity in its transaction and audits it after commit", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
+    const tx = txWith({ marker: "tx" });
     const { service, revokeActorsInOrgs, createAuditLog } = createService({ tx });
 
     await service.deleteMembership(buildDto());
@@ -202,7 +211,7 @@ describe("deleteMembership org project access", () => {
   test("hands the revoked access to the caller instead of auditing when it owns the transaction", async () => {
     const { service, createAuditLog } = createService();
 
-    const result = await service.deleteMembership(buildDto(), {} as Knex);
+    const result = await service.deleteMembership(buildDto(), txWith());
 
     expect(createAuditLog).not.toHaveBeenCalled();
     expect(result).toMatchObject({ revokedProjectAccess: [{ identityId: IDENTITY_ID, projectIds: ["project-1"] }] });
@@ -255,7 +264,7 @@ describe("deleteMembership alert cleanup", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removing an org membership reaps the identity's alerts across the whole org", async () => {
-    const { service, membershipIdentityDAL, deleteAlertsForResource } = createService();
+    const { service, membershipWrites, deleteAlertsForResource } = createService();
 
     await service.deleteMembership(buildDto());
 
@@ -272,7 +281,7 @@ describe("deleteMembership alert cleanup", () => {
     // Reaped at the end of the transaction: the write locks it takes on the org-wide alerts table
     // must not be held across the membership work that precedes it.
     expect(deleteAlertsForResource.mock.invocationCallOrder[0]).toBeGreaterThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
@@ -301,23 +310,17 @@ describe("deleteMembership alert cleanup", () => {
 describe("deleteMembership org access reconcile", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  test("removing an org membership emits the removal in the same transaction", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, emit } = createService({ tx });
+  test("removing an org membership removes it through Access Control, which emits the removal", async () => {
+    const { service, emit, membershipWrites } = createService();
 
     await service.deleteMembership(buildDto());
 
-    expect(emit).toHaveBeenCalledTimes(1);
-    expect(emit).toHaveBeenCalledWith(
-      [
-        {
-          id: expect.any(String) as string,
-          type: "com.infisical.organization.membership.removed.v1",
-          data: { orgId: SUB_ORG_ID, actorType: "identity", actorId: IDENTITY_ID }
-        }
-      ],
-      tx
-    );
+    expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
+    expect(membershipWrites.removeMembers.mock.calls[0][0]).toMatchObject({
+      scope: { scope: AccessScope.Organization, orgId: SUB_ORG_ID },
+      actors: [{ type: "identity", id: IDENTITY_ID }]
+    });
+    expect(emit).not.toHaveBeenCalled();
   });
 
   test("removing a project membership emits nothing, the identity still reaches the org", async () => {
@@ -336,65 +339,66 @@ describe("deleteMembership org removal", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("deletes the identity's rows in the org, its metadata there and its rows in the org's own groups", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, deleteByIdentityIdsInGroupsOwnedByOrgs, deleteMetadata } = createService({
-      tx
-    });
+    const tx = txWith({ marker: "tx" });
+    const { service, membershipWrites } = createService({ tx });
 
     await service.deleteMembership(buildDto());
 
-    expect(membershipIdentityDAL.delete).toHaveBeenCalledWith(
-      { actorIdentityId: IDENTITY_ID, scopeOrgId: SUB_ORG_ID },
-      tx
-    );
-    expect(deleteMetadata).toHaveBeenCalledWith({ identityId: IDENTITY_ID, orgId: SUB_ORG_ID }, tx);
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs).toHaveBeenCalledWith(
-      { identityIds: [IDENTITY_ID], orgIds: [SUB_ORG_ID] },
-      tx
-    );
+    expect(membershipWrites.removeMembers.mock.calls[0][0]).toMatchObject({
+      scope: { scope: AccessScope.Organization, orgId: SUB_ORG_ID }
+    });
+    expect(membershipWrites.deleteAttributes.mock.calls[0][0]).toMatchObject({
+      orgId: SUB_ORG_ID,
+      actor: { type: "identity", id: IDENTITY_ID }
+    });
+    expect(membershipWrites.removeFromOrgOwnedGroups).toHaveBeenCalledWith({
+      orgIds: [SUB_ORG_ID],
+      userIds: [],
+      identityIds: [IDENTITY_ID]
+    });
   });
 
   test("takes the org access lock that group additions take, before anything is removed", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, lockActorsForOrgAccess } = createService({ tx });
+    const tx = txWith({ marker: "tx" });
+    const { service, membershipWrites } = createService({ tx });
 
     await service.deleteMembership(buildDto());
 
-    expect(lockActorsForOrgAccess).toHaveBeenCalledWith({ orgId: SUB_ORG_ID, actorIds: [IDENTITY_ID] }, tx);
-    expect(lockActorsForOrgAccess.mock.invocationCallOrder[0]).toBeLessThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+    expect(membershipWrites.lockOrgAccess).toHaveBeenCalledWith({ rootOrgId: SUB_ORG_ID, actorIds: [IDENTITY_ID] });
+    expect(membershipWrites.lockOrgAccess.mock.invocationCallOrder[0]).toBeLessThan(
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("revokes project access before the membership delete so the removed project rows are audited", async () => {
-    const { service, membershipIdentityDAL, revokeActorsInOrgs } = createService();
+    const { service, membershipWrites, revokeActorsInOrgs } = createService();
 
     await service.deleteMembership(buildDto());
 
     expect(revokeActorsInOrgs.mock.invocationCallOrder[0]).toBeLessThan(
-      membershipIdentityDAL.delete.mock.invocationCallOrder[0]
+      membershipWrites.removeMembers.mock.invocationCallOrder[0]
     );
   });
 
   test("leaves the org's groups before the revoke so its personal value clear sees the identity out of them", async () => {
-    const { service, deleteByIdentityIdsInGroupsOwnedByOrgs, revokeActorsInOrgs } = createService();
+    const { service, membershipWrites, revokeActorsInOrgs } = createService();
 
     await service.deleteMembership(buildDto());
 
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(membershipWrites.removeFromOrgOwnedGroups.mock.invocationCallOrder[0]).toBeLessThan(
       revokeActorsInOrgs.mock.invocationCallOrder[0]
     );
   });
 
   test("removing a project membership leaves the identity's groups alone", async () => {
-    const { service, deleteByIdentityIdsInGroupsOwnedByOrgs } = createService();
+    const { service, membershipWrites } = createService();
 
     await service.deleteMembership({
       ...buildDto(),
       scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID }
     });
 
-    expect(deleteByIdentityIdsInGroupsOwnedByOrgs).not.toHaveBeenCalled();
+    expect(membershipWrites.removeFromOrgOwnedGroups).not.toHaveBeenCalled();
   });
 });
 
@@ -402,9 +406,15 @@ describe("removeIdentityFromOrg", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test("removes the identity in its own transaction, then bumps and audits after commit", async () => {
-    const tx = { marker: "tx" } as unknown as Knex;
-    const { service, membershipIdentityDAL, revokeActorsInOrgs, bumpIdentityRevocationVersion, createAuditLog, emit } =
-      createService({ tx });
+    const tx = txWith({ marker: "tx" });
+    const {
+      service,
+      membershipIdentityDAL,
+      revokeActorsInOrgs,
+      bumpIdentityRevocationVersion,
+      createAuditLog,
+      membershipWrites
+    } = createService({ tx });
     membershipIdentityDAL.transaction.mockImplementationOnce(async (cb: (tx: Knex) => Promise<unknown>) => {
       const result = await cb(tx);
       expect(bumpIdentityRevocationVersion).not.toHaveBeenCalled();
@@ -415,7 +425,7 @@ describe("removeIdentityFromOrg", () => {
     await service.removeIdentityFromOrg({ identityId: IDENTITY_ID, orgId: SUB_ORG_ID });
 
     expect(revokeActorsInOrgs).toHaveBeenCalledWith({ orgIds: [SUB_ORG_ID], identityIds: [IDENTITY_ID] }, tx);
-    expect(emit).toHaveBeenCalledTimes(1);
+    expect(membershipWrites.removeMembers).toHaveBeenCalledTimes(1);
     expect(bumpIdentityRevocationVersion).toHaveBeenCalledWith({ identityId: IDENTITY_ID });
     expect(createAuditLog.mock.calls[0][0]).toMatchObject({
       event: { metadata: { identityId: IDENTITY_ID, projectIds: ["project-1"] } }

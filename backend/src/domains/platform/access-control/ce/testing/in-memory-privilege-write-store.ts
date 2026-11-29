@@ -27,4 +27,26 @@ export class InMemoryPrivilegeWriteStore implements TPrivilegeWriteStore {
     });
     return deleted.length;
   }
+
+  async deleteForActorsInProjects({
+    projectIds,
+    userIds,
+    identityIds
+  }: {
+    projectIds: string[];
+    userIds: string[];
+    identityIds: string[];
+  }): Promise<number> {
+    const deleted = [...this.grantStore.rows.privileges.values()].filter(
+      (privilege) =>
+        Boolean(privilege.projectId && projectIds.includes(privilege.projectId)) &&
+        ((privilege.actorUserId && userIds.includes(privilege.actorUserId)) ||
+          (privilege.actorIdentityId && identityIds.includes(privilege.actorIdentityId)))
+    );
+    deleted.forEach((privilege) => {
+      this.grantStore.rows.privileges.delete(privilege.id);
+      if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
+    });
+    return deleted.length;
+  }
 }

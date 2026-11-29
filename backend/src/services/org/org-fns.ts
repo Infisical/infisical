@@ -1,73 +1,55 @@
 import { AccessScope } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { OrgMemberRules } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { BadRequestError } from "@app/lib/errors";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { auditRevokedProjectAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import {
-  emitOrgMembershipRemoved,
-  OrgAccessRemovalCause,
-  toOrgMembershipActors
-} from "@app/services/org/org-membership-events";
+import { OrgAccessRemovalCause } from "@app/services/org/org-membership-events";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 
-import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { assertWillRetainOrgAdmin } from "../membership-user/membership-user-fns";
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";
 
 type TDeleteOrgMemberships = {
   orgMembershipIds: string[];
   orgId: string;
   orgDAL: Pick<TOrgDALFactory, "transaction" | "find">;
-  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "deleteByUserIdsInGroupsOwnedByOrgs">;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "delete" | "countActiveAdmins">;
+  membershipService: Pick<TMembershipService, "within">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   usageMeteringService: TUsageMeteringService;
   userId?: string;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  eventEmitter: TEventEmitter;
 };
 
 // Removes the users from the org and its sub-orgs outright, org rows, groups and project access included.
-// Still emits the event so the reconcile consumer can confirm nothing's left. The project access entry is
+// Access Control's removal emits the event so the reconcile consumer can confirm nothing's left; the sub-org rows
+// emit nothing of their own, since the consumer expands an org's event to its sub-orgs. The project access entry is
 // written here since the consumer only audits rows it deleted itself.
 export const deleteOrgMembershipsFn = async ({
   orgMembershipIds,
   orgId,
   orgDAL,
+  membershipService,
   userAliasDAL,
   usageMeteringService,
   userId,
-  membershipUserDAL,
-  userGroupMembershipDAL,
   projectAccessRevokeService,
-  auditLogService,
-  eventEmitter
+  auditLogService
 }: TDeleteOrgMemberships) => {
   let sendPamCancellations = () => {};
   let revoked: TRevokedProjectAccess[] = [];
 
   const deletedMemberships = await orgDAL.transaction(async (tx) => {
-    await assertWillRetainOrgAdmin({
-      scopeOrgId: orgId,
-      excludeMembershipIds: orgMembershipIds,
-      dal: membershipUserDAL,
-      tx
+    const memberships = membershipService.within(sealKnexTransaction(tx));
+    const { removed } = await memberships.removeMembers({
+      scope: { scope: AccessScope.Organization, orgId },
+      membershipIds: orgMembershipIds,
+      mustRetainRole: OrgMemberRules.retainAdminIn(orgId)
     });
-
-    const orgMemberships = await membershipUserDAL.delete(
-      {
-        scopeOrgId: orgId,
-        scope: AccessScope.Organization,
-        $in: {
-          id: orgMembershipIds
-        }
-      },
-      tx
-    );
+    const orgMemberships = removed.map((membership) => membership.toJSON());
 
     const membershipUserIds = orgMemberships
       .filter((member) => Boolean(member.actorUserId))
@@ -94,33 +76,22 @@ export const deleteOrgMembershipsFn = async ({
     const childOrgIds = (await orgDAL.find({ rootOrgId: orgId }, { tx })).map((org) => org.id);
     const orgIds = [orgId, ...childOrgIds];
 
-    if (childOrgIds.length) {
-      await membershipUserDAL.delete(
-        {
-          scope: AccessScope.Organization,
-          $in: {
-            scopeOrgId: childOrgIds,
-            actorUserId: membershipUserIds
-          }
-        },
-        tx
-      );
+    for await (const childOrgId of childOrgIds) {
+      await memberships.removeMembers({
+        scope: { scope: AccessScope.Organization, orgId: childOrgId },
+        actors: membershipUserIds.map((id) => ActorRef.user(id)),
+        emitRemovalEvent: false
+      });
     }
 
     // Only groups these orgs own: a root group linked into a sub-org belongs to the root org, so
     // removal from the sub-org must not take the user out of it.
-    await userGroupMembershipDAL.deleteByUserIdsInGroupsOwnedByOrgs({ userIds: membershipUserIds, orgIds }, tx);
+    await memberships.removeFromOrgOwnedGroups({ orgIds, userIds: membershipUserIds, identityIds: [] });
 
     ({ revoked, sendPamCancellations } = await projectAccessRevokeService.revokeActorsInOrgs(
       { orgIds, userIds: membershipUserIds },
       tx
     ));
-
-    await emitOrgMembershipRemoved(
-      eventEmitter,
-      { orgId, actors: toOrgMembershipActors({ userIds: membershipUserIds }) },
-      tx
-    );
 
     return orgMemberships;
   });

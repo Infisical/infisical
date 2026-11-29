@@ -156,6 +156,17 @@ export class Membership {
     };
   }
 
+  isInScope(scope: TMembershipScope): boolean {
+    const { scope: kind, scopeOrgId, scopeProjectId, scopeResourceType, scopeResourceId } = this.record;
+    if (kind !== scope.scope || scopeOrgId !== scope.orgId) return false;
+    if (scope.scope === AccessScope.Organization) return true;
+    if (scopeProjectId !== scope.projectId) return false;
+    if (scope.scope === RESOURCE_SCOPE) {
+      return scopeResourceType === scope.resourceType && scopeResourceId === scope.resourceId;
+    }
+    return true;
+  }
+
   get status(): string | null {
     return this.record.status ?? null;
   }

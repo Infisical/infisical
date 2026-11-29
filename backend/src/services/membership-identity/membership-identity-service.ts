@@ -1,16 +1,16 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, TemporaryPermissionMode, TMembershipRolesInsert } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -23,14 +23,13 @@ import { getIdentityActiveLockoutAuthMethods } from "@app/services/identity/iden
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TIdentityMetadataDALFactory } from "../identity/identity-metadata-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { assertProductWillRetainAdmin, assertSecretsTemporaryAccessAllowed } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";
 import { auditRevokedProjectAccess, lockAndAssertActiveOrgAccess } from "../org/org-access-fns";
 import { TOrgDALFactory } from "../org/org-dal";
-import { emitOrgMembershipRemoved, OrgAccessRemovalCause, toOrgMembershipActors } from "../org/org-membership-events";
+import { OrgAccessRemovalCause } from "../org/org-membership-events";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TRoleDALFactory } from "../role/role-dal";
@@ -46,6 +45,7 @@ import { newOrgMembershipIdentityFactory } from "./org/org-membership-identity-f
 import { newProjectMembershipIdentityFactory } from "./project/project-membership-identity-factory";
 
 type TMembershipIdentityServiceFactoryDep = {
+  membershipService: Pick<TMembershipService, "within">;
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
   roleDAL: Pick<TRoleDALFactory, "find">;
@@ -55,8 +55,6 @@ type TMembershipIdentityServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
-  identityMetadataDAL: Pick<TIdentityMetadataDALFactory, "delete">;
-  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "deleteByIdentityIdsInGroupsOwnedByOrgs">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   applicationMembershipCleanupService: Pick<
@@ -70,7 +68,6 @@ type TMembershipIdentityServiceFactoryDep = {
     TIdentityAccessTokenServiceFactory,
     "insertOrgMembershipRevocationMarker" | "removeOrgMembershipRevocationMarkers" | "bumpIdentityRevocationVersion"
   >;
-  eventEmitter: TEventEmitter;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
@@ -78,6 +75,7 @@ type TMembershipIdentityServiceFactoryDep = {
 export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIdentityServiceFactory>;
 
 export const membershipIdentityServiceFactory = ({
+  membershipService,
   membershipIdentityDAL,
   roleDAL,
   membershipRoleDAL,
@@ -87,8 +85,6 @@ export const membershipIdentityServiceFactory = ({
   orgDAL,
   additionalPrivilegeDAL,
   identityDAL,
-  identityMetadataDAL,
-  identityGroupMembershipDAL,
   licenseService,
   usageMeteringService,
   applicationMembershipCleanupService,
@@ -96,7 +92,6 @@ export const membershipIdentityServiceFactory = ({
   keyStore,
   alertService,
   identityAccessTokenService,
-  eventEmitter,
   projectAccessRevokeService,
   auditLogService
 }: TMembershipIdentityServiceFactoryDep) => {
@@ -432,17 +427,15 @@ export const membershipIdentityServiceFactory = ({
   // Takes an identity out of an org in the caller's tx: its rows there, its rows in the groups the org owns,
   // and everything the org granted it. Bump its revocation version and audit `revoked` after commit.
   const $removeIdentityFromOrg = async ({ identityId, orgId }: { identityId: string; orgId: string }, tx: Knex) => {
-    await orgDAL.lockActorsForOrgAccess({ orgId, actorIds: [identityId] }, tx);
-    await identityMetadataDAL.delete({ identityId, orgId }, tx);
-    await additionalPrivilegeDAL.delete({ actorIdentityId: identityId, orgId }, tx);
+    const org = await orgDAL.findById(orgId, tx);
+    const memberships = membershipService.within(sealKnexTransaction(tx));
+    await memberships.lockOrgAccess({ rootOrgId: org?.rootOrgId ?? orgId, actorIds: [identityId] });
+    await memberships.deleteAttributes({ orgId, actor: ActorRef.identity(identityId) });
     // Group membership counts as org membership, so a row left in one of this org's groups would keep the
     // identity in the org with no way for an admin to see or remove it. A parent org's group linked in here
     // is the parent's to manage. Runs before the revoke so its personal value clear sees the identity out of
     // these groups, as the user exit in org-fns.ts does.
-    await identityGroupMembershipDAL.deleteByIdentityIdsInGroupsOwnedByOrgs(
-      { identityIds: [identityId], orgIds: [orgId] },
-      tx
-    );
+    await memberships.removeFromOrgOwnedGroups({ orgIds: [orgId], userIds: [], identityIds: [identityId] });
     // Runs before the membership delete below so the project rows it removes are the ones audited. It takes
     // everything, even on projects a group linked in from a parent org still reaches: that access belongs to
     // the parent org.
@@ -450,15 +443,14 @@ export const membershipIdentityServiceFactory = ({
       { orgIds: [orgId], identityIds: [identityId] },
       tx
     );
-    await membershipIdentityDAL.delete({ actorIdentityId: identityId, scopeOrgId: orgId }, tx);
+    // Takes the org row and its privileges, and emits the org membership removal in this transaction.
+    await memberships.removeMembers({
+      scope: { scope: AccessScope.Organization, orgId },
+      actors: [ActorRef.identity(identityId)]
+    });
 
     // Durable deny atomic with the org-membership removal.
     await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId, tx });
-    await emitOrgMembershipRemoved(
-      eventEmitter,
-      { orgId, actors: toOrgMembershipActors({ identityIds: [identityId] }) },
-      tx
-    );
     await alertService.deleteAlertsForResource(
       { orgId, resourceType: IDENTITY_AUTHENTICATION_RESOURCE_TYPE, resourceId: identityId },
       tx

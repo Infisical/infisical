@@ -9,6 +9,7 @@ import {
   TMembershipRolesInsert,
   TUsers
 } from "@app/db/schemas";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -23,7 +24,6 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -96,13 +96,13 @@ type TMembershipUserServiceFactoryDep = {
     "cleanupActorApplicationMemberships"
   >;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
   keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
-  eventEmitter: TEventEmitter;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
 };
 
@@ -129,13 +129,13 @@ export const membershipUserServiceFactory = ({
   projectAccessRequestDAL,
   applicationMembershipCleanupService,
   projectAccessRevokeService,
+  membershipService,
   auditLogService,
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
   keyStore,
   alertChannelRecipientDAL,
-  eventEmitter,
   orgInviteQuota
 }: TMembershipUserServiceFactoryDep) => {
   const scopeFactory = {
@@ -659,14 +659,12 @@ export const membershipUserServiceFactory = ({
           orgMembershipIds: [existingMembership.id],
           orgId: dto.actor.org.id,
           orgDAL,
+          membershipService,
           userAliasDAL,
           usageMeteringService,
           userId: dto.actor.principal.id,
-          membershipUserDAL,
-          userGroupMembershipDAL,
           projectAccessRevokeService,
-          auditLogService,
-          eventEmitter
+          auditLogService
         });
         return doc;
       }

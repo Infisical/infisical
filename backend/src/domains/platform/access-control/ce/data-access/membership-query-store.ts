@@ -73,6 +73,45 @@ export class MembershipQueryStore implements TMembershipQueryStore {
     }
   }
 
+  async findActorsWithOrgAccess(
+    { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }> {
+    try {
+      const knex = this.connection.reader(options);
+      return {
+        userIds: await MembershipQueryStore.reaching(knex, orgId, userIds, "actorUserId", "user"),
+        identityIds: await MembershipQueryStore.reaching(knex, orgId, identityIds, "actorIdentityId", "identity")
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find actors with org access" });
+    }
+  }
+
+  private static async reaching(
+    knex: Knex,
+    orgId: string,
+    ids: string[],
+    actorColumn: "actorUserId" | "actorIdentityId",
+    kind: "user" | "identity"
+  ): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const groupTable = kind === "user" ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
+    const groupActorColumn = kind === "user" ? "userId" : "identityId";
+    const orgRows = () =>
+      knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId);
+    const direct = (await orgRows()
+      .whereIn(`${TableName.Membership}.${actorColumn}`, ids)
+      .select(knex.ref(actorColumn).withSchema(TableName.Membership).as("actorId"))) as { actorId: string }[];
+    const viaGroup = (await orgRows()
+      .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
+      .whereIn(`${groupTable}.${groupActorColumn}`, ids)
+      .select(knex.ref(groupActorColumn).withSchema(groupTable).as("actorId"))) as { actorId: string }[];
+    return new Set([...direct, ...viaGroup].map((row) => row.actorId));
+  }
+
   private static async active(
     knex: Knex,
     orgId: string,

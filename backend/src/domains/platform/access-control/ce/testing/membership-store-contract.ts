@@ -153,6 +153,65 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       });
     });
 
+    describe("findByIds", () => {
+      test("should return the memberships with those ids, in any scope", async () => {
+        // Setup
+        const { orgScope, projectScope, membershipStore, newUser, insertMember } = await arrange();
+        const inOrg = await insertMember(orgScope, ActorRef.user(await newUser()));
+        const inProject = await insertMember(projectScope, ActorRef.user(await newUser()));
+        await insertMember(orgScope, ActorRef.user(await newUser()));
+
+        // Action
+        const found = await membershipStore.findByIds([inOrg.id, inProject.id, randomUUID()]);
+
+        // Assert
+        expect(found.map((membership) => membership.id).sort()).toEqual([inOrg.id, inProject.id].sort());
+      });
+    });
+
+    describe("deleteProjectMembershipsInOrgs", () => {
+      test("should delete only the actors' project memberships in those orgs and return them", async () => {
+        // Setup
+        const {
+          orgId,
+          orgScope,
+          projectScope,
+          membershipStore,
+          newOrg,
+          newProject,
+          newUser,
+          newIdentity,
+          insertMember
+        } = await arrange();
+        const [leaver, stayer] = [ActorRef.user(await newUser()), ActorRef.user(await newUser())];
+        const identity = ActorRef.identity(await newIdentity(orgId));
+        const otherOrgId = await newOrg();
+        const otherScope: TMembershipScope = {
+          scope: AccessScope.Project,
+          orgId: otherOrgId,
+          projectId: await newProject(otherOrgId)
+        };
+        const removedRow = await insertMember(projectScope, leaver);
+        const identityRow = await insertMember(projectScope, identity);
+        await insertMember(orgScope, leaver);
+        await insertMember(projectScope, stayer);
+        await insertMember(otherScope, leaver);
+
+        // Action
+        const removed = await membershipStore.deleteProjectMembershipsInOrgs({
+          orgIds: [orgId],
+          userIds: [leaver.id],
+          identityIds: [identity.id]
+        });
+
+        // Assert
+        expect(removed.map((membership) => membership.id).sort()).toEqual([removedRow.id, identityRow.id].sort());
+        expect(await membershipStore.findByActors(projectScope, [leaver, identity, stayer])).toHaveLength(1);
+        expect(await membershipStore.findByActors(orgScope, [leaver])).toHaveLength(1);
+        expect(await membershipStore.findByActors(otherScope, [leaver])).toHaveLength(1);
+      });
+    });
+
     describe("listByScope", () => {
       test("should list only the given kind of actor when asked", async () => {
         // Setup
@@ -302,6 +361,33 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
+  describe(`MembershipQueryStore.findActorsWithOrgAccess contract (${name})`, () => {
+    test("should count any org row, direct or through a group, whatever its status", async () => {
+      // Setup
+      const { seed, membershipQueryStore, orgId, newUser } = await arrange();
+      const [deactivated, viaInactiveGroup, outsider] = await Promise.all([newUser(), newUser(), newUser()]);
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id }, isActive: false });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { userId: deactivated },
+        isActive: false
+      });
+      await seed.groupMember({ groupId: group.id, userId: viaInactiveGroup });
+
+      // Action
+      const { userIds } = await membershipQueryStore.findActorsWithOrgAccess({
+        orgId,
+        userIds: [deactivated, viaInactiveGroup, outsider],
+        identityIds: []
+      });
+
+      // Assert
+      expect([...userIds].sort()).toEqual([deactivated, viaInactiveGroup].sort());
+    });
+  });
+
   describe(`PrivilegeWriteStore contract (${name})`, () => {
     test("should delete the actor's privileges in the project and nowhere else", async () => {
       // Setup
@@ -315,6 +401,25 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       const deleted = await privilegeWriteStore.deleteForActorInScope({
         scope: projectScope,
         actor: ActorRef.user(userId)
+      });
+
+      // Assert
+      expect(deleted).toBe(1);
+    });
+
+    test("should delete the actors' privileges in the listed projects only", async () => {
+      // Setup
+      const { seed, privilegeWriteStore, orgId, projectId, newProject, newUser } = await arrange();
+      const [leaver, stayer] = [await newUser(), await newUser()];
+      await seed.privilege({ actor: { userId: leaver }, projectId });
+      await seed.privilege({ actor: { userId: leaver }, projectId: await newProject(orgId) });
+      await seed.privilege({ actor: { userId: stayer }, projectId });
+
+      // Action
+      const deleted = await privilegeWriteStore.deleteForActorsInProjects({
+        projectIds: [projectId],
+        userIds: [leaver],
+        identityIds: []
       });
 
       // Assert

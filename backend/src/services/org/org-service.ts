@@ -13,6 +13,7 @@ import {
   TSamlConfigs
 } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -32,7 +33,6 @@ import { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audi
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
@@ -54,7 +54,6 @@ import {
   NotFoundError,
   UnauthorizedError
 } from "@app/lib/errors";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -140,14 +139,13 @@ type TOrgServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   loginService: Pick<TAuthLoginFactory, "generateUserTokens">;
-  userGroupMembershipDAL: TUserGroupMembershipDALFactory;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
+  membershipService: Pick<TMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
   auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "invalidateCache">;
-  eventEmitter: TEventEmitter;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit">;
   instanceConfigService: TInstanceConfigService;
 };
@@ -181,14 +179,13 @@ export const orgServiceFactory = ({
   membershipRoleDAL,
   membershipUserDAL,
   membershipDAL,
-  userGroupMembershipDAL,
   projectAccessRevokeService,
+  membershipService,
   auditLogService,
   certificatePolicyDAL,
   pamSessionDAL,
   gatewayV2Service,
   auditLogSettingsService,
-  eventEmitter,
   orgInviteQuota,
   instanceConfigService
 }: TOrgServiceFactoryDep) => {
@@ -1400,14 +1397,12 @@ export const orgServiceFactory = ({
       orgMembershipIds: [membershipId],
       orgId,
       orgDAL,
+      membershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     // Removing an org member cascades their project + group memberships, changing the identity meters.
@@ -1443,14 +1438,12 @@ export const orgServiceFactory = ({
       orgMembershipIds: membershipIds,
       orgId,
       orgDAL,
+      membershipService,
       userAliasDAL,
       usageMeteringService,
       userId: actor.principal.type === ActorType.USER ? actor.principal.id : undefined,
-      membershipUserDAL,
-      userGroupMembershipDAL,
       projectAccessRevokeService,
-      auditLogService,
-      eventEmitter
+      auditLogService
     });
 
     // Removing org members cascades their project + group memberships, changing the identity meters.

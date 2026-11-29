@@ -98,6 +98,11 @@ export class OrgMemberRules {
     refusal: "This action would leave the organization with no admin. Promote another user to admin first."
   };
 
+  // The org must keep an active user holding admin, what Access Control checks under its last-admin lock.
+  static retainAdminIn(orgId: string) {
+    return { ...OrgMemberRules.mustRetainRole, scope: { scope: "org" as const, orgId } };
+  }
+
   static isSubOrg({ orgId, rootOrgId }: TOrgLevel): boolean {
     return orgId !== rootOrgId;
   }

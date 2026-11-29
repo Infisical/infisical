@@ -917,10 +917,9 @@ export const registerRoutes = async (
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
   const projectAccessRevokeService = projectAccessRevokeServiceFactory({
-    membershipDAL,
+    membershipService: domains.accessControl.membershipService,
     projectDAL,
     projectKeyDAL,
-    additionalPrivilegeDAL,
     applicationMembershipCleanupService,
     alertChannelRecipientDAL,
     pamSessionDAL,
@@ -1269,12 +1268,11 @@ export const registerRoutes = async (
   });
 
   const membershipIdentityService = membershipIdentityServiceFactory({
+    membershipService: domains.accessControl.membershipService,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
     identityDAL,
-    identityMetadataDAL,
-    identityGroupMembershipDAL,
     membershipIdentityDAL,
     membershipRoleDAL,
     orgDAL,
@@ -1287,7 +1285,6 @@ export const registerRoutes = async (
     keyStore,
     alertService,
     identityAccessTokenService,
-    eventEmitter,
     projectAccessRevokeService,
     auditLogService
   });
@@ -1296,6 +1293,7 @@ export const registerRoutes = async (
 
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
+    membershipService: domains.accessControl.membershipService,
     orgPermissionService,
     projectPermissionService,
     secretsPermissionService,
@@ -1322,8 +1320,7 @@ export const registerRoutes = async (
     emailDomainDAL,
     oidcConfigDAL,
     samlConfigDAL,
-    keyStore,
-    eventEmitter
+    keyStore
   });
 
   const oauthClientService = oauthClientServiceFactory({
@@ -1450,6 +1447,7 @@ export const registerRoutes = async (
   });
 
   const scimService = scimServiceFactory({
+    membershipService: domains.accessControl.membershipService,
     orgPermissionService,
     licenseService,
     usageMeteringService,
@@ -1711,6 +1709,7 @@ export const registerRoutes = async (
   const certificatePolicyDAL = certificatePolicyDALFactory(db);
 
   const orgService = orgServiceFactory({
+    membershipService: domains.accessControl.membershipService,
     instanceConfigService,
     orgPermissionService,
     actorContextService,
@@ -1740,13 +1739,11 @@ export const registerRoutes = async (
     membershipUserDAL,
     membershipDAL,
     roleDAL,
-    userGroupMembershipDAL,
     projectAccessRevokeService,
     auditLogService,
     certificatePolicyDAL,
     pamSessionDAL,
-    gatewayV2Service: deferredGatewayV2Service,
-    eventEmitter
+    gatewayV2Service: deferredGatewayV2Service
   });
 
   const subOrgService = subOrgServiceFactory({
@@ -1786,6 +1783,7 @@ export const registerRoutes = async (
   });
 
   const superAdminService = superAdminServiceFactory({
+    membershipService: domains.accessControl.membershipService,
     userDAL,
     identityDAL,
     userAliasDAL,
@@ -1810,10 +1808,8 @@ export const registerRoutes = async (
     alertChannelRecipientDAL,
     pamSessionDAL,
     gatewayV2Service: deferredGatewayV2Service,
-    userGroupMembershipDAL,
     projectAccessRevokeService,
-    auditLogService,
-    eventEmitter
+    auditLogService
   });
 
   const offlineUsageReportService = offlineUsageReportServiceFactory({
@@ -3278,6 +3274,7 @@ export const registerRoutes = async (
 
   domains.events.registerConsumer(
     orgAccessReconcileConsumerFactory({
+      membershipService: domains.accessControl.membershipService,
       orgDAL,
       projectAccessRevokeService,
       auditLogService,

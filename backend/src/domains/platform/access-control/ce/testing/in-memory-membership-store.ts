@@ -2,7 +2,7 @@ import { AccessScope, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
 
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
-import { TMembershipStore } from "../services/dependencies";
+import { TMembershipStore, TOrgActors } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
 const byId = <T extends { id: string }>(a: T, b: T) => {
@@ -33,6 +33,12 @@ export class InMemoryMembershipStore implements TMembershipStore {
   async findById(id: string): Promise<Membership | null> {
     const row = this.grantStore.rows.memberships.get(id);
     return row ? this.restore(row) : null;
+  }
+
+  async findByIds(ids: string[]): Promise<Membership[]> {
+    return this.rows()
+      .filter((row) => ids.includes(row.id))
+      .map((row) => this.restore(row));
   }
 
   async listByScope(scope: TMembershipScope, { actorType }: { actorType?: ActorRef["type"] }): Promise<Membership[]> {
@@ -68,6 +74,20 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .filter((role) => ids.includes(role.membershipId))
       .forEach((role) => this.grantStore.rows.membershipRoles.delete(role.id));
     ids.forEach((id) => this.grantStore.rows.memberships.delete(id));
+  }
+
+  async deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<Membership[]> {
+    const removed = this.rows()
+      .filter(
+        (row) =>
+          row.scope === AccessScope.Project &&
+          orgIds.includes(row.scopeOrgId) &&
+          ((row.actorUserId && userIds.includes(row.actorUserId)) ||
+            (row.actorIdentityId && identityIds.includes(row.actorIdentityId)))
+      )
+      .map((row) => this.restore(row));
+    await this.deleteByIds(removed.map((membership) => membership.id));
+    return removed;
   }
 
   async lockByIds(ids: string[]): Promise<string[]> {

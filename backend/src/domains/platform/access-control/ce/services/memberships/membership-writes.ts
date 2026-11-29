@@ -6,7 +6,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ActorRef } from "../../models/actor-ref";
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
-import { TAccessControlStores, TAdminCountScope } from "../dependencies";
+import { TAccessControlStores, TAdminCountScope, TOrgActors } from "../dependencies";
 import { buildOrgMembershipRemovedEvents, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
 
 // A role the scope must keep held after the change, and the refusal when it wouldn't. The owner decides what the
@@ -41,8 +41,15 @@ export type TChangeMembershipInput = {
 
 export type TRemoveMembersInput = {
   scope: TMembershipScope;
-  actors: ActorRef[];
   mustRetainRole?: TRetainRole;
+  // False when the caller emits an event that already covers this removal: an org exit's event covers its sub-orgs,
+  // which the reconcile consumer expands.
+  emitRemovalEvent?: boolean;
+} & ({ actors: ActorRef[]; membershipIds?: never } | { membershipIds: string[]; actors?: never });
+
+export type TRevokeProjectAccessInput = TOrgActors & {
+  // Every project of the orgs, those pending deletion included, so restoring one can't bring an actor's grants back.
+  projectIds: string[];
 };
 
 export type TRemoveMembersResult = { removed: Membership[] };
@@ -185,9 +192,11 @@ const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventIn
 export const removeMembers = async (
   stores: TAccessControlStores,
   events: TEventEmitterTransaction,
-  { scope, actors, mustRetainRole }: TRemoveMembersInput
+  { scope, actors, membershipIds, mustRetainRole, emitRemovalEvent = true }: TRemoveMembersInput
 ): Promise<TRemoveMembersResult> => {
-  const memberships = await stores.membershipStore.findByActors(scope, actors);
+  const memberships = membershipIds
+    ? (await stores.membershipStore.findByIds(membershipIds)).filter((membership) => membership.isInScope(scope))
+    : await stores.membershipStore.findByActors(scope, actors);
   if (!memberships.length) return { removed: [] };
   const ids = memberships.map((membership) => membership.id);
 
@@ -202,7 +211,33 @@ export const removeMembers = async (
   }
   await stores.membershipStore.deleteByIds(removed.map((membership) => membership.id));
 
-  const removalEventsToEmit = removalEvents(scope, removed);
+  const removalEventsToEmit = emitRemovalEvent ? removalEvents(scope, removed) : [];
   if (removalEventsToEmit.length) await events.emit(removalEventsToEmit);
   return { removed };
+};
+
+// What leaving the orgs' projects takes from Access Control: the actors' project memberships and their privileges in
+// those projects. Resource memberships and the rows other domains hang off them stay with the caller.
+export const revokeProjectAccessInOrgs = async (
+  stores: TAccessControlStores,
+  { orgIds, projectIds, userIds, identityIds }: TRevokeProjectAccessInput
+): Promise<TRemoveMembersResult> => {
+  const removed = await stores.membershipStore.deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds });
+  await stores.privilegeWriteStore.deleteForActorsInProjects({ projectIds, userIds, identityIds });
+  return { removed };
+};
+
+// Takes the org-access locks (tenant, then each actor), then answers which actors still reach the org, so a grant at
+// the same time is caught here or by its own check, never neither.
+export const lockAndFindActorsWithOrgAccess = async (
+  stores: TAccessControlStores,
+  {
+    orgId,
+    rootOrgId,
+    userIds,
+    identityIds
+  }: { orgId: string; rootOrgId: string; userIds: string[]; identityIds: string[] }
+) => {
+  await stores.accessControlLocks.orgAccess({ rootOrgId, actorIds: [...userIds, ...identityIds] });
+  return stores.membershipQueryStore.findActorsWithOrgAccess({ orgId, userIds, identityIds });
 };

@@ -7,7 +7,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TMembershipStore } from "../services/dependencies";
+import { TMembershipStore, TOrgActors } from "../services/dependencies";
 
 const scopeFilter = (knex: Knex, scope: TMembershipScope) => {
   const query = knex(TableName.Membership)
@@ -70,6 +70,17 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findByIds(ids: string[], options?: TReadOptions): Promise<Membership[]> {
+    if (!ids.length) return [];
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership).whereIn("id", ids).select("*").orderBy("id")) as TMemberships[];
+      return await MembershipStore.withRoles(knex, rows);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find memberships by ids" });
+    }
+  }
+
   async listByScope(
     scope: TMembershipScope,
     { actorType }: { actorType?: ActorRef["type"] },
@@ -119,6 +130,27 @@ export class MembershipStore implements TMembershipStore {
       await knex(TableName.Membership).whereIn("id", ids).delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete memberships" });
+    }
+  }
+
+  async deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<Membership[]> {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return [];
+    try {
+      const knex = this.connection.writer();
+      const rows = (await knex(TableName.Membership)
+        .where("scope", AccessScope.Project)
+        .whereIn("scopeOrgId", orgIds)
+        .where((qb) => {
+          if (userIds.length) void qb.orWhereIn("actorUserId", userIds);
+          if (identityIds.length) void qb.orWhereIn("actorIdentityId", identityIds);
+        })
+        .select("*")
+        .orderBy("id")) as TMemberships[];
+      const memberships = await MembershipStore.withRoles(knex, rows);
+      await this.deleteByIds(rows.map((row) => row.id));
+      return memberships;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project memberships in orgs" });
     }
   }
 
