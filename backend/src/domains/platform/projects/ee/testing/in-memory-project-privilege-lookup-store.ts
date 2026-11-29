@@ -5,12 +5,18 @@ type TUserRow = { username: string; email: string | null; superAdmin: boolean };
 export class InMemoryProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore {
   private readonly projects = new Map<string, TPrivilegeProject & { slug: string }>();
 
+  private readonly scheduledForDeletion = new Set<string>();
+
   private readonly users = new Map<string, TUserRow>();
 
   private readonly identities = new Map<string, { name: string }>();
 
   addProject(project: TPrivilegeProject & { slug: string }): void {
     this.projects.set(project.id, project);
+  }
+
+  scheduleDeletion(projectId: string): void {
+    this.scheduledForDeletion.add(projectId);
   }
 
   addUser(id: string, user: TUserRow): void {
@@ -26,12 +32,14 @@ export class InMemoryProjectPrivilegeLookupStore implements TProjectPrivilegeLoo
   }
 
   async findProject(projectId: string) {
-    const project = this.projects.get(projectId);
+    const project = this.scheduledForDeletion.has(projectId) ? undefined : this.projects.get(projectId);
     return project ? InMemoryProjectPrivilegeLookupStore.view(project) : null;
   }
 
   async findProjectBySlug({ orgId, slug }: { orgId: string; slug: string }) {
-    const project = [...this.projects.values()].find((row) => row.orgId === orgId && row.slug === slug);
+    const project = [...this.projects.values()].find(
+      (row) => row.orgId === orgId && row.slug === slug && !this.scheduledForDeletion.has(row.id)
+    );
     return project ? InMemoryProjectPrivilegeLookupStore.view(project) : null;
   }
 

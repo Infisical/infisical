@@ -20,6 +20,12 @@ describe("ProjectPrivilegeLookupStore on Postgres", () => {
           isLegacyAdditionalPrivilegesEnabled: allowsAdditionalPrivileges
         })
       ).project.id,
+    scheduleDeletion: async (projectId) => {
+      await h
+        .db(TableName.Project)
+        .where({ id: projectId })
+        .update({ deleteAfter: new Date(Date.now() + 86_400_000) });
+    },
     addUser: async ({ username, email, superAdmin }) => (await h.factories.user({ username, email, superAdmin })).id,
     addIdentity: async ({ orgId, name }) => {
       const [identity] = await h.db(TableName.Identity).insert({ orgId, name }).returning("id");

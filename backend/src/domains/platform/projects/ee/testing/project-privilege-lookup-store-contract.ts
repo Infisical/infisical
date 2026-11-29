@@ -9,6 +9,7 @@ export type TProjectPrivilegeLookupFixture = {
     slug: string;
     allowsAdditionalPrivileges: boolean;
   }) => Promise<string>;
+  scheduleDeletion: (projectId: string) => Promise<void>;
   addUser: (input: { username: string; email: string; superAdmin: boolean }) => Promise<string>;
   addIdentity: (input: { orgId: string; name: string }) => Promise<string>;
 };
@@ -36,6 +37,23 @@ export const projectPrivilegeLookupStoreContract = (
       expect(byId).toEqual({ id: projectId, orgId, name: "Payments", allowsAdditionalPrivileges: true });
       expect(bySlug?.id).toBe(projectId);
       expect(elsewhere).toBeNull();
+    });
+
+    test("should not find a project scheduled for deletion, by id or by slug", async () => {
+      // Setup
+      const { store, newOrg, addProject, scheduleDeletion } = await makeFixture();
+      const orgId = await newOrg();
+      const slug = `p-${Math.random().toString(36).slice(2, 10)}`;
+      const projectId = await addProject({ orgId, name: "Leaving", slug, allowsAdditionalPrivileges: true });
+      await scheduleDeletion(projectId);
+
+      // Action
+      const byId = await store.findProject(projectId);
+      const bySlug = await store.findProjectBySlug({ orgId, slug });
+
+      // Assert
+      expect(byId).toBeNull();
+      expect(bySlug).toBeNull();
     });
 
     test("should report a project that turned additional privileges off", async () => {

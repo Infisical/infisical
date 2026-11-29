@@ -23,6 +23,7 @@ export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore
       const row = await this.connection
         .reader(options)<TProjects>(TableName.Project)
         .where({ id: projectId })
+        .whereNull("deleteAfter")
         .first(...PROJECT_COLUMNS);
       return row ? toProject(row) : null;
     } catch (error) {
@@ -30,7 +31,7 @@ export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore
     }
   }
 
-  // Deleted projects included: a slug is released only when the project is permanently deleted.
+  // A project scheduled for deletion is hidden, as on every legacy project read.
   async findProjectBySlug(
     { orgId, slug }: { orgId: string; slug: string },
     options?: TReadOptions
@@ -39,6 +40,7 @@ export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore
       const row = await this.connection
         .reader(options)<TProjects>(TableName.Project)
         .where({ orgId, slug })
+        .whereNull("deleteAfter")
         .first(...PROJECT_COLUMNS);
       return row ? toProject(row) : null;
     } catch (error) {
