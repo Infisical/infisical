@@ -105,6 +105,11 @@ export type TMembershipStore = {
   findByActors(scope: TMembershipScope, actors: ActorRef[], options?: TReadOptions): Promise<Membership[]>;
   findById(id: string, options?: TReadOptions): Promise<Membership | null>;
   findByIds(ids: string[], options?: TReadOptions): Promise<Membership[]>;
+  // The actor's own memberships carrying the project, at project or resource scope, active or not; groups not followed.
+  findDirectInProject(
+    input: { orgId: string; projectId: string; actor: ActorRef },
+    options?: TReadOptions
+  ): Promise<Membership[]>;
   listByScope(
     scope: TMembershipScope,
     filter: { actorType?: ActorRef["type"] },

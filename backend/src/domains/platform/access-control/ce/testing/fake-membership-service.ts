@@ -30,6 +30,9 @@ export class FakeMembershipService implements TMembershipService {
   getMember = (scope: TMembershipScope, actor: ActorRef): Promise<Membership | null> =>
     this.access.membershipService.getMember(scope, actor);
 
+  hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: ActorRef }) =>
+    this.access.membershipService.hasDirectMembershipInProject(input);
+
   listMembers = (scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }) =>
     this.access.membershipService.listMembers(scope, filter);
 

@@ -52,6 +52,8 @@ export type TMembershipService = {
   getMemberById(membershipId: string): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   getMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
+  // Whether the actor itself holds any membership carrying the project: project or resource scope, active or not.
+  hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: ActorRef }): Promise<boolean>;
   listMembers(scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }): Promise<Membership[]>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
@@ -143,6 +145,10 @@ export class MembershipService implements TMembershipService {
   async getMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null> {
     const [membership] = await this.membershipStore.findByActors(scope, [actor]);
     return membership ?? null;
+  }
+
+  async hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: ActorRef }): Promise<boolean> {
+    return (await this.membershipStore.findDirectInProject(input)).length > 0;
   }
 
   listMembers(scope: TMembershipScope, filter: { actorType?: ActorRef["type"] } = {}): Promise<Membership[]> {

@@ -1,6 +1,6 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 
-import { AccessScope } from "@app/db/schemas";
+import { AccessScope, RESOURCE_SCOPE } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { ActorPermission, ActorRef } from "@app/domains/platform/access-control/ce/module";
@@ -468,6 +468,25 @@ describe("ProjectPrivilegeService reads and deletes", () => {
 
     // Assert
     await expect(result).rejects.toThrow(new RuleViolationError({ message: "Actor doesn't have membership" }));
+  });
+
+  test("should read the privileges of a target whose only row in the project is a resource membership", async () => {
+    // Setup
+    const { service, accessControl } = setup();
+    await accessControl.seed.membership({
+      scope: RESOURCE_SCOPE,
+      orgId: ORG_ID,
+      projectId: PROJECT_ID,
+      resourceType: "pam-folder",
+      resourceId: "folder-1",
+      actor: { userId: TARGET_ID }
+    });
+
+    // Action
+    const listed = await service.listPrivileges({ actor: actorContext(), projectId: PROJECT_ID, target: user });
+
+    // Assert
+    expect(listed).toEqual([]);
   });
 
   test("should answer not found for another member's privilege id", async () => {

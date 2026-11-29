@@ -96,7 +96,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
   constructor(
     private readonly folderGrantPermissions: TProjectFolderGrantPermissions,
     private readonly actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">,
-    private readonly membershipService: Pick<TMembershipService, "getMember" | "getMemberById">,
+    private readonly membershipService: Pick<TMembershipService, "hasDirectMembershipInProject" | "getMemberById">,
     private readonly privilegeService: TPrivilegeService,
     private readonly lookupStore: TProjectPrivilegeLookupStore
   ) {}
@@ -281,11 +281,13 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
   }: TTargetInput & { check: ReturnType<typeof editOf> | ReturnType<typeof readOf> }) {
     const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
     permission.assert(check);
-    const membership = await this.membershipService.getMember(
-      { scope: AccessScope.Project, orgId: actor.org.id, projectId },
-      actorRefOf(target)
-    );
-    if (!membership) throw noMembership();
+    // Any of the target's own rows carrying the project counts, a resource membership included, as it always has.
+    const isMember = await this.membershipService.hasDirectMembershipInProject({
+      orgId: actor.org.id,
+      projectId,
+      actor: actorRefOf(target)
+    });
+    if (!isMember) throw noMembership();
   }
 
   // Giving rules needs room above the target's own permission, and the target must be a direct project member.

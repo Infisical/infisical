@@ -58,6 +58,22 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async findDirectInProject(
+    { orgId, projectId, actor }: { orgId: string; projectId: string; actor: ActorRef },
+    options?: TReadOptions
+  ): Promise<Membership[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.Membership)
+        .where({ scopeOrgId: orgId, scopeProjectId: projectId, [actor.column]: actor.id })
+        .select("*")
+        .orderBy("id")) as TMemberships[];
+      return await MembershipStore.withRoles(knex, rows);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find direct memberships in project" });
+    }
+  }
+
   async findById(id: string, options?: TReadOptions): Promise<Membership | null> {
     try {
       const knex = this.connection.reader(options);

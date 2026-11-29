@@ -30,6 +30,20 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((row) => this.restore(row));
   }
 
+  async findDirectInProject({
+    orgId,
+    projectId,
+    actor
+  }: {
+    orgId: string;
+    projectId: string;
+    actor: ActorRef;
+  }): Promise<Membership[]> {
+    return this.rows()
+      .filter((row) => row.scopeOrgId === orgId && row.scopeProjectId === projectId && row[actor.column] === actor.id)
+      .map((row) => this.restore(row));
+  }
+
   async findById(id: string): Promise<Membership | null> {
     const row = this.grantStore.rows.memberships.get(id);
     return row ? this.restore(row) : null;

@@ -102,6 +102,29 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       });
     });
 
+    describe("findDirectInProject", () => {
+      test("should find the actor's own project and resource rows in the project, not its org row or a group's", async () => {
+        // Setup
+        const { membershipStore, projectScope, orgScope, orgId, projectId, newProject, newUser, insertMember } =
+          await arrange();
+        const actor = ActorRef.user(await newUser());
+        const other = ActorRef.user(await newUser());
+        await insertMember(orgScope, actor);
+        await insertMember({ scope: AccessScope.Project, orgId, projectId: await newProject(orgId) }, actor);
+        await insertMember(projectScope, other);
+        const resource = await insertMember(
+          { scope: RESOURCE_SCOPE, orgId, projectId, resourceType: "pam-folder", resourceId: randomUUID() },
+          actor
+        );
+
+        // Action
+        const found = await membershipStore.findDirectInProject({ orgId, projectId, actor });
+
+        // Assert
+        expect(found.map((membership) => membership.id)).toEqual([resource.id]);
+      });
+    });
+
     describe("save", () => {
       test("should replace the roles and write the active flag and status", async () => {
         // Setup
