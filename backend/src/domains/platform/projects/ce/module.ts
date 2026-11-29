@@ -3,7 +3,12 @@ import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import { TActorGrantsService, TGroupService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import {
+  TActorGrantsService,
+  TGroupService,
+  TMembershipService,
+  TRoleService
+} from "@app/domains/platform/access-control/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { ProjectCache } from "./data-access/project-cache";
@@ -13,6 +18,7 @@ import { ProjectStore } from "./data-access/project-store";
 import { TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
 import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
+import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
   ProjectResourcePermissionService,
@@ -45,9 +51,19 @@ export type {
   TProjectLifecycleService,
   TProjectLifecycleTransaction
 } from "./services/project-lifecycle/service";
+export type { TGrantAdminAccessResult, TProjectMembershipService } from "./services/project-membership/service";
 export type { TProjectsTransaction } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
-export type { TDeletedProjectView, TProjectAccessListener, TProjectName } from "./services/dependencies";
+export type {
+  TDeletedProjectView,
+  TProjectAccessListener,
+  TProjectAccessNotifier,
+  TProjectName
+} from "./services/dependencies";
+export { ProjectsAuditEvent } from "./router/audit";
+export type { TProjectsAuditLog } from "./router/audit";
+export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
+export type { TProjectsRouterDeps } from "./router/types";
 
 export type TProjectsDeps = {
   db: TDbClient;
@@ -55,6 +71,7 @@ export type TProjectsDeps = {
   actorGrantsService: TActorGrantsService;
   roleService: TRoleService;
   groupService: TGroupService;
+  membershipService: TMembershipService;
   orgPermissionService: TOrgPermissionService;
   // Only for products whose roles differ from the standard ones.
   projectRoles: TProjectRoles[];
@@ -72,12 +89,15 @@ export class ProjectsModule {
 
   readonly projectLifecycleService: TProjectLifecycleService;
 
+  readonly projectMembershipService: TProjectMembershipService;
+
   constructor({
     db,
     keyStore,
     actorGrantsService,
     roleService,
     groupService,
+    membershipService,
     orgPermissionService,
     projectRoles,
     cacheMarkerTtlSeconds,
@@ -111,6 +131,12 @@ export class ProjectsModule {
       this.projectPermissionService,
       orgPermissionService,
       new ProjectLifecycleStore(connection),
+      transactionRunner
+    );
+    this.projectMembershipService = new ProjectMembershipService(
+      orgPermissionService,
+      membershipService,
+      projectStore,
       transactionRunner
     );
   }

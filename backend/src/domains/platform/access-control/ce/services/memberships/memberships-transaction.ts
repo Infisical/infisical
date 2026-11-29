@@ -2,9 +2,11 @@ import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions"
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
 import { ActorRef } from "../../models/actor-ref";
+import { Membership, TMembershipScope } from "../../models/membership";
 import { TAccessControlStores, TOrgActors } from "../dependencies";
 import {
   addMembers,
+  assertParentAccess,
   changeMembership,
   lockAndFindActorsWithOrgAccess,
   removeMembers,
@@ -24,6 +26,8 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 // and its creator's membership, an org exit and the legacy cleanup it does in the same transaction). No network, no
 // cache. Custom role slugs must already be resolved (customRoleIds), since resolving reads outside the transaction.
 export type TMembershipsTransaction = {
+  // Read in the transaction, so it sees what the caller wrote moments ago.
+  findMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
@@ -38,6 +42,9 @@ export type TMembershipsTransaction = {
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Takes the org-access locks, then refuses users and identities that no longer hold active access to the scope's org,
+  // with the message a project add gives.
+  assertActiveOrgAccess(input: { scope: TMembershipScope; actors: ActorRef[]; rootOrgId: string }): Promise<void>;
   // The same locks without the recheck, for a removal that takes the actors out whatever they reach.
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
 };
@@ -48,6 +55,13 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     private readonly eventEmitterService: TEventEmitterService,
     private readonly tx: TTransaction
   ) {}
+
+  findMember(scope: TMembershipScope, actor: ActorRef) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
+      return membership ?? null;
+    });
+  }
 
   addMembers(input: TAddMembersInput) {
     return this.transactionRunner.run(({ stores }) => addMembers(stores, input));
@@ -77,6 +91,18 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   deleteAttributes(input: { orgId: string; actor: ActorRef }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeWriteStore.deleteForActor(input));
+  }
+
+  assertActiveOrgAccess({
+    scope,
+    actors,
+    rootOrgId
+  }: {
+    scope: TMembershipScope;
+    actors: ActorRef[];
+    rootOrgId: string;
+  }) {
+    return this.transactionRunner.run(({ stores }) => assertParentAccess(stores, scope, actors, rootOrgId));
   }
 
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }) {

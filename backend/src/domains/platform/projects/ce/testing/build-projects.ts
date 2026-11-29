@@ -6,6 +6,7 @@ import { buildOrganizations } from "@app/domains/platform/organizations/ce/testi
 import { TProjectRoles } from "../models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "../services/dependencies";
 import { ProjectLifecycleService } from "../services/project-lifecycle/service";
+import { ProjectMembershipService } from "../services/project-membership/service";
 import { ProjectPermissionService } from "../services/project-permission/service";
 import { ProjectResourcePermissionService } from "../services/project-resource-permission/service";
 import { InMemoryProjectCache } from "./in-memory-project-cache";
@@ -60,8 +61,15 @@ export const buildProjects = ({
     projectLifecycleStore,
     transactionRunner
   );
+  const projectMembershipService = new ProjectMembershipService(
+    orgPermissionService,
+    accessControl.membershipService,
+    projectStore,
+    transactionRunner
+  );
   return {
     ...accessControl,
+    projectMembershipService,
     projectLifecycleStore,
     projectLifecycleService,
     projectsTransactionRunner: transactionRunner,

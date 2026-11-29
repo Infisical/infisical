@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectsSchema, ProjectType } from "@app/db/schemas";
 
 import { Project, TProjectRecord } from "../models/project";
-import { TProjectName, TProjectStore } from "../services/dependencies";
+import { TOrgProjectPage, TProjectName, TProjectStore } from "../services/dependencies";
 
 const UNCOUNTED_WORKSPACE_TYPES: string[] = [
   ProjectType.CertificateManager,
@@ -71,6 +71,24 @@ export class InMemoryProjectStore implements TProjectStore {
     const stored = this.projects.get(projectId);
     if (!stored) return "missing";
     return `${this.versions.get(projectId) ?? 0}:${stored.deleteAfter?.toISOString() ?? ""}`;
+  }
+
+  async listOrgProjects(
+    orgId: string,
+    { search, limit, offset = 0 }: { search?: string; limit?: number; offset?: number }
+  ): Promise<TOrgProjectPage> {
+    const matching = [...this.projects.values()]
+      .filter((project) => project.orgId === orgId && !project.deleteAfter)
+      .filter((project) => !search || project.name.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const page = matching.slice(offset, limit ? offset + limit : undefined);
+    const epoch = new Date(0);
+    return {
+      projects: page.map(({ deleteAfter: _d, rootOrgId: _r, ...record }) =>
+        ProjectsSchema.parse({ ...record, createdAt: epoch, updatedAt: epoch })
+      ),
+      count: page.length ? matching.length : 0
+    };
   }
 
   private static toProject({ deleteAfter: _deleteAfter, rootOrgId: _rootOrgId, ...record }: TStoredProject): Project {

@@ -14,7 +14,15 @@ export type TProjectAccessListener = (access: { project: Project; grants: ActorG
 // A plain read: names for display, no rules.
 export type TProjectName = { id: string; name: string; orgId: string };
 
+export type TOrgProjectPage = { projects: TProjects[]; count: number };
+
 export type TProjectStore = {
+  // Live projects of the org by name, any type, whether or not anyone is a member.
+  listOrgProjects(
+    orgId: string,
+    page: { search?: string; limit?: number; offset?: number },
+    options?: TReadOptions
+  ): Promise<TOrgProjectPage>;
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   // Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]>;
@@ -56,6 +64,15 @@ export type TProjectLifecycleStore = {
   expire(projectId: string, changes: { slug: string; now: Date }): Promise<TProjects | null>;
   // Only a deleted project still in its grace period.
   restore(projectId: string, now: Date): Promise<TProjects | null>;
+};
+
+// Tells a project's other admins that an org admin made themself its admin. Called after the grant committed, only
+// when it created the membership.
+export type TProjectAccessNotifier = {
+  notifyOrgAdminSelfGrant(input: {
+    project: { id: string; name: string; orgId: string };
+    orgAdminUserId: string;
+  }): Promise<void>;
 };
 
 export type TProjectCache = {

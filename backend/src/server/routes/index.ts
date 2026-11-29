@@ -471,7 +471,7 @@ import { objectStorageServiceFactory } from "@app/services/object-storage/object
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { oidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
-import { orgAdminServiceFactory } from "@app/services/org-admin/org-admin-service";
+import { PendingProjectAccessNotifier } from "@app/services/org-admin/pending-project-access-notifier";
 import { orgAssetDALFactory } from "@app/services/org-asset/org-asset-dal";
 import { orgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
 import { orgProductStatsDALFactory } from "@app/services/org-product-stats/org-product-stats-dal";
@@ -1816,15 +1816,10 @@ export const registerRoutes = async (
     kmsKeyService
   });
 
-  const orgAdminService = orgAdminServiceFactory({
-    orgPermissionService,
-    smtpService,
-    projectDAL,
-    orgDAL,
+  const projectAccessNotifier = PendingProjectAccessNotifier({
+    projectMembershipDAL,
     inAppNotificationService,
-    membershipRoleDAL,
-    membershipUserDAL,
-    projectMembershipDAL
+    smtpService
   });
 
   const secretScanningQueue = secretScanningQueueFactory({
@@ -5305,7 +5300,7 @@ export const registerRoutes = async (
     userEngagement: userEngagementService,
     externalKms: externalKmsService,
     cmek: cmekService,
-    orgAdmin: orgAdminService,
+    projectAccessNotifier,
     slack: slackService,
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,

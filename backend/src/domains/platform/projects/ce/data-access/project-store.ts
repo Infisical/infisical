@@ -1,9 +1,10 @@
-import { ProjectType, TableName } from "@app/db/schemas";
+import { ProjectType, TableName, TProjects } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 
 import { Project } from "../models/project";
-import { TProjectName, TProjectStore } from "../services/dependencies";
+import { TOrgProjectPage, TProjectName, TProjectStore } from "../services/dependencies";
 
 const UNCOUNTED_WORKSPACE_TYPES = [
   ProjectType.CertificateManager,
@@ -82,6 +83,31 @@ export class ProjectStore implements TProjectStore {
       return `${row.updatedAt}:${row.deleteAfter ?? ""}`;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project version" });
+    }
+  }
+
+  async listOrgProjects(
+    orgId: string,
+    { search, limit, offset }: { search?: string; limit?: number; offset?: number },
+    options?: TReadOptions
+  ): Promise<TOrgProjectPage> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Project)
+        .where({ orgId })
+        .whereNull("deleteAfter")
+        .select(knex.raw("COUNT(*) OVER() AS count"))
+        .select("*")
+        .orderBy("name", "asc");
+      if (search) void query.whereILike("name", `%${sanitizeSqlLikeString(search)}%`);
+      if (limit) void query.limit(limit);
+      if (offset) void query.offset(offset);
+      const rows = (await query) as (TProjects & { count: string })[];
+      // A page past the end has no rows to carry the count, so it reads 0.
+      const count = rows[0]?.count ? parseInt(rows[0].count, 10) : 0;
+      return { projects: rows.map(({ count: _count, ...project }) => project), count };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List org projects" });
     }
   }
 }

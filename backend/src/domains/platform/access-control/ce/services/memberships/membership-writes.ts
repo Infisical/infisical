@@ -61,7 +61,7 @@ const lostAccessMessage = (lost: string[]) =>
     lost.length === 1 ? "is" : "are"
   } no longer an active member of this organization, so access was not granted.`;
 
-const assertParentAccess = async (
+export const assertParentAccess = async (
   stores: TAccessControlStores,
   scope: TMembershipScope,
   actors: ActorRef[],
