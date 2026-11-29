@@ -19,7 +19,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
   PlanFeature,
@@ -123,7 +123,6 @@ import {
   TGetActivityTrendDTO,
   TGetDashboardStatsDTO,
   TGetProjectDTO,
-  TGetProjectKmsKey,
   TGetProjectWorkflowIntegrationConfig,
   TListDeletedProjectsDTO,
   TListProjectAlertsDTO,
@@ -132,14 +131,12 @@ import {
   TListProjectCertsDTO,
   TListProjectPkiSubscribersDTO,
   TListProjectsDTO,
-  TLoadProjectKmsBackupDTO,
   TProjectAccessRequestDTO,
   TSearchProjectsDTO,
   TToggleProjectAutoCapitalizationDTO,
   TToggleProjectDeleteProtectionDTO,
   TUpdateAuditLogsRetentionDTO,
   TUpdateProjectDTO,
-  TUpdateProjectKmsDTO,
   TUpdateProjectNameDTO,
   TUpdateProjectVersionLimitDTO,
   TUpdateProjectWorkflowIntegration,
@@ -207,9 +204,8 @@ type TProjectServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership" | "listOrganizationsWithSubOrgs">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
   roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
-  kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  projectTemplateService: TProjectTemplateServiceFactory;
+  projectTemplateService: Pick<TProjectTemplateServiceFactory, "findProjectTemplateByName">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
@@ -263,7 +259,6 @@ export const projectServiceFactory = ({
   pkiAlertDAL,
   pkiSubscriberDAL,
   keyStore,
-  kmsDataKeyService,
   kmsKeyService,
   projectSlackConfigDAL,
   projectMicrosoftTeamsConfigDAL,
@@ -1759,62 +1754,6 @@ export const projectServiceFactory = ({
     };
   };
 
-  const updateProjectKmsKey = async ({ projectId, kms, actor }: TUpdateProjectKmsDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const secretManagerKmsKey = await kmsDataKeyService.updateProjectSecretManagerKmsKey({
-      projectId,
-      kms
-    });
-
-    return {
-      secretManagerKmsKey
-    };
-  };
-
-  const getProjectKmsBackup = async ({ projectId, actor }: { projectId: string } & TActorInput) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.ExternalKms)) {
-      throw new BadRequestError({
-        message: "Failed to get KMS backup due to plan restriction. Upgrade to the enterprise plan."
-      });
-    }
-
-    const kmsBackup = await kmsDataKeyService.getProjectKeyBackup(projectId);
-    return kmsBackup;
-  };
-
-  const loadProjectKmsBackup = async ({ projectId, actor, backup }: TLoadProjectKmsBackupDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.ExternalKms)) {
-      throw new BadRequestError({
-        message: "Failed to load KMS backup due to plan restriction. Upgrade to the enterprise plan."
-      });
-    }
-
-    const kmsBackup = await kmsDataKeyService.loadProjectKeyBackup(projectId, backup);
-    return kmsBackup;
-  };
-
-  const getProjectKmsKeys = async ({ projectId, actor }: TGetProjectKmsKey) => {
-    await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    const kmsKeyId = await kmsDataKeyService.getProjectSecretManagerKmsKeyId(projectId);
-    const kmsKey = await kmsKeyService.getKmsById(kmsKeyId);
-
-    return { secretManagerKmsKey: kmsKey };
-  };
-
   const getProjectWorkflowIntegrationConfig = async ({
     actor,
     projectId,
@@ -2298,10 +2237,6 @@ export const projectServiceFactory = ({
     listProjectPkiSubscribers,
     updateVersionLimit,
     updateAuditLogsRetention,
-    updateProjectKmsKey,
-    getProjectKmsBackup,
-    loadProjectKmsBackup,
-    getProjectKmsKeys,
     getProjectWorkflowIntegrationConfig,
     updateProjectWorkflowIntegration,
     deleteProjectWorkflowIntegration,

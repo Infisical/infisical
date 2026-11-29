@@ -37,6 +37,7 @@ export * from "./models/permissions/project-permission-set";
 export * from "./models/project-resource-permission";
 export * from "./models/permissions/project-roles";
 export * from "./models/standard-project-roles";
+export { getPredefinedProjectRoles } from "./models/predefined-project-roles";
 export type {
   TGetProjectPermissionInput,
   TProjectPermissionAuditSource,

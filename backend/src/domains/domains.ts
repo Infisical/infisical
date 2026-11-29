@@ -30,6 +30,7 @@ import { LicenseEeModule } from "./platform/license/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
+import { ProjectsEeModule } from "./platform/projects/ee/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -148,6 +149,15 @@ export type {
   TOrganizationsEeTelemetry,
   TSubOrgService
 } from "./platform/organizations/ee/module";
+
+// Projects' EE routers, for the same reason.
+export {
+  ProjectsEeAuditEvent,
+  ProjectsEeTelemetryEvent,
+  registerProjectKmsRouter,
+  registerProjectTemplateRouter
+} from "./platform/projects/ee/module";
+export type { TProjectsEeAuditLog, TProjectsEeTelemetry, TProjectTemplateService } from "./platform/projects/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
@@ -268,6 +278,14 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
+  const projectsEe = new ProjectsEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    licenseService: license.licenseService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsKeyService: kmsCore.kmsKeyService
+  });
 
   // Products.
   const secrets = new SecretsModule({
@@ -353,6 +371,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizations,
     organizationsEe,
     projects,
+    projectsEe,
     secrets,
     pam,
     certManager,

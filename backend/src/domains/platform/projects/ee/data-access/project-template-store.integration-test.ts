@@ -1,0 +1,61 @@
+import { ProjectType, TableName } from "@app/db/schemas";
+import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
+import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { TransactionRunner } from "@app/domains/lib/transactions";
+
+import { ProjectTemplate } from "../models/project-template";
+import { TProjectTemplateStores } from "../services/dependencies";
+import { projectTemplateStoreContract } from "../testing/project-template-store-contract";
+import { ProjectTemplateStore } from "./project-template-store";
+
+describe("ProjectTemplateStore on Postgres", () => {
+  const h = setupIntegration();
+
+  projectTemplateStoreContract("ProjectTemplateStore", async () => ({
+    store: new ProjectTemplateStore(poolStoreConnection(h.db, () => h.db)),
+    newOrg: async () => (await h.factories.organization()).id,
+    addOrgUser: async (orgId, username) => {
+      const user = await h.factories.user({ username, email: username });
+      return (await h.factories.orgMembership({ orgId, userId: user.id })).id;
+    },
+    addOrgGroup: async (orgId, slug) => {
+      const [group] = await h.db(TableName.Groups).insert({ orgId, slug, name: slug }).returning("id");
+      return group.id as string;
+    },
+    addOrgIdentity: async (orgId, name) => {
+      const [identity] = await h.db(TableName.Identity).insert({ orgId, name }).returning("id");
+      return identity.id as string;
+    }
+  }));
+
+  test("should leave no template and no members when the transaction rolls back", async () => {
+    // Setup
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    const membership = await h.factories.orgMembership({ orgId: org.id, userId: user.id });
+    const template = ProjectTemplate.create({
+      orgId: org.id,
+      name: "rolled-back",
+      type: ProjectType.SecretManager,
+      roles: []
+    });
+    const runner = new TransactionRunner<TProjectTemplateStores>(h.db, (trx, locks) => ({
+      projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
+      locks
+    }));
+
+    // Action
+    const result = runner.run(async ({ stores }) => {
+      await stores.projectTemplateStore.insert(template);
+      await stores.projectTemplateStore.replaceMembers(template.id, {
+        users: [{ membershipId: membership.id, roles: ["admin"] }]
+      });
+      throw new Error("abort");
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("abort");
+    expect(await h.db(TableName.ProjectTemplates).where({ id: template.id }).first()).toBeUndefined();
+    expect(await h.db(TableName.ProjectTemplateUserMembership).where({ projectTemplateId: template.id })).toEqual([]);
+  });
+});

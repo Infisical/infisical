@@ -1,4 +1,3 @@
-import { registerProjectTemplateRouter } from "@app/ee/routes/v1/project-template-router";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
@@ -184,7 +183,6 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   );
   await server.register(registerIdentityTemplateRouter, { prefix: "/identity-templates" });
 
-  await server.register(registerProjectTemplateRouter, { prefix: "/project-templates" });
 
   await server.register(
     async (kmipRouter) => {

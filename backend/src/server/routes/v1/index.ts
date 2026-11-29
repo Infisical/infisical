@@ -106,6 +106,7 @@ import { registerProjectIdentityRouter } from "./project-identity-router";
 import { registerProjectKeyRouter } from "./project-key-router";
 import { registerProjectMembershipRouter } from "./project-membership-router";
 import { registerProjectRouter } from "./project-router";
+import { registerProjectsEeRouters } from "./projects-ee-routers";
 import { SECRET_REMINDER_REGISTER_ROUTER_MAP } from "./reminder-routers";
 import { registerSecretRequestsRouter } from "./secret-requests-router";
 import { registerSecretSharingRouter } from "./secret-sharing-router";
@@ -205,6 +206,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     { prefix: "/organizations" }
   );
   await registerOrganizationsEeRouters(server, domains);
+  await registerProjectsEeRouters(server, domains);
   await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(registerInstanceRouter, { prefix: "/instance" });
   await server.register(registerOrgAdminProjectRouter, {

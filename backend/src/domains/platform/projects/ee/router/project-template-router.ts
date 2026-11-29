@@ -2,16 +2,22 @@ import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectTemplatesSchema, ProjectType } from "@app/db/schemas";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { isInfisicalProjectTemplate } from "@app/ee/services/project-template/project-template-fns";
 import { ApiDocsTags, ProjectTemplates } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
+import { isInfisicalProjectTemplate } from "../models/project-template";
+import { TProjectTemplateService } from "../services/project-templates/service";
+import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent, TProjectsEeAuditLog, TProjectsEeTelemetry } from "./audit";
+
+export type TProjectTemplateRouterDeps = {
+  projectTemplateService: TProjectTemplateService;
+  auditLog: TProjectsEeAuditLog;
+  telemetry: TProjectsEeTelemetry;
+};
 
 const MAX_JSON_SIZE_LIMIT_IN_BYTES = 32_768;
 
@@ -205,7 +211,11 @@ const validateUserRoles = (
   });
 };
 
-export const registerProjectTemplateRouter = async (server: FastifyZodProvider) => {
+// Mounted at /api/v1/project-templates.
+export const registerProjectTemplateRouter = async (
+  server: FastifyZodProvider,
+  { projectTemplateService, auditLog, telemetry }: TProjectTemplateRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/",
@@ -228,22 +238,15 @@ export const registerProjectTemplateRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const projectTemplates = await server.services.projectTemplate.listProjectTemplatesByOrg(
-        req.actor,
-        req.query.type
-      );
+      const projectTemplates = await projectTemplateService.listTemplates({ actor: req.actor, type: req.query.type });
 
       const auditTemplates = projectTemplates.filter((template) => !isInfisicalProjectTemplate(template.name));
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.GET_PROJECT_TEMPLATES,
-          metadata: {
-            count: auditTemplates.length,
-            templateIds: auditTemplates.map((template) => template.id)
-          }
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.GetProjectTemplates,
+        metadata: {
+          count: auditTemplates.length,
+          templateIds: auditTemplates.map((template) => template.id)
         }
       });
 
@@ -273,19 +276,15 @@ export const registerProjectTemplateRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const projectTemplate = await server.services.projectTemplate.findProjectTemplateById(
-        req.params.templateId,
-        req.actor
-      );
+      const { packedRoles: _packedRoles, ...projectTemplate } = await projectTemplateService.getTemplateById({
+        actor: req.actor,
+        templateId: req.params.templateId
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.GET_PROJECT_TEMPLATE,
-          metadata: {
-            templateId: req.params.templateId
-          }
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.GetProjectTemplate,
+        metadata: {
+          templateId: req.params.templateId
         }
       });
 
@@ -333,25 +332,18 @@ export const registerProjectTemplateRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const projectTemplate = await server.services.projectTemplate.createProjectTemplate(req.body, req.actor);
+      const projectTemplate = await projectTemplateService.createTemplate({ actor: req.actor, template: req.body });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.CREATE_PROJECT_TEMPLATE,
-          metadata: req.body
-        }
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.CreateProjectTemplate,
+        metadata: req.body
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ProjectTemplateCreated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: { templateId: projectTemplate.id, name: projectTemplate.name }
-        })
-        .catch(() => {});
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.ProjectTemplateCreated,
+        organizationId: req.actor.orgId,
+        properties: { templateId: projectTemplate.id, name: projectTemplate.name }
+      });
 
       return { projectTemplate };
     }
@@ -402,35 +394,28 @@ export const registerProjectTemplateRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const projectTemplate = await server.services.projectTemplate.updateProjectTemplateById(
-        req.params.templateId,
-        req.body,
-        req.actor
-      );
+      const projectTemplate = await projectTemplateService.updateTemplate({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        changes: req.body
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.UPDATE_PROJECT_TEMPLATE,
-          metadata: {
-            templateId: req.params.templateId,
-            ...req.body
-          }
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.UpdateProjectTemplate,
+        metadata: {
+          templateId: req.params.templateId,
+          ...req.body
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ProjectTemplateUpdated,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            templateId: projectTemplate.id,
-            name: projectTemplate.name
-          }
-        })
-        .catch(() => {});
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.ProjectTemplateUpdated,
+        organizationId: req.actor.orgId,
+        properties: {
+          templateId: projectTemplate.id,
+          name: projectTemplate.name
+        }
+      });
 
       return { projectTemplate };
     }
@@ -456,33 +441,26 @@ export const registerProjectTemplateRouter = async (server: FastifyZodProvider) 
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const projectTemplate = await server.services.projectTemplate.deleteProjectTemplateById(
-        req.params.templateId,
-        req.actor
-      );
+      const projectTemplate = await projectTemplateService.deleteTemplate({
+        actor: req.actor,
+        templateId: req.params.templateId
+      });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        event: {
-          type: EventType.DELETE_PROJECT_TEMPLATE,
-          metadata: {
-            templateId: req.params.templateId
-          }
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.DeleteProjectTemplate,
+        metadata: {
+          templateId: req.params.templateId
         }
       });
 
-      void server.services.telemetry
-        .sendPostHogEvents({
-          event: PostHogEventTypes.ProjectTemplateDeleted,
-          distinctId: getTelemetryDistinctId(req),
-          organizationId: req.actor.orgId,
-          properties: {
-            templateId: projectTemplate.id,
-            name: projectTemplate.name
-          }
-        })
-        .catch(() => {});
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.ProjectTemplateDeleted,
+        organizationId: req.actor.orgId,
+        properties: {
+          templateId: projectTemplate.id,
+          name: projectTemplate.name
+        }
+      });
 
       return { projectTemplate };
     }
