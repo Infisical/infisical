@@ -13,12 +13,14 @@ import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
+import { BillingEeModule } from "./platform/billing/ee/module";
+import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
-import { InstanceFeature, LicenseModule, PlanFeature, TLicenseServerBilling } from "./platform/license/ce/module";
+import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
@@ -49,6 +51,7 @@ export type TDomainDeps = {
     | "LICENSE_SERVER_URL"
     | "INTERNAL_REGION"
     | "isCloud"
+    | "SITE_URL"
     | "isProductionMode"
     | "isTestMode"
     | "isSecondaryInstance"
@@ -115,6 +118,13 @@ export const startStandaloneKmsCore = async ({
   });
   return kmsCore;
 };
+
+// Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
+export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
+export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
+// Blocklist is EE only too; the auth middleware checks every request against it.
+export { BlockScope } from "./platform/blocklist/ee/module";
+export type { TBlocklistService } from "./platform/blocklist/ee/module";
 
 // Only file outside a domain that imports ee/. Products build before License and hand it their counters;
 // a product that needs License builds after it, so its counters have to come from data access.
@@ -186,8 +196,22 @@ export const createDomains = async (deps: TDomainDeps) => {
     usageCounters: [...secrets.usageCounters, ...pam.usageCounters, ...certManager.usageCounters]
   });
 
-  // Subscriptions are managed on the EE client itself; License never calls its billing methods.
-  const licenseBilling: TLicenseServerBilling = licenseEe.licenseServerClient;
+  // The billing portal. It alone calls the License Server's billing endpoints; License never does.
+  const billing = new BillingEeModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    projectsService,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    licenseBilling: licenseEe.licenseServerClient,
+    config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
+  });
+
+  const blocklist = await BlocklistEeModule.create({
+    licenseBlocklist: licenseEe.licenseServerClient,
+    isCloud: deps.envConfig.isCloud,
+    startLocalRefresh
+  });
 
   const agentVault = new AgentVaultEeModule({
     keyStore: deps.keyStore,
@@ -228,7 +252,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     accessControl,
     events,
     license,
-    licenseBilling,
+    billing,
+    blocklist,
     kmsCoreEe,
     kmsCore,
     externalKms,
