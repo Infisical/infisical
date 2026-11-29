@@ -10,7 +10,9 @@ permission from what Access Control returns.
   so a check costs the round trips it always has. An identity's attribute read starts from `identities`, which
   brings back its current name (`ActorGrants.actorName`, for `{{identity.username}}` conditions) in the same
   round trip; nothing reads the name per request, so don't add that read to the auth plugin. New code reads them only through `actorGrantsService`,
-  `roleService`, `groupService` and `membershipService`.
+  `roleService`, `groupService` and `membershipService`. Listings that join a group's name and filter, sort and page
+  by it (`groupService.listGroupMemberships` / `findGroupMembership`) read through `GroupMembershipReadStore`, a
+  read-only shape (`TGroupMembershipView`) rather than a model; scope owners authorize before calling them.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
   is what a privilege boundary compares against (each role once by slug, no-access left out, then privileges).

@@ -27,6 +27,17 @@ What every request and every domain needs about orgs.
   (`findOrganization`), and the billable actor count (`countBillableOrgActors`) with its billing portal breakdown.
   Identity create calls `within(tx).lockAndCountBillableOrgActors` with the scope from
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
+- **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
+  change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
+  `OrgMemberRules.permissionsFor`), checks the privilege boundary and applies the org's rules (`models/org-member-rules.ts`:
+  built-in role slugs, the org must keep an admin, a sub-org links only its root org's groups and can't unlink its own),
+  then writes through Access Control's `membershipService`. Groups are the first kind moved; users and identities come
+  with User Accounts and Machine Identities, which will resolve their actors and call it. The plan is read here
+  (`PlanFeature.Rbac`, only when a role is custom) and handed to Access Control as values.
+- **Router:** `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
+  under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
+  `detachGroupFromOrg` runs legacy cleanup in its transaction. Audit events go through the `auditLog` router dep
+  (`OrganizationsAuditEvent`), mapped onto the catalog in `server/routes/v1/index.ts`.
 - **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
   counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to
   `license.registerUsageCounters`. They move to User Accounts and Machine Identities when those own users and identities.

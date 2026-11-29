@@ -1,7 +1,8 @@
-import { TGroups } from "@app/db/schemas";
+import { AccessScope, TGroups } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OrderByDirection } from "@app/lib/types";
 
 import { ActorGrants } from "../models/actor-grants";
 import { ActorRef } from "../models/actor-ref";
@@ -119,6 +120,66 @@ export type TPrivilegeWriteStore = {
   // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
   // the approval grants behind them. Returns how many were deleted.
   deleteForActorInScope(input: { scope: TMembershipScope; actor: ActorRef }): Promise<number>;
+};
+
+// Scopes a group can hold a membership in, for the group membership listings.
+export type TGroupMembershipScope =
+  | { scope: AccessScope.Organization; orgId: string }
+  | { scope: AccessScope.Project; orgId: string; projectId: string };
+
+export enum GroupMembershipOrderBy {
+  Name = "name",
+  Slug = "slug",
+  Role = "role"
+}
+
+export type TGroupMembershipFilter = {
+  limit?: number;
+  offset?: number;
+  // Group name contains this, case-insensitively.
+  search?: string;
+  // A built-in role slug or a custom role's slug.
+  roles?: string[];
+  orderBy?: GroupMembershipOrderBy;
+  orderDirection?: OrderByDirection;
+};
+
+export type TGroupMembershipRoleView = {
+  id: string;
+  role: string;
+  customRoleSlug: string | null;
+  customRoleName: string | null;
+  isTemporary: boolean;
+  temporaryMode: string | null;
+  temporaryRange: string | null;
+  temporaryAccessStartTime: Date | null;
+  temporaryAccessEndTime: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// A group's membership in a scope with the group's name and its roles, read-only, for listings.
+export type TGroupMembershipView = {
+  id: string;
+  groupId: string;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  group: { id: string; name: string; slug: string; orgId?: string };
+  roles: TGroupMembershipRoleView[];
+};
+
+export type TGroupMembershipReadStore = {
+  listGroupMemberships(
+    scope: TGroupMembershipScope,
+    filter: TGroupMembershipFilter,
+    options?: TReadOptions
+  ): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
+  findGroupMembership(
+    scope: TGroupMembershipScope,
+    groupId: string,
+    options?: TReadOptions
+  ): Promise<TGroupMembershipView | null>;
 };
 
 export type TAccessControlStores = {

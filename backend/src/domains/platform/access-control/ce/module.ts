@@ -7,6 +7,7 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
+import { GroupMembershipReadStore } from "./data-access/group-membership-read-store";
 import { MembershipQueryStore } from "./data-access/membership-query-store";
 import { MembershipStore } from "./data-access/membership-store";
 import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
@@ -31,6 +32,13 @@ export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
 export type { TActorMembership, TGrantActor, TGrantScope, TGroup, TRoleOwner } from "./services/dependencies";
+export { GroupMembershipOrderBy } from "./services/dependencies";
+export type {
+  TGroupMembershipFilter,
+  TGroupMembershipRoleView,
+  TGroupMembershipScope,
+  TGroupMembershipView
+} from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
 export type {
   TAddMembersRequest,
@@ -80,7 +88,7 @@ export class AccessControlModule {
       new TransactionRunner(db, (trx) => ({ grantStore: new GrantStore(singleStoreConnection(trx)) }))
     );
     this.roleService = new RoleService(grantStore);
-    this.groupService = new GroupService(grantStore);
+    this.groupService = new GroupService(grantStore, new GroupMembershipReadStore(connection));
     this.membershipService = new MembershipService(
       new MembershipStore(connection),
       grantStore,

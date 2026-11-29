@@ -1,15 +1,14 @@
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { Meter } from "@app/domains/platform/license/ce/module";
 import { usageCounter } from "@app/domains/platform/license/ce/testing/usage-counter";
+import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
-import { OrganizationsModule } from "../../module";
 import { seedBillableActors } from "../../testing/billable-actor-fixture";
 
 describe("seatUsageCounters", () => {
   const h = setupIntegration();
 
-  const build = () => new OrganizationsModule({ db: h.db, ...accessControlServices(h.db) }).usageCounters;
+  const build = () => buildOrganizationsModule(h.db).usageCounters;
 
   test.each([Meter.Identities, Meter.UserIdentities])(
     "should break %s down into users and owned identities that add up to the count",

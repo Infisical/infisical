@@ -5432,6 +5432,7 @@ export const registerRoutes = async (
     instanceConfigService,
     billing: domains.billing,
     inAppNotifications: domains.inAppNotifications,
+    domains,
     isApiRunModeEnabled: envConfig.isApiRunModeEnabled
   });
 

@@ -11,6 +11,7 @@ import { RoleService } from "../services/roles/service";
 import { InMemoryAccessControlLocks } from "./in-memory-access-control-locks";
 import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
 import { inMemoryGrantTransactions, InMemoryGrantStore, TInMemoryGrantRows } from "./in-memory-grant-store";
+import { InMemoryGroupMembershipReadStore } from "./in-memory-group-membership-read-store";
 import { InMemoryMembershipQueryStore } from "./in-memory-membership-query-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
 import { InMemoryPrivilegeWriteStore } from "./in-memory-privilege-write-store";
@@ -62,7 +63,7 @@ export const buildAccessControl = () => {
       inMemoryGrantTransactions(grantStore)
     ),
     roleService: new RoleService(grantStore),
-    groupService: new GroupService(grantStore),
+    groupService: new GroupService(grantStore, new InMemoryGroupMembershipReadStore(grantStore)),
     membershipService: new MembershipService(
       new InMemoryMembershipStore(grantStore),
       grantStore,

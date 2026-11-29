@@ -29,6 +29,10 @@ const registrationServices: Record<string, unknown> = {
   instanceConfigService: { getOverridableEnv: async () => ({}) }
 };
 
+// Domain routers read their services off the module tree while registering but only call them per request, so any
+// path resolves to another stub and nothing is ever called.
+const domainsStub: object = new Proxy({}, { get: () => domainsStub });
+
 const servicesStub = new Proxy(registrationServices, {
   get: (target, name) => {
     if (typeof name !== "string" || name in target) return target[name as string];
@@ -82,6 +86,7 @@ const run = async () => {
     instanceConfigService,
     billing: {} as never,
     inAppNotifications: {} as never,
+    domains: domainsStub as never,
     isApiRunModeEnabled: true
   });
 

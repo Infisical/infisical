@@ -216,6 +216,9 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     actorGrantsService: accessControl.actorGrantsService,
     roleService: accessControl.roleService,
+    groupService: accessControl.groupService,
+    membershipService: accessControl.membershipService,
+    licenseService: license.licenseService,
     actorOrgCacheTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });
   const { organizationsService } = organizations;

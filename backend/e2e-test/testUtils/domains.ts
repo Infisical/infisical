@@ -7,6 +7,7 @@ import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { PamProjectRoles } from "@app/domains/pam/pam/ce/module";
 import { AccessControlModule } from "@app/domains/platform/access-control/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { OrganizationsModule } from "@app/domains/platform/organizations/ce/module";
 import { ActorContextServiceWithFakeAudit } from "@app/domains/platform/organizations/ce/testing/actor-context-with-fake-audit";
 import { ProjectsModule } from "@app/domains/platform/projects/ce/module";
@@ -25,7 +26,11 @@ export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
   const organizations = new OrganizationsModule({
     db,
     actorGrantsService: accessControl.actorGrantsService,
-    roleService: accessControl.roleService
+    roleService: accessControl.roleService,
+    groupService: accessControl.groupService,
+    membershipService: accessControl.membershipService,
+    // These specs only read permissions, so the plan is never read.
+    licenseService: new FakeLicenseService()
   });
   const projects = new ProjectsModule({
     db,

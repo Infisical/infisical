@@ -1,3 +1,9 @@
+import type { TDomains } from "@app/domains/domains";
+import {
+  OrganizationsAuditEvent,
+  registerOrgGroupMembershipRouter
+} from "@app/domains/platform/organizations/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -108,7 +114,13 @@ import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
 import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
 
-export const registerV1Routes = async (server: FastifyZodProvider) => {
+// Every Organizations audit event on the audit catalog's type; a new event fails to compile until it is listed.
+const ORGANIZATIONS_AUDIT_EVENTS: Record<OrganizationsAuditEvent, EventType> = {
+  [OrganizationsAuditEvent.LinkGroupToSubOrg]: EventType.LINK_GROUP_TO_SUB_ORG,
+  [OrganizationsAuditEvent.UpdateGroupOrgMembership]: EventType.UPDATE_GROUP_ORG_MEMBERSHIP
+};
+
+export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   await server.register(registerSsoRouter, { prefix: "/sso" });
   await server.register(
     async (authRouter) => {
@@ -146,6 +158,22 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
     { prefix: "/organization" }
   );
   await server.register(registerOrganizationMembershipsRouter, { prefix: "/organizations" });
+  await server.register(
+    async (orgServer) => {
+      await orgServer.register(registerOrgGroupMembershipRouter, {
+        orgMembershipService: domains.organizations.orgMembershipService,
+        auditLog: {
+          record: (req, { type, metadata }) =>
+            server.services.auditLog.createAuditLog({
+              ...req.auditLogInfo,
+              orgId: req.actor.orgId,
+              event: { type: ORGANIZATIONS_AUDIT_EVENTS[type], metadata }
+            } as Parameters<typeof server.services.auditLog.createAuditLog>[0])
+        }
+      });
+    },
+    { prefix: "/organizations" }
+  );
   await server.register(registerAdminRouter, { prefix: "/admin" });
   await server.register(registerInstanceRouter, { prefix: "/instance" });
   await server.register(registerOrgAdminRouter, { prefix: "/organization-admin" });
