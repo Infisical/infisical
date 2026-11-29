@@ -1,4 +1,4 @@
-import type { TDomains } from "@app/domains/domains";
+import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
 import {
   registerOrganizationV2Router,
   registerUserOrganizationsRouter
@@ -25,6 +25,10 @@ import { registerUserRouter } from "./user-router";
 
 export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
   const { orgDetailsService } = domains.organizations;
+  await server.register(registerIdentityProjectPrivilegeV2Router, {
+    prefix: "/identity-project-additional-privilege",
+    projectPrivilegeService: domains.projectsEe.projectPrivilegeService
+  });
   await server.register(registerMfaRouter, { prefix: "/auth" });
   await server.register(registerMfaSessionRouter, { prefix: "/mfa-sessions" });
   await server.register(

@@ -2,7 +2,6 @@ import { AccessScope } from "@app/db/schemas";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { NotFoundError } from "@app/lib/errors";
 
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 
@@ -10,17 +9,11 @@ type TConvertorServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne">;
   membershipDAL: Pick<TMembershipDALFactory, "findOne">;
   groupDAL: Pick<TGroupDALFactory, "findOneByNameAndOrgScope">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "findOne">;
 };
 
 export type TConvertorServiceFactory = ReturnType<typeof convertorServiceFactory>;
 
-export const convertorServiceFactory = ({
-  projectDAL,
-  membershipDAL,
-  additionalPrivilegeDAL,
-  groupDAL
-}: TConvertorServiceFactoryDep) => {
+export const convertorServiceFactory = ({ projectDAL, membershipDAL, groupDAL }: TConvertorServiceFactoryDep) => {
   const projectSlugToId = async (dto: { slug: string; orgId: string }) => {
     const project = await projectDAL.findOne({
       orgId: dto.orgId,
@@ -87,28 +80,6 @@ export const convertorServiceFactory = ({
     return { membershipId: membership.id, membership };
   };
 
-  const additionalPrivilegeIdToDoc = async (privilegeId: string) => {
-    const doc = await additionalPrivilegeDAL.findOne({
-      id: privilegeId
-    });
-    if (!doc) {
-      throw new NotFoundError({ message: `Privilege with id ${privilegeId} not found` });
-    }
-
-    return { privilege: doc };
-  };
-  const additionalPrivilegeNameToDoc = async (privilegeName: string, projectId: string) => {
-    const privilege = await additionalPrivilegeDAL.findOne({
-      name: privilegeName,
-      projectId
-    });
-    if (!privilege) {
-      throw new NotFoundError({ message: `Privilege with name ${privilegeName} not found` });
-    }
-
-    return { privilegeId: privilege.id, privilege };
-  };
-
   const getGroupIdFromName = async (name: string, orgId: string) => {
     const group = await groupDAL.findOneByNameAndOrgScope(name, orgId);
     if (!group) throw new NotFoundError({ message: `Failed to find group with name ${name}` });
@@ -120,8 +91,6 @@ export const convertorServiceFactory = ({
     userMembershipIdToUserId,
     groupMembershipIdToGroupId,
     identityMembershipIdToIdentityId,
-    additionalPrivilegeIdToDoc,
-    additionalPrivilegeNameToDoc,
     identityIdToMembershipId,
     getGroupIdFromName
   };

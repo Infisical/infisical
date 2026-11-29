@@ -154,10 +154,17 @@ export type {
 export {
   ProjectsEeAuditEvent,
   ProjectsEeTelemetryEvent,
+  registerIdentityProjectPrivilegeV2Router,
   registerProjectKmsRouter,
-  registerProjectTemplateRouter
+  registerProjectTemplateRouter,
+  registerUserProjectPrivilegeRouter
 } from "./platform/projects/ee/module";
-export type { TProjectsEeAuditLog, TProjectsEeTelemetry, TProjectTemplateService } from "./platform/projects/ee/module";
+export type {
+  TProjectPrivilegeService,
+  TProjectsEeAuditLog,
+  TProjectsEeTelemetry,
+  TProjectTemplateService
+} from "./platform/projects/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
@@ -285,7 +292,10 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectPermissionService,
     licenseService: license.licenseService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
-    kmsKeyService: kmsCore.kmsKeyService
+    kmsKeyService: kmsCore.kmsKeyService,
+    actorContextService: organizations.actorContextService,
+    membershipService: accessControl.membershipService,
+    privilegeService: accessControl.privilegeService
   });
 
   // Products.
@@ -338,6 +348,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     active_certs: certManager.usageCounters.active_certs,
     wildcard_certs: certManager.usageCounters.wildcard_certs
   });
+  // An additional privilege is checked against the project permission folder grants add to, which Secrets resolves.
+  projectsEe.registerFolderGrantPermissions(secrets.secretsPermissionService);
 
   const auditLogEe = new AuditLogEeModule({
     db: deps.auditLogDb ?? deps.db,

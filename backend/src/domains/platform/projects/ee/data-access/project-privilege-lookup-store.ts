@@ -1,0 +1,72 @@
+import { TableName, TIdentities, TProjects, TUsers } from "@app/db/schemas";
+import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { DatabaseError } from "@app/lib/errors";
+
+import { TPrivilegeProject, TProjectPrivilegeLookupStore } from "../services/dependencies";
+
+const toProject = (row: Pick<TProjects, "id" | "orgId" | "name" | "isLegacyAdditionalPrivilegesEnabled">) => ({
+  id: row.id,
+  orgId: row.orgId,
+  name: row.name,
+  allowsAdditionalPrivileges: Boolean(row.isLegacyAdditionalPrivilegesEnabled)
+});
+
+const PROJECT_COLUMNS = ["id", "orgId", "name", "isLegacyAdditionalPrivilegesEnabled"] as const;
+
+// Declared exception: users and identities belong to User Accounts and Machine Identities; read here until they
+// expose them.
+export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore {
+  constructor(private readonly connection: TStoreConnection) {}
+
+  async findProject(projectId: string, options?: TReadOptions): Promise<TPrivilegeProject | null> {
+    try {
+      const row = await this.connection
+        .reader(options)<TProjects>(TableName.Project)
+        .where({ id: projectId })
+        .first(...PROJECT_COLUMNS);
+      return row ? toProject(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindPrivilegeProject" });
+    }
+  }
+
+  // Deleted projects included: a slug is released only when the project is permanently deleted.
+  async findProjectBySlug(
+    { orgId, slug }: { orgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TPrivilegeProject | null> {
+    try {
+      const row = await this.connection
+        .reader(options)<TProjects>(TableName.Project)
+        .where({ orgId, slug })
+        .first(...PROJECT_COLUMNS);
+      return row ? toProject(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindPrivilegeProjectBySlug" });
+    }
+  }
+
+  async findUser(userId: string, options?: TReadOptions) {
+    try {
+      const row = await this.connection
+        .reader(options)<TUsers>(TableName.Users)
+        .where({ id: userId })
+        .first("username", "email", "superAdmin");
+      return row ? { username: row.username, email: row.email ?? null, superAdmin: Boolean(row.superAdmin) } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindPrivilegeUser" });
+    }
+  }
+
+  async findIdentity(identityId: string, options?: TReadOptions) {
+    try {
+      const row = await this.connection
+        .reader(options)<TIdentities>(TableName.Identity)
+        .where({ id: identityId })
+        .first("name");
+      return row ? { name: row.name } : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindPrivilegeIdentity" });
+    }
+  }
+}

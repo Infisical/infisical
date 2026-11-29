@@ -97,7 +97,6 @@ import type { TRequestActor } from "@app/lib/types";
 import { RateLimitConfiguration } from "@app/server/config/rateLimiter";
 import { TAuthMode } from "@app/server/plugins/auth/inject-identity";
 import { TAccountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
-import { TAdditionalPrivilegeServiceFactory } from "@app/services/additional-privilege/additional-privilege-service";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAlertChannelTestServiceFactory } from "@app/services/alert/alert-channel-test-service";
 import { TAlertServiceFactory } from "@app/services/alert/alert-service";
@@ -531,7 +530,6 @@ declare module "fastify" {
     membershipUser: TMembershipUserServiceFactory;
     membershipIdentity: TMembershipIdentityServiceFactory;
     membershipGroup: TMembershipGroupServiceFactory;
-    additionalPrivilege: TAdditionalPrivilegeServiceFactory;
     folderPermission: TFolderPermissionServiceFactory;
     role: TRoleServiceFactory;
     convertor: TConvertorServiceFactory;

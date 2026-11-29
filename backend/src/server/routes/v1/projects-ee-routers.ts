@@ -5,10 +5,12 @@ import {
   ProjectsEeTelemetryEvent,
   registerProjectKmsRouter,
   registerProjectTemplateRouter,
+  registerUserProjectPrivilegeRouter,
   TDomains,
   TProjectsEeAuditLog,
   TProjectsEeTelemetry
 } from "@app/domains/domains";
+import { registerIdentityProjectAdditionalPrivilegeRouter } from "@app/ee/routes/v1/identity-project-additional-privilege-router";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
@@ -63,5 +65,14 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
     projectTemplateService: domains.projectsEe.projectTemplateService,
     auditLog,
     telemetry
+  });
+  const { projectPrivilegeService } = domains.projectsEe;
+  await server.register(registerUserProjectPrivilegeRouter, {
+    prefix: "/user-project-additional-privilege",
+    projectPrivilegeService
+  });
+  await server.register(registerIdentityProjectAdditionalPrivilegeRouter, {
+    prefix: "/additional-privilege/identity",
+    projectPrivilegeService
   });
 };
