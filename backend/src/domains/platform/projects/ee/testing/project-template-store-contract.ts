@@ -9,11 +9,11 @@ import { TProjectTemplateStore } from "../services/dependencies";
 
 export type TProjectTemplateStoreFixture = {
   store: TProjectTemplateStore;
-  newOrg(): Promise<string>;
+  newOrg: () => Promise<string>;
   // Each returns the id a template member row references.
-  addOrgUser(orgId: string, username: string): Promise<string>;
-  addOrgGroup(orgId: string, slug: string): Promise<string>;
-  addOrgIdentity(orgId: string, name: string): Promise<string>;
+  addOrgUser: (orgId: string, username: string) => Promise<string>;
+  addOrgGroup: (orgId: string, slug: string) => Promise<string>;
+  addOrgIdentity: (orgId: string, name: string) => Promise<string>;
 };
 
 // What every TProjectTemplateStore must do, run on the in-memory store and on Postgres.

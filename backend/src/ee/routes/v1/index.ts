@@ -183,7 +183,6 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   );
   await server.register(registerIdentityTemplateRouter, { prefix: "/identity-templates" });
 
-
   await server.register(
     async (kmipRouter) => {
       await kmipRouter.register(registerKmipRouter);
