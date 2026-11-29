@@ -5,7 +5,7 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { TProjectRoles } from "../models/standard-project-roles";
-import { TProjectAccessListener, TProjectsStores } from "../services/dependencies";
+import { TProjectAccessListener, TProjectFolderGrantPermissions, TProjectsStores } from "../services/dependencies";
 import { ProjectLifecycleService } from "../services/project-lifecycle/service";
 import { ProjectMembershipService } from "../services/project-membership/service";
 import { ProjectPermissionService } from "../services/project-permission/service";
@@ -69,7 +69,12 @@ export const buildProjects = ({
     accessControl.membershipService,
     accessControl.eventEmitterService
   );
+  // Stands in for Secrets' registration: the project permission without folder grants.
+  const folderGrantPermissions: TProjectFolderGrantPermissions = {
+    getProjectPermissionWithFolderGrants: (input) => projectPermissionService.getProjectPermission(input)
+  };
   const projectMembershipService = new ProjectMembershipService(
+    folderGrantPermissions,
     orgPermissionService,
     accessControl.membershipService,
     projectStore,
@@ -80,6 +85,7 @@ export const buildProjects = ({
   return {
     ...accessControl,
     licenseService,
+    folderGrantPermissions,
     projectMembershipService,
     projectLifecycleStore,
     projectLifecycleService,

@@ -18,7 +18,8 @@ import { ProjectIdentityStore } from "./data-access/project-identity-store";
 import { ProjectLifecycleStore } from "./data-access/project-lifecycle-store";
 import { ProjectStore } from "./data-access/project-store";
 import { TProjectRoles } from "./models/standard-project-roles";
-import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
+import { TProjectAccessListener, TProjectFolderGrantPermissions, TProjectsStores } from "./services/dependencies";
+import { FolderGrantPermissionsRegistration } from "./services/helpers/folder-grant-permissions-registration";
 import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
 import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
@@ -86,6 +87,7 @@ export type {
   TDeletedProjectView,
   TProjectAccessListener,
   TProjectAccessNotifier,
+  TProjectFolderGrantPermissions,
   TProjectName
 } from "./services/dependencies";
 export { ProjectsAuditEvent } from "./router/audit";
@@ -124,6 +126,12 @@ export class ProjectsModule {
 
   readonly projectRoleService: TProjectRoleService;
 
+  // What Secrets registers once it is built: the folder-grant-aware project permission that member and privilege
+  // changes are checked against. Reading it before the registration throws.
+  readonly folderGrantPermissions: TProjectFolderGrantPermissions;
+
+  private readonly folderGrantRegistration = new FolderGrantPermissionsRegistration();
+
   constructor({
     db,
     keyStore,
@@ -138,6 +146,7 @@ export class ProjectsModule {
     cacheMarkerTtlSeconds,
     onProjectAccess
   }: TProjectsDeps) {
+    this.folderGrantPermissions = this.folderGrantRegistration;
     const connection = poolStoreConnection(db);
     const projectStore = new ProjectStore(connection);
     this.projectPermissionService = new ProjectPermissionService(
@@ -176,6 +185,7 @@ export class ProjectsModule {
       eventEmitterService
     );
     this.projectMembershipService = new ProjectMembershipService(
+      this.folderGrantPermissions,
       orgPermissionService,
       membershipService,
       projectStore,
@@ -189,5 +199,19 @@ export class ProjectsModule {
       roleService,
       projectStore
     );
+  }
+
+  // Secrets, built after Projects, hands over its folder-grant-aware project permission here once.
+  registerFolderGrantPermissions(permissions: TProjectFolderGrantPermissions): void {
+    this.folderGrantRegistration.register(permissions);
+  }
+
+  // Refuses to start a server whose createDomains forgot the registration, rather than failing the first request.
+  start(): void {
+    if (!this.folderGrantRegistration.isRegistered()) {
+      throw new Error(
+        "Projects' folder grant permissions were never registered. Call registerFolderGrantPermissions in createDomains."
+      );
+    }
   }
 }

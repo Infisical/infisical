@@ -14,11 +14,12 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import type { TProjectFolderGrantPermissions } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 
-import { TProjectFolderGrantPermissions, TProjectPrivilegeLookupStore } from "../dependencies";
+import { TProjectPrivilegeLookupStore } from "../dependencies";
 import { memberActorContext, TPrivilegeTarget } from "./member-actor-context";
 import { assertPrivilegeWithinBounds } from "./privilege-bounds";
 

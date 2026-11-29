@@ -1,8 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
-import type { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 
 import { ProjectTemplate, TProjectTemplateMembers } from "../models/project-template";
 
@@ -32,12 +30,6 @@ export type TProjectTemplateStore = {
   }): Promise<{ membershipId: string; username: string }[]>;
   findOrgGroups(input: { orgId: string; slugs: string[] }): Promise<{ id: string; slug: string }[]>;
   findOrgIdentities(input: { orgId: string; identityIds: string[] }): Promise<{ id: string }[]>;
-};
-
-// The project permission Secrets resolves, folder grants included: what an additional privilege is checked against.
-// Secrets is built after Projects, so it registers this from createDomains (ProjectsEeModule.registerFolderGrantPermissions).
-export type TProjectFolderGrantPermissions = {
-  getProjectPermissionWithFolderGrants(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
 };
 
 export type TPrivilegeProject = { id: string; orgId: string; name: string; allowsAdditionalPrivileges: boolean };

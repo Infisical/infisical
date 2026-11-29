@@ -89,7 +89,6 @@ describe("ProjectMembershipService adding members", () => {
     const authorize = async () =>
       t.service.authorizeAdd({
         actor: t.actor(),
-        permission: await t.permission(),
         projectId: t.project.id,
         kind: ProjectMemberKind.User,
         roles,
@@ -119,7 +118,6 @@ describe("ProjectMembershipService adding members", () => {
     const outsider = randomUUID();
     const addition = await t.service.authorizeAdd({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       roles: [permanent(ProjectMembershipRole.Member)],
@@ -144,7 +142,6 @@ describe("ProjectMembershipService adding members", () => {
       const authorize = async (roles: TRoleInput[]) =>
         t.service.authorizeAdd({
           actor: t.actor(),
-          permission: await t.permission(),
           projectId: t.project.id,
           kind: ProjectMemberKind.Group,
           roles,
@@ -170,7 +167,6 @@ describe("ProjectMembershipService adding members", () => {
     const authorize = async () =>
       t.service.authorizeAdd({
         actor: t.actor(),
-        permission: await t.permission(),
         projectId: t.project.id,
         kind: ProjectMemberKind.Identity,
         roles: [permanent("auditor")],
@@ -248,7 +244,6 @@ describe("ProjectMembershipService adding members", () => {
     // Action
     const productRefusal = t.service.authorizeAdd({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
       roles: [permanent(ProjectMembershipRole.Viewer)],
@@ -260,7 +255,6 @@ describe("ProjectMembershipService adding members", () => {
     await expect(productRefusal).rejects.toThrow("only supports Admin and Member roles.");
     const ownerRefusal = t.service.authorizeAdd({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
       roles: [permanent(ProjectMembershipRole.Member)],
@@ -304,7 +298,6 @@ describe("ProjectMembershipService changing members", () => {
     // Action
     const result = t.service.authorizeUpdate({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(target),
@@ -326,7 +319,6 @@ describe("ProjectMembershipService changing members", () => {
     // Action
     const change = await t.service.authorizeUpdate({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(target),
@@ -346,7 +338,6 @@ describe("ProjectMembershipService changing members", () => {
     // Action
     const result = t.service.authorizeUpdate({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
       member: ActorRef.identity(randomUUID()),
@@ -378,7 +369,6 @@ describe("ProjectMembershipService changing members", () => {
     const update = async (identityId: string) =>
       t.service.authorizeUpdate({
         actor: t.actor(),
-        permission: await t.permission(),
         projectId: t.project.id,
         kind: ProjectMemberKind.Identity,
         member: ActorRef.identity(identityId),
@@ -406,13 +396,13 @@ describe("ProjectMembershipService changing members", () => {
     await t.addProjectMember({ identityId }, [ProjectMembershipRole.Admin]);
     // The actor's permission as an admin, then its own row gone, so the identity is the project's only admin.
     const permissionWhileAdmin = await t.permission();
+    vi.spyOn(t.folderGrantPermissions, "getProjectPermissionWithFolderGrants").mockResolvedValue(permissionWhileAdmin);
     const actorMembership = await t.membershipService.getMember(t.scope, ActorRef.user(t.actorUserId));
     await t.seed.removeMembership(actorMembership!.id);
 
     // Action
     const change = await t.service.authorizeUpdate({
       actor: t.actor(),
-      permission: permissionWhileAdmin,
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
       member: ActorRef.identity(identityId),
@@ -438,7 +428,6 @@ describe("ProjectMembershipService removing members", () => {
     // Action
     const removal = await t.service.authorizeRemoval({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(target),
@@ -465,7 +454,6 @@ describe("ProjectMembershipService removing members", () => {
     // Action
     const self = t.service.authorizeRemoval({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(t.actorUserId),
@@ -473,7 +461,6 @@ describe("ProjectMembershipService removing members", () => {
     });
     const stranger = t.service.authorizeRemoval({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Group,
       member: ActorRef.group(randomUUID()),
@@ -498,7 +485,6 @@ describe("ProjectMembershipService removing members", () => {
     // Action
     const result = t.service.authorizeRemoval({
       actor: t.actor(),
-      permission: await t.permission(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(target),

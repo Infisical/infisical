@@ -298,7 +298,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     kmsKeyService: kmsCore.kmsKeyService,
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
-    privilegeService: accessControl.privilegeService
+    privilegeService: accessControl.privilegeService,
+    folderGrantPermissions: projects.folderGrantPermissions
   });
 
   // Products.
@@ -352,7 +353,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     wildcard_certs: certManager.usageCounters.wildcard_certs
   });
   // An additional privilege is checked against the project permission folder grants add to, which Secrets resolves.
-  projectsEe.registerFolderGrantPermissions(secrets.secretsPermissionService);
+  projects.registerFolderGrantPermissions(secrets.secretsPermissionService);
 
   const auditLogEe = new AuditLogEeModule({
     db: deps.auditLogDb ?? deps.db,

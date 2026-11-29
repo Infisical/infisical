@@ -15,8 +15,8 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
+import { FolderGrantPermissionsRegistration } from "../../../ce/services/helpers/folder-grant-permissions-registration";
 import { InMemoryProjectPrivilegeLookupStore } from "../../testing/in-memory-project-privilege-lookup-store";
-import { FolderGrantPermissionsRegistration } from "./folder-grant-permissions-registration";
 import { ProjectPrivilegeService } from "./service";
 
 type Rule = RawRuleOf<MongoAbility<ProjectPermissionSet>>;

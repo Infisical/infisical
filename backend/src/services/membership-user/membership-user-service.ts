@@ -318,13 +318,8 @@ export const membershipUserServiceFactory = ({
     if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
     const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     const addition = await projectMembershipService.authorizeAdd({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.User,
       roles: data.roles,
@@ -362,13 +357,8 @@ export const membershipUserServiceFactory = ({
     if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     const { projectId } = scopeData;
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     const change = await projectMembershipService.authorizeUpdate({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(dto.selector.userId),
@@ -397,13 +387,8 @@ export const membershipUserServiceFactory = ({
     const { projectId } = scopeData;
     const { userId } = dto.selector;
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     const removal = await projectMembershipService.authorizeRemoval({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.User,
       member: ActorRef.user(userId),

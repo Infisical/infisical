@@ -3,7 +3,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TProjectFolderGrantPermissions } from "../dependencies";
 
 // Secrets is built after Projects, so it registers its folder-grant-aware project permission here once from
-// createDomains (ProjectsEeModule.registerFolderGrantPermissions). Nothing reads it while domains are being built.
+// createDomains (ProjectsModule.registerFolderGrantPermissions). Nothing reads it while domains are being built.
 export class FolderGrantPermissionsRegistration implements TProjectFolderGrantPermissions {
   private permissions: TProjectFolderGrantPermissions | null = null;
 

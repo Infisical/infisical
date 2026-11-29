@@ -76,7 +76,7 @@ describe("createDomains", () => {
     const domains = await createDomains(buildDeps());
 
     // Action
-    const start = () => domains.projectsEe.start();
+    const start = () => domains.projects.start();
 
     // Assert
     expect(start).not.toThrow();

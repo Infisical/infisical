@@ -192,13 +192,8 @@ export const membershipIdentityServiceFactory = ({
       kind: ProjectMemberKind.Identity,
       roles: data.roles
     });
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     const addition = await projectMembershipService.authorizeAdd({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.Identity,
       roles: data.roles,
@@ -235,13 +230,8 @@ export const membershipIdentityServiceFactory = ({
     const { projectId } = scopeData;
     const { identityId } = dto.selector;
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     const change = await projectMembershipService.authorizeUpdate({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.Identity,
       member: ActorRef.identity(identityId),
@@ -329,13 +319,8 @@ export const membershipIdentityServiceFactory = ({
   const $authorizeProjectRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
     if (dto.scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
     const { identityId } = dto.selector;
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId: dto.scopeData.projectId
-    });
     return projectMembershipService.authorizeRemoval({
       actor: dto.actor,
-      permission,
       projectId: dto.scopeData.projectId,
       kind: ProjectMemberKind.Identity,
       member: ActorRef.identity(identityId),

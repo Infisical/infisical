@@ -142,14 +142,9 @@ export const membershipGroupServiceFactory = ({
     const projectId = $projectOf(scopeData);
 
     await projectMembershipService.assertRolesAllowed({ projectId, kind: ProjectMemberKind.Group, roles: data.roles });
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     let group = { id: data.groupId, name: "" };
     const addition = await projectMembershipService.authorizeAdd({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.Group,
       roles: data.roles,
@@ -179,14 +174,9 @@ export const membershipGroupServiceFactory = ({
     const projectId = $projectOf(scopeData);
     const { groupId } = dto.selector;
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     let group = { id: groupId, name: "" };
     const change = await projectMembershipService.authorizeUpdate({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.Group,
       member: ActorRef.group(groupId),
@@ -341,14 +331,9 @@ export const membershipGroupServiceFactory = ({
     const projectId = $projectOf(dto.scopeData);
     const { groupId } = dto.selector;
 
-    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
-      actor: dto.actor,
-      projectId
-    });
     let group = { id: groupId, name: "" };
     const removal = await projectMembershipService.authorizeRemoval({
       actor: dto.actor,
-      permission,
       projectId,
       kind: ProjectMemberKind.Group,
       member: ActorRef.group(groupId),
