@@ -33,6 +33,7 @@ export const registerProjectKmsRouter = async (
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getProjectKmsKey",
       params: z.object({
         projectId: z.string().trim()
       }),
@@ -51,6 +52,7 @@ export const registerProjectKmsRouter = async (
       rateLimit: writeLimit
     },
     schema: {
+      operationId: "updateProjectKmsKey",
       params: z.object({
         projectId: z.string().trim()
       }),
@@ -89,6 +91,7 @@ export const registerProjectKmsRouter = async (
       rateLimit: readLimit
     },
     schema: {
+      operationId: "getProjectKmsBackup",
       params: z.object({
         projectId: z.string().trim()
       }),
@@ -122,6 +125,7 @@ export const registerProjectKmsRouter = async (
       rateLimit: writeLimit
     },
     schema: {
+      operationId: "loadProjectKmsBackup",
       params: z.object({
         projectId: z.string().trim()
       }),
