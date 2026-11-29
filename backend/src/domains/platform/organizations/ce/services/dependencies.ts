@@ -88,6 +88,11 @@ export type TActorOrgCache = {
   getOrLoad(orgId: string, load: () => Promise<TActorOrg | null>): Promise<TActorOrg | null>;
 };
 
+// User Federation's SSO group to org role mappings, read so a mapped role isn't deleted from under them.
+export type TExternalGroupRoleMappingStore = {
+  isRoleMapped(input: { orgId: string; roleId: string }, options?: TReadOptions): Promise<boolean>;
+};
+
 // Null orgId = whole instance.
 export type TBillableActorStore = {
   countBillableOrgActors(orgId: string | null, options?: TReadOptions): Promise<{ users: number; identities: number }>;

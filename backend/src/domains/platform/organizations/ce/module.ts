@@ -13,6 +13,7 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { ActorOrgCache } from "./data-access/actor-org-cache";
 import { BillableActorStore } from "./data-access/billable-actor-store";
+import { ExternalGroupRoleMappingStore } from "./data-access/external-group-role-mapping-store";
 import { IncidentContactStore } from "./data-access/incident-contact-store";
 import { PostgresOrganizationLocks } from "./data-access/organization-locks";
 import { OrganizationStore } from "./data-access/organization-store";
@@ -23,6 +24,7 @@ import { IncidentContactsService, TIncidentContactsService } from "./services/in
 import { OrgDetailsService, TOrgDetailsService } from "./services/org-details/service";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
+import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
 import { OrganizationsService, TOrganizationsService } from "./services/organizations/service";
 import { SsoSessionService, TSsoSessionService } from "./services/sso-session/service";
 
@@ -40,6 +42,14 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
+export type {
+  TCreateOrgRoleInput,
+  TOrgPermissionsView,
+  TOrgRoleRule,
+  TOrgRoleService,
+  TOrgRoleView,
+  TUpdateOrgRoleInput
+} from "./services/org-roles/service";
 export type {
   TAddOrgGroupInput,
   TGetOrgGroupInput,
@@ -112,6 +122,7 @@ export class OrganizationsModule {
   readonly incidentContactsService: TIncidentContactsService;
 
   readonly orgDetailsService: TOrgDetailsService;
+  readonly orgRoleService: TOrgRoleService;
 
   // The seat meters, registered with License from domains.ts.
   readonly usageCounters: ReturnType<typeof seatUsageCounters>;
@@ -165,6 +176,12 @@ export class OrganizationsModule {
       membershipService,
       groupService,
       roleService
+    );
+    this.orgRoleService = new OrgRoleService(
+      this.orgPermissionService,
+      licenseService,
+      roleService,
+      new ExternalGroupRoleMappingStore(connection)
     );
   }
 }
