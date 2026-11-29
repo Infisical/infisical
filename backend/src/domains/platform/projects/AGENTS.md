@@ -45,8 +45,8 @@ meters need about projects.
   Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
-  `authorizeRemoval`, and apply the result with `within(tx)`. Pass the actor's permission in (Secrets resolves it with
-  folder grants, and Projects never imports Secrets) and the checks only the actor's owner can make as callbacks
+  `authorizeRemoval`, and apply the result with `within(tx)`. The service resolves the actor's permission itself
+  through Projects' folder-grant registration (below). Pass the checks only the actor's owner can make as callbacks
   (`beforeRoleRules`, `checkTargets`, `checkTarget`), which run where legacy ran them so refusals keep their order and
   return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`). Product role rules
   (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on `ProjectMemberRules`; a
@@ -68,8 +68,9 @@ meters need about projects.
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. Every check reads the project permission folder grants add to,
   which Secrets resolves: Secrets is built after Projects, so `createDomains` hands its `secretsPermissionService` to
-  `ProjectsEeModule.registerFolderGrantPermissions`, and `projectsEe.start()` (called in `server/app.ts`) refuses to run
-  without it. Never take Secrets as a constructor dependency or import it here. The grant bounds
+  `ProjectsModule.registerFolderGrantPermissions`, and `projects.start()` (called in `server/app.ts`) refuses to run
+  without it. `ProjectsModule.folderGrantPermissions` is that registration; the member and privilege services both read
+  it, and `ProjectsEeModule` takes it as a dep. Never take Secrets as a constructor dependency or import it here. The grant bounds
   (`privilege-bounds.ts`) are the legacy ones, new and old privilege systems. The user and v2 identity routers mount from
   `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1 identity router stays in
   `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a dep, because one refusal there
@@ -82,7 +83,10 @@ meters need about projects.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are Projects' EE
   routers (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role
   routes take the service from their mount site. `GET /api/v1/projects/:projectId/permissions` stays in the legacy
-  role service because it reads Secrets' folder-grant permission.
+  role service: for an assumed privilege it returns the user's name and email or the identity's name, which belong to
+  User Accounts and Machine Identities. The project group membership routes stay legacy too, because
+  `membership-group` runs approval-policy checks, resource and folder-grant cleanup, alert recipients and PAM
+  termination inside their transaction.
 - **Still legacy reads:** `GET /api/v1/projects` and `/:projectId` (`/slug/:slug`) join Secrets' environments and
   check its folder-grant permission, so they stay in `projectService`; `/search` and `/accessible-with-sub-orgs` are
   not moved yet.

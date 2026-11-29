@@ -127,7 +127,7 @@ rule about it shows up.
   constructor and `static async create(deps)` (`LicenseModule.create`). Never a holder that throws until
   something fills it later. The one exception is what a platform domain needs from domains built after it: it takes
   that through a register call `createDomains` makes once before returning (`LicenseModule.registerOrgDirectory`,
-  `registerUsageCounters`, `EventsModule.registerConsumer`, `ProjectsEeModule.registerFolderGrantPermissions`), and
+  `registerUsageCounters`, `EventsModule.registerConsumer`, `ProjectsModule.registerFolderGrantPermissions`), and
   its `start()` refuses to run until it happened.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
@@ -387,7 +387,7 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   move the boundary.
 - A platform domain needing something from products built on it defines a type in its `dependencies.ts` and
   takes implementations through a register call `domains.ts` makes after building them (License's
-  `registerUsageCounters` and `registerOrgDirectory`; Projects EE's `registerFolderGrantPermissions`, which Secrets
+  `registerUsageCounters` and `registerOrgDirectory`; Projects' `registerFolderGrantPermissions`, which Secrets
   answers). Foundations are built first, at the top of `createDomains`.
 - `ce/module.ts` and what it imports touch `@app/queue`, `@app/keystore/keystore` and `@app/lib/cron/*` only with
   `import type`; `domains.ts` passes the runtime pieces in. Those three are in an import cycle with
