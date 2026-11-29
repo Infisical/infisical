@@ -435,6 +435,36 @@ describe("buildSecretApprovalCommits", () => {
     expect(bundle.commits[0]).toMatchObject({ op: SecretOperations.Update, key: "PROD_KEY" });
     expect(bundle.commitTagIds).toEqual({ PROD_KEY: [] });
   });
+
+  test("rejects in-place updates on untagged secrets when role only allows editing a specific tag", async () => {
+    const stored = [{ id: "secret-untagged", key: "UNTAGGED_KEY", version: 1, tags: [] }];
+    const tags = [{ id: "tag-dev", slug: "dev" }];
+    const permission = createMongoAbility<ProjectPermissionSet>(
+      [
+        {
+          action: ProjectPermissionSecretActions.Edit,
+          subject: ProjectPermissionSub.Secrets,
+          conditions: { secretTags: { $in: ["dev"] } }
+        }
+      ],
+      { conditionsMatcher }
+    );
+
+    const { fns, deps } = buildFns({ stored, tags, permission });
+    deps.secretTagDAL.findManyTagsById.mockImplementation((_projectId: string, ids: string[]) =>
+      Promise.resolve(tags.filter((t) => ids.includes(t.id)))
+    );
+
+    await expect(
+      fns.buildSecretApprovalCommits(
+        input({
+          data: {
+            [SecretOperations.Update]: [{ secretKey: "UNTAGGED_KEY", secretValue: "pwned", tagIds: ["tag-dev"] }]
+          }
+        })
+      )
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+  });
 });
 
 describe("pickApprovalCommitColumns", () => {

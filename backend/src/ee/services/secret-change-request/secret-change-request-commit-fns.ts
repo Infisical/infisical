@@ -538,19 +538,16 @@ export const secretApprovalRequestCommitFnsFactory = ({
 
       if (commit.op === SecretOperations.Update) {
         const sourceKey = renamedFromKey[commit.key] ?? commit.key;
-        const sourceTagSlugs = existingTagSlugs[sourceKey];
-        if (renamedFromKey[commit.key] || sourceTagSlugs?.length) {
-          permission.assert({
-            action: ProjectPermissionSecretActions.Edit,
-            subject: ProjectPermissionSub.Secrets,
-            fields: {
-              environment,
-              secretPath,
-              secretName: sourceKey,
-              secretTags: sourceTagSlugs
-            }
-          });
-        }
+        permission.assert({
+          action: ProjectPermissionSecretActions.Edit,
+          subject: ProjectPermissionSub.Secrets,
+          fields: {
+            environment,
+            secretPath,
+            secretName: sourceKey,
+            secretTags: existingTagSlugs[sourceKey]
+          }
+        });
       }
     });
 
