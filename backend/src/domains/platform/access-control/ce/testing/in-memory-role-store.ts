@@ -25,6 +25,11 @@ export class InMemoryRoleStore implements TRoleStore {
     return this.owned(owner).find((role) => role.id === id) ?? null;
   }
 
+  async findProjectRole(id: string) {
+    const row = this.rows.get(id);
+    return row?.projectId ? Role.restore(structuredClone(row)) : null;
+  }
+
   async findBySlug(owner: TRoleOwner, slug: string) {
     return this.owned(owner).find((role) => role.slug === slug) ?? null;
   }

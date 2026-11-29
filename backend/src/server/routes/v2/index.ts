@@ -5,6 +5,7 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
+import { registerProjectsEeV2Routers } from "../v1/projects-ee-routers";
 import { registerCaRouter } from "./certificate-authority-router";
 import { registerDeprecatedGroupProjectRouter } from "./deprecated-group-project-router";
 import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-project-router";
@@ -29,6 +30,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     prefix: "/identity-project-additional-privilege",
     projectPrivilegeService: domains.projectsEe.projectPrivilegeService
   });
+  await registerProjectsEeV2Routers(server, domains);
   await server.register(registerMfaRouter, { prefix: "/auth" });
   await server.register(registerMfaSessionRouter, { prefix: "/mfa-sessions" });
   await server.register(

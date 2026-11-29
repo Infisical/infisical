@@ -28,6 +28,8 @@ export type TProjectStore = {
   // Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]>;
   findById(projectId: string, options?: TReadOptions): Promise<Project | null>;
+  // Skips projects scheduled for deletion.
+  findBySlug(orgId: string, slug: string, options?: TReadOptions): Promise<Project | null>;
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;

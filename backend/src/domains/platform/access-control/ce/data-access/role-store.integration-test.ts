@@ -68,4 +68,24 @@ describe("RoleStore on Postgres", () => {
     expect(await store().countAssignments(role.id)).toBe(1);
     expect(await store().findById({ orgId: org.id }, role.id)).not.toBeNull();
   });
+
+  test("should find a project's role by id alone and never an org's", async () => {
+    // Setup
+    const org = await h.factories.organization();
+    const { project } = await h.factories.project({ orgId: org.id });
+    const projectRole = await store().insert(
+      Role.create({ owner: { projectId: project.id }, name: "Reader", slug: "reader", rules: readSecrets })
+    );
+    const orgRole = await store().insert(
+      Role.create({ owner: { orgId: org.id }, name: "Biller", slug: "biller", rules: [] })
+    );
+
+    // Action
+    const found = await store().findProjectRole(projectRole.id);
+    const notProjectRole = await store().findProjectRole(orgRole.id);
+
+    // Assert
+    expect(found?.projectId).toBe(project.id);
+    expect(notProjectRole).toBeNull();
+  });
 });

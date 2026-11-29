@@ -1,5 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
@@ -11,6 +12,8 @@ import { ProjectsTransaction, TProjectsTransaction } from "./projects-transactio
 export type TProjectsService = {
   // No membership check, so callers that aren't members can use it. Null when it doesn't exist.
   findProject(projectId: string): Promise<Project | null>;
+  // For routes that name the project by slug. Refuses a slug no live project of the org holds.
+  getProjectBySlug(input: { orgId: string; slug: string }): Promise<Project>;
   // Names only, for display. Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[]): Promise<TProjectName[]>;
   // Includes sub-orgs. Pass readFrom primary right after a commit that changed it.
@@ -36,6 +39,12 @@ export class ProjectsService implements TProjectsService {
 
   findProject(projectId: string): Promise<Project | null> {
     return this.projectStore.findById(projectId);
+  }
+
+  async getProjectBySlug({ orgId, slug }: { orgId: string; slug: string }): Promise<Project> {
+    const project = await this.projectStore.findBySlug(orgId, slug);
+    if (!project) throw new EntityNotFoundError({ message: `Project with slug ${slug} not found` });
+    return project;
   }
 
   findProjectNames(projectIds: string[]): Promise<TProjectName[]> {

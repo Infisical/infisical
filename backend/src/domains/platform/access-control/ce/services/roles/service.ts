@@ -39,6 +39,8 @@ export type TRoleService = {
   listRoles(owner: TRoleOwner): Promise<Role[]>;
   findRoleById(owner: TRoleOwner, roleId: string): Promise<Role | null>;
   findRoleBySlug(owner: TRoleOwner, slug: string): Promise<Role | null>;
+  // A project's custom role by id alone; the caller checks the project is one the actor may read.
+  findProjectRole(roleId: string): Promise<Role | null>;
 };
 
 const ownerLabel = (owner: TRoleOwner) =>
@@ -116,5 +118,9 @@ export class RoleService implements TRoleService {
 
   findRoleBySlug(owner: TRoleOwner, slug: string): Promise<Role | null> {
     return this.roleStore.findBySlug(owner, slug);
+  }
+
+  findProjectRole(roleId: string): Promise<Role | null> {
+    return this.roleStore.findProjectRole(roleId);
   }
 }

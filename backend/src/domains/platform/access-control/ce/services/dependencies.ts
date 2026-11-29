@@ -64,6 +64,8 @@ export type TGrantStore = {
 export type TRoleStore = {
   findById(owner: TRoleOwner, id: string, options?: TReadOptions): Promise<Role | null>;
   findBySlug(owner: TRoleOwner, slug: string, options?: TReadOptions): Promise<Role | null>;
+  // A project's custom role by id alone, whichever project owns it.
+  findProjectRole(id: string, options?: TReadOptions): Promise<Role | null>;
   // By slug.
   listByOwner(owner: TRoleOwner, options?: TReadOptions): Promise<Role[]>;
   // Membership role assignments using it, in any scope.

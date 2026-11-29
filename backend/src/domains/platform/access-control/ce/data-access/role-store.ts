@@ -33,6 +33,19 @@ export class RoleStore implements TRoleStore {
     }
   }
 
+  async findProjectRole(id: string, options?: TReadOptions): Promise<Role | null> {
+    try {
+      const row = await this.connection
+        .reader(options)<TRoles>(TableName.Role)
+        .where({ id })
+        .whereNotNull("projectId")
+        .first();
+      return row ? Role.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindProjectRole" });
+    }
+  }
+
   async findBySlug(owner: TRoleOwner, slug: string, options?: TReadOptions): Promise<Role | null> {
     try {
       const row = await this.connection

@@ -323,7 +323,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await pkiRouter.register(registerSignerMembershipRoutes, { prefix: "/signers" });
       await pkiRouter.register(registerCertificateCleanupRouter, { prefix: "/certificate-cleanup" });
       await pkiRouter.register(registerCertificateInventoryViewRouter, { prefix: "/certificate-inventory-views" });
-      await pkiRouter.register(registerCertManagerAccessRouter, { prefix: "/access" });
+      await pkiRouter.register(registerCertManagerAccessRouter, {
+        prefix: "/access",
+        projectRoleService: domains.projects.projectRoleService
+      });
       await pkiRouter.register(
         async (pkiSyncRouter) => {
           await registerPkiSyncRouter(pkiSyncRouter as unknown as FastifyZodProvider);

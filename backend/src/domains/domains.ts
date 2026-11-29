@@ -154,8 +154,11 @@ export type {
 export {
   ProjectsEeAuditEvent,
   ProjectsEeTelemetryEvent,
+  registerDeprecatedProjectRoleRouter,
+  registerDeprecatedProjectRoleV2Router,
   registerIdentityProjectPrivilegeV2Router,
   registerProjectKmsRouter,
+  registerProjectRoleRouter,
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter
 } from "./platform/projects/ee/module";

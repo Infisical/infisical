@@ -1,20 +1,30 @@
 import { packRules } from "@casl/ability/extra";
 import { z } from "zod";
 
-import { AccessScope, ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import type { TProjectRoleService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { checkForInvalidPermissionCombination } from "@app/server/lib/project-permission-input";
 import { slugSchema } from "@app/server/lib/schemas";
-import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchema } from "@app/server/routes/sanitizedSchemas";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProvider) => {
+import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent, TProjectsEeAuditLog, TProjectsEeTelemetry } from "./audit";
+
+export type TProjectRoleRouterDeps = {
+  projectRoleService: TProjectRoleService;
+  projectsService: Pick<TProjectsService, "getProjectBySlug">;
+  auditLog: TProjectsEeAuditLog;
+  telemetry: TProjectsEeTelemetry;
+};
+
+export const registerProjectRoleRouter = async (
+  server: FastifyZodProvider,
+  { projectRoleService, auditLog, telemetry }: TProjectRoleRouterDeps
+) => {
   server.route({
     method: "POST",
     url: "/:projectId/roles",
@@ -23,7 +33,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     schema: {
       hide: false,
-      operationId: "createProjectRole",
+      operationId: "createProjectRoleV1",
       tags: [ApiDocsTags.ProjectRoles],
       description: "Create a project role",
       security: [
@@ -57,38 +67,30 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     handler: async (req) => {
       const stringifiedPermissions = JSON.stringify(packRules(req.body.permissions));
 
-      const role = await server.services.role.createRole({
+      const role = await projectRoleService.createRole({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        data: {
-          ...req.body,
+        projectId: req.params.projectId,
+        slug: req.body.slug,
+        name: req.body.name,
+        description: req.body.description,
+        rules: req.body.permissions
+      });
+
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.CreateProjectRole,
+        orgId: req.actor.orgId,
+        projectId: role.projectId as string,
+        metadata: {
+          roleId: role.id,
+          slug: req.body.slug,
+          name: req.body.name,
+          description: req.body.description,
           permissions: stringifiedPermissions
         }
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: req.params.projectId,
-        event: {
-          type: EventType.CREATE_PROJECT_ROLE,
-          metadata: {
-            roleId: role.id,
-            slug: req.body.slug,
-            name: req.body.name,
-            description: req.body.description,
-            permissions: stringifiedPermissions
-          }
-        }
-      });
-
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CustomRoleCreated,
-        distinctId: getTelemetryDistinctId(req),
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.CustomRoleCreated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -110,7 +112,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     schema: {
       hide: false,
-      operationId: "updateProjectRole",
+      operationId: "updateProjectRoleV1",
       tags: [ApiDocsTags.ProjectRoles],
       description: "Update a project role",
       security: [
@@ -146,41 +148,33 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
       const stringifiedPermissions = req.body.permissions ? JSON.stringify(packRules(req.body.permissions)) : undefined;
-      const role = await server.services.role.updateRole({
+      const role = await projectRoleService.updateRole({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        selector: {
-          id: req.params.roleId
-        },
-        data: {
-          ...req.body,
+        projectId: req.params.projectId,
+        roleId: req.params.roleId,
+        changes: {
+          slug: req.body.slug,
+          name: req.body.name,
+          description: req.body.description,
+          rules: req.body.permissions ? req.body.permissions : undefined
+        }
+      });
+
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.UpdateProjectRole,
+        orgId: req.actor.orgId,
+        projectId: role.projectId as string,
+        metadata: {
+          roleId: role.id,
+          slug: req.body.slug,
+          name: req.body.name,
+          description: req.body.description,
           permissions: stringifiedPermissions
         }
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
-        projectId: role.projectId as string,
-        event: {
-          type: EventType.UPDATE_PROJECT_ROLE,
-          metadata: {
-            roleId: role.id,
-            slug: req.body.slug,
-            name: req.body.name,
-            description: req.body.description,
-            permissions: stringifiedPermissions
-          }
-        }
-      });
-
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CustomRoleUpdated,
-        distinctId: getTelemetryDistinctId(req),
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.CustomRoleUpdated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -203,7 +197,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     schema: {
       hide: false,
-      operationId: "deleteProjectRole",
+      operationId: "deleteProjectRoleV1",
       tags: [ApiDocsTags.ProjectRoles],
       description: "Delete a project role",
       security: [
@@ -223,35 +217,25 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const role = await server.services.role.deleteRole({
+      const role = await projectRoleService.deleteRole({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        selector: {
-          id: req.params.roleId
-        }
+        projectId: req.params.projectId,
+        roleId: req.params.roleId
       });
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
+      await auditLog.record(req, {
+        type: ProjectsEeAuditEvent.DeleteProjectRole,
         orgId: req.actor.orgId,
         projectId: role.projectId as string,
-        event: {
-          type: EventType.DELETE_PROJECT_ROLE,
-          metadata: {
-            roleId: role.id,
-            slug: role.slug,
-            name: role.name
-          }
+        metadata: {
+          roleId: role.id,
+          slug: role.slug,
+          name: role.name
         }
       });
 
-      void server.services.telemetry.sendPostHogEvents({
-        event: PostHogEventTypes.CustomRoleDeleted,
-        distinctId: getTelemetryDistinctId(req),
+      telemetry.record(req, {
+        event: ProjectsEeTelemetryEvent.CustomRoleDeleted,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -273,7 +257,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     schema: {
       hide: false,
-      operationId: "listProjectRoles",
+      operationId: "listProjectRolesV1",
       tags: [ApiDocsTags.ProjectRoles],
       description: "List project role",
       security: [
@@ -292,15 +276,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { roles } = await server.services.role.listRoles({
-        actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        data: {}
-      });
+      const roles = await projectRoleService.listRoles({ actor: req.actor, projectId: req.params.projectId });
       return { roles: roles.map((el) => ({ ...el, projectId: el.projectId as string })) };
     }
   });
@@ -313,7 +289,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     schema: {
       hide: false,
-      operationId: "getProjectRoleBySlug",
+      operationId: "getProjectRoleBySlugV1",
       tags: [ApiDocsTags.ProjectRoles],
       params: z.object({
         projectId: z.string().trim().describe(PROJECT_ROLE.GET_ROLE_BY_SLUG.projectId),
@@ -327,19 +303,46 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const role = await server.services.role.getRoleBySlug({
+      const role = await projectRoleService.getRoleBySlug({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        selector: {
-          slug: req.params.roleSlug
-        }
+        projectId: req.params.projectId,
+        slug: req.params.roleSlug
       });
 
       return { role: { ...role, projectId: role.projectId as string } };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/roles/:roleId",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "getProjectRoleByIdV1",
+      tags: [ApiDocsTags.ProjectRoles],
+      description: "Get a project role by ID",
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      params: z.object({
+        roleId: z.string().trim().uuid().describe(PROJECT_ROLE.GET_ROLE_BY_ID.roleId)
+      }),
+      response: {
+        200: z.object({
+          role: SanitizedRoleSchema
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const role = await projectRoleService.getRoleById({ actor: req.actor, roleId: req.params.roleId });
+
+      return { role };
     }
   });
 };

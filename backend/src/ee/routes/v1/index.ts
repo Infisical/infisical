@@ -9,7 +9,6 @@ import { registerAssumePrivilegeRouter } from "./assume-privilege-router";
 import { AUDIT_LOG_STREAM_REGISTER_ROUTER_MAP, registerAuditLogStreamRouter } from "./audit-log-stream-routers";
 import { registerCaCrlRouter } from "./certificate-authority-crl-router";
 import { registerCaOcspRouter } from "./certificate-authority-ocsp-router";
-import { registerDeprecatedProjectRoleRouter } from "./deprecated-project-role-router";
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerDeprecatedSecretApprovalPolicyRouter } from "./deprecated-secret-approval-policy-router";
 import { registerDynamicSecretLeaseRouter } from "./dynamic-secret-lease-router";
@@ -33,7 +32,7 @@ import { registerPITRouter } from "./pit-router";
 import { registerPkiAcmeRouter } from "./pki-acme-router";
 import { registerPkiDiscoveryRouter } from "./pki-discovery-router";
 import { registerPkiInstallationRouter } from "./pki-installation-router";
-import { registerProjectRoleRouter } from "./project-role-router";
+import { registerProjectPermissionsRouter } from "./project-role-router";
 import { registerProjectRouter } from "./project-router";
 import { registerProxiedServiceRouter } from "./proxied-service-router";
 import { registerRelayRouter } from "./relay-router";
@@ -54,7 +53,6 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   // depreciated in favour of infisical workspace
   await server.register(
     async (projectRouter) => {
-      await projectRouter.register(registerDeprecatedProjectRoleRouter);
       await projectRouter.register(registerDeprecatedProjectRouter);
     },
     { prefix: "/workspace" }
@@ -62,7 +60,7 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
 
   await server.register(
     async (projectRouter) => {
-      await projectRouter.register(registerProjectRoleRouter);
+      await projectRouter.register(registerProjectPermissionsRouter);
       await projectRouter.register(registerTrustedIpRouter);
       await projectRouter.register(registerAssumePrivilegeRouter);
       await projectRouter.register(registerProjectRouter);

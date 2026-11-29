@@ -949,14 +949,9 @@ export const registerRoutes = async (
   });
 
   const roleService = roleServiceFactory({
-    projectPermissionService,
     secretsPermissionService,
-    roleDAL,
-    projectDAL,
     identityDAL,
-    userDAL,
-    membershipRoleDAL,
-    licenseService
+    userDAL
   });
   const folderPermissionService = folderPermissionServiceFactory({
     secretsPermissionService,

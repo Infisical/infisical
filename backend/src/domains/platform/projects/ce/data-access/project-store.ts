@@ -73,6 +73,19 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
+  async findBySlug(orgId: string, slug: string, options?: TReadOptions): Promise<Project | null> {
+    try {
+      const row = await this.connection
+        .reader(options)(TableName.Project)
+        .where({ orgId, slug })
+        .whereNull("deleteAfter")
+        .first("id", "name", "slug", "orgId", "type", "enforceEncryptedSecretManagerSecretMetadata");
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project by slug" });
+    }
+  }
+
   async findVersion(projectId: string, options?: TReadOptions): Promise<string> {
     try {
       const knex = this.connection.reader(options);

@@ -26,6 +26,7 @@ import {
   ProjectResourcePermissionService,
   TProjectResourcePermissionService
 } from "./services/project-resource-permission/service";
+import { ProjectRoleService, TProjectRoleService } from "./services/project-roles/service";
 import { ProjectsService, TProjectsService } from "./services/projects/service";
 
 export * from "./models/project";
@@ -75,6 +76,13 @@ export type {
 } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
 export type {
+  TCreateProjectRoleInput,
+  TProjectRoleRule,
+  TProjectRoleService,
+  TProjectRoleView,
+  TUpdateProjectRoleInput
+} from "./services/project-roles/service";
+export type {
   TDeletedProjectView,
   TProjectAccessListener,
   TProjectAccessNotifier,
@@ -113,6 +121,8 @@ export class ProjectsModule {
   readonly projectLifecycleService: TProjectLifecycleService;
 
   readonly projectMembershipService: TProjectMembershipService;
+
+  readonly projectRoleService: TProjectRoleService;
 
   constructor({
     db,
@@ -172,6 +182,12 @@ export class ProjectsModule {
       transactionRunner,
       this.projectPermissionService,
       licenseService
+    );
+    this.projectRoleService = new ProjectRoleService(
+      this.projectPermissionService,
+      licenseService,
+      roleService,
+      projectStore
     );
   }
 }

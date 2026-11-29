@@ -99,6 +99,10 @@ export class Role {
     return this.record.name;
   }
 
+  get projectId(): string | null {
+    return this.record.projectId ?? null;
+  }
+
   // Fields left out stay as they are.
   change({ name, slug, description, rules }: TRoleChanges): void {
     const permissions = rules ? packed(rules) : undefined;

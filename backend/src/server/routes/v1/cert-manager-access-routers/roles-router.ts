@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { AccessScope, ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import type { TProjectRoleService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -23,7 +24,10 @@ const overrideDescription = <T extends { slug: string; description?: string | nu
   description: CERT_MANAGER_ROLE_DESCRIPTIONS[role.slug] ?? role.description
 });
 
-export const registerCertManagerAccessRolesRouter = async (server: FastifyZodProvider) => {
+export const registerCertManagerAccessRolesRouter = async (
+  server: FastifyZodProvider,
+  projectRoleService: TProjectRoleService
+) => {
   server.route({
     method: "GET",
     url: "/roles",
@@ -39,11 +43,7 @@ export const registerCertManagerAccessRolesRouter = async (server: FastifyZodPro
     },
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const { roles } = await server.services.role.listRoles({
-        actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        data: {}
-      });
+      const roles = await projectRoleService.listRoles({ actor: req.actor, projectId });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId,
@@ -72,11 +72,7 @@ export const registerCertManagerAccessRolesRouter = async (server: FastifyZodPro
     },
     handler: async (req) => {
       const projectId = req.internalCertManagerProjectId;
-      const role = await server.services.role.getRoleBySlug({
-        actor: req.actor,
-        scopeData: { scope: AccessScope.Project, orgId: req.actor.orgId, projectId },
-        selector: { slug: req.params.roleSlug }
-      });
+      const role = await projectRoleService.getRoleBySlug({ actor: req.actor, projectId, slug: req.params.roleSlug });
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId,

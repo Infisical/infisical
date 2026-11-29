@@ -68,6 +68,13 @@ export class InMemoryProjectStore implements TProjectStore {
     return stored && !stored.deleteAfter ? InMemoryProjectStore.toProject(stored) : null;
   }
 
+  async findBySlug(orgId: string, slug: string): Promise<Project | null> {
+    const stored = [...this.projects.values()].find(
+      (project) => project.orgId === orgId && project.slug === slug && !project.deleteAfter
+    );
+    return stored ? InMemoryProjectStore.toProject(stored) : null;
+  }
+
   // Counter stands in for updatedAt; every change through this store bumps it.
   async findVersion(projectId: string): Promise<string> {
     const stored = this.projects.get(projectId);

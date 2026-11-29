@@ -14,6 +14,12 @@ export class FakeProjectsService implements TProjectsService {
     return row ? Project.restore(row) : null;
   };
 
+  getProjectBySlug: TProjectsService["getProjectBySlug"] = async ({ orgId, slug }) => {
+    const row = [...this.rows.values()].find((project) => project.orgId === orgId && project.slug === slug);
+    if (!row) throw new Error(`Project with slug ${slug} not found`);
+    return Project.restore(row);
+  };
+
   findProjectNames: TProjectsService["findProjectNames"] = async (projectIds) =>
     projectIds.flatMap((id) => {
       const row = this.rows.get(id);

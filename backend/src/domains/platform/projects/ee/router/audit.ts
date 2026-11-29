@@ -10,7 +10,10 @@ export enum ProjectsEeAuditEvent {
   GetProjectTemplate = "get-project-template",
   CreateProjectTemplate = "create-project-template",
   UpdateProjectTemplate = "update-project-template",
-  DeleteProjectTemplate = "delete-project-template"
+  DeleteProjectTemplate = "delete-project-template",
+  CreateProjectRole = "create-project-role",
+  UpdateProjectRole = "update-project-role",
+  DeleteProjectRole = "delete-project-role"
 }
 
 export type TProjectsEeAuditEntry = {
@@ -18,6 +21,8 @@ export type TProjectsEeAuditEntry = {
   metadata: Record<string, unknown>;
   // Set for an event about one project; otherwise the event belongs to the request's org.
   projectId?: string;
+  // Recorded beside projectId for the events that have always carried both.
+  orgId?: string;
 };
 
 export type TProjectsEeAuditLog = {
@@ -28,7 +33,10 @@ export type TProjectsEeAuditLog = {
 export enum ProjectsEeTelemetryEvent {
   ProjectTemplateCreated = "Project Template Created",
   ProjectTemplateUpdated = "Project Template Updated",
-  ProjectTemplateDeleted = "Project Template Deleted"
+  ProjectTemplateDeleted = "Project Template Deleted",
+  CustomRoleCreated = "Custom Role Created",
+  CustomRoleUpdated = "Custom Role Updated",
+  CustomRoleDeleted = "Custom Role Deleted"
 }
 
 export type TProjectsEeTelemetry = {
