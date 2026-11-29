@@ -195,7 +195,7 @@ export const projectCleanupQueueFactory = ({
 
         const delProject = await projectLifecycleService.within(sealKnexTransaction(tx)).hardDeleteProject(projectId);
         // a racing worker may have hard-deleted it after our re-read but before we acquired the row
-        if (!delProject) return false;
+        if (!delProject) return null;
 
         // KMS Core skips a key that another project (including one pending deletion) still references
         const kmsKeyIds = [delProject.kmsCertificateKeyId, delProject.kmsSecretManagerKeyId].filter(
@@ -205,8 +205,7 @@ export const projectCleanupQueueFactory = ({
           .within(sealKnexTransaction(tx))
           .deleteProjectKeys({ orgId: delProject.orgId, kmsKeyIds });
 
-        if (ghostUser) await userDAL.deleteById(ghostUser.id, tx);
-        return true;
+        return { ghostUserId: ghostUser?.id ?? null };
       });
 
       if (!deleted) {
@@ -214,6 +213,19 @@ export const projectCleanupQueueFactory = ({
           `project-hard-delete: hard-deleted project was already removed by a concurrent worker [projectId=${projectId}]`
         );
         return;
+      }
+
+      // After commit: a leftover ghost user grants nothing once its project is gone, so it doesn't need the cascade's
+      // transaction.
+      if (deleted.ghostUserId) {
+        await userDAL
+          .deleteById(deleted.ghostUserId)
+          .catch((error) =>
+            logger.error(
+              error,
+              `project-hard-delete: could not delete the project's ghost user [projectId=${projectId}] [userId=${deleted.ghostUserId}]`
+            )
+          );
       }
 
       await releaseCaKeys();
