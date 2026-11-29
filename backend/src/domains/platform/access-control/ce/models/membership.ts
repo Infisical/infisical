@@ -42,6 +42,14 @@ export type TMembershipActor =
   | { type: "group"; id: string };
 
 // A group's membership applies to every member of the group.
+const RBAC_REFUSAL: Record<ActorRef["label"], string> = {
+  User: "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role.",
+  Identity:
+    "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.",
+  Group:
+    "Failed to assign custom role to group due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
+};
+
 export class Membership {
   private constructor(
     private record: Omit<TMembershipRecord, "roles">,
@@ -56,6 +64,20 @@ export class Membership {
     }
     if (roles.some((role) => role.isTemporary && (!role.temporaryAccessStartTime || !role.temporaryRange))) {
       throw new RuleViolationError({ message: "Temporary role must have access start time and range" });
+    }
+  }
+
+  // Custom roles need the plan's RBAC. Updates check this before assertValidRoles, creates after it: the order legacy
+  // callers have always answered in.
+  static assertPlanAllowsRoles(
+    actor: ActorRef,
+    roles: TRoleInput[],
+    builtInRoles: readonly string[],
+    plan: { customRoles: boolean }
+  ): void {
+    const builtIn = new Set(builtInRoles);
+    if (!plan.customRoles && roles.some((role) => !builtIn.has(role.role))) {
+      throw new RuleViolationError({ message: RBAC_REFUSAL[actor.label] });
     }
   }
 

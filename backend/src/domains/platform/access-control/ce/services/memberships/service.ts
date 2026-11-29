@@ -54,14 +54,6 @@ export type TMembershipService = {
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
-const RBAC_REFUSAL: Record<ActorRef["label"], string> = {
-  User: "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role.",
-  Identity:
-    "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.",
-  Group:
-    "Failed to assign custom role to group due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
-};
-
 const roleOwnerOf = (scope: TMembershipScope): TRoleOwner =>
   scope.scope === AccessScope.Organization || scope.scope === RESOURCE_SCOPE
     ? { orgId: scope.orgId }
@@ -91,7 +83,7 @@ export class MembershipService implements TMembershipService {
     const builtIn = new Set(builtInRoles);
     const customSlugs = [...new Set(roles.map((role) => role.role).filter((slug) => !builtIn.has(slug)))];
     if (!customSlugs.length) return new Map();
-    if (!plan.customRoles) throw new RuleViolationError({ message: RBAC_REFUSAL[actor.label] });
+    Membership.assertPlanAllowsRoles(actor, roles, builtInRoles, plan);
 
     const customRoles = await this.grantStore.findRolesBySlugs({ owner: roleOwnerOf(scope), slugs: customSlugs });
     if (customRoles.length !== customSlugs.length) {

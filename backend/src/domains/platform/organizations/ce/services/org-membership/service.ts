@@ -144,6 +144,11 @@ export class OrgMembershipService implements TOrgMembershipService {
       })
     );
 
+    // Legacy order: plan, then the role rules, then whether the group is a member.
+    const plan = await this.planFlags(actor.org.id, roles);
+    Membership.assertPlanAllowsRoles(ActorRef.group(groupId), roles, OrgMemberRules.builtInRoles, plan);
+    Membership.assertValidRoles(ActorRef.group(groupId), roles);
+
     const membership = await this.membershipService.getMember(orgScopeOf(actor), ActorRef.group(groupId));
     if (!membership) throw new RuleViolationError({ message: "Group doesn't have membership" });
 
@@ -151,7 +156,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       membershipId: membership.id,
       roles,
       builtInRoles: OrgMemberRules.builtInRoles,
-      plan: await this.planFlags(actor.org.id, roles)
+      plan
     });
     return { group: { id: group.id, name: group.name } };
   }

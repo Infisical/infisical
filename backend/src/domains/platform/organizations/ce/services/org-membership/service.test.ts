@@ -235,6 +235,23 @@ describe("OrgMembershipService.updateGroup", () => {
     await expect(result).rejects.toThrow(new RuleViolationError({ message: "Group doesn't have membership" }));
   });
 
+  test("should refuse only temporary roles before checking whether the group is linked", async () => {
+    // Setup
+    const { service, inSubOrg, group } = await arrangeAdmin();
+    const temporary = {
+      ...member("member"),
+      isTemporary: true,
+      temporaryRange: "1h",
+      temporaryAccessStartTime: new Date().toISOString()
+    };
+
+    // Action
+    const result = service.updateGroup({ actor: inSubOrg(), groupId: group.id, roles: [temporary] });
+
+    // Assert
+    await expect(result).rejects.toThrow("Group must have at least one permanent role");
+  });
+
   test("should refuse to change a group that holds more than the actor", async () => {
     // Setup
     const { service, inSubOrg, group, grant, seed, root, subOrg, licenseService, membershipOf } = await arrange();
