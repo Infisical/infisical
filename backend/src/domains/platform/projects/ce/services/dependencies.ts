@@ -1,10 +1,11 @@
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TProjects } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import type { ActorGrants, TGrantActor } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../models/project";
+import { TSoftDeleteChanges } from "../models/project-deletion";
 
 // Fires on every project access as it resolves (nested checks too) to feed the request's audit context, so the
 // domains never touch the request themselves.
@@ -21,6 +22,40 @@ export type TProjectStore = {
   // Changes with any row change and reads "missing" once it's gone, so a cached project gets replaced within the
   // cache's check interval.
   findVersion(projectId: string, options?: TReadOptions): Promise<string>;
+};
+
+export type TDeletedProjectView = {
+  id: string;
+  name: string;
+  type: string;
+  deleteAfter: Date;
+  softDeletedAt: Date;
+  deletedBy:
+    | {
+        type: "user";
+        id: string;
+        email: string | null;
+        username: string | null;
+        firstName: string | null;
+        lastName: string | null;
+      }
+    | { type: "identity"; id: string; name: string }
+    | null;
+};
+
+// A project's deletion state. Each write changes nothing and returns null when the project isn't in the state it
+// starts from, so concurrent writers can't both succeed.
+export type TProjectLifecycleStore = {
+  // Deleted projects too. Reads the primary unless told otherwise.
+  findIncludingDeleted(projectId: string, options?: TReadOptions): Promise<TProjects | null>;
+  // Still in their grace period, soonest to go first.
+  listDeleted(orgId: string, type?: string, options?: TReadOptions): Promise<TDeletedProjectView[]>;
+  // Only a live project.
+  softDelete(projectId: string, changes: TSoftDeleteChanges): Promise<TProjects | null>;
+  // Only a deleted project: ends its grace period and sets the slug.
+  expire(projectId: string, changes: { slug: string; now: Date }): Promise<TProjects | null>;
+  // Only a deleted project still in its grace period.
+  restore(projectId: string, now: Date): Promise<TProjects | null>;
 };
 
 export type TProjectCache = {
@@ -50,6 +85,7 @@ export type TProjectIdentityStore = {
 
 export type TProjectsStores = {
   projectStore: TProjectStore;
+  projectLifecycleStore: TProjectLifecycleStore;
   projectIdentityStore: TProjectIdentityStore;
   locks: TStoreLocks;
 };

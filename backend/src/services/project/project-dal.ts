@@ -135,61 +135,6 @@ export const projectDALFactory = (db: TDbClient) => {
   const findIncludingExpired: typeof projectOrm.find = ((filter, opts) =>
     projectOrm.find(filter, { ...(opts ?? {}), tx: opts?.tx ?? db })) as typeof projectOrm.find;
 
-  const softDeleteById = async (
-    id: string,
-    update: {
-      deleteAfter: Date;
-      softDeletedAt: Date;
-      deletedByActorType: string | null;
-      deletedByActorId: string | null;
-      slug: string;
-    },
-    tx?: Knex
-  ) => {
-    try {
-      const [doc] = await (tx || db)(TableName.Project)
-        .where({ id })
-        .whereNull("deleteAfter")
-        .update(update)
-        .returning("*");
-      return doc as TProjects | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Soft delete project" });
-    }
-  };
-
-  const expireSoftDeletedById = async (id: string, slug: string, tx?: Knex) => {
-    try {
-      const [doc] = await (tx || db)(TableName.Project)
-        .where({ id })
-        .whereNotNull("deleteAfter")
-        .update({ deleteAfter: new Date(), slug })
-        .returning("*");
-      return doc as TProjects | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Expire soft-deleted project" });
-    }
-  };
-
-  const restoreById = async (id: string, tx?: Knex) => {
-    try {
-      const [doc] = await (tx || db)(TableName.Project)
-        .where({ id })
-        .whereNotNull("deleteAfter")
-        .andWhere("deleteAfter", ">", new Date())
-        .update({
-          deleteAfter: null,
-          softDeletedAt: null,
-          deletedByActorType: null,
-          deletedByActorId: null
-        })
-        .returning("*");
-      return doc as TProjects | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Restore project" });
-    }
-  };
-
   const findExpiredForHardDelete = async (limit: number, tx?: Knex) => {
     try {
       const rows = await (tx || db.replicaNode())(TableName.Project)
@@ -1065,54 +1010,6 @@ export const projectDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findDeletedProjects = async (orgId: string, type?: ProjectType, tx?: Knex) => {
-    try {
-      type DeletedProjectRow = TDeletedByRow & {
-        id: string;
-        name: string;
-        type: string;
-        deleteAfter: Date;
-        softDeletedAt: Date;
-      };
-
-      const query = (tx || db.replicaNode())(TableName.Project)
-        .leftJoin(TableName.Users, `${TableName.Project}.deletedByActorId`, `${TableName.Users}.id`)
-        .leftJoin(TableName.Identity, `${TableName.Project}.deletedByActorId`, `${TableName.Identity}.id`)
-        .where(`${TableName.Project}.orgId`, orgId)
-        .where(`${TableName.Project}.deleteAfter`, ">", new Date())
-        .whereNotNull(`${TableName.Project}.softDeletedAt`)
-        .select(
-          `${TableName.Project}.id`,
-          `${TableName.Project}.name`,
-          `${TableName.Project}.type`,
-          `${TableName.Project}.deleteAfter`,
-          `${TableName.Project}.softDeletedAt`,
-          db.ref("id").withSchema(TableName.Users).as("deletedByUserId"),
-          db.ref("id").withSchema(TableName.Identity).as("deletedByIdentityId"),
-          db.ref("email").withSchema(TableName.Users).as("deletedByUserEmail"),
-          db.ref("username").withSchema(TableName.Users).as("deletedByUserUsername"),
-          db.ref("firstName").withSchema(TableName.Users).as("deletedByUserFirstName"),
-          db.ref("lastName").withSchema(TableName.Users).as("deletedByUserLastName"),
-          db.ref("name").withSchema(TableName.Identity).as("deletedByIdentityName")
-        )
-        .orderBy(`${TableName.Project}.deleteAfter`, "asc");
-      if (type) void query.where(`${TableName.Project}.type`, type);
-
-      const rows = (await query) as DeletedProjectRow[];
-
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        type: row.type,
-        deleteAfter: row.deleteAfter,
-        softDeletedAt: row.softDeletedAt,
-        deletedBy: toDeletedBy(row)
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find deleted projects" });
-    }
-  };
-
   // Other live projects this project shares folders of live environments with. A deleted environment's grants
   // are inactive and can't be revoked. Reads the primary so a grant made just before a delete is seen.
   const findProjectsSharedWith = async (projectId: string, tx?: Knex) => {
@@ -1138,9 +1035,6 @@ export const projectDALFactory = (db: TDbClient) => {
     find,
     findByIdIncludingExpired,
     findIncludingExpired,
-    softDeleteById,
-    expireSoftDeletedById,
-    restoreById,
     findExpiredForHardDelete,
     hardDeleteProjectSecretVersionsInBatches,
     hardDeleteProjectSecretReferencesInBatches,
@@ -1168,7 +1062,6 @@ export const projectDALFactory = (db: TDbClient) => {
     searchProjects,
     findProjectByEnvId,
     findProjectDeletedEnvironments,
-    findDeletedProjects,
     findProjectsSharedWith
   };
 };

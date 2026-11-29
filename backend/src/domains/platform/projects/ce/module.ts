@@ -8,9 +8,11 @@ import type { TOrgPermissionService } from "@app/domains/platform/organizations/
 
 import { ProjectCache } from "./data-access/project-cache";
 import { ProjectIdentityStore } from "./data-access/project-identity-store";
+import { ProjectLifecycleStore } from "./data-access/project-lifecycle-store";
 import { ProjectStore } from "./data-access/project-store";
 import { TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
+import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
   ProjectResourcePermissionService,
@@ -19,6 +21,7 @@ import {
 import { ProjectsService, TProjectsService } from "./services/projects/service";
 
 export * from "./models/project";
+export * from "./models/project-deletion";
 export * from "./models/project-access";
 export * from "./models/permissions/project-oauth-scopes";
 export * from "./models/project-permission";
@@ -37,9 +40,14 @@ export type {
   TProjectResourcePermissionService,
   TResourceRef
 } from "./services/project-resource-permission/service";
+export type {
+  TDeletedProject,
+  TProjectLifecycleService,
+  TProjectLifecycleTransaction
+} from "./services/project-lifecycle/service";
 export type { TProjectsTransaction } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
-export type { TProjectAccessListener, TProjectName } from "./services/dependencies";
+export type { TDeletedProjectView, TProjectAccessListener, TProjectName } from "./services/dependencies";
 
 export type TProjectsDeps = {
   db: TDbClient;
@@ -61,6 +69,8 @@ export class ProjectsModule {
   readonly projectPermissionService: TProjectPermissionService;
 
   readonly projectResourcePermissionService: TProjectResourcePermissionService;
+
+  readonly projectLifecycleService: TProjectLifecycleService;
 
   constructor({
     db,
@@ -90,14 +100,18 @@ export class ProjectsModule {
       orgPermissionService,
       actorGrantsService
     );
-    this.projectsService = new ProjectsService(
-      projectStore,
-      new ProjectIdentityStore(connection),
-      new TransactionRunner<TProjectsStores>(db, (trx, locks) => ({
-        projectStore: new ProjectStore(singleStoreConnection(trx)),
-        projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
-        locks
-      }))
+    const transactionRunner = new TransactionRunner<TProjectsStores>(db, (trx, locks) => ({
+      projectStore: new ProjectStore(singleStoreConnection(trx)),
+      projectLifecycleStore: new ProjectLifecycleStore(singleStoreConnection(trx)),
+      projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
+      locks
+    }));
+    this.projectsService = new ProjectsService(projectStore, new ProjectIdentityStore(connection), transactionRunner);
+    this.projectLifecycleService = new ProjectLifecycleService(
+      this.projectPermissionService,
+      orgPermissionService,
+      new ProjectLifecycleStore(connection),
+      transactionRunner
     );
   }
 }
