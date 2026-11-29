@@ -78,7 +78,7 @@ That list describes what the guide currently covers; it is **not** a test for wh
 
 **Default to no comments.** One earns its place only by explaining *why*: a non-obvious constraint, a workaround, an ordering dependency, or logic that looks wrong until you know the reason.
 
-Never write: narration restating the next line; section headers inside a function (`// --- validation ---`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; commented-out code.
+Never write: narration restating the next line; section headers inside a function (`// --- validation ---`, except `// Setup`, `// Action`, `// Assert` required by `tests/AGENTS.md` and `backend/src/domains/AGENTS.md`); change history (`// Added retry logic`, `// NEW`); references to plans, tickets, PRs, or reviewers; docstrings restating the signature; commented-out code.
 
 Before finishing, delete any comment you added that only says what the code says.
 
