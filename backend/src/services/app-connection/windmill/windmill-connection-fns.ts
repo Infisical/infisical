@@ -2,7 +2,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { WindmillConnectionMethod } from "./windmill-connection-enums";
@@ -12,6 +12,8 @@ export const getWindmillInstanceUrl = async (config: TWindmillConnectionConfig) 
   const instanceUrl = config.credentials.instanceUrl
     ? removeTrailingSlash(config.credentials.instanceUrl)
     : "https://app.windmill.dev";
+
+  await blockLocalAndPrivateIpAddresses(instanceUrl);
 
   return instanceUrl;
 };

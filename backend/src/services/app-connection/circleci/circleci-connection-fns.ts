@@ -1,7 +1,7 @@
 import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { CircleCIConnectionMethod } from "./circleci-connection-enums";
@@ -41,6 +41,7 @@ export const getCircleCIApiUrl = async (config: {
   }
 
   const baseUrl = `https://${hostname}`;
+  await blockLocalAndPrivateIpAddresses(baseUrl);
 
   const apiUrl = `${baseUrl}/api`;
 

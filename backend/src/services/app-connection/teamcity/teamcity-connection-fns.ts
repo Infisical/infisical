@@ -2,7 +2,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { TeamCityConnectionMethod } from "./teamcity-connection-enums";
@@ -14,6 +14,8 @@ import {
 
 export const getTeamCityInstanceUrl = async (config: TTeamCityConnectionConfig) => {
   const instanceUrl = removeTrailingSlash(config.credentials.instanceUrl);
+
+  await blockLocalAndPrivateIpAddresses(instanceUrl);
 
   return instanceUrl;
 };

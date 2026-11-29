@@ -11,7 +11,7 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { delay as delayMs } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { getOktaInstanceUrl } from "@app/services/app-connection/okta";
 
 import {
@@ -149,8 +149,9 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
       );
 
       return data.id === secretId;
-    } catch (_) {
-      return false;
+    } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) return false;
+      throw error;
     }
   };
 
@@ -273,6 +274,7 @@ export const oktaClientSecretRotationFactory: TRotationFactory<
     const apiURL = instanceUrl.replace("-admin", "");
 
     const tokenUrl = `${apiURL}/oauth2/default/v1/introspect`;
+    await blockLocalAndPrivateIpAddresses(tokenUrl);
     const basicAuth = Buffer.from(`${activeClientId}:${clientSecret}`).toString("base64");
 
     try {

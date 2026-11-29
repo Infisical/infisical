@@ -1,6 +1,6 @@
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { SalesforceConnectionMethod } from "./salesforce-connection-enums";
@@ -41,6 +41,7 @@ export const getSalesforceConnectionAccessToken = async (
 ): Promise<{ accessToken: string; instanceUrl: string }> => {
   const { instanceUrl, consumerKey, consumerSecret } = credentials;
   const normalizedInstanceUrl = normalizeInstanceUrl(instanceUrl);
+  await blockLocalAndPrivateIpAddresses(normalizedInstanceUrl);
 
   const { data } = await safeRequest.request<TSalesforceTokenResponse>({
     method: "POST",

@@ -4,7 +4,7 @@ import { AxiosRequestConfig, AxiosResponse, HttpStatusCode } from "axios";
 
 import { delay } from "@app/lib/delay";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 
 import { SupabaseConnectionMethod } from "./supabase-connection-constants";
 import { TSupabaseConnectionConfig, TSupabaseProject, TSupabaseSecret } from "./supabase-connection-types";
@@ -13,6 +13,8 @@ export const getSupabaseInstanceUrl = async (config: TSupabaseConnectionConfig) 
   const instanceUrl = config.credentials.instanceUrl
     ? removeTrailingSlash(config.credentials.instanceUrl)
     : "https://api.supabase.com";
+
+  await blockLocalAndPrivateIpAddresses(instanceUrl);
 
   return instanceUrl;
 };

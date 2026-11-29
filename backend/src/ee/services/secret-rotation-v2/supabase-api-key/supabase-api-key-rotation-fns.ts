@@ -9,7 +9,7 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import {
   getSupabaseAuthHeaders,
   getSupabaseInstanceUrl
@@ -154,6 +154,8 @@ export const supabaseApiKeyRotationFactory: TRotationFactory<
     const projectUrl = connection.credentials.instanceUrl
       ? await getSupabaseInstanceUrl(connectionConfig)
       : `https://${projectRef}.supabase.co`;
+
+    await blockLocalAndPrivateIpAddresses(projectUrl);
 
     try {
       await safeRequest.get(`${projectUrl}/auth/v1/settings`, {

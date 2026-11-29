@@ -2,7 +2,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 
 import { AppConnection } from "../app-connection-enums";
 import { OctopusDeployConnectionMethod } from "./octopus-deploy-connection-enums";
@@ -19,6 +19,8 @@ import {
 
 export const getOctopusDeployInstanceUrl = async (config: TOctopusDeployConnectionConfig) => {
   const instanceUrl = removeTrailingSlash(config.credentials.instanceUrl);
+
+  await blockLocalAndPrivateIpAddresses(instanceUrl);
 
   return instanceUrl;
 };

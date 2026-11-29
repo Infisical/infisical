@@ -3,7 +3,7 @@ import { AxiosError } from "axios";
 
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { safeRequest } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { DbtConnectionMethod } from "./dbt-connection-constants";
@@ -32,6 +32,7 @@ export const getDbtUrl = async (config: {
   }
 
   const baseUrl = `https://${hostname}`;
+  await blockLocalAndPrivateIpAddresses(baseUrl);
 
   return baseUrl;
 };
