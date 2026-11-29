@@ -54,6 +54,7 @@ export type {
   TAddMembersInput,
   TAddMembersResult,
   TChangeMembershipInput,
+  TChangeMembershipResult,
   TRemoveMembersInput,
   TRemoveMembersResult,
   TRetainRole,

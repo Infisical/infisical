@@ -13,12 +13,12 @@ import {
   TSamlConfigs
 } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   FOREIGN_SSO_SESSION_ERROR_NAME,
-  OrgPermission,
   OrgPermissionActions,
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
@@ -26,6 +26,7 @@ import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TActorContextService,
+  TOrgMembershipService,
   TOrgPermissionService,
   TSsoSessionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -69,11 +70,8 @@ import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { AuthModeJwtTokenPayload, SsoMfaTrust } from "../auth/auth-type";
 import { bootstrapCertManagerProject } from "../cert-manager-instance/cert-manager-project-bootstrap";
 import { TCertificatePolicyDALFactory } from "../certificate-policy/certificate-policy-dal";
-import { TIdentityMetadataDALFactory } from "../identity/identity-metadata-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { assertWillRetainOrgAdmin } from "../membership-user/membership-user-fns";
 import { TMembershipDALFactory } from "../membership/membership-dal";
-import { resolveMembershipRoleSlugs, roleNeedsPrivilegeBoundary, toBoundsTargets } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
@@ -107,6 +105,7 @@ import {
 } from "./org-types";
 
 type TOrgServiceFactoryDep = {
+  orgMembershipService: TOrgMembershipService;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
@@ -115,7 +114,6 @@ type TOrgServiceFactoryDep = {
   userDAL: TUserDALFactory;
   groupDAL: TGroupDALFactory;
   projectDAL: TProjectDALFactory;
-  identityMetadataDAL: Pick<TIdentityMetadataDALFactory, "delete" | "insertMany" | "transaction">;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipDAL: TMembershipDALFactory;
   projectMembershipDAL: Pick<
@@ -153,6 +151,7 @@ type TOrgServiceFactoryDep = {
 export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
 
 export const orgServiceFactory = ({
+  orgMembershipService,
   userAliasDAL,
   orgDAL,
   orgDeletionService,
@@ -174,7 +173,6 @@ export const orgServiceFactory = ({
   samlConfigDAL,
   oidcConfigDAL,
   ldapConfigDAL,
-  identityMetadataDAL,
   loginService,
   membershipRoleDAL,
   membershipUserDAL,
@@ -944,128 +942,24 @@ export const orgServiceFactory = ({
     membershipId,
     metadata
   }: TUpdateOrgMembershipDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionMemberActions.Edit, subject: OrgPermissionSubjects.Member });
-
-    const foundMembership = await membershipUserDAL.findOne({
-      id: membershipId,
-      scope: AccessScope.Organization,
-      scopeOrgId: actor.org.id
-    });
-    if (!foundMembership?.actorUserId)
-      throw new NotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
-    if (foundMembership.scopeOrgId !== orgId)
-      throw new UnauthorizedError({ message: "Updated org member doesn't belong to the organization" });
-    if (actor.principal.type === ActorType.USER && foundMembership.actorUserId === actor.principal.id)
-      throw new UnauthorizedError({ message: "Cannot update own organization membership" });
-
-    const targetOps: { opAction: OrgPermissionMemberActions; baseMessage: string }[] = [];
-    if (role !== undefined || metadata !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.GrantPrivileges,
-        baseMessage: "Failed to change the roles or attributes of this org member"
-      });
-    if (isActive !== undefined)
-      targetOps.push({
-        opAction: OrgPermissionMemberActions.Edit,
-        baseMessage: "Failed to change the activation status of this org member"
-      });
-
-    if (targetOps.length) {
-      const targetRoles = resolveMembershipRoleSlugs(await membershipRoleDAL.findRolesByMembershipIds([membershipId]));
-      const targetPermissions = toBoundsTargets(
-        await orgPermissionService.getOrgPermissionByRoles({ orgId, roles: targetRoles, ignoreUnresolvedRoles: true })
-      );
-
-      for (const { opAction, baseMessage } of targetOps) {
-        permission.assertBounds({
-          actions: opAction,
-          subject: OrgPermissionSubjects.Member,
-          targets: targetPermissions,
-          message: baseMessage
-        });
+    const change = await orgMembershipService.authorizeUserUpdate({
+      actor,
+      orgId,
+      membershipId,
+      role,
+      isActive,
+      metadata,
+      assertTarget: ({ userId }) => {
+        if (actor.principal.type === ActorType.USER && userId === actor.principal.id)
+          throw new UnauthorizedError({ message: "Cannot update own organization membership" });
       }
-    }
-
-    const isCustomRole = !Object.values(OrgMembershipRole).includes(role as OrgMembershipRole);
-    let userRole = role;
-    let userRoleId: string | null = null;
-    if (role && isCustomRole) {
-      const customRole = await roleDAL.findOne({ slug: role, orgId });
-      if (!customRole) throw new BadRequestError({ name: "UpdateMembership", message: "Organization role not found" });
-
-      const plan = await licenseService.getPlan(orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message: "Failed to assign custom role due to RBAC restriction. Upgrade plan to assign custom role to member."
-        });
-
-      userRole = OrgMembershipRole.Custom;
-      userRoleId = customRole.id;
-    }
-
-    if (role && roleNeedsPrivilegeBoundary(role)) {
-      const permissionRoles = toBoundsTargets(
-        await orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] })
-      );
-      permission.assertBounds({
-        actions: OrgPermissionMemberActions.GrantPrivileges,
-        subject: OrgPermissionSubjects.Member,
-        targets: permissionRoles,
-        message: "Failed to assign the requested role to an org member"
-      });
-    }
-
-    const updatesToActiveAdmin = role === OrgMembershipRole.Admin && isActive !== false;
-    const noRoleOrActivationChange = role === undefined && (isActive === undefined || isActive === true);
+    });
 
     let sendPamCancellations = () => {};
 
     const membership = await orgDAL.transaction(async (tx) => {
-      if (!updatesToActiveAdmin && !noRoleOrActivationChange) {
-        await assertWillRetainOrgAdmin({
-          scopeOrgId: orgId,
-          excludeMembershipIds: [membershipId],
-          dal: membershipUserDAL,
-          tx
-        });
-      }
-
-      // this is because if isActive is undefined then this would fail due to knexjs error
-      const [updatedOrgMembership] =
-        typeof isActive === "undefined"
-          ? [foundMembership]
-          : await orgDAL.updateMembership(
-              { id: membershipId, scopeOrgId: orgId, scope: AccessScope.Organization },
-              { isActive },
-              tx
-            );
-      if (userRole) {
-        await membershipRoleDAL.delete({ membershipId }, tx);
-        await membershipRoleDAL.create(
-          {
-            membershipId,
-            role: userRole,
-            customRoleId: userRoleId
-          },
-          tx
-        );
-      }
-
-      if (metadata) {
-        await identityMetadataDAL.delete({ userId: updatedOrgMembership.actorUserId, orgId }, tx);
-        if (metadata.length) {
-          await identityMetadataDAL.insertMany(
-            metadata.map(({ key, value }) => ({
-              userId: updatedOrgMembership.actorUserId as string,
-              orgId,
-              key,
-              value
-            })),
-            tx
-          );
-        }
-      }
+      const { membership: updated } = await orgMembershipService.within(sealKnexTransaction(tx)).applyChange(change);
+      const { roles: _roles, ...updatedOrgMembership } = updated;
 
       if (isActive === false && updatedOrgMembership.actorUserId) {
         const childOrgs = await orgDAL.find({ rootOrgId: orgId }, { tx });
@@ -1353,45 +1247,8 @@ export const orgServiceFactory = ({
     return membership;
   };
 
-  const $assertMembershipRemovalBoundary = async ({
-    membershipIds,
-    orgId,
-    permission
-  }: {
-    membershipIds: string[];
-    orgId: string;
-    permission: OrgPermission;
-  }) => {
-    const targetRoles = resolveMembershipRoleSlugs(await membershipRoleDAL.findRolesByMembershipIds(membershipIds));
-    const targetPermissions = toBoundsTargets(
-      await orgPermissionService.getOrgPermissionByRoles({ orgId, roles: targetRoles, ignoreUnresolvedRoles: true })
-    );
-
-    permission.assertBounds({
-      actions: OrgPermissionMemberActions.Delete,
-      subject: OrgPermissionSubjects.Member,
-      targets: targetPermissions,
-      message: "Failed to remove this member from the organization"
-    });
-  };
-
   const deleteOrgMembership = async ({ orgId, actor, membershipId }: TDeleteOrgMembershipDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionMemberActions.Delete, subject: OrgPermissionSubjects.Member });
-
-    const membershipToDelete = await membershipUserDAL.findOne({
-      id: membershipId,
-      scope: AccessScope.Organization,
-      scopeOrgId: orgId
-    });
-    if (!membershipToDelete?.actorUserId)
-      throw new NotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
-
-    await $assertMembershipRemovalBoundary({
-      membershipIds: [membershipId],
-      orgId,
-      permission
-    });
+    await orgMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds: [membershipId] });
 
     const [deletedMembership] = await deleteOrgMembershipsFn({
       orgMembershipIds: [membershipId],
@@ -1412,27 +1269,7 @@ export const orgServiceFactory = ({
   };
 
   const bulkDeleteOrgMemberships = async ({ orgId, actor, membershipIds }: TDeleteOrgMembershipsDTO) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor, orgId });
-    permission.assert({ action: OrgPermissionMemberActions.Delete, subject: OrgPermissionSubjects.Member });
-
-    const membershipsToDelete = await membershipUserDAL.find({
-      scope: AccessScope.Organization,
-      scopeOrgId: orgId,
-      $in: { id: membershipIds },
-      $notNull: ["actorUserId"]
-    });
-    const foundMembershipIds = new Set(membershipsToDelete.map((el) => el.id));
-    const missingMembershipIds = membershipIds.filter((id) => !foundMembershipIds.has(id));
-    if (missingMembershipIds.length)
-      throw new NotFoundError({
-        message: `Organization membership with ID '${missingMembershipIds.join("', '")}' not found`
-      });
-
-    await $assertMembershipRemovalBoundary({
-      membershipIds,
-      orgId,
-      permission
-    });
+    await orgMembershipService.authorizeUserRemoval({ actor, orgId, membershipIds });
 
     const deletedMemberships = await deleteOrgMembershipsFn({
       orgMembershipIds: membershipIds,

@@ -39,6 +39,8 @@ export type TChangeMembershipInput = {
   mustRetainRole?: TRetainRole;
 };
 
+export type TChangeMembershipResult = { wasActive: boolean; membership: Membership };
+
 export type TRemoveMembersInput = {
   scope: TMembershipScope;
   mustRetainRole?: TRetainRole;
@@ -149,12 +151,20 @@ export const addMembers = async (
   return { added, alreadyMembers };
 };
 
+// Locks the row first (after the last-admin lock when a role must stay held, the order every writer takes), so the
+// state it reports and changes is the committed one, not what a caller read before.
 export const changeMembership = async (
   stores: TAccessControlStores,
   { membershipId, roles, isActive, accept, mustRetainRole }: TChangeMembershipInput
-): Promise<void> => {
-  const membership = await stores.membershipStore.findById(membershipId);
+): Promise<TChangeMembershipResult> => {
+  if (mustRetainRole) {
+    const { scope } = mustRetainRole;
+    await stores.accessControlLocks.lastAdmin(scope.scope, scope.scope === "org" ? scope.orgId : scope.projectId);
+  }
+  const [present] = await stores.membershipStore.lockByIds([membershipId]);
+  const membership = present ? await stores.membershipStore.findById(membershipId) : null;
   if (!membership) throw new EntityNotFoundError({ message: `Membership with ID '${membershipId}' not found` });
+  const wasActive = membership.isActive;
 
   if (roles) membership.changeRoles(roles.roles, roles.customRoleIds);
   if (isActive === true) membership.activate();
@@ -165,6 +175,7 @@ export const changeMembership = async (
     await assertWillRetainRole(stores, mustRetainRole, [membership.id]);
   }
   await stores.membershipStore.save(membership);
+  return { wasActive, membership };
 };
 
 const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventInput[] => {

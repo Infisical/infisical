@@ -14,6 +14,7 @@ import {
   TAddMembersInput,
   TAddMembersResult,
   TChangeMembershipInput,
+  TChangeMembershipResult,
   TRemoveMembersInput,
   TRemoveMembersResult
 } from "./membership-writes";
@@ -47,7 +48,8 @@ export type TMembershipService = {
   // before a transaction that writes through within(tx).
   resolveRoles(input: TResolveMembershipRolesInput): Promise<TCustomRoleIds>;
   addMembers(input: TAddMembersRequest): Promise<TAddMembersResult>;
-  changeMembership(input: TChangeMembershipRequest): Promise<void>;
+  changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
+  getMemberById(membershipId: string): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   getMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
   listMembers(scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }): Promise<Membership[]>;
@@ -104,7 +106,12 @@ export class MembershipService implements TMembershipService {
     return this.transactionRunner.run(({ stores }) => addMembers(stores, { ...input, customRoleIds }));
   }
 
-  async changeMembership({ roles, builtInRoles = [], plan, ...input }: TChangeMembershipRequest): Promise<void> {
+  async changeMembership({
+    roles,
+    builtInRoles = [],
+    plan,
+    ...input
+  }: TChangeMembershipRequest): Promise<TChangeMembershipResult> {
     let resolved: TChangeMembershipInput["roles"];
     if (roles) {
       const membership = await this.membershipStore.findById(input.membershipId);
@@ -120,7 +127,11 @@ export class MembershipService implements TMembershipService {
       });
       resolved = { roles, customRoleIds };
     }
-    await this.transactionRunner.run(({ stores }) => changeMembership(stores, { ...input, roles: resolved }));
+    return this.transactionRunner.run(({ stores }) => changeMembership(stores, { ...input, roles: resolved }));
+  }
+
+  getMemberById(membershipId: string): Promise<Membership | null> {
+    return this.membershipStore.findById(membershipId);
   }
 
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult> {

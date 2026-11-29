@@ -4,7 +4,7 @@ import { AccessScope, ProjectMembershipRole, TemporaryPermissionMode, TMembershi
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -46,6 +46,7 @@ import { newProjectMembershipIdentityFactory } from "./project/project-membershi
 
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
+  orgMembershipService: TOrgMembershipService;
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
   roleDAL: Pick<TRoleDALFactory, "find">;
@@ -76,6 +77,7 @@ export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIden
 
 export const membershipIdentityServiceFactory = ({
   membershipService,
+  orgMembershipService,
   membershipIdentityDAL,
   roleDAL,
   membershipRoleDAL,
@@ -111,7 +113,87 @@ export const membershipIdentityServiceFactory = ({
     })
   };
 
+  const $findIdentity = (identityId: string) =>
+    requestMemoize(requestMemoKeys.identityFindById(identityId), () => identityDAL.findById(identityId));
+
+  const $assertNotProjectScoped = async (identityId: string) => {
+    const identityDetails = await $findIdentity(identityId);
+    if (identityDetails.projectId) {
+      throw new BadRequestError({ message: "Failed to create organization membership for a project scoped identity" });
+    }
+  };
+
+  // The org decides who may add the identity and what it may hold; the identity checks and the revocation markers
+  // stay here, the markers in the same transaction as the membership.
+  const $createOrgMembership = async (dto: TCreateMembershipIdentityDTO) => {
+    const { identityId } = dto.data;
+    const addition = await orgMembershipService.authorizeIdentityAdd({
+      actor: dto.actor,
+      identityId,
+      roles: dto.data.roles,
+      assertIdentity: async () => {
+        const identityDetails = await $findIdentity(identityId);
+        if (identityDetails.orgId !== dto.actor.org.rootOrgId) {
+          throw new BadRequestError({ message: "Only identities from parent organization can be invited" });
+        }
+        await $assertNotProjectScoped(identityId);
+      }
+    });
+
+    const membership = await membershipIdentityDAL.transaction(async (tx) => {
+      await orgMembershipService.within(sealKnexTransaction(tx)).addMember(addition);
+      // Re-adding an identity that was previously removed must lift the org-scoped
+      // token revocation, atomically with the membership insert.
+      await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
+        identityId,
+        orgId: addition.orgId,
+        tx
+      });
+      return membershipIdentityDAL.findOne(
+        { scope: AccessScope.Organization, scopeOrgId: addition.orgId, actorIdentityId: identityId },
+        tx
+      );
+    });
+
+    // Post-commit, so cached membership denies re-check against the restored state.
+    await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+    return { membership };
+  };
+
+  const $updateOrgMembership = async (dto: TUpdateMembershipIdentityDTO) => {
+    const { identityId } = dto.selector;
+    const change = await orgMembershipService.authorizeIdentityUpdate({
+      actor: dto.actor,
+      identityId,
+      roles: dto.data.roles,
+      isActive: dto.data.isActive,
+      assertIdentity: () => $assertNotProjectScoped(identityId)
+    });
+
+    let shouldRevokeOrgTokens = false;
+    let shouldRestoreOrgTokens = false;
+    const membershipDoc = await membershipIdentityDAL.transaction(async (tx) => {
+      const { wasActive, membership } = await orgMembershipService.within(sealKnexTransaction(tx)).applyChange(change);
+      shouldRevokeOrgTokens = dto.data.isActive === false && wasActive !== false;
+      shouldRestoreOrgTokens = dto.data.isActive === true && wasActive === false;
+
+      if (shouldRevokeOrgTokens) {
+        await identityAccessTokenService.insertOrgMembershipRevocationMarker({ identityId, orgId: change.orgId, tx });
+      }
+      if (shouldRestoreOrgTokens) {
+        await identityAccessTokenService.removeOrgMembershipRevocationMarkers({ identityId, orgId: change.orgId, tx });
+      }
+      return membership;
+    });
+
+    if (shouldRevokeOrgTokens || shouldRestoreOrgTokens) {
+      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+    }
+    return { membership: membershipDoc };
+  };
+
   const createMembership = async (dto: TCreateMembershipIdentityDTO) => {
+    if (dto.scopeData.scope === AccessScope.Organization) return $createOrgMembership(dto);
     const { scopeData, data } = dto;
     const factory = scopeFactory[scopeData.scope];
 
@@ -227,24 +309,8 @@ export const membershipIdentityServiceFactory = ({
         }
       });
       await membershipRoleDAL.insertMany(roleDocs, tx);
-
-      // Re-adding an identity that was previously removed must lift the org-scoped
-      // token revocation, atomically with the membership insert.
-      if (scopeData.scope === AccessScope.Organization) {
-        await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
-          identityId: dto.data.identityId,
-          orgId: scopeData.orgId,
-          tx
-        });
-      }
-
       return doc;
     });
-
-    if (scopeData.scope === AccessScope.Organization) {
-      // Post-commit, so cached membership denies re-check against the restored state.
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.data.identityId });
-    }
 
     // Adding an identity to a project changes the secret-manager and PAM identity meters (a direct member).
     if (scopeData.scope === AccessScope.Project) {
@@ -256,6 +322,7 @@ export const membershipIdentityServiceFactory = ({
   };
 
   const updateMembership = async (dto: TUpdateMembershipIdentityDTO) => {
+    if (dto.scopeData.scope === AccessScope.Organization) return $updateOrgMembership(dto);
     const { scopeData, data } = dto;
     const factory = scopeFactory[scopeData.scope];
 
@@ -325,9 +392,6 @@ export const membershipIdentityServiceFactory = ({
 
     const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
 
-    let shouldRevokeOrgTokens = false;
-    let shouldRestoreOrgTokens = false;
-
     const membershipDoc = await membershipIdentityDAL.transaction(async (tx) => {
       // The project advisory lock before the row lock, the order every other caller takes: a product-route
       // change holding the advisory lock needs KEY SHARE on this row, so the reverse order deadlocks.
@@ -345,10 +409,6 @@ export const membershipIdentityServiceFactory = ({
       if (!currentMembership) {
         throw new BadRequestError({ message: "Identity doesn't have membership" });
       }
-      shouldRevokeOrgTokens =
-        scopeData.scope === AccessScope.Organization && data.isActive === false && currentMembership.isActive !== false;
-      shouldRestoreOrgTokens =
-        scopeData.scope === AccessScope.Organization && data.isActive === true && currentMembership.isActive === false;
 
       const doc =
         typeof data.isActive === "undefined"
@@ -397,29 +457,8 @@ export const membershipIdentityServiceFactory = ({
         tx
       );
       const insertedRoleDocs = await membershipRoleDAL.insertMany(roleDocs, tx);
-
-      if (shouldRevokeOrgTokens) {
-        await identityAccessTokenService.insertOrgMembershipRevocationMarker({
-          identityId: dto.selector.identityId,
-          orgId: scopeData.orgId,
-          tx
-        });
-      }
-
-      if (shouldRestoreOrgTokens) {
-        await identityAccessTokenService.removeOrgMembershipRevocationMarkers({
-          identityId: dto.selector.identityId,
-          orgId: scopeData.orgId,
-          tx
-        });
-      }
-
       return { ...doc, roles: insertedRoleDocs };
     });
-
-    if (shouldRevokeOrgTokens || shouldRestoreOrgTokens) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId: dto.selector.identityId });
-    }
 
     return { membership: membershipDoc };
   };
@@ -467,16 +506,32 @@ export const membershipIdentityServiceFactory = ({
 
   // On org removal the identity's project rows in the org are revoked here; the event only lets the reconcile
   // consumer confirm nothing's left.
-  const deleteMembership = async (dto: TDeleteMembershipIdentityDTO, externalTx?: Knex) => {
-    const { scopeData } = dto;
-    const factory = scopeFactory[scopeData.scope];
+  const $authorizeOrgRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
+    const { identityId } = dto.selector;
+    const { membershipId } = await orgMembershipService.authorizeIdentityRemoval({
+      actor: dto.actor,
+      identityId,
+      assertIdentity: async () => {
+        const identityDetails = await $findIdentity(identityId);
+        if (identityDetails.orgId !== dto.actor.org.rootOrgId) {
+          throw new BadRequestError({ message: "Only identities from parent organization can do this operation" });
+        }
+        if (identityDetails.orgId === dto.actor.org.id) {
+          throw new BadRequestError({ message: "Identity cannot exist as orphan" });
+        }
+        await $assertNotProjectScoped(identityId);
+      }
+    });
+    return membershipIdentityDAL.findById(membershipId);
+  };
 
+  const $authorizeProjectRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
+    const factory = scopeFactory[dto.scopeData.scope];
     await factory.onDeleteMembershipIdentityGuard(dto);
 
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
     const existingMembership = await membershipIdentityDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
+      scope: dto.scopeData.scope,
+      ...factory.getScopeDatabaseFields(dto.scopeData),
       actorIdentityId: dto.selector.identityId
     });
     if (!existingMembership)
@@ -488,6 +543,15 @@ export const membershipIdentityServiceFactory = ({
       throw new BadRequestError({
         message: "You can't delete your own membership"
       });
+    return existingMembership;
+  };
+
+  const deleteMembership = async (dto: TDeleteMembershipIdentityDTO, externalTx?: Knex) => {
+    const { scopeData } = dto;
+    const existingMembership =
+      scopeData.scope === AccessScope.Organization
+        ? await $authorizeOrgRemoval(dto)
+        : await $authorizeProjectRemoval(dto);
 
     let revoked: TRevokedProjectAccess[] = [];
 

@@ -25,6 +25,8 @@ export class FakeMembershipService implements TMembershipService {
   removeMembers = (input: TRemoveMembersInput): Promise<TRemoveMembersResult> =>
     this.access.membershipService.removeMembers(input);
 
+  getMemberById = (membershipId: string) => this.access.membershipService.getMemberById(membershipId);
+
   getMember = (scope: TMembershipScope, actor: ActorRef): Promise<Membership | null> =>
     this.access.membershipService.getMember(scope, actor);
 

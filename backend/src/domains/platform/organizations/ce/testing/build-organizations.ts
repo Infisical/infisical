@@ -42,7 +42,8 @@ export const buildOrganizations = ({
           actorContextService,
           licenseService,
           membershipService,
-          groupService
+          groupService,
+          roleService
         )
       : undefined;
   return { organizationStore, orgPermissionService, ssoSessionService, actorContextService, orgMembershipService };

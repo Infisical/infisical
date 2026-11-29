@@ -1,6 +1,7 @@
 import { AccessScope, OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction } from "@app/domains/lib/transactions";
 import {
   ActorRef,
   Membership,
@@ -10,10 +11,13 @@ import {
   TGroupMembershipView,
   TGroupService,
   TMembershipPlanFlags,
+  TMembershipRecord,
   TMembershipService,
-  TRoleInput
+  TRoleInput,
+  TRoleService
 } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { OrgMemberKind, OrgMemberRules } from "../../models/org-member-rules";
 import { OrgPermissionSubjects, OrgPermissionSubOrgActions } from "../../models/permissions/org-permission-set";
@@ -30,6 +34,62 @@ export type TGetOrgGroupInput = { actor: TActorContext; groupId: string };
 
 export type TListOrgGroupsInput = { actor: TActorContext; filter: TGroupMembershipFilter };
 
+// A check only the actor's owner can make (an identity's org, a caller updating itself), run at the point legacy ran
+// it, so refusals keep their order. Whatever it throws reaches the caller unchanged.
+type TActorCheck = () => void | Promise<void>;
+
+export type TAuthorizeUserUpdateInput = {
+  actor: TActorContext;
+  orgId: string;
+  membershipId: string;
+  role?: string;
+  isActive?: boolean;
+  metadata?: { key: string; value: string }[];
+  // Runs once the membership is found, before any boundary check.
+  assertTarget?: (target: { userId: string }) => void | Promise<void>;
+};
+
+// An authorized change to an org member, applied in the caller's transaction (OrgMembershipTransaction).
+export type TOrgMemberChange = {
+  orgId: string;
+  membershipId: string;
+  actor: ActorRef;
+  roles?: { roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };
+  isActive?: boolean;
+  attributes?: { key: string; value: string }[];
+  mustRetainAdmin: boolean;
+};
+
+export type TAuthorizeUserRemovalInput = { actor: TActorContext; orgId: string; membershipIds: string[] };
+
+export type TAuthorizeIdentityAddInput = {
+  actor: TActorContext;
+  identityId: string;
+  roles: TRoleInput[];
+  assertIdentity: TActorCheck;
+};
+
+export type TOrgMemberAddition = {
+  orgId: string;
+  actor: ActorRef;
+  roles: TRoleInput[];
+  customRoleIds: ReadonlyMap<string, string>;
+};
+
+export type TAuthorizeIdentityUpdateInput = {
+  actor: TActorContext;
+  identityId: string;
+  roles: TRoleInput[];
+  isActive?: boolean;
+  assertIdentity: TActorCheck;
+};
+
+export type TAuthorizeIdentityRemovalInput = {
+  actor: TActorContext;
+  identityId: string;
+  assertIdentity: TActorCheck;
+};
+
 // Org membership management for every kind of member: who may change it (the org's permission for that kind), the
 // privilege boundary, and the org's rules. Access Control stores the rows. Groups first; users and identities move here
 // when User Accounts and Machine Identities hand it their actors.
@@ -39,6 +99,22 @@ export type TOrgMembershipService = {
   updateGroup(input: TUpdateOrgGroupInput): Promise<{ group: TOrgGroupMember }>;
   getGroup(input: TGetOrgGroupInput): Promise<TGroupMembershipView>;
   listGroups(input: TListOrgGroupsInput): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
+  // Users and identities: the org decides who may change them and what the change may grant; the caller, which still
+  // owns the transaction (PAM sessions, token revocation markers), applies it through within(tx).
+  authorizeUserUpdate(input: TAuthorizeUserUpdateInput): Promise<TOrgMemberChange>;
+  authorizeUserRemoval(input: TAuthorizeUserRemovalInput): Promise<void>;
+  authorizeIdentityAdd(input: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition>;
+  authorizeIdentityUpdate(input: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange>;
+  // Returns the identity's membership id.
+  authorizeIdentityRemoval(input: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }>;
+  within(tx: TTransaction): TOrgMembershipTransaction;
+};
+
+export type TOrgMembershipTransaction = {
+  // Refuses an identity that is already a member.
+  addMember(addition: TOrgMemberAddition): Promise<void>;
+  // Returns whether the membership was active before the change, read under its row lock, and the membership after it.
+  applyChange(change: TOrgMemberChange): Promise<{ wasActive: boolean; membership: TMembershipRecord }>;
 };
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
@@ -59,13 +135,25 @@ const heldRoleSlugs = (roles: TGroupMembershipRoleView[]) => [
   )
 ];
 
+const heldSlugsOf = (membership: Membership) => [
+  ...new Set(
+    OrgMemberRules.rolesNeedingBounds(
+      membership.activeRoles().map((assignment) => ({ role: assignment.effectiveSlug }))
+    ).map((role) => role.role)
+  )
+];
+
+const membershipNotFound = (membershipId: string) =>
+  new EntityNotFoundError({ message: `Organization membership with ID '${membershipId}' not found` });
+
 export class OrgMembershipService implements TOrgMembershipService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly actorContextService: TActorContextService,
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
-    private readonly groupService: TGroupService
+    private readonly groupService: TGroupService,
+    private readonly roleService: TRoleService
   ) {}
 
   async addGroup({ actor, groupId, roles }: TAddOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
@@ -171,6 +259,285 @@ export class OrgMembershipService implements TOrgMembershipService {
   async listGroups({ actor, filter }: TListOrgGroupsInput) {
     await this.assertCanRead(actor);
     return this.groupService.listGroupMemberships(orgScopeOf(actor), filter);
+  }
+
+  async authorizeUserUpdate({
+    actor,
+    orgId,
+    membershipId,
+    role,
+    isActive,
+    metadata,
+    assertTarget
+  }: TAuthorizeUserUpdateInput): Promise<TOrgMemberChange> {
+    const { subject, edit, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.User);
+    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
+    permission.assert({ action: edit, subject });
+
+    const membership = await this.membershipService.getMemberById(membershipId);
+    if (
+      !membership ||
+      membership.actorRef.type !== ActorType.USER ||
+      !membership.isInScope({ scope: AccessScope.Organization, orgId: actor.org.id })
+    ) {
+      throw membershipNotFound(membershipId);
+    }
+    await assertTarget?.({ userId: membership.actorRef.id });
+
+    const targetOps: { action: typeof edit; message: string }[] = [];
+    if (role !== undefined || metadata !== undefined) {
+      targetOps.push({
+        action: grantPrivileges,
+        message: "Failed to change the roles or attributes of this org member"
+      });
+    }
+    if (isActive !== undefined) {
+      targetOps.push({ action: edit, message: "Failed to change the activation status of this org member" });
+    }
+    if (targetOps.length) {
+      const held = toBoundsTargets(
+        await this.orgPermissionService.getOrgPermissionByRoles({
+          orgId,
+          roles: heldSlugsOf(membership),
+          ignoreUnresolvedRoles: true
+        })
+      );
+      targetOps.forEach(({ action, message }) =>
+        permission.assertBounds({ actions: action, subject, targets: held, message })
+      );
+    }
+
+    let customRoleIds: ReadonlyMap<string, string> = new Map();
+    if (role && !OrgMemberRules.isBuiltInRole(role)) {
+      const [resolved] = await this.roleService.resolveRoles({
+        owner: { orgId },
+        slugs: [role],
+        builtInSlugs: OrgMemberRules.builtInRoles,
+        ignoreUnresolvedRoles: true
+      });
+      if (!resolved?.role)
+        throw new RuleViolationError({ name: "UpdateMembership", message: "Organization role not found" });
+      const plan = await this.licenseService.getPlan(orgId);
+      if (!plan.has(PlanFeature.Rbac)) {
+        throw new RuleViolationError({
+          message: "Failed to assign custom role due to RBAC restriction. Upgrade plan to assign custom role to member."
+        });
+      }
+      customRoleIds = new Map([[role, resolved.role.id]]);
+    }
+
+    if (role && OrgMemberRules.rolesNeedingBounds([{ role }]).length) {
+      const requested = toBoundsTargets(
+        await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] })
+      );
+      permission.assertBounds({
+        actions: grantPrivileges,
+        subject,
+        targets: requested,
+        message: "Failed to assign the requested role to an org member"
+      });
+    }
+
+    const keepsActiveAdmin = role === OrgMemberRules.mustRetainRole.role && isActive !== false;
+    const changesNoRoleOrActivation = role === undefined && (isActive === undefined || isActive === true);
+    return {
+      orgId,
+      membershipId,
+      actor: membership.actorRef,
+      roles: role ? { roles: [{ role, isTemporary: false }], customRoleIds } : undefined,
+      isActive,
+      attributes: metadata,
+      mustRetainAdmin: !keepsActiveAdmin && !changesNoRoleOrActivation
+    };
+  }
+
+  async authorizeUserRemoval({ actor, orgId, membershipIds }: TAuthorizeUserRemovalInput): Promise<void> {
+    const { subject, delete: remove } = OrgMemberRules.permissionsFor(OrgMemberKind.User);
+    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
+    permission.assert({ action: remove, subject });
+
+    const found = (
+      await this.membershipService.listMembers(
+        { scope: AccessScope.Organization, orgId },
+        { actorType: ActorType.USER }
+      )
+    ).filter((membership) => membershipIds.includes(membership.id));
+    const foundIds = new Set(found.map((membership) => membership.id));
+    const missing = membershipIds.filter((id) => !foundIds.has(id));
+    if (missing.length) throw membershipNotFound(missing.join("', '"));
+
+    const held = toBoundsTargets(
+      await this.orgPermissionService.getOrgPermissionByRoles({
+        orgId,
+        roles: [...new Set(found.flatMap(heldSlugsOf))],
+        ignoreUnresolvedRoles: true
+      })
+    );
+    permission.assertBounds({
+      actions: remove,
+      subject,
+      targets: held,
+      message: "Failed to remove this member from the organization"
+    });
+  }
+
+  async authorizeIdentityAdd({
+    actor,
+    identityId,
+    roles,
+    assertIdentity
+  }: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition> {
+    const identity = ActorRef.identity(identityId);
+    Membership.assertValidRoles(identity, roles);
+
+    const { subject, create, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      scope: OrganizationActionScope.ChildOrganization
+    });
+    permission.assert({ action: create, subject });
+    await assertIdentity();
+    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+    });
+    requested.forEach(({ permission: target }) =>
+      permission.assertBounds({
+        actions: grantPrivileges,
+        subject,
+        targets: [{ permission: target }],
+        message: "Failed to update identity org membership"
+      })
+    );
+
+    const customRoleIds = await this.membershipService.resolveRoles({
+      scope: orgScopeOf(actor),
+      actor: identity,
+      roles,
+      builtInRoles: OrgMemberRules.builtInRoles,
+      plan: await this.planFlags(actor.org.id, roles)
+    });
+    return { orgId: actor.org.id, actor: identity, roles, customRoleIds };
+  }
+
+  async authorizeIdentityUpdate({
+    actor,
+    identityId,
+    roles,
+    isActive,
+    assertIdentity
+  }: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange> {
+    const identity = ActorRef.identity(identityId);
+    const { subject, edit, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const permission = await this.orgPermissionService.getOrgPermission({ actor });
+    permission.assert({ action: edit, subject });
+
+    const requested = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+    });
+    const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
+    const held = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: current ? heldSlugsOf(current) : [],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertBounds({
+      actions: grantPrivileges,
+      subject,
+      targets: toBoundsTargets(held),
+      message: "Failed to change the roles of a more privileged identity"
+    });
+    requested.forEach(({ permission: target }) =>
+      permission.assertBounds({
+        actions: grantPrivileges,
+        subject,
+        targets: [{ permission: target }],
+        message: "Failed to update identity org membership"
+      })
+    );
+    await assertIdentity();
+
+    // Legacy order: plan, then the role rules, then whether the identity is a member.
+    const plan = await this.planFlags(actor.org.id, roles);
+    Membership.assertPlanAllowsRoles(identity, roles, OrgMemberRules.builtInRoles, plan);
+    Membership.assertValidRoles(identity, roles);
+    if (!current) throw new RuleViolationError({ message: "Identity doesn't have membership" });
+
+    const customRoleIds = await this.membershipService.resolveRoles({
+      scope: orgScopeOf(actor),
+      actor: identity,
+      roles,
+      builtInRoles: OrgMemberRules.builtInRoles,
+      plan
+    });
+    return {
+      orgId: actor.org.id,
+      membershipId: current.id,
+      actor: identity,
+      roles: { roles, customRoleIds },
+      isActive,
+      mustRetainAdmin: false
+    };
+  }
+
+  async authorizeIdentityRemoval({
+    actor,
+    identityId,
+    assertIdentity
+  }: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }> {
+    const identity = ActorRef.identity(identityId);
+    const { subject, delete: remove } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const permission = await this.orgPermissionService.getOrgPermission({
+      actor,
+      scope: OrganizationActionScope.ChildOrganization
+    });
+    permission.assert({ action: remove, subject });
+    await assertIdentity();
+
+    const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
+    const held = await this.orgPermissionService.getOrgPermissionByRoles({
+      orgId: actor.org.id,
+      roles: current ? heldSlugsOf(current) : [],
+      ignoreUnresolvedRoles: true
+    });
+    permission.assertBounds({
+      actions: remove,
+      subject,
+      targets: toBoundsTargets(held),
+      message: "Failed to remove a more privileged identity from the organization"
+    });
+
+    if (!current) throw new RuleViolationError({ message: "Identity doesn't have membership" });
+    if (identityId === actor.principal.id) {
+      throw new RuleViolationError({ message: "You can't delete your own membership" });
+    }
+    return { membershipId: current.id };
+  }
+
+  within(tx: TTransaction): TOrgMembershipTransaction {
+    const memberships = this.membershipService.within(tx);
+    return {
+      addMember: async ({ orgId, actor, roles, customRoleIds }) => {
+        await memberships.addMembers({
+          scope: { scope: AccessScope.Organization, orgId },
+          actors: [actor],
+          roles,
+          customRoleIds,
+          ifAlreadyMember: "refuse"
+        });
+      },
+      applyChange: async ({ orgId, membershipId, actor, roles, isActive, attributes, mustRetainAdmin }) => {
+        const { wasActive, membership } = await memberships.changeMembership({
+          membershipId,
+          roles,
+          isActive,
+          mustRetainRole: mustRetainAdmin ? OrgMemberRules.retainAdminIn(orgId) : undefined
+        });
+        if (attributes) await memberships.replaceAttributes({ orgId, actor, attributes });
+        return { wasActive, membership: membership.toJSON() };
+      }
+    };
   }
 
   private async assertCanRead(actor: TActorContext) {

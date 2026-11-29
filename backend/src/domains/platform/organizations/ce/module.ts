@@ -39,7 +39,10 @@ export type {
   TGetOrgGroupInput,
   TListOrgGroupsInput,
   TOrgGroupMember,
+  TOrgMemberAddition,
+  TOrgMemberChange,
   TOrgMembershipService,
+  TOrgMembershipTransaction,
   TUpdateOrgGroupInput
 } from "./services/org-membership/service";
 export type {
@@ -116,7 +119,8 @@ export class OrganizationsModule {
       this.actorContextService,
       licenseService,
       membershipService,
-      groupService
+      groupService,
+      roleService
     );
   }
 }

@@ -65,8 +65,46 @@ const createService = ({
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
   const licenseService = new FakeLicenseService();
 
+  // Access Control reads the membership under its row lock; tests that race it override applyChange.
+  const orgMembershipWrites = {
+    addMember: vi.fn().mockResolvedValue(undefined),
+    applyChange: vi.fn().mockResolvedValue({
+      wasActive: existingMembership?.isActive !== false,
+      membership: { id: MEMBERSHIP_ID, roles: [] }
+    })
+  };
+  type TAuthorizeArgs = {
+    assertIdentity: () => Promise<void>;
+    identityId: string;
+    roles: { role: string }[];
+    isActive?: boolean;
+  };
+  const orgMembershipService = {
+    authorizeIdentityAdd: vi.fn(async ({ assertIdentity, identityId, roles }: TAuthorizeArgs) => {
+      await assertIdentity();
+      return { orgId: SUB_ORG_ID, actor: { type: "identity", id: identityId }, roles, customRoleIds: new Map() };
+    }),
+    authorizeIdentityUpdate: vi.fn(async ({ assertIdentity, identityId, roles, isActive }: TAuthorizeArgs) => {
+      await assertIdentity();
+      return {
+        orgId: SUB_ORG_ID,
+        membershipId: MEMBERSHIP_ID,
+        actor: { type: "identity", id: identityId },
+        roles: { roles, customRoleIds: new Map() },
+        isActive,
+        mustRetainAdmin: false
+      };
+    }),
+    authorizeIdentityRemoval: vi.fn(async ({ assertIdentity }: TAuthorizeArgs) => {
+      await assertIdentity();
+      return { membershipId: MEMBERSHIP_ID };
+    }),
+    within: vi.fn(() => orgMembershipWrites)
+  };
+
   const membershipIdentityDAL = {
     findOne: vi.fn().mockResolvedValue(existingMembership),
+    findById: vi.fn().mockResolvedValue(existingMembership),
     // The delete guards bound the removal against the target's current roles. "no-access" is filtered
     // out before resolution, so the target resolves to no roles and the boundary sees an empty ability.
     getIdentityById: vi.fn().mockResolvedValue({ roles: [{ role: "no-access" }] }),
@@ -81,6 +119,7 @@ const createService = ({
 
   const service = membershipIdentityServiceFactory({
     membershipService: { within: vi.fn(() => membershipWrites) } as never,
+    orgMembershipService: orgMembershipService as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
     roleDAL: { find: vi.fn().mockResolvedValue([]) } as never,
     membershipRoleDAL: {
@@ -160,7 +199,8 @@ const createService = ({
     revokeActorsInOrgs,
     createAuditLog,
     emit,
-    membershipWrites
+    membershipWrites,
+    orgMembershipWrites
   };
 };
 
@@ -526,15 +566,14 @@ describe("updateMembership org revocation restore", () => {
     // read (restore), not the stale snapshot (no-op).
     const {
       service,
-      membershipIdentityDAL,
+      orgMembershipWrites,
       bumpIdentityRevocationVersion,
       insertOrgMembershipRevocationMarker,
       removeOrgMembershipRevocationMarkers
     } = createService({ existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true } });
-    membershipIdentityDAL.findByIdForUpdate.mockResolvedValue({
-      id: MEMBERSHIP_ID,
-      actorIdentityId: IDENTITY_ID,
-      isActive: false
+    orgMembershipWrites.applyChange.mockResolvedValue({
+      wasActive: false,
+      membership: { id: MEMBERSHIP_ID, roles: [] }
     });
 
     await service.updateMembership(buildUpdateDto(true));

@@ -12,6 +12,7 @@ import {
   TAddMembersInput,
   TAddMembersResult,
   TChangeMembershipInput,
+  TChangeMembershipResult,
   TRemoveMembersInput,
   TRemoveMembersResult,
   TRevokeProjectAccessInput
@@ -24,7 +25,7 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 // cache. Custom role slugs must already be resolved (customRoleIds), since resolving reads outside the transaction.
 export type TMembershipsTransaction = {
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
-  changeMembership(input: TChangeMembershipInput): Promise<void>;
+  changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
