@@ -33,11 +33,12 @@ permission from what Access Control returns.
 - **Role slugs resolve through `roleService.resolveRoles`**: the owner passes its built-in slugs, every other slug
   is read as one of its custom roles, and a missing one is refused unless `ignoreUnresolvedRoles` is set.
 - **Custom roles are managed through `roleService`** (`createRole`, `updateRole`, `deleteRole`, `listRoles`,
-  `findRoleById`, `findRoleBySlug`, over `RoleStore`) for any owner. It keeps only the rules every custom role
+  `findRoleById`, `findRoleBySlug`, `findProjectRole`, over `RoleStore`) for any owner. It keeps only the rules every custom role
   follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules exactly as
   legacy did, so stored roles stay valid), and no delete while a membership role uses it (the assignment foreign key
   catches one added after the count). Who may manage roles, the RBAC plan and built-in roles belong to the owner
-  (Organizations' `OrgRoleService`; project roles still go through legacy `role-service`).
+  (Organizations' `OrgRoleService`, Projects' `ProjectRoleService`). A new project copies its template's roles as
+  stored with `Role.copyStored` and `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
   renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use

@@ -18,6 +18,13 @@ meters need about projects.
   admin, nothing for a delegated OAuth token, and the legacy refusal for anyone else.
 - **Caching:** the project row in `ProjectCache` (fingerprint: its deletion state) and the actor's grants in Access
   Control's cache, both read per request through `ActorContextMemo`.
+- **Creating a project:** legacy `projectService.createProject` keeps its transaction because template environments,
+  folders and project-managed identities are still written there. It takes `PgSqlLock.CreateProject`, checks the
+  plan's limit with `within(tx).lockAndCountWorkspaces`, resolves the template's members (users by username among the
+  org's members, groups by slug, identities by id), then calls `within(tx).createProject`: the row (a chosen slug a
+  project scheduled for deletion holds is refused, `ProjectDeletion.assertSlugFree`), the template's roles copied as
+  stored, its members and the creator's admin membership, written through Access Control. Keep those locks in that
+  order: the race test in `projects-transaction.integration-test.ts` fails without them.
 - **Billing reads:** the workspace count (`countWorkspaces`, with `within(tx).lockAndCountWorkspaces` for project
   create and restore) and the per-project-type user and identity counts the product meters bill. `findProject`
   reads a project for a caller that need not be a member.
@@ -28,7 +35,7 @@ meters need about projects.
   `findDeletedProject`, `within(tx).restoreProject` (inside the transaction that checks the workspace limit) or
   `expireDeletedProject`. The cleanup worker calls `within(tx).hardDeleteProject` for its last step, which removes the
   project's memberships and row and emits `ProjectDeletedEventV1` in that transaction; consume that event rather than
-  adding a step to the worker.
+  adding a step to the worker. A legacy project's ghost user is deleted after that transaction commits.
 - **Project memberships:** `projectMembershipService` lists an org's projects for an org admin and makes an org admin a
   project's admin (`grantAdminAccessAsOrgAdmin`, checked under the org-access locks). Telling the project's other
   admins is `TProjectAccessNotifier`, a router dependency called after the grant commits, only for a new membership.
@@ -70,5 +77,14 @@ meters need about projects.
   `identities` under the declared exception above.
 - **Built-in roles for display** (`getPredefinedProjectRoles`): the name, slug and rules of each built-in role a project
   type offers. The legacy `getPredefinedRoles` re-exports it.
+- **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
+  the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
+  The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are Projects' EE
+  routers (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role
+  routes take the service from their mount site. `GET /api/v1/projects/:projectId/permissions` stays in the legacy
+  role service because it reads Secrets' folder-grant permission.
+- **Still legacy reads:** `GET /api/v1/projects` and `/:projectId` (`/slug/:slug`) join Secrets' environments and
+  check its folder-grant permission, so they stay in `projectService`; `/search` and `/accessible-with-sub-orgs` are
+  not moved yet.
 - Tests: model and service tests on in-memory stores; `testing/projects-module.ts` builds the module on Postgres;
   `ee/testing/project-template-store-contract.ts` runs on the in-memory store and on Postgres.
