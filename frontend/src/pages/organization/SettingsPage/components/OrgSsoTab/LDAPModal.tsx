@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { OrgPermissionCan } from "@app/components/permissions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,10 +35,11 @@ import {
   TextArea,
   Toggle
 } from "@app/components/v3";
-import { useOrganization } from "@app/context";
+import { OrgPermissionActions, OrgPermissionSubjects, useOrganization } from "@app/context";
 import { useToggle } from "@app/hooks";
 import {
   useCreateLDAPConfig,
+  useDeleteLDAPConfig,
   useGetLDAPConfig,
   useTestLDAPConnection,
   useUpdateLDAPConfig
@@ -87,6 +89,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
 
   const { mutateAsync: createMutateAsync, isPending: createIsLoading } = useCreateLDAPConfig();
   const { mutateAsync: updateMutateAsync, isPending: updateIsLoading } = useUpdateLDAPConfig();
+  const { mutateAsync: deleteMutateAsync } = useDeleteLDAPConfig();
   const { mutateAsync: testLDAPConnection, isPending: testIsLoading } = useTestLDAPConnection();
   const { data } = useGetLDAPConfig(currentOrg?.id ?? "");
 
@@ -97,25 +100,13 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
   const [isDeletePopupOpen, setIsDeletePopupOpen] = useToggle();
   const [isBindPassFocused, setIsBindPassFocused] = useToggle();
 
-  const handleLdapSoftDelete = async () => {
+  const handleLdapDelete = async () => {
     if (!currentOrg) {
       return;
     }
-    await updateMutateAsync({
-      organizationId: currentOrg.id,
-      isActive: false,
-      url: "",
-      bindDN: "",
-      bindPass: "",
-      searchBase: "",
-      searchFilter: "",
-      uniqueUserAttribute: "",
-      groupSearchBase: "",
-      groupSearchFilter: "",
-      caCert: "",
-      clientCertificate: "",
-      clientKeyCertificate: ""
-    });
+    await deleteMutateAsync({ organizationId: currentOrg.id });
+    reset();
+    handlePopUpClose("addLDAP");
 
     createNotification({
       text: "Successfully deleted LDAP configuration.",
@@ -552,9 +543,18 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                 </Button>
               </div>
               {!hideDelete && (
-                <Button type="button" variant="danger" onClick={() => setIsDeletePopupOpen.on()}>
-                  Delete
-                </Button>
+                <OrgPermissionCan I={OrgPermissionActions.Delete} a={OrgPermissionSubjects.Ldap}>
+                  {(isAllowed) => (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      isDisabled={!isAllowed}
+                      onClick={() => setIsDeletePopupOpen.on()}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </OrgPermissionCan>
               )}
             </SheetFooter>
           </form>
@@ -569,13 +569,13 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
             </AlertDialogMedia>
             <AlertDialogTitle>Delete LDAP Configuration?</AlertDialogTitle>
             <AlertDialogDescription>
-              This clears the LDAP connection. Members will no longer be able to sign in via LDAP
-              until it&apos;s reconfigured.
+              This deletes the LDAP configuration and its group mappings. Members will no longer be
+              able to sign in via LDAP until it&apos;s configured again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={handleLdapSoftDelete}>
+            <AlertDialogAction variant="danger" onClick={handleLdapDelete}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

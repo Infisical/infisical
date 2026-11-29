@@ -118,6 +118,21 @@ export const useUpdateLDAPConfig = () => {
   });
 };
 
+export const useDeleteLDAPConfig = () => {
+  const queryClient = useQueryClient();
+  return useMutation<object, object, { organizationId: string }>({
+    mutationFn: async () => {
+      const { data } = await apiRequest.delete("/api/v1/sso/ldap/config");
+      return data;
+    },
+    onSuccess(_, { organizationId }) {
+      queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(organizationId) });
+      queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(organizationId) });
+      queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(organizationId) });
+    }
+  });
+};
+
 export const useCreateLDAPGroupMapping = () => {
   const queryClient = useQueryClient();
   return useMutation({
