@@ -1,4 +1,4 @@
-import { AccessScope, OrganizationActionScope } from "@app/db/schemas";
+import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
@@ -74,6 +74,9 @@ export type TOrgMemberAddition = {
   actor: ActorRef;
   roles: TRoleInput[];
   customRoleIds: ReadonlyMap<string, string>;
+  // Users only: invited until they accept, or accepted at once, and the address the invite went to.
+  status?: OrgMembershipStatus;
+  inviteEmail?: string;
 };
 
 export type TAuthorizeIdentityUpdateInput = {
@@ -111,10 +114,13 @@ export type TOrgMembershipService = {
 };
 
 export type TOrgMembershipTransaction = {
-  // Refuses an identity that is already a member.
-  addMember(addition: TOrgMemberAddition): Promise<void>;
+  // Refuses an actor that is already a member. Returns the membership written.
+  addMember(addition: TOrgMemberAddition): Promise<TMembershipRecord>;
   // Returns whether the membership was active before the change, read under its row lock, and the membership after it.
   applyChange(change: TOrgMemberChange): Promise<{ wasActive: boolean; membership: TMembershipRecord }>;
+  // Unlinks a group from the org: its org membership and its rows in these projects of the org. Resource rows and the
+  // legacy cleanup hanging off them stay with the caller.
+  unlinkGroup(input: { orgId: string; groupId: string; projectIds: string[] }): Promise<void>;
 };
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
@@ -518,14 +524,19 @@ export class OrgMembershipService implements TOrgMembershipService {
   within(tx: TTransaction): TOrgMembershipTransaction {
     const memberships = this.membershipService.within(tx);
     return {
-      addMember: async ({ orgId, actor, roles, customRoleIds }) => {
-        await memberships.addMembers({
+      addMember: async ({ orgId, actor, roles, customRoleIds, status, inviteEmail }) => {
+        const {
+          added: [membership]
+        } = await memberships.addMembers({
           scope: { scope: AccessScope.Organization, orgId },
           actors: [actor],
           roles,
           customRoleIds,
+          status,
+          inviteEmails: inviteEmail ? new Map([[actor.id, inviteEmail]]) : undefined,
           ifAlreadyMember: "refuse"
         });
+        return membership.toJSON();
       },
       applyChange: async ({ orgId, membershipId, actor, roles, isActive, attributes, mustRetainAdmin }) => {
         const { wasActive, membership } = await memberships.changeMembership({
@@ -536,6 +547,14 @@ export class OrgMembershipService implements TOrgMembershipService {
         });
         if (attributes) await memberships.replaceAttributes({ orgId, actor, attributes });
         return { wasActive, membership: membership.toJSON() };
+      },
+      unlinkGroup: async ({ orgId, groupId, projectIds }) => {
+        const group = ActorRef.group(groupId);
+        for (const projectId of projectIds) {
+          // eslint-disable-next-line no-await-in-loop
+          await memberships.removeMembers({ scope: { scope: AccessScope.Project, orgId, projectId }, actors: [group] });
+        }
+        await memberships.removeMembers({ scope: { scope: AccessScope.Organization, orgId }, actors: [group] });
       }
     };
   }

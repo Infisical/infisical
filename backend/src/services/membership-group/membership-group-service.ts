@@ -5,7 +5,11 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TActorContextService,
+  TOrgMembershipService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -28,7 +32,6 @@ import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipie
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TUserDALFactory } from "../user/user-dal";
@@ -48,8 +51,8 @@ type TMembershipGroupServiceFactoryDep = {
     TProjectMembershipService,
     "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
   >;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   membershipGroupDAL: TMembershipGroupDALFactory;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete" | "find">;
   approvalPolicyDAL: Pick<
     TApprovalPolicyDALFactory,
     "findPoliciesWhereSubjectIsApprover" | "deleteStepApproversBySubject" | "deleteBypassersBySubject"
@@ -82,10 +85,10 @@ export type TMembershipGroupServiceFactory = ReturnType<typeof membershipGroupSe
 
 export const membershipGroupServiceFactory = ({
   projectMembershipService,
+  orgMembershipService,
   membershipGroupDAL,
   approvalPolicyDAL,
   approvalRequestDAL,
-  membershipRoleDAL,
   orgDAL,
   orgPermissionService,
   secretsPermissionService,
@@ -206,12 +209,7 @@ export const membershipGroupServiceFactory = ({
   // reads match group rows without checking the group still reaches the org) and folder grants members only had
   // through it. Members' own project rows are left to the reconcile consumer.
   const detachGroupFromOrg = async (
-    {
-      groupId,
-      orgId,
-      orgMembershipId,
-      actorId
-    }: { groupId: string; orgId: string; orgMembershipId?: string; actorId?: string },
+    { groupId, orgId, actorId }: { groupId: string; orgId: string; actorId?: string },
     tx: Knex
   ) => {
     const groupUsers = await userGroupMembershipDAL.find({ groupId }, { tx });
@@ -239,12 +237,9 @@ export const membershipGroupServiceFactory = ({
       )
     ).sort();
 
-    const membershipIds = [...groupProjectMemberships.map((membership) => membership.id)];
-    if (orgMembershipId) membershipIds.push(orgMembershipId);
-    if (membershipIds.length) {
-      await membershipRoleDAL.delete({ $in: { membershipId: membershipIds } }, tx);
-      await membershipGroupDAL.delete({ $in: { id: membershipIds } }, tx);
-    }
+    await orgMembershipService
+      .within(sealKnexTransaction(tx))
+      .unlinkGroup({ orgId, groupId, projectIds: groupProjectIds });
 
     for await (const projectId of groupResourceProjectIds) {
       await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
@@ -455,7 +450,6 @@ export const membershipGroupServiceFactory = ({
         {
           groupId: dto.selector.groupId,
           orgId: existingMembership.scopeOrgId,
-          orgMembershipId: existingMembership.id,
           actorId: dto.actor.principal.id
         },
         tx

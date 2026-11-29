@@ -1,6 +1,6 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -16,6 +16,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TOrgMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
@@ -43,7 +44,6 @@ import { AlertPrincipalType } from "../alert/alert-types";
 import { TAuthLoginFactory } from "../auth/auth-login-service";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
@@ -79,7 +79,6 @@ type TSuperAdminServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
@@ -87,6 +86,7 @@ type TSuperAdminServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
   membershipService: Pick<TMembershipService, "within">;
+  orgMembershipService: Pick<TOrgMembershipService, "within">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   emailDomainDAL: TEmailDomainDALFactory;
   authService: Pick<TAuthLoginFactory, "generateUserTokens">;
@@ -122,7 +122,6 @@ export const superAdminServiceFactory = ({
   invalidateCacheQueue,
   smtpService,
   tokenService,
-  membershipIdentityDAL,
   membershipUserDAL,
   membershipRoleDAL,
   alertChannelRecipientDAL,
@@ -130,6 +129,7 @@ export const superAdminServiceFactory = ({
   gatewayV2Service,
   projectAccessRevokeService,
   membershipService,
+  orgMembershipService,
   auditLogService
 }: TSuperAdminServiceFactoryDep) => {
   const updateServerCfg = async (data: TInstanceConfigPatch, userId: string) => {
@@ -325,21 +325,12 @@ export const superAdminServiceFactory = ({
       );
 
       const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
-      const membership = await membershipIdentityDAL.create(
-        {
-          actorIdentityId: newIdentity.id,
-          scopeOrgId: newOrganization.id,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
+      await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+        orgId: newOrganization.id,
+        actor: ActorRef.identity(newIdentity.id),
+        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map()
+      });
 
       const tokenAuth = await identityTokenAuthDAL.create(
         {
@@ -647,25 +638,14 @@ export const superAdminServiceFactory = ({
           );
         }
 
-        const membership = await orgDAL.createMembership(
-          {
-            actorUserId: inviteeUser.id,
-            scope: AccessScope.Organization,
-            inviteEmail: inviteeEmail,
-            scopeOrgId: org.id,
-            status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
-            isActive: true
-          },
-          tx
-        );
-
-        await membershipRoleDAL.create(
-          {
-            membershipId: membership.id,
-            role: OrgMembershipRole.Admin
-          },
-          tx
-        );
+        await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+          orgId: org.id,
+          actor: ActorRef.user(inviteeUser.id),
+          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
+          inviteEmail: inviteeEmail
+        });
 
         users.push(inviteeUser);
       }
@@ -791,24 +771,14 @@ export const superAdminServiceFactory = ({
     }
 
     const orgMembership = await orgDAL.transaction(async (tx) => {
-      const membership = await orgDAL.createMembership(
-        {
-          actorUserId: serverAdmin.id,
-          scopeOrgId: org.id,
-          status: OrgMembershipStatus.Accepted,
-          isActive: true,
-          scope: AccessScope.Organization
-        },
-        tx
-      );
-      const membershipRole = await membershipRoleDAL.create(
-        {
-          membershipId: membership.id,
-          role: OrgMembershipRole.Admin
-        },
-        tx
-      );
-      return { ...membership, role: membershipRole.role, orgId: org.id };
+      const { roles: _roles, ...membership } = await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+        orgId: org.id,
+        actor: ActorRef.user(serverAdmin.id),
+        roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+        customRoleIds: new Map(),
+        status: OrgMembershipStatus.Accepted
+      });
+      return { ...membership, role: OrgMembershipRole.Admin, orgId: org.id };
     });
 
     return orgMembership;

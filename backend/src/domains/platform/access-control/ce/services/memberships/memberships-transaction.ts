@@ -4,7 +4,7 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { ActorRef } from "../../models/actor-ref";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
-import { TAccessControlStores, TOrgActors } from "../dependencies";
+import { TAccessControlStores, TOrgActors, TProjectResourceActors } from "../dependencies";
 import {
   addMembers,
   assertParentAccess,
@@ -35,6 +35,9 @@ export type TMembershipsTransaction = {
   changeMembership(input: TChangeMembershipInput): Promise<TChangeMembershipResult>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput): Promise<TRemoveMembersResult>;
+  // Resource memberships (applications, signers, PAM folders) under these projects, for actors leaving them. No event:
+  // the project-level removal the caller makes is the one consumers hear about.
+  removeResourceMembershipsInProjects(input: TProjectResourceActors): Promise<TRemoveMembersResult>;
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
   replaceAttributes(input: {
     orgId: string;
@@ -96,6 +99,12 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput) {
     return this.transactionRunner.run(({ stores }) => revokeProjectAccessInOrgs(stores, input));
+  }
+
+  removeResourceMembershipsInProjects(input: TProjectResourceActors) {
+    return this.transactionRunner.run(async ({ stores }) => ({
+      removed: await stores.membershipStore.deleteResourceMembershipsInProjects(input)
+    }));
   }
 
   removeFromOrgOwnedGroups(input: TOrgActors) {

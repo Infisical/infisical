@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
+import {
+  AccessScope,
+  OrgMembershipRole,
+  OrgMembershipStatus,
+  ProjectMembershipRole,
+  RESOURCE_SCOPE
+} from "@app/db/schemas";
 
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
@@ -209,6 +215,48 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         expect(await membershipStore.findByActors(projectScope, [leaver, identity, stayer])).toHaveLength(1);
         expect(await membershipStore.findByActors(orgScope, [leaver])).toHaveLength(1);
         expect(await membershipStore.findByActors(otherScope, [leaver])).toHaveLength(1);
+      });
+    });
+
+    describe("deleteResourceMembershipsInProjects", () => {
+      test("should delete only the actors' resource memberships under those projects and return them", async () => {
+        // Setup
+        const { orgId, projectId, projectScope, membershipStore, newProject, newUser, newIdentity, insertMember } =
+          await arrange();
+        const resourceIn = (inProjectId: string, resourceId: string): TMembershipScope => ({
+          scope: RESOURCE_SCOPE,
+          orgId,
+          projectId: inProjectId,
+          resourceType: "pki-application",
+          resourceId
+        });
+        const [leaver, stayer] = [ActorRef.user(await newUser()), ActorRef.user(await newUser())];
+        const identity = ActorRef.identity(await newIdentity(orgId));
+        const otherProjectId = await newProject(orgId);
+        const first = resourceIn(projectId, randomUUID());
+        const second = resourceIn(projectId, randomUUID());
+        const elsewhere = resourceIn(otherProjectId, randomUUID());
+        const removedRows = [
+          await insertMember(first, leaver),
+          await insertMember(second, leaver),
+          await insertMember(first, identity)
+        ];
+        await insertMember(projectScope, leaver);
+        await insertMember(first, stayer);
+        await insertMember(elsewhere, leaver);
+
+        // Action
+        const removed = await membershipStore.deleteResourceMembershipsInProjects({
+          projectIds: [projectId],
+          userIds: [leaver.id],
+          identityIds: [identity.id]
+        });
+
+        // Assert
+        expect(removed.map((membership) => membership.id).sort()).toEqual(removedRows.map((row) => row.id).sort());
+        expect(await membershipStore.findByActors(first, [leaver, identity, stayer])).toHaveLength(1);
+        expect(await membershipStore.findByActors(projectScope, [leaver])).toHaveLength(1);
+        expect(await membershipStore.findByActors(elsewhere, [leaver])).toHaveLength(1);
       });
     });
 

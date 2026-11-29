@@ -7,7 +7,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TMembershipStore, TOrgActors } from "../services/dependencies";
+import { TMembershipStore, TOrgActors, TProjectResourceActors } from "../services/dependencies";
 
 const scopeFilter = (knex: Knex, scope: TMembershipScope) => {
   const query = knex(TableName.Membership)
@@ -151,6 +151,33 @@ export class MembershipStore implements TMembershipStore {
       return memberships;
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete project memberships in orgs" });
+    }
+  }
+
+  async deleteResourceMembershipsInProjects({
+    projectIds,
+    userIds = [],
+    identityIds = [],
+    groupIds = []
+  }: TProjectResourceActors): Promise<Membership[]> {
+    if (!projectIds.length || (!userIds.length && !identityIds.length && !groupIds.length)) return [];
+    try {
+      const knex = this.connection.writer();
+      const rows = (await knex(TableName.Membership)
+        .where("scope", RESOURCE_SCOPE)
+        .whereIn("scopeProjectId", projectIds)
+        .where((qb) => {
+          if (userIds.length) void qb.orWhereIn("actorUserId", userIds);
+          if (identityIds.length) void qb.orWhereIn("actorIdentityId", identityIds);
+          if (groupIds.length) void qb.orWhereIn("actorGroupId", groupIds);
+        })
+        .select("*")
+        .orderBy("id")) as TMemberships[];
+      const memberships = await MembershipStore.withRoles(knex, rows);
+      await this.deleteByIds(rows.map((row) => row.id));
+      return memberships;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete resource memberships in projects" });
     }
   }
 

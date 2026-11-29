@@ -116,12 +116,22 @@ export type TMembershipStore = {
   deleteByIds(ids: string[]): Promise<void>;
   // The actors' project memberships in any project of these orgs, with their roles. Returns what it deleted.
   deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
+  // The actors' resource memberships under any resource of these projects. Returns what it deleted.
+  deleteResourceMembershipsInProjects(input: TProjectResourceActors): Promise<Membership[]>;
   // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
   lockByIds(ids: string[]): Promise<string[]>;
 };
 
 // Users and identities across one or more orgs, for an org exit.
 export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
+
+// Actors whose resource memberships under these projects go when they leave the projects.
+export type TProjectResourceActors = {
+  projectIds: string[];
+  userIds?: string[];
+  identityIds?: string[];
+  groupIds?: string[];
+};
 
 export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
 

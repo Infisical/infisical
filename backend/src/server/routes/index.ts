@@ -893,7 +893,7 @@ export const registerRoutes = async (
   const agentVaultPersonalValueDAL = agentVaultPersonalValueDALFactory(db);
 
   const applicationMembershipCleanupService = applicationMembershipCleanupServiceFactory({
-    membershipDAL,
+    membershipService: domains.accessControl.membershipService,
     approvalPolicyDAL,
     agentVaultPersonalValueDAL,
     userGroupMembershipDAL,
@@ -924,11 +924,11 @@ export const registerRoutes = async (
 
   const membershipGroupService = membershipGroupServiceFactory({
     projectMembershipService: domains.projects.projectMembershipService,
+    orgMembershipService: domains.organizations.orgMembershipService,
     orgPermissionService,
     secretsPermissionService,
     actorContextService,
     membershipGroupDAL,
-    membershipRoleDAL,
     approvalPolicyDAL,
     approvalRequestDAL,
     orgDAL,
@@ -1745,6 +1745,7 @@ export const registerRoutes = async (
 
   const superAdminService = superAdminServiceFactory({
     membershipService: domains.accessControl.membershipService,
+    orgMembershipService: domains.organizations.orgMembershipService,
     userDAL,
     identityDAL,
     userAliasDAL,
@@ -1763,7 +1764,6 @@ export const registerRoutes = async (
     invalidateCacheQueue,
     smtpService,
     tokenService,
-    membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,
     alertChannelRecipientDAL,
@@ -1849,8 +1849,7 @@ export const registerRoutes = async (
     secretVersionDAL,
     projectKeyDAL,
     projectBotDAL,
-    membershipRoleDAL,
-    membershipUserDAL
+    membershipService: domains.accessControl.membershipService
   });
 
   const certificateAuthorityDAL = certificateAuthorityDALFactory(db);
@@ -2460,8 +2459,7 @@ export const registerRoutes = async (
     secretSyncQueue,
     reminderService,
     licenseService,
-    membershipRoleDAL,
-    membershipUserDAL,
+    membershipService: domains.accessControl.membershipService,
     telemetryService,
     projectEventsService,
     projectFolderGrantDAL,

@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
-import { RESOURCE_SCOPE } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
@@ -9,10 +10,9 @@ import {
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
-import { TMembershipDALFactory } from "./membership-dal";
 
 type TApplicationMembershipCleanupServiceFactoryDep = TClearPersonalValuesInProjectsDeps & {
-  membershipDAL: Pick<TMembershipDALFactory, "delete">;
+  membershipService: Pick<TMembershipService, "within">;
   approvalPolicyDAL: Pick<
     TApprovalPolicyDALFactory,
     "deleteStepApproversBySubject" | "deleteUserStepApproversInProjects" | "deleteUserBypassersInProjects"
@@ -25,7 +25,7 @@ const APPLICATION_APPROVAL_SCOPES = [ApprovalPolicyScope.PkiApplication, Approva
 const ORG_EXIT_APPROVAL_SCOPES = [...APPLICATION_APPROVAL_SCOPES, ApprovalPolicyScope.PamFolder];
 
 export const applicationMembershipCleanupServiceFactory = ({
-  membershipDAL,
+  membershipService,
   approvalPolicyDAL,
   agentVaultPersonalValueDAL,
   userGroupMembershipDAL,
@@ -65,19 +65,12 @@ export const applicationMembershipCleanupServiceFactory = ({
       }
     }
 
-    const actorFilter: Record<string, string> = {};
-    if (actorKind === ApplicationMemberKind.User) actorFilter.actorUserId = actorId;
-    else if (actorKind === ApplicationMemberKind.Identity) actorFilter.actorIdentityId = actorId;
-    else actorFilter.actorGroupId = actorId;
-
-    await membershipDAL.delete(
-      {
-        scope: RESOURCE_SCOPE,
-        scopeProjectId: projectId,
-        ...actorFilter
-      },
-      tx
-    );
+    await membershipService.within(sealKnexTransaction(tx)).removeResourceMembershipsInProjects({
+      projectIds: [projectId],
+      userIds: actorKind === ApplicationMemberKind.User ? [actorId] : [],
+      identityIds: actorKind === ApplicationMemberKind.Identity ? [actorId] : [],
+      groupIds: actorKind === ApplicationMemberKind.Group ? [actorId] : []
+    });
 
     await clearAgentVaultPersonalValues(
       {
@@ -101,14 +94,9 @@ export const applicationMembershipCleanupServiceFactory = ({
       tx
     );
 
-    await membershipDAL.delete(
-      {
-        scope: RESOURCE_SCOPE,
-        scopeProjectId: projectId,
-        $in: { actorUserId: userIds }
-      },
-      tx
-    );
+    await membershipService
+      .within(sealKnexTransaction(tx))
+      .removeResourceMembershipsInProjects({ projectIds: [projectId], userIds });
 
     await clearAgentVaultPersonalValues({ projectIds: [projectId], userIds }, tx);
   };
@@ -131,22 +119,13 @@ export const applicationMembershipCleanupServiceFactory = ({
       );
     }
 
-    const userRows = userIds.length
-      ? await membershipDAL.delete(
-          { scope: RESOURCE_SCOPE, $in: { scopeProjectId: projectIds, actorUserId: userIds } },
-          tx
-        )
-      : [];
-    const identityRows = identityIds.length
-      ? await membershipDAL.delete(
-          { scope: RESOURCE_SCOPE, $in: { scopeProjectId: projectIds, actorIdentityId: identityIds } },
-          tx
-        )
-      : [];
+    const { removed } = await membershipService
+      .within(sealKnexTransaction(tx))
+      .removeResourceMembershipsInProjects({ projectIds, userIds, identityIds });
 
     await clearAgentVaultPersonalValues({ projectIds, userIds, identityIds }, tx);
 
-    return [...userRows, ...identityRows];
+    return removed.map((membership) => membership.toJSON());
   };
 
   return {

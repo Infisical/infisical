@@ -13,7 +13,7 @@ import {
 } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -292,7 +292,7 @@ export const orgServiceFactory = ({
     throw new BadRequestError({ message: "Invalid actor type" });
   };
 
-  const addGhostUser = async (orgId: string, tx?: Knex) => {
+  const addGhostUser = async (orgId: string, tx: Knex) => {
     const email = `sudo-${alphaNumericNanoId(16)}-${orgId}@infisical.com`; // We add a nanoid because the email is unique. And we have to create a new ghost user each time, so we can have access to the private key.
 
     const password = crypto.randomBytes(128).toString("hex");
@@ -319,22 +319,13 @@ export const orgServiceFactory = ({
       tx
     );
 
-    const createMembershipData = {
-      scopeOrgId: orgId,
-      scope: AccessScope.Organization,
-      actorUserId: user.id,
-      status: OrgMembershipStatus.Accepted,
-      isActive: true
-    };
-
-    const membership = await orgDAL.createMembership(createMembershipData, tx);
-    await membershipRoleDAL.create(
-      {
-        membershipId: membership.id,
-        role: OrgMembershipRole.Admin
-      },
-      tx
-    );
+    await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
+      orgId,
+      actor: ActorRef.user(user.id),
+      roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
+      customRoleIds: new Map(),
+      status: OrgMembershipStatus.Accepted
+    });
 
     return {
       user,

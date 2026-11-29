@@ -15,6 +15,8 @@ import {
   TSecrets,
   TSecretVersions
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { decryptIntegrationAuths, decryptSecrets, decryptSecretVersions, SymmetricKeySize } from "@app/lib/crypto";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
@@ -22,8 +24,6 @@ import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueJobTypes, TQueueServiceFactory } from "@app/queue";
 
 import { TIntegrationAuthDALFactory } from "../integration-auth/integration-auth-dal";
-import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TOrgServiceFactory } from "../org/org-service";
 import { TProjectBotDALFactory } from "../project-bot/project-bot-dal";
@@ -54,8 +54,7 @@ type TProjectQueueFactoryDep = {
     "findOne" | "transaction" | "updateById" | "setProjectUpgradeStatus" | "find" | "findById"
   >;
   orgDAL: Pick<TOrgDALFactory, "findMembership">;
-  membershipUserDAL: TMembershipUserDALFactory;
-  membershipRoleDAL: TMembershipRoleDALFactory;
+  membershipService: Pick<TMembershipService, "within">;
 };
 
 export const projectQueueFactory = ({
@@ -71,8 +70,7 @@ export const projectQueueFactory = ({
   orgDAL,
   projectDAL,
   orgService,
-  membershipUserDAL,
-  membershipRoleDAL
+  membershipService
 }: TProjectQueueFactoryDep) => {
   const upgradeProject = async (dto: TQueueJobTypes["upgrade-project-to-ghost"]["payload"]) => {
     await queueService.queue(QueueName.UpgradeProjectToGhost, QueueJobs.UpgradeProjectToGhost, dto, {
@@ -209,16 +207,13 @@ export const projectQueueFactory = ({
         );
 
         // Create a membership for the ghost user
-        const projectMembership = await membershipUserDAL.create(
-          {
-            scopeProjectId: project.id,
-            scope: AccessScope.Project,
-            actorUserId: ghostUser.user.id,
-            scopeOrgId: project.orgId
-          },
-          tx
-        );
-        await membershipRoleDAL.create({ membershipId: projectMembership.id, role: ProjectMembershipRole.Admin }, tx);
+        await membershipService.within(sealKnexTransaction(tx)).addMembers({
+          scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+          actors: [ActorRef.user(ghostUser.user.id)],
+          roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
+          customRoleIds: new Map(),
+          ifAlreadyMember: "refuse"
+        });
 
         // If a bot already exists, delete it
         if (existingBot) {

@@ -1,5 +1,3 @@
-import { RESOURCE_SCOPE } from "@app/db/schemas";
-
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { applicationMembershipCleanupServiceFactory } from "./application-membership-cleanup-service";
 
@@ -14,11 +12,13 @@ const IDENTITY_ID = uuid(20);
 const GROUP_ID = uuid(30);
 const PROJECT_A = uuid(40);
 const PROJECT_B = uuid(41);
-const tx = {} as never;
+const tx = { executionPromise: Promise.resolve() } as never;
 
 const build = () => {
+  const removeResourceMembershipsInProjects = vi.fn().mockResolvedValue({ removed: [] });
   const deps = {
-    membershipDAL: { delete: vi.fn().mockResolvedValue([]) },
+    removeResourceMembershipsInProjects,
+    membershipService: { within: vi.fn(() => ({ removeResourceMembershipsInProjects })) },
     approvalPolicyDAL: {
       deleteStepApproversBySubject: vi.fn(),
       deleteUserStepApproversInProjects: vi.fn(),
@@ -59,8 +59,9 @@ describe("applicationMembershipCleanupService", () => {
 
     await service.cleanupActorApplicationMemberships({ projectId: PROJECT_A, actorKind, actorId }, tx);
 
+    expect(deps.removeResourceMembershipsInProjects).toHaveBeenCalledWith({ projectIds: [PROJECT_A], ...actors });
     expect(clearPersonalValuesInProjects.mock.calls).toEqual([clearedFor([PROJECT_A], actors)]);
-    expect(deps.membershipDAL.delete.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(deps.removeResourceMembershipsInProjects.mock.invocationCallOrder[0]).toBeLessThan(
       clearPersonalValuesInProjects.mock.invocationCallOrder[0]
     );
   });
@@ -71,12 +72,9 @@ describe("applicationMembershipCleanupService", () => {
 
     await service.cleanupUsersApplicationMemberships({ projectId: PROJECT_B, userIds }, tx);
 
-    expect(deps.membershipDAL.delete).toHaveBeenCalledWith(
-      { scope: RESOURCE_SCOPE, scopeProjectId: PROJECT_B, $in: { actorUserId: userIds } },
-      tx
-    );
+    expect(deps.removeResourceMembershipsInProjects).toHaveBeenCalledWith({ projectIds: [PROJECT_B], userIds });
     expect(clearPersonalValuesInProjects.mock.calls).toEqual([clearedFor([PROJECT_B], { userIds })]);
-    expect(deps.membershipDAL.delete.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(deps.removeResourceMembershipsInProjects.mock.invocationCallOrder[0]).toBeLessThan(
       clearPersonalValuesInProjects.mock.invocationCallOrder[0]
     );
   });
@@ -86,7 +84,7 @@ describe("applicationMembershipCleanupService", () => {
 
     await service.cleanupUsersApplicationMemberships({ projectId: PROJECT_A, userIds: [] }, tx);
 
-    expect(deps.membershipDAL.delete).not.toHaveBeenCalled();
+    expect(deps.removeResourceMembershipsInProjects).not.toHaveBeenCalled();
     expect(clearPersonalValuesInProjects).not.toHaveBeenCalled();
   });
 
@@ -102,7 +100,12 @@ describe("applicationMembershipCleanupService", () => {
     expect(clearPersonalValuesInProjects.mock.calls).toEqual([
       clearedFor(projectIds, { userIds: [USER_ID], identityIds: [IDENTITY_ID] })
     ]);
-    expect(deps.membershipDAL.delete.mock.invocationCallOrder[1]).toBeLessThan(
+    expect(deps.removeResourceMembershipsInProjects).toHaveBeenCalledWith({
+      projectIds,
+      userIds: [USER_ID],
+      identityIds: [IDENTITY_ID]
+    });
+    expect(deps.removeResourceMembershipsInProjects.mock.invocationCallOrder[0]).toBeLessThan(
       clearPersonalValuesInProjects.mock.invocationCallOrder[0]
     );
   });
@@ -115,7 +118,7 @@ describe("applicationMembershipCleanupService", () => {
       tx
     );
 
-    expect(deps.membershipDAL.delete).not.toHaveBeenCalled();
+    expect(deps.removeResourceMembershipsInProjects).not.toHaveBeenCalled();
     expect(clearPersonalValuesInProjects).not.toHaveBeenCalled();
   });
 });
