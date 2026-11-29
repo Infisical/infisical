@@ -211,6 +211,29 @@ export const ssrfSafeLookup = ((hostname: string, optionsOrCb: unknown, maybeCb?
   });
 }) as LookupFunction;
 
+// Answers a driver's address request with the addresses a host check returned, so the driver connects to those
+// addresses. makePinnedLookup puts IPv4 first; this keeps the order the check returned, which is the order the driver
+// tried them in before.
+export const lookupFromCheckedAddresses = (addresses: string[]): LookupFunction =>
+  ((hostname: string, optionsOrCb: unknown, maybeCb?: unknown) => {
+    const callback = (typeof optionsOrCb === "function" ? optionsOrCb : maybeCb) as TLookupOneCallback &
+      TLookupAllCallback;
+    const opts = (typeof optionsOrCb === "function" ? {} : (optionsOrCb ?? {})) as { all?: boolean; family?: number };
+    const entries = addresses
+      .map((address) => ({ address, family: isIP(address) }))
+      .filter((entry) => !opts.family || entry.family === opts.family);
+
+    if (entries.length === 0) {
+      callback(notFoundError(hostname), null as never, 0 as never);
+      return;
+    }
+    if (opts.all) {
+      callback(null, entries);
+      return;
+    }
+    callback(null, entries[0].address, entries[0].family);
+  }) as LookupFunction;
+
 type TBuildAgentOptions = {
   addressFamily?: 4 | 6;
   ca?: string | string[];
