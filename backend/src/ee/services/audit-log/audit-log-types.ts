@@ -1,6 +1,7 @@
 import { ProjectType, TOidcConfigs } from "@app/db/schemas";
 import { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
+import { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,
@@ -18,7 +19,6 @@ import {
   ResourceAuthMethodType,
   TSettableAuthMethod
 } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
-import { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import { TSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-types";
 import { SecretRotation, SecretRotationStatus } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {

@@ -1534,7 +1534,19 @@
                     "pages": [
                       "api-reference/endpoints/organizations/ldap-sso/get-ldap-config",
                       "api-reference/endpoints/organizations/ldap-sso/update-ldap-config",
-                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config"
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/list-ldap-group-maps",
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-group-map",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-group-map",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/ldap-sso/get-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/update-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/create-ldap-config"
+                        ]
+                      }
                     ]
                   },
                   {

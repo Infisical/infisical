@@ -16,11 +16,7 @@ import { z } from "zod";
 import { LdapGroupMapsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
-import {
-  isValidLdapFilter,
-  sanitizeLdapConfigAuditFields,
-  searchGroups
-} from "@app/ee/services/ldap-config/ldap-fns";
+import { isValidLdapFilter, sanitizeLdapConfigAuditFields, searchGroups } from "@app/ee/services/ldap-config/ldap-fns";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
