@@ -3,6 +3,9 @@ import { isAxiosError } from "axios";
 import { BadRequestError } from "@app/lib/errors";
 import { safeRequest } from "@app/lib/validator";
 import {
+  ConvexConnectionMethod,
+  getConvexAdminKeyDeployment,
+  getConvexAdminKeyDeploymentApiUrl,
   getConvexDeploymentHeaders,
   getConvexDeploymentUrl,
   getConvexErrorMessage
@@ -38,6 +41,20 @@ const getConvexDeploymentApi = async ({
   destinationConfig: { deploymentName }
 }: TConvexSyncWithCredentials): Promise<TConvexDeploymentApi> => {
   try {
+    if (connection.method === ConvexConnectionMethod.AdminKey) {
+      const keyDeploymentName = getConvexAdminKeyDeployment(connection.credentials.adminKey)?.name;
+      if (keyDeploymentName !== deploymentName) {
+        throw new BadRequestError({
+          message: `Convex deployment '${deploymentName}' is not the deployment this connection's admin key belongs to ('${keyDeploymentName ?? ""}'). Choose that deployment, or a connection whose admin key belongs to '${deploymentName}'.`
+        });
+      }
+
+      return {
+        apiUrl: getConvexAdminKeyDeploymentApiUrl(connection.credentials),
+        headers: getConvexDeploymentHeaders(connection.credentials.adminKey)
+      };
+    }
+
     const deploymentUrl = await getConvexDeploymentUrl(connection, deploymentName);
 
     return {

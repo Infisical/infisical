@@ -1,6 +1,8 @@
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConvexConnectionMethod } from "@app/services/app-connection/convex/convex-connection-enums";
+
 import { TSecretSyncPayload } from "../secret-sync-payload";
 import { ConvexSyncFns } from "./convex-sync-fns";
 import { TConvexSyncWithCredentials } from "./convex-sync-types";
@@ -21,14 +23,25 @@ const LIST_URL = `${DEPLOYMENT_URL}/api/v1/list_environment_variables`;
 const UPDATE_URL = `${DEPLOYMENT_URL}/api/v1/update_environment_variables`;
 const DEPLOYMENT_HEADERS = { headers: { Authorization: "Convex pat-token", Accept: "application/json" } };
 
-const syncWith = (syncOptions: Record<string, unknown> = {}) =>
+const syncWith = (
+  syncOptions: Record<string, unknown> = {},
+  connection: Record<string, unknown> = { credentials: { accessToken: "pat-token" } },
+  deploymentName = DEPLOYMENT_NAME
+) =>
   ({
     destination: "convex",
-    destinationConfig: { deploymentName: DEPLOYMENT_NAME },
+    destinationConfig: { deploymentName },
     environment: { slug: "prod" },
     syncOptions: { disableSecretDeletion: false, ...syncOptions },
-    connection: { credentials: { accessToken: "pat-token" } }
+    connection
   }) as unknown as TConvexSyncWithCredentials;
+
+const SELF_HOSTED_URL = "https://convex.example.com";
+const ADMIN_KEY = "my-app-prod|01a2b3c4";
+const adminKeyConnection = {
+  method: ConvexConnectionMethod.AdminKey,
+  credentials: { deploymentUrl: `${SELF_HOSTED_URL}/`, adminKey: ADMIN_KEY }
+};
 
 const payloadOf = (secrets: Record<string, string>) =>
   ({
@@ -184,6 +197,38 @@ describe("ConvexSyncFns", () => {
       EMPTY: { value: "" },
       CONVEX_FEATURE_FLAG: { value: "on" }
     });
+  });
+
+  it("writes to the deployment an admin key connection names, with the admin key", async () => {
+    get.mockResolvedValue({ data: { environmentVariables: { STALE: "stale" } } });
+
+    await ConvexSyncFns.syncSecrets(syncWith({}, adminKeyConnection, "my-app-prod"), payloadOf({ API_KEY: "key" }));
+
+    const headers = { headers: { Authorization: `Convex ${ADMIN_KEY}`, Accept: "application/json" } };
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(`${SELF_HOSTED_URL}/api/v1/list_environment_variables`, headers);
+    expect(post).toHaveBeenCalledWith(
+      `${SELF_HOSTED_URL}/api/v1/update_environment_variables`,
+      {
+        changes: [
+          { name: "API_KEY", value: "key" },
+          { name: "STALE", value: null }
+        ]
+      },
+      headers
+    );
+  });
+
+  it("refuses a deployment the admin key does not belong to without contacting Convex", async () => {
+    await expect(
+      ConvexSyncFns.syncSecrets(syncWith({}, adminKeyConnection, "other-deployment"), payloadOf({ API_KEY: "key" }))
+    ).rejects.toMatchObject({
+      shouldRetry: false,
+      message:
+        "Convex deployment 'other-deployment' is not the deployment this connection's admin key belongs to ('my-app-prod'). Choose that deployment, or a connection whose admin key belongs to 'other-deployment'."
+    });
+    expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("removes only the synced variables the deployment has", async () => {

@@ -67,7 +67,7 @@ export const ConvexSyncFields = () => {
                 placeholder="Select a deployment..."
                 emptyMessage={
                   deploymentsError
-                    ? "Unable to load Convex deployments. Check the connection's access token."
+                    ? "Unable to load Convex deployments. Check the connection's credentials."
                     : undefined
                 }
                 getOptionLabel={(option) =>

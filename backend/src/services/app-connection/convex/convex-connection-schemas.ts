@@ -26,12 +26,38 @@ export const ConvexConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.CONVEX.instanceUrl)
 });
 
+export const ConvexConnectionAdminKeyCredentialsSchema = z.object({
+  deploymentUrl: z
+    .string()
+    .trim()
+    .min(1, "Deployment URL required")
+    .max(512, "Deployment URL cannot exceed 512 characters")
+    .url("Invalid Deployment URL")
+    .refine((url) => url.startsWith("https://"), "Deployment URL must use HTTPS")
+    .describe(AppConnections.CREDENTIALS.CONVEX.deploymentUrl),
+  adminKey: z
+    .string()
+    .trim()
+    .min(1, "Admin Key required")
+    .max(1024, "Admin Key cannot exceed 1024 characters")
+    .describe(AppConnections.CREDENTIALS.CONVEX.adminKey)
+});
+
 const BaseConvexConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnection.Convex) });
 
-export const ConvexConnectionSchema = BaseConvexConnectionSchema.extend({
-  method: z.literal(ConvexConnectionMethod.PersonalAccessToken),
-  credentials: ConvexConnectionAccessTokenCredentialsSchema
-});
+export const ConvexConnectionSchema = z.intersection(
+  BaseConvexConnectionSchema,
+  z.discriminatedUnion("method", [
+    z.object({
+      method: z.literal(ConvexConnectionMethod.PersonalAccessToken),
+      credentials: ConvexConnectionAccessTokenCredentialsSchema
+    }),
+    z.object({
+      method: z.literal(ConvexConnectionMethod.AdminKey),
+      credentials: ConvexConnectionAdminKeyCredentialsSchema
+    })
+  ])
+);
 
 export const SanitizedConvexConnectionSchema = z.discriminatedUnion("method", [
   BaseConvexConnectionSchema.extend({
@@ -39,7 +65,13 @@ export const SanitizedConvexConnectionSchema = z.discriminatedUnion("method", [
     credentials: ConvexConnectionAccessTokenCredentialsSchema.pick({
       instanceUrl: true
     })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.Convex]} (Personal Access Token)` }))
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.Convex]} (Personal Access Token)` })),
+  BaseConvexConnectionSchema.extend({
+    method: z.literal(ConvexConnectionMethod.AdminKey),
+    credentials: ConvexConnectionAdminKeyCredentialsSchema.pick({
+      deploymentUrl: true
+    })
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.Convex]} (Admin Key)` }))
 ]);
 
 export const ValidateConvexConnectionCredentialsSchema = z.discriminatedUnion("method", [
@@ -48,6 +80,12 @@ export const ValidateConvexConnectionCredentialsSchema = z.discriminatedUnion("m
       .literal(ConvexConnectionMethod.PersonalAccessToken)
       .describe(AppConnections.CREATE(AppConnection.Convex).method),
     credentials: ConvexConnectionAccessTokenCredentialsSchema.describe(
+      AppConnections.CREATE(AppConnection.Convex).credentials
+    )
+  }),
+  z.object({
+    method: z.literal(ConvexConnectionMethod.AdminKey).describe(AppConnections.CREATE(AppConnection.Convex).method),
+    credentials: ConvexConnectionAdminKeyCredentialsSchema.describe(
       AppConnections.CREATE(AppConnection.Convex).credentials
     )
   })
@@ -59,9 +97,10 @@ export const CreateConvexConnectionSchema = ValidateConvexConnectionCredentialsS
 
 export const UpdateConvexConnectionSchema = z
   .object({
-    credentials: ConvexConnectionAccessTokenCredentialsSchema.optional().describe(
-      AppConnections.UPDATE(AppConnection.Convex).credentials
-    )
+    credentials: z
+      .union([ConvexConnectionAccessTokenCredentialsSchema, ConvexConnectionAdminKeyCredentialsSchema])
+      .optional()
+      .describe(AppConnections.UPDATE(AppConnection.Convex).credentials)
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnection.Convex));
 

@@ -1,5 +1,18 @@
-- **Name**: A descriptive name for the connection, such as `convex-prod`
-- **Description** (optional): A note for future reference
-- **Method**: **Personal Access Token** (selected by default)
-- **Access Token**: The token you copied when you [created the personal access token](#step-1-create-a-personal-access-token-in-convex)
-- **Instance URL** (optional): The Convex API URL (leave this empty to use `https://api.convex.dev`)
+{/* The tab titles match the credential tabs in Step 1 of the Convex connection and sync pages. Keep them identical. */}
+
+<Tabs>
+    <Tab title="Personal Access Token">
+        - **Name**: A descriptive name for the connection, such as `convex-prod`
+        - **Description** (optional): A note for future reference
+        - **Method**: **Personal Access Token** (selected by default)
+        - **Access Token**: The token you copied when you [created the personal access token](#step-1-create-a-personal-access-token-or-admin-key)
+        - **Instance URL** (optional): The Convex API URL (leave this empty to use `https://api.convex.dev`)
+    </Tab>
+    <Tab title="Admin Key">
+        - **Name**: A descriptive name for the connection, such as `convex-self-hosted`
+        - **Description** (optional): A note for future reference
+        - **Method**: **Admin Key**
+        - **Deployment URL**: The URL of your self-hosted Convex backend, such as `https://convex.example.com`
+        - **Admin Key**: The key you copied when you [generated the admin key](#step-1-create-a-personal-access-token-or-admin-key)
+    </Tab>
+</Tabs>

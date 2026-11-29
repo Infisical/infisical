@@ -51,6 +51,18 @@ const formSchema = z.discriminatedUnion("method", [
         })
         .optional()
     })
+  }),
+  rootSchema.extend({
+    method: z.literal(ConvexConnectionMethod.AdminKey),
+    credentials: z.object({
+      deploymentUrl: z
+        .string()
+        .trim()
+        .min(1, "Deployment URL required")
+        .url("Invalid deployment URL")
+        .refine((value) => value.startsWith("https://"), "Deployment URL must use HTTPS"),
+      adminKey: z.string().trim().min(1, "Admin Key required")
+    })
   })
 ]);
 
@@ -67,7 +79,9 @@ export const ConvexConnectionForm = ({ appConnection, onSubmit }: Props) => {
     }
   });
 
-  const { handleSubmit, control } = form;
+  const { handleSubmit, control, watch } = form;
+
+  const selectedMethod = watch("method");
 
   return (
     <FormProvider {...form}>
@@ -109,51 +123,104 @@ export const ConvexConnectionForm = ({ appConnection, onSubmit }: Props) => {
             </Field>
           )}
         />
-        <Controller
-          name="credentials.accessToken"
-          control={control}
-          shouldUnregister
-          render={({ field: { value, onChange }, fieldState: { error } }) => (
-            <Field className="mb-4">
-              <FieldLabel htmlFor="access-token">Access Token</FieldLabel>
-              <SecretInput
-                aria-describedby={error ? "access-token-error" : undefined}
-                id="access-token"
-                isError={Boolean(error)}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-              />
-              <FieldError id="access-token-error" errors={[error]} />
-            </Field>
-          )}
-        />
-        <Controller
-          name="credentials.instanceUrl"
-          control={control}
-          shouldUnregister
-          render={({ field, fieldState: { error } }) => (
-            <Field className="mb-4">
-              <FieldLabel htmlFor="instance-url">
-                Instance URL <span className="text-muted">(optional)</span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Info />
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-sm">
-                    Will default to https://api.convex.dev if not specified.
-                  </TooltipContent>
-                </Tooltip>
-              </FieldLabel>
-              <Input
-                id="instance-url"
-                {...field}
-                placeholder="https://api.convex.dev"
-                isError={Boolean(error?.message)}
-              />
-              <FieldError errors={[error]} />
-            </Field>
-          )}
-        />
+        {selectedMethod === ConvexConnectionMethod.AdminKey ? (
+          <>
+            <Controller
+              name="credentials.deploymentUrl"
+              control={control}
+              shouldUnregister
+              render={({ field, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="deployment-url">
+                    Deployment URL
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info />
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-sm">
+                        The URL of your self-hosted Convex backend, the one the Convex CLI reads
+                        from CONVEX_SELF_HOSTED_URL.
+                      </TooltipContent>
+                    </Tooltip>
+                  </FieldLabel>
+                  <Input
+                    id="deployment-url"
+                    {...field}
+                    placeholder="https://convex.example.com"
+                    isError={Boolean(error?.message)}
+                  />
+                  <FieldError errors={[error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              name="credentials.adminKey"
+              control={control}
+              shouldUnregister
+              render={({ field: { value, onChange }, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="admin-key">Admin Key</FieldLabel>
+                  <SecretInput
+                    aria-describedby={error ? "admin-key-error" : undefined}
+                    id="admin-key"
+                    isError={Boolean(error)}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                  />
+                  <FieldError id="admin-key-error" errors={[error]} />
+                </Field>
+              )}
+            />
+          </>
+        ) : (
+          <>
+            <Controller
+              name="credentials.accessToken"
+              control={control}
+              shouldUnregister
+              render={({ field: { value, onChange }, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="access-token">Access Token</FieldLabel>
+                  <SecretInput
+                    aria-describedby={error ? "access-token-error" : undefined}
+                    id="access-token"
+                    isError={Boolean(error)}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                  />
+                  <FieldError id="access-token-error" errors={[error]} />
+                </Field>
+              )}
+            />
+            <Controller
+              name="credentials.instanceUrl"
+              control={control}
+              shouldUnregister
+              render={({ field, fieldState: { error } }) => (
+                <Field className="mb-4">
+                  <FieldLabel htmlFor="instance-url">
+                    Instance URL <span className="text-muted">(optional)</span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info />
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-sm">
+                        Will default to https://api.convex.dev if not specified.
+                      </TooltipContent>
+                    </Tooltip>
+                  </FieldLabel>
+                  <Input
+                    id="instance-url"
+                    {...field}
+                    placeholder="https://api.convex.dev"
+                    isError={Boolean(error?.message)}
+                  />
+                  <FieldError errors={[error]} />
+                </Field>
+              )}
+            />
+          </>
+        )}
         <AppConnectionFormFooter
           submitLabel={isUpdate ? "Update Credentials" : "Connect to Convex"}
         />
