@@ -2,7 +2,7 @@ import fs from "fs";
 import knex, { Knex } from "knex";
 import net from "net";
 import oracledb from "oracledb";
-import { connectInSequence } from "tedious/lib/connector";
+import { connectInSequence } from "tedious/lib/connector.js";
 
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
@@ -117,13 +117,27 @@ const withCheckedAddresses = (
         stream: () => net.connect({ host, port, lookup }).setNoDelay(true).setKeepAlive(true)
       };
     case AppConnection.MsSql:
-      // A server redirect names another host, which tedious connects to as before
       return {
         ...connectionConfig,
         options: {
           ...("options" in connectionConfig ? connectionConfig.options : {}),
-          connector: (...[options, defaultLookup, signal]: Parameters<typeof connectInSequence>) =>
-            connectInSequence(options, options.host === host ? (lookup as typeof defaultLookup) : defaultLookup, signal)
+          connector: async (...[options, defaultLookup, signal]: Parameters<typeof connectInSequence>) => {
+            if (options.host === host) return connectInSequence(options, lookup as typeof defaultLookup, signal);
+
+            // A redirect host goes through the same host check, and the connection uses its checked addresses. The
+            // check stops waiting when tedious aborts the attempt, as tedious does for its own address request.
+            signal.throwIfAborted();
+            const redirectAddresses = await Promise.race([
+              verifyHostInputValidity({ host: options.host, isDynamicSecret: false }),
+              new Promise<never>((_, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+              })
+            ]);
+            const redirectLookup = redirectAddresses.every((address) => net.isIP(address))
+              ? (lookupFromCheckedAddresses(redirectAddresses) as typeof defaultLookup)
+              : defaultLookup;
+            return connectInSequence(options, redirectLookup, signal);
+          }
         }
       };
     default:
