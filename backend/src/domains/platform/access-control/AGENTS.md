@@ -79,6 +79,14 @@ permission from what Access Control returns.
   through Access Control must not emit the org removal itself (one event per removal); pass
   `emitRemovalEvent: false` for rows another emitted event already covers (an org exit's sub-org rows, which the
   reconcile consumer expands to).
+- **Additional privileges go through `privilegeService`** (`PrivilegeStore` over `additional_privileges`): a user's or
+  identity's own privileges in one project, created, changed, deleted, read and listed. Rules live on the `Privilege`
+  model: names are unique per actor and project (folder grants included), temporary access needs a start time and a
+  range and ends the range after the start, and rules may template only `{{identity.*}}`. Folder grants share the table
+  but are never found, changed or deleted here (they belong to Secrets' folder-permission service). No permission
+  checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. Declared exception: deleting a privilege
+  revokes the active approval grant behind it, and the approval listing (`listPrivilegesWithApprovalStatus`) reads the
+  approval tables, until Approvals owns both.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),

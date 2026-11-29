@@ -57,6 +57,17 @@ meters need about projects.
   `server/routes/v1/projects-ee-routers.ts`, which maps `ProjectsEeAuditEvent` and `ProjectsEeTelemetryEvent` onto the
   catalogs. The template store also reads `users`, `groups` and `identities` to resolve the members a template names,
   under the declared exception above.
+- **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
+  identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
+  `isLegacyAdditionalPrivilegesEnabled` accept new ones. Every check reads the project permission folder grants add to,
+  which Secrets resolves: Secrets is built after Projects, so `createDomains` hands its `secretsPermissionService` to
+  `ProjectsEeModule.registerFolderGrantPermissions`, and `projectsEe.start()` (called in `server/app.ts`) refuses to run
+  without it. Never take Secrets as a constructor dependency or import it here. The grant bounds
+  (`privilege-bounds.ts`) are the legacy ones, new and old privilege systems. The user and v2 identity routers mount from
+  `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1 identity router stays in
+  `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a dep, because one refusal there
+  answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads `projects`, `users` and
+  `identities` under the declared exception above.
 - **Built-in roles for display** (`getPredefinedProjectRoles`): the name, slug and rules of each built-in role a project
   type offers. The legacy `getPredefinedRoles` re-exports it.
 - Tests: model and service tests on in-memory stores; `testing/projects-module.ts` builds the module on Postgres;
