@@ -559,7 +559,7 @@ export const superAdminServiceFactory = ({
   ) => {
     const appCfg = getConfig();
 
-    const inviteAdminEmails = [...new Set(emails)].map((el) => sanitizeEmail(el));
+    const inviteAdminEmails = [...new Set(emails.map((el) => sanitizeEmail(el)))];
 
     if (!appCfg.isDevelopmentMode && appCfg.isCloud)
       throw new BadRequestError({ message: "This endpoint is not supported for cloud instances" });
