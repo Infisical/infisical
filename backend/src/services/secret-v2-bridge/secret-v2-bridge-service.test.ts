@@ -109,10 +109,12 @@ const buildService = ({
     .mockImplementation(async (filter: { $complex?: unknown }) => (filter?.$complex ? referredSecrets : []));
   const secretFindOne = vi.fn().mockResolvedValue(undefined);
   const secretFindBySecretKeys = vi.fn().mockResolvedValue([]);
+  const secretTransaction = vi.fn();
   const secretValidate = vi.fn().mockResolvedValue(undefined);
   const createCipherPairWithDataKey = vi.fn().mockResolvedValue({
     encryptor: vi.fn(({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText })),
-    decryptor: vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob)
+    decryptor: vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob),
+    generateSecretBlindIndex: vi.fn(async (value: Buffer) => value.toString("hex"))
   });
 
   const service = secretV2BridgeServiceFactory({
@@ -134,7 +136,8 @@ const buildService = ({
       find: secretFind,
       findOne: secretFindOne,
       findBySecretKeys: secretFindBySecretKeys,
-      findProjectBlindIndexStatus: vi.fn().mockResolvedValue({ version: ProjectVersion.V3 })
+      findProjectBlindIndexStatus: vi.fn().mockResolvedValue({ version: ProjectVersion.V3 }),
+      transaction: secretTransaction
     } as never,
     projectDAL: {
       findById: vi
@@ -180,7 +183,7 @@ const buildService = ({
     orgDAL: { findOrgById: vi.fn() }
   });
 
-  return { service, permission, secretFind, secretFindOne, createCipherPairWithDataKey };
+  return { service, permission, secretFind, secretFindOne, secretTransaction, createCipherPairWithDataKey };
 };
 
 describe("$validateSecretReferences", () => {
@@ -355,6 +358,43 @@ describe("$validateSecretReferences", () => {
       })
     ).rejects.toThrow(PermissionDeniedError);
 
+    expect(secretFind).toHaveBeenCalledTimes(1);
+  });
+
+  test("updateSecret queries allowed referenced secrets only once before entering transaction", async () => {
+    const { service, secretFindOne, secretFind, secretTransaction } = buildService({
+      rules: [
+        {
+          action: [ProjectPermissionSecretActions.Edit, ProjectPermissionSecretActions.DescribeSecret],
+          subject: ProjectPermissionSub.Secrets,
+          conditions: { environment: "dev" }
+        }
+      ],
+      referredSecrets: [makeReferredSecret({ id: "s-dev", folderId: "folder-dev-root", key: "API_KEY" })]
+    });
+
+    secretFindOne.mockResolvedValue({
+      id: "target-1",
+      folderId: "folder-dev-root",
+      key: "EXISTING",
+      type: SecretType.Shared,
+      tags: []
+    });
+    secretTransaction.mockRejectedValue(new Error("transaction-reached"));
+
+    await expect(
+      service.updateSecret({
+        actor: actorOf(),
+        projectId: "project-1",
+        environment: "dev",
+        secretPath: "/",
+        secretName: "EXISTING",
+        secretValue: `\${dev.API_KEY}`,
+        type: SecretType.Shared
+      })
+    ).rejects.toThrow("transaction-reached");
+
+    expect(secretTransaction).toHaveBeenCalledTimes(1);
     expect(secretFind).toHaveBeenCalledTimes(1);
   });
 
