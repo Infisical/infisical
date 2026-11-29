@@ -89,6 +89,24 @@ func TestLicenseFake_Usage(t *testing.T) {
 	})
 }
 
+func TestLicenseFake_Blocklist(t *testing.T) {
+	t.Run("should answer an empty blocklist outside the instance scope", func(t *testing.T) {
+		// Setup
+		s := newStack(t)
+		instance := license.Open(t, s.admin, "instance")
+		blocklist := license.Open(t, s.admin, "cloud-blocklist")
+
+		// Action
+		code, body := s.call(t, http.MethodGet, "/v1/cloud/blocklist", "", map[string]string{"Authorization": "Bearer service-jwt"})
+
+		// Assert
+		require.Equal(t, http.StatusOK, code)
+		require.JSONEq(t, `{"entries":[],"request_id":"fake"}`, body)
+		require.Empty(t, instance.Calls(t), "a self-hosted suite's nothing-sent check reads this scope")
+		require.Len(t, blocklist.Calls(t), 1)
+	})
+}
+
 func TestLicenseFake_SelfHosted(t *testing.T) {
 	t.Run("should serve the license's plan to the token a login returned", func(t *testing.T) {
 		// Setup

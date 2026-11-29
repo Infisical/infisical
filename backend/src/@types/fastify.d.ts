@@ -4,6 +4,7 @@ import { Cluster, Redis } from "ioredis";
 
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TBlocklistService } from "@app/domains/domains";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -275,6 +276,9 @@ declare module "fastify" {
     // The route switches away from the token's org and checks the destination org's sign-in policy itself, so
     // the current org's policy doesn't apply.
     skipCurrentOrgSsoCheck?: boolean;
+    // The route lets a member of a blocklisted org leave it (load the account, list orgs, switch, log out), so
+    // only account blocks apply.
+    skipOrgBlocklistCheck?: boolean;
   }
 
   interface Session {
@@ -449,6 +453,7 @@ declare module "fastify" {
     kmsRootKeyService: TKmsRootKeyService;
     instanceConfigService: TInstanceConfigService;
     actorContextService: TActorContextService;
+    blocklistService: TBlocklistService;
     orgPermissionService: TOrgPermissionService;
     memberPermissionAudit: TMemberPermissionAuditServiceFactory;
     trustedIp: TTrustedIpServiceFactory;
