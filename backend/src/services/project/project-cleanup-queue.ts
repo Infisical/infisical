@@ -1,6 +1,6 @@
-import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import type { TProjectLifecycleService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -12,7 +12,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
 import { TCaKeySourceServiceFactory } from "../certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthoritySecretDALFactory } from "../certificate-authority/certificate-authority-secret-dal";
-import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TProjectDALFactory } from "./project-dal";
 
@@ -56,7 +55,7 @@ type TProjectCleanupQueueFactoryDep = {
     | "deleteById"
     | "transaction"
   >;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "delete">;
+  projectLifecycleService: Pick<TProjectLifecycleService, "within">;
   userDAL: Pick<TUserDALFactory, "deleteById">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findExternallyKeyedByProjectId">;
@@ -71,7 +70,7 @@ export type TProjectCleanupQueueFactory = ReturnType<typeof projectCleanupQueueF
 
 export const projectCleanupQueueFactory = ({
   projectDAL,
-  membershipUserDAL,
+  projectLifecycleService,
   userDAL,
   kmsDataKeyService,
   certificateAuthoritySecretDAL,
@@ -194,12 +193,7 @@ export const projectCleanupQueueFactory = ({
         // capture the ghost user before its project membership is removed below
         const ghostUser = await projectDAL.findProjectGhostUser(projectId, tx).catch(() => null);
 
-        await membershipUserDAL.delete(
-          { scopeOrgId: project.orgId, scopeProjectId: projectId, scope: AccessScope.Project },
-          tx
-        );
-
-        const delProject = await projectDAL.deleteById(projectId, tx);
+        const delProject = await projectLifecycleService.within(sealKnexTransaction(tx)).hardDeleteProject(projectId);
         // a racing worker may have hard-deleted it after our re-read but before we acquired the row
         if (!delProject) return false;
 

@@ -9,6 +9,7 @@ import {
   TMembershipService,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { ProjectCache } from "./data-access/project-cache";
@@ -28,6 +29,7 @@ import { ProjectsService, TProjectsService } from "./services/projects/service";
 
 export * from "./models/project";
 export * from "./models/project-deletion";
+export { ProjectDeletedEventV1 } from "./services/helpers/project-events";
 export * from "./models/project-access";
 export * from "./models/permissions/project-oauth-scopes";
 export * from "./models/project-permission";
@@ -72,6 +74,7 @@ export type TProjectsDeps = {
   roleService: TRoleService;
   groupService: TGroupService;
   membershipService: TMembershipService;
+  eventEmitterService: TEventEmitterService;
   orgPermissionService: TOrgPermissionService;
   // Only for products whose roles differ from the standard ones.
   projectRoles: TProjectRoles[];
@@ -98,6 +101,7 @@ export class ProjectsModule {
     roleService,
     groupService,
     membershipService,
+    eventEmitterService,
     orgPermissionService,
     projectRoles,
     cacheMarkerTtlSeconds,
@@ -131,7 +135,9 @@ export class ProjectsModule {
       this.projectPermissionService,
       orgPermissionService,
       new ProjectLifecycleStore(connection),
-      transactionRunner
+      transactionRunner,
+      membershipService,
+      eventEmitterService
     );
     this.projectMembershipService = new ProjectMembershipService(
       orgPermissionService,

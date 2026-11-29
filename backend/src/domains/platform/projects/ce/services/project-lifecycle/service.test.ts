@@ -270,3 +270,50 @@ describe("ProjectLifecycleService deleted projects", () => {
     expect((await projectLifecycleStore.findIncludingDeleted(gone.id))?.deleteAfter).not.toBeNull();
   });
 });
+
+describe("ProjectLifecycleService.within(tx).hardDeleteProject", () => {
+  test("should remove the project's row and every membership in it, and emit that the project was deleted", async () => {
+    // Setup
+    const { service, deleted, seed, membershipService, projectsTransactionRunner, eventEmitterService, org } =
+      arrange();
+    const gone = deleted({ deleteAfter: new Date(Date.now() - 1) });
+    await seed.membership({
+      scope: AccessScope.Project,
+      orgId: org.id,
+      projectId: gone.id,
+      actor: { userId: randomUUID() },
+      roles: [{ role: ProjectMembershipRole.Admin }]
+    });
+    await seed.membership({
+      scope: AccessScope.Project,
+      orgId: org.id,
+      projectId: gone.id,
+      actor: { groupId: randomUUID() },
+      roles: [{ role: ProjectMembershipRole.Viewer }]
+    });
+
+    // Action
+    const result = await projectsTransactionRunner.run(({ tx }) => service.within(tx).hardDeleteProject(gone.id));
+
+    // Assert
+    expect(result?.id).toBe(gone.id);
+    expect(
+      await membershipService.listMembers({ scope: AccessScope.Project, orgId: org.id, projectId: gone.id })
+    ).toEqual([]);
+    expect(eventEmitterService.emitted).toEqual([
+      expect.objectContaining({ data: { projectId: gone.id, orgId: org.id, type: ProjectType.SecretManager } })
+    ]);
+  });
+
+  test("should do nothing and emit nothing for a project a concurrent worker already removed", async () => {
+    // Setup
+    const { service, projectsTransactionRunner, eventEmitterService } = arrange();
+
+    // Action
+    const result = await projectsTransactionRunner.run(({ tx }) => service.within(tx).hardDeleteProject(randomUUID()));
+
+    // Assert
+    expect(result).toBeNull();
+    expect(eventEmitterService.emitted).toEqual([]);
+  });
+});

@@ -59,7 +59,9 @@ export const buildProjects = ({
     projectPermissionService,
     orgPermissionService,
     projectLifecycleStore,
-    transactionRunner
+    transactionRunner,
+    accessControl.membershipService,
+    accessControl.eventEmitterService
   );
   const projectMembershipService = new ProjectMembershipService(
     orgPermissionService,

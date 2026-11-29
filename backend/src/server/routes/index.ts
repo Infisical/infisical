@@ -3588,7 +3588,7 @@ export const registerRoutes = async (
     cronJob,
     queueService,
     projectDAL,
-    membershipUserDAL,
+    projectLifecycleService: domains.projects.projectLifecycleService,
     userDAL,
     kmsDataKeyService,
     certificateAuthoritySecretDAL,

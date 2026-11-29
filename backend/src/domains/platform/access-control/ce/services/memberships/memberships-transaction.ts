@@ -42,6 +42,9 @@ export type TMembershipsTransaction = {
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+  // Every membership of the scope, whatever the actor, with no event: for a scope that is itself being deleted, whose
+  // own event covers it.
+  removeAllInScope(scope: TMembershipScope): Promise<void>;
   // Takes the org-access locks, then refuses users and identities that no longer hold active access to the scope's org,
   // with the message a project add gives.
   assertActiveOrgAccess(input: { scope: TMembershipScope; actors: ActorRef[]; rootOrgId: string }): Promise<void>;
@@ -91,6 +94,13 @@ export class MembershipsTransaction implements TMembershipsTransaction {
 
   deleteAttributes(input: { orgId: string; actor: ActorRef }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeWriteStore.deleteForActor(input));
+  }
+
+  removeAllInScope(scope: TMembershipScope) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const memberships = await stores.membershipStore.listByScope(scope, {});
+      await stores.membershipStore.deleteByIds(memberships.map((membership) => membership.id));
+    });
   }
 
   assertActiveOrgAccess({

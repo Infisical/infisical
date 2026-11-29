@@ -1,7 +1,9 @@
-import { TProjects } from "@app/db/schemas";
+import { AccessScope, TProjects } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionSubjects,
@@ -11,6 +13,7 @@ import {
 import { ProjectPermissionActions, ProjectPermissionSub } from "../../models/permissions/project-permission-set";
 import { ProjectDeletion, releasedProjectSlug, TProjectDeletionTarget } from "../../models/project-deletion";
 import { TDeletedProjectView, TProjectLifecycleStore, TProjectsStores } from "../dependencies";
+import { ProjectDeletedEventV1 } from "../helpers/project-events";
 import { TProjectPermissionService } from "../project-permission/service";
 
 export type TDeletedProject = TProjects & { deleteAfter: Date };
@@ -37,6 +40,9 @@ export type TProjectLifecycleService = {
 export type TProjectLifecycleTransaction = {
   // Refuses once the grace period has ended, also when it ended after the caller last looked.
   restoreProject(projectId: string): Promise<TProjects>;
+  // The cleanup worker's last step: the project's memberships and row, and ProjectDeletedEventV1 in the same
+  // transaction. Null when a concurrent worker already removed it.
+  hardDeleteProject(projectId: string): Promise<TProjects | null>;
 };
 
 export class ProjectLifecycleService implements TProjectLifecycleService {
@@ -44,7 +50,9 @@ export class ProjectLifecycleService implements TProjectLifecycleService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectLifecycleStore: TProjectLifecycleStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectsStores>
+    private readonly transactionRunner: TTransactionRunner<TProjectsStores>,
+    private readonly membershipService: TMembershipService,
+    private readonly eventEmitterService: TEventEmitterService
   ) {}
 
   async authorizeDelete({ actor, project }: { actor: TActorContext; project: TProjectDeletionTarget }) {
@@ -100,6 +108,20 @@ export class ProjectLifecycleService implements TProjectLifecycleService {
           const restored = await stores.projectLifecycleStore.restore(projectId, new Date());
           if (!restored) throw ProjectDeletion.graceElapsed();
           return restored;
+        }),
+      hardDeleteProject: (projectId) =>
+        runner.run(async ({ stores }) => {
+          const project = await stores.projectLifecycleStore.findIncludingDeleted(projectId);
+          if (!project) return null;
+          await this.membershipService
+            .within(tx)
+            .removeAllInScope({ scope: AccessScope.Project, orgId: project.orgId, projectId });
+          const deleted = await stores.projectLifecycleStore.deleteById(projectId);
+          if (!deleted) return null;
+          await this.eventEmitterService
+            .within(tx)
+            .emit([ProjectDeletedEventV1.build({ projectId, orgId: deleted.orgId, type: deleted.type })]);
+          return deleted;
         })
     };
   }

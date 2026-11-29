@@ -260,6 +260,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     roleService: accessControl.roleService,
     groupService: accessControl.groupService,
     membershipService: accessControl.membershipService,
+    eventEmitterService: events.eventEmitterService,
     orgPermissionService: organizations.orgPermissionService,
     projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined,

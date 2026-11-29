@@ -84,4 +84,11 @@ export class InMemoryProjectLifecycleStore implements TProjectLifecycleStore {
       deletedByActorId: null
     });
   }
+
+  async deleteById(projectId: string) {
+    const row = this.rows.get(projectId);
+    if (!row) return null;
+    this.rows.delete(projectId);
+    return { ...row };
+  }
 }

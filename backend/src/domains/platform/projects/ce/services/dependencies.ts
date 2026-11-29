@@ -64,6 +64,8 @@ export type TProjectLifecycleStore = {
   expire(projectId: string, changes: { slug: string; now: Date }): Promise<TProjects | null>;
   // Only a deleted project still in its grace period.
   restore(projectId: string, now: Date): Promise<TProjects | null>;
+  // The row and everything its foreign keys cascade to. Null when it is already gone.
+  deleteById(projectId: string): Promise<TProjects | null>;
 };
 
 // Tells a project's other admins that an org admin made themself its admin. Called after the grant committed, only

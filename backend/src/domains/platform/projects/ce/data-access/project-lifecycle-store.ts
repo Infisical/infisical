@@ -134,4 +134,17 @@ export class ProjectLifecycleStore implements TProjectLifecycleStore {
       throw new DatabaseError({ error, name: "Restore project" });
     }
   }
+
+  async deleteById(projectId: string) {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .where({ id: projectId })
+        .delete()
+        .returning("*")) as TProjects[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project" });
+    }
+  }
 }
