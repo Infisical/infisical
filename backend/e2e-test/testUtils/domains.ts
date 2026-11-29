@@ -6,6 +6,7 @@ import { kmsProjectRoles } from "@app/domains/kms/kms/ce/module";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { PamProjectRoles } from "@app/domains/pam/pam/ce/module";
 import { AccessControlModule } from "@app/domains/platform/access-control/ce/module";
+import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
 import { OrganizationsModule } from "@app/domains/platform/organizations/ce/module";
 import { ActorContextServiceWithFakeAudit } from "@app/domains/platform/organizations/ce/testing/actor-context-with-fake-audit";
 import { ProjectsModule } from "@app/domains/platform/projects/ce/module";
@@ -14,7 +15,13 @@ import { SecretsModule } from "@app/domains/secrets-manager/secrets/ce/module";
 // Permission domains on the test server's DB and key store, wired like createDomains but with cache markers off,
 // so specs can check permissions without booting License, KMS or queues.
 export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
-  const accessControl = new AccessControlModule({ db, keyStore, cacheMarkerTtlSeconds: 0 });
+  // These specs only read permissions, so nothing they build emits.
+  const accessControl = new AccessControlModule({
+    db,
+    keyStore,
+    eventEmitterService: new FakeEventEmitterService(),
+    cacheMarkerTtlSeconds: 0
+  });
   const organizations = new OrganizationsModule({
     db,
     actorGrantsService: accessControl.actorGrantsService,

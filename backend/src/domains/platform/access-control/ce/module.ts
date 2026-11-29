@@ -2,14 +2,22 @@ import { TDbClient } from "@app/db";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
+import { MembershipQueryStore } from "./data-access/membership-query-store";
+import { MembershipStore } from "./data-access/membership-store";
+import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
+import { TAccessControlStores } from "./services/dependencies";
 import { GroupService, TGroupService } from "./services/groups/service";
+import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { RoleService, TRoleService } from "./services/roles/service";
 
 export * from "./models/actor-grants";
+export * from "./models/actor-ref";
 export * from "./models/actor-permission";
 export * from "./models/grant";
 export * from "./models/membership";
@@ -24,17 +32,36 @@ export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
 export type { TActorMembership, TGrantActor, TGrantScope, TGroup, TRoleOwner } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
+export type {
+  TAddMembersRequest,
+  TChangeMembershipRequest,
+  TMembershipPlanFlags,
+  TMembershipService,
+  TResolveMembershipRolesInput
+} from "./services/memberships/service";
+export type { TMembershipsTransaction } from "./services/memberships/memberships-transaction";
+export type {
+  TAddMembersInput,
+  TAddMembersResult,
+  TChangeMembershipInput,
+  TRemoveMembersInput,
+  TRemoveMembersResult,
+  TRetainRole
+} from "./services/memberships/membership-writes";
+export type { TAdminCountScope } from "./services/dependencies";
+export * from "./services/helpers/membership-events";
 export type { TResolvedRole, TResolveRolesInput, TRoleService } from "./services/roles/service";
 
 export type TAccessControlDeps = {
   db: TDbClient;
   keyStore: TDomainKeyStore;
+  eventEmitterService: TEventEmitterService;
   // Seconds to serve cached grants without checking the fingerprint. 0 checks every read (tests).
   cacheMarkerTtlSeconds?: number;
 };
 
-// Who holds what (memberships, roles, privileges, groups, attributes). Base domain: depends on no other domain,
-// doesn't know what roles mean (scope owners do) and does no permission checks.
+// Who holds what (memberships, roles, privileges, groups, attributes). Base domain: depends only on Events, doesn't
+// know what roles mean (scope owners do) and does no permission checks.
 export class AccessControlModule {
   readonly actorGrantsService: TActorGrantsService;
 
@@ -42,8 +69,11 @@ export class AccessControlModule {
 
   readonly groupService: TGroupService;
 
-  constructor({ db, keyStore, cacheMarkerTtlSeconds }: TAccessControlDeps) {
-    const grantStore = new GrantStore(poolStoreConnection(db));
+  readonly membershipService: TMembershipService;
+
+  constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
+    const connection = poolStoreConnection(db);
+    const grantStore = new GrantStore(connection);
     this.actorGrantsService = new ActorGrantsService(
       grantStore,
       new ActorGrantsCache(keyStore, cacheMarkerTtlSeconds),
@@ -51,5 +81,21 @@ export class AccessControlModule {
     );
     this.roleService = new RoleService(grantStore);
     this.groupService = new GroupService(grantStore);
+    this.membershipService = new MembershipService(
+      new MembershipStore(connection),
+      grantStore,
+      new TransactionRunner<TAccessControlStores>(db, (trx, locks) => {
+        const single = singleStoreConnection(trx);
+        return {
+          membershipStore: new MembershipStore(single),
+          membershipQueryStore: new MembershipQueryStore(single),
+          privilegeWriteStore: new PrivilegeWriteStore(single),
+          grantStore: new GrantStore(single),
+          accessControlLocks: new PostgresAccessControlLocks(trx),
+          locks
+        };
+      }),
+      eventEmitterService
+    );
   }
 }

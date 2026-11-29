@@ -1,0 +1,154 @@
+import { AccessScope, OrgMembershipStatus, ProjectMembershipRole, TemporaryPermissionMode } from "@app/db/schemas";
+
+import { ActorRef } from "./actor-ref";
+import { Membership } from "./membership";
+
+const projectScope = {
+  scope: AccessScope.Project as const,
+  orgId: "11111111-1111-4111-8111-111111111111",
+  projectId: "project-1"
+};
+
+const create = (overrides: Partial<Parameters<typeof Membership.create>[0]> = {}) =>
+  Membership.create({
+    scope: projectScope,
+    actor: ActorRef.user("22222222-2222-4222-8222-222222222222"),
+    roles: [{ role: "member", isTemporary: false }],
+    customRoleIds: new Map(),
+    ...overrides
+  });
+
+describe("Membership.create", () => {
+  test.each([
+    [ActorRef.user("22222222-2222-4222-8222-222222222222"), "User must have at least one permanent role"],
+    [ActorRef.identity("33333333-3333-4333-8333-333333333333"), "Identity must have at least one permanent role"],
+    [ActorRef.group("44444444-4444-4444-8444-444444444444"), "Group must have at least one permanent role"]
+  ])("should refuse a membership with only temporary roles for %s", (actor, message) => {
+    // Setup
+    const roles = [{ role: "member", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }];
+
+    // Action
+    const build = () => create({ actor, roles });
+
+    // Assert
+    expect(build).toThrow(message);
+  });
+
+  test("should refuse a temporary role without a start time or range", () => {
+    // Setup
+    const roles = [
+      { role: "member", isTemporary: false },
+      { role: "admin", isTemporary: true, temporaryRange: "1h" }
+    ];
+
+    // Action
+    const build = () => create({ roles });
+
+    // Assert
+    expect(build).toThrow("Temporary role must have access start time and range");
+  });
+
+  test("should end a temporary role its range after its start", () => {
+    // Setup
+    const start = new Date("2026-01-01T00:00:00.000Z");
+    const roles = [
+      { role: "member", isTemporary: false },
+      { role: "admin", isTemporary: true, temporaryRange: "2h", temporaryAccessStartTime: start }
+    ];
+
+    // Action
+    const membership = create({ roles });
+
+    // Assert
+    const temporary = membership.roles.find((role) => role.isTemporary);
+    expect(temporary?.temporaryAccessEndTime?.toISOString()).toBe("2026-01-01T02:00:00.000Z");
+    expect(temporary?.temporaryMode).toBe(TemporaryPermissionMode.Relative);
+  });
+
+  test("should store a custom role as 'custom' with its id", () => {
+    // Setup
+    const customRoleIds = new Map([["auditor", "55555555-5555-4555-8555-555555555555"]]);
+
+    // Action
+    const membership = create({ roles: [{ role: "auditor", isTemporary: false }], customRoleIds });
+
+    // Assert
+    expect(membership.roles.map((role) => [role.role, role.customRoleId, role.effectiveSlug])).toEqual([
+      [ProjectMembershipRole.Custom, "55555555-5555-4555-8555-555555555555", "auditor"]
+    ]);
+  });
+
+  test("should refuse an invite status outside an organization", () => {
+    // Setup
+    const status = OrgMembershipStatus.Invited;
+
+    // Action
+    const build = () => create({ status });
+
+    // Assert
+    expect(build).toThrow("Only an organization membership can be invited or accepted");
+  });
+});
+
+describe("Membership.changeRoles", () => {
+  test("should refuse new roles that are all temporary and keep the old ones", () => {
+    // Setup
+    const membership = create();
+
+    // Action
+    const change = () =>
+      membership.changeRoles(
+        [{ role: "admin", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }],
+        new Map()
+      );
+
+    // Assert
+    expect(change).toThrow("User must have at least one permanent role");
+    expect(membership.roles.map((role) => role.role)).toEqual(["member"]);
+  });
+});
+
+describe("Membership.holdsPermanently", () => {
+  test("should hold a built-in role only while active and only permanently", () => {
+    // Setup
+    const membership = create({
+      roles: [
+        { role: "member", isTemporary: false },
+        { role: "admin", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }
+      ]
+    });
+
+    // Action
+    const holds = membership.holdsPermanently("admin");
+
+    // Assert
+    expect(holds).toBe(false);
+  });
+
+  test("should not count a custom role whose slug matches the built-in one", () => {
+    // Setup
+    const membership = create({
+      roles: [{ role: "admin", isTemporary: false }],
+      customRoleIds: new Map([["admin", "55555555-5555-4555-8555-555555555555"]])
+    });
+
+    // Action
+    const holds = membership.holdsPermanently("admin");
+
+    // Assert
+    expect(holds).toBe(false);
+  });
+});
+
+describe("Membership.accept", () => {
+  test("should refuse to accept a project membership", () => {
+    // Setup
+    const membership = create();
+
+    // Action
+    const accept = () => membership.accept();
+
+    // Assert
+    expect(accept).toThrow("Only an organization membership can be accepted");
+  });
+});

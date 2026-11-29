@@ -1,19 +1,18 @@
-import { AccessScope, RESOURCE_SCOPE, TGroups } from "@app/db/schemas";
+import { TGroups } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorGrants } from "../models/actor-grants";
-import { Membership } from "../models/membership";
+import { ActorRef } from "../models/actor-ref";
+import { Membership, TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 
 export type TGrantActor = { type: ActorType.USER | ActorType.IDENTITY; id: string };
 
-export type TGrantScope =
-  | { scope: AccessScope.Organization; orgId: string }
-  | { scope: AccessScope.Project; orgId: string; projectId: string }
-  | { scope: typeof RESOURCE_SCOPE; orgId: string; projectId: string; resourceType: string; resourceId: string };
+export type TGrantScope = TMembershipScope;
 
 export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
 
@@ -73,4 +72,60 @@ export type TActorGrantsCache = {
     projectId: string;
     fingerprint: () => Promise<string>;
   }): Promise<string>;
+};
+
+// Frozen advisory locks (see data-access/access-control-locks.ts). Only on the stores a `run` hands out.
+export type TAccessControlLocks = {
+  // Serializes admin changes in one org or project, so two removals can't both pass the last-admin count.
+  lastAdmin(scope: "org" | "project", scopeId: string): Promise<void>;
+  // The tenant lock, then each actor's lock in sorted order: what every grant and the org-access reconcile take, so
+  // access removed at the same time is caught by one of them.
+  orgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
+};
+
+export type TMembershipStore = {
+  findByActors(scope: TMembershipScope, actors: ActorRef[], options?: TReadOptions): Promise<Membership[]>;
+  findById(id: string, options?: TReadOptions): Promise<Membership | null>;
+  listByScope(
+    scope: TMembershipScope,
+    filter: { actorType?: ActorRef["type"] },
+    options?: TReadOptions
+  ): Promise<Membership[]>;
+  insert(membership: Membership): Promise<void>;
+  // Writes isActive, status and replaces the role assignments.
+  save(membership: Membership): Promise<void>;
+  deleteByIds(ids: string[]): Promise<void>;
+  // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
+  lockByIds(ids: string[]): Promise<string[]>;
+};
+
+export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
+
+export type TMembershipQueryStore = {
+  // Org: active users holding the built-in role permanently (groups and identities don't keep an org administered).
+  // Project: any active actor holding it permanently or until a future end time.
+  countLiveRoleHolders(
+    input: { scope: TAdminCountScope; role: string; excludeMembershipIds?: string[]; onlyMembershipIds?: string[] },
+    options?: TReadOptions
+  ): Promise<number>;
+  // Grantable now: an active direct org membership, or no direct one and an active group holding one.
+  findActorsWithActiveOrgAccess(
+    input: { orgId: string; userIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
+};
+
+export type TPrivilegeWriteStore = {
+  // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
+  // the approval grants behind them. Returns how many were deleted.
+  deleteForActorInScope(input: { scope: TMembershipScope; actor: ActorRef }): Promise<number>;
+};
+
+export type TAccessControlStores = {
+  membershipStore: TMembershipStore;
+  membershipQueryStore: TMembershipQueryStore;
+  privilegeWriteStore: TPrivilegeWriteStore;
+  grantStore: TGrantStore;
+  accessControlLocks: TAccessControlLocks;
+  locks: TStoreLocks;
 };

@@ -208,6 +208,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   const accessControl = new AccessControlModule({
     db: deps.db,
     keyStore: deps.keyStore,
+    eventEmitterService: events.eventEmitterService,
     // Marker off in tests so a grant change shows up on the very next request.
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined
   });

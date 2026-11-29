@@ -5,13 +5,12 @@ additional privileges (folder grants included), groups and their members, and id
 know what any role means: every scope owner (Organizations, Projects, each product) decides that, and builds its
 permission from what Access Control returns.
 
-- **Read side only, for now.** One read-only `GrantStore` reads `memberships`, `membership_roles`, `roles`,
+- **Reads go through one read-only `GrantStore`** over `memberships`, `membership_roles`, `roles`,
   `additional_privileges`, `groups`, `user_group_membership`, `identity_group_membership` and `identity_metadata`,
   so a check costs the round trips it always has. An identity's attribute read starts from `identities`, which
   brings back its current name (`ActorGrants.actorName`, for `{{identity.username}}` conditions) in the same
-  round trip; nothing reads the name per request, so don't add that read to the auth plugin. The legacy membership, role, privilege and group services still
-  write those tables; they move here, with a store per entity, in the membership write phase. New code reads them
-  only through `actorGrantsService`, `roleService` and `groupService`.
+  round trip; nothing reads the name per request, so don't add that read to the auth plugin. New code reads them only through `actorGrantsService`,
+  `roleService`, `groupService` and `membershipService`.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
   is what a privilege boundary compares against (each role once by slug, no-access left out, then privileges).
@@ -35,7 +34,34 @@ permission from what Access Control returns.
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
   Org and resource grants are read on every call.
-- **Depends on no domain** and does no permission checks: callers authorize first.
+- **Writes go through `membershipService`** (`MembershipStore` over `memberships` + `membership_roles`,
+  `MembershipQueryStore` for the counts and access checks a write depends on, `PrivilegeWriteStore`). It stores rows
+  and enforces only rules about the rows: at least one permanent role, temporary roles need a start and a range,
+  custom role slugs resolve to the scope's roles, an actor added to a project must still reach its org
+  (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a
+  membership and the plan (passed in as `plan` flags, never read here) belong to the scope owner, which calls in after
+  its own checks. Messages are the legacy ones callers already see.
+- **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
+  `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.
+  Last-admin: the guard lock, then the count, then the write. Org access: the tenant lock (shared, or exclusive above
+  `ORG_ACCESS_LOCK_ESCALATION_THRESHOLD` actors), then each actor's lock in sorted, lowercased order. Membership rows:
+  `FOR UPDATE` in id order. Legacy writers that still take these locks themselves therefore serialize with Access
+  Control; a test asserts the keys equal `PgSqlLock`'s.
+- **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change, remove
+  only), the third deliberate join after KMS Core and Events. It exists so a scope owner can write a membership
+  atomically with its own write (an org and its creator's admin membership) and so legacy orchestrators that keep their
+  transaction (org exit, the org-access reconcile) stay atomic. Resolve custom roles with `resolveRoles` before the
+  transaction; nothing in it calls the network or a cache.
+- **Removal emits events in the write's transaction.** Org scope: `organization.membership.removed.v1` for users and
+  identities (the definitions in `services/helpers/membership-events.ts`, frozen; `services/org/org-membership-events.ts`
+  re-exports them for legacy emitters). Project and resource scopes: `access-control.membership.removed.v1`. A
+  group's org link removal is still emitted by its legacy orchestrator, which snapshots the members.
+- **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
+  until their own domain moves (Step 5 of the Organizations & Projects migration lists them): SCIM, SAML, OIDC, LDAP,
+  GitHub org sync, auth login and signup, identity v1/v2, PAM / Agent Vault / PKI application / signer member
+  services, product bootstraps, approval grants, folder grants.
+- **Depends only on Events** and does no permission checks: callers authorize first.
 - Tests: `testing/build-access-control.ts` builds the services on `InMemoryGrantStore`, seeded through
-  `testing/grant-fixture.ts`; the grant store contract (`testing/grant-store-contract.ts`) runs in memory and on
-  Postgres. Other domains' tests use `FakeActorGrantsService` or `testing/access-control-services.ts` (Postgres).
+  `testing/grant-fixture.ts`, with the writer stores on the same rows and a rollback-restoring runner; the grant store
+  and membership store contracts (`testing/*-store-contract.ts`) run in memory and on Postgres. Domains that write
+  memberships use `FakeMembershipService`. Other domains' tests use `FakeActorGrantsService` or `testing/access-control-services.ts` (Postgres).

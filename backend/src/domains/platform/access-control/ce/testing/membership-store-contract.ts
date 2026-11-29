@@ -1,0 +1,324 @@
+import { randomUUID } from "node:crypto";
+
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole } from "@app/db/schemas";
+
+import { ActorRef } from "../models/actor-ref";
+import { Membership, TMembershipScope } from "../models/membership";
+import { TMembershipQueryStore, TMembershipStore, TPrivilegeWriteStore } from "../services/dependencies";
+import { PAST, TGrantSeeder } from "./grant-fixture";
+import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
+import { InMemoryGrantStore } from "./in-memory-grant-store";
+import { InMemoryMembershipQueryStore } from "./in-memory-membership-query-store";
+import { InMemoryMembershipStore } from "./in-memory-membership-store";
+import { InMemoryPrivilegeWriteStore } from "./in-memory-privilege-write-store";
+
+// Orgs, projects, users and identities aren't owned by any store here, so each backend creates its own.
+export type TMembershipStoreFixture = {
+  membershipStore: TMembershipStore;
+  membershipQueryStore: TMembershipQueryStore;
+  privilegeWriteStore: TPrivilegeWriteStore;
+  seed: TGrantSeeder;
+  newOrg: () => Promise<string>;
+  newProject: (orgId: string) => Promise<string>;
+  newUser: () => Promise<string>;
+  newIdentity: (orgId: string) => Promise<string>;
+};
+
+export const inMemoryMembershipStoreFixture = async (): Promise<TMembershipStoreFixture> => {
+  const grantStore = new InMemoryGrantStore();
+  return {
+    membershipStore: new InMemoryMembershipStore(grantStore),
+    membershipQueryStore: new InMemoryMembershipQueryStore(grantStore),
+    privilegeWriteStore: new InMemoryPrivilegeWriteStore(grantStore),
+    seed: new InMemoryGrantSeeder(grantStore),
+    newOrg: async () => randomUUID(),
+    newProject: async () => randomUUID(),
+    newUser: async () => randomUUID(),
+    newIdentity: async () => randomUUID()
+  };
+};
+
+const FUTURE = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+export const describeMembershipStoreContract = (name: string, setup: () => Promise<TMembershipStoreFixture>) => {
+  const arrange = async () => {
+    const fixture = await setup();
+    const orgId = await fixture.newOrg();
+    const projectId = await fixture.newProject(orgId);
+    const orgScope: TMembershipScope = { scope: AccessScope.Organization, orgId };
+    const projectScope: TMembershipScope = { scope: AccessScope.Project, orgId, projectId };
+    const insertMember = async (scope: TMembershipScope, actor: ActorRef, role = "member", customRoleId?: string) => {
+      const membership = Membership.create({
+        scope,
+        actor,
+        roles: [{ role, isTemporary: false }],
+        customRoleIds: customRoleId ? new Map([[role, customRoleId]]) : new Map()
+      });
+      await fixture.membershipStore.insert(membership);
+      return membership;
+    };
+    return { ...fixture, orgId, projectId, orgScope, projectScope, insertMember };
+  };
+
+  describe(`MembershipStore contract (${name})`, () => {
+    describe("insert", () => {
+      test("should store the membership with its roles, custom roles resolved to their slug", async () => {
+        // Setup
+        const { seed, membershipStore, projectScope, projectId, newUser, insertMember } = await arrange();
+        const role = await seed.role({ owner: { projectId }, slug: `role-${randomUUID()}` });
+        const actor = ActorRef.user(await newUser());
+        await insertMember(projectScope, actor, role.slug, role.id);
+
+        // Action
+        const [found] = await membershipStore.findByActors(projectScope, [actor]);
+
+        // Assert
+        expect(found.roles.map((assignment) => [assignment.role, assignment.effectiveSlug])).toEqual([
+          [ProjectMembershipRole.Custom, role.slug]
+        ]);
+      });
+    });
+
+    describe("findByActors", () => {
+      test("should return only memberships in the given scope", async () => {
+        // Setup
+        const { membershipStore, projectScope, orgScope, orgId, newProject, newUser, insertMember } = await arrange();
+        const actor = ActorRef.user(await newUser());
+        await insertMember(orgScope, actor);
+        await insertMember({ scope: AccessScope.Project, orgId, projectId: await newProject(orgId) }, actor);
+        const inProject = await insertMember(projectScope, actor);
+
+        // Action
+        const found = await membershipStore.findByActors(projectScope, [actor]);
+
+        // Assert
+        expect(found.map((membership) => membership.id)).toEqual([inProject.id]);
+      });
+    });
+
+    describe("save", () => {
+      test("should replace the roles and write the active flag and status", async () => {
+        // Setup
+        const { membershipStore, orgScope, newUser } = await arrange();
+        const actor = ActorRef.user(await newUser());
+        const membership = Membership.create({
+          scope: orgScope,
+          actor,
+          roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
+          customRoleIds: new Map(),
+          status: OrgMembershipStatus.Invited
+        });
+        await membershipStore.insert(membership);
+        membership.changeRoles([{ role: OrgMembershipRole.Admin, isTemporary: false }], new Map());
+        membership.deactivate();
+        membership.accept();
+
+        // Action
+        await membershipStore.save(membership);
+
+        // Assert
+        const found = await membershipStore.findById(membership.id);
+        expect(found?.roles.map((assignment) => assignment.role)).toEqual([OrgMembershipRole.Admin]);
+        expect([found?.isActive, found?.status]).toEqual([false, OrgMembershipStatus.Accepted]);
+      });
+    });
+
+    describe("deleteByIds", () => {
+      test("should remove the memberships and leave others", async () => {
+        // Setup
+        const { membershipStore, projectScope, newUser, insertMember } = await arrange();
+        const removed = await insertMember(projectScope, ActorRef.user(await newUser()));
+        const kept = await insertMember(projectScope, ActorRef.user(await newUser()));
+
+        // Action
+        await membershipStore.deleteByIds([removed.id]);
+
+        // Assert
+        const left = await membershipStore.listByScope(projectScope, {});
+        expect(left.map((membership) => membership.id)).toEqual([kept.id]);
+      });
+    });
+
+    describe("lockByIds", () => {
+      test("should return the ids still present", async () => {
+        // Setup
+        const { membershipStore, projectScope, newUser, insertMember } = await arrange();
+        const present = await insertMember(projectScope, ActorRef.user(await newUser()));
+
+        // Action
+        const locked = await membershipStore.lockByIds([randomUUID(), present.id]);
+
+        // Assert
+        expect(locked).toEqual([present.id]);
+      });
+    });
+
+    describe("listByScope", () => {
+      test("should list only the given kind of actor when asked", async () => {
+        // Setup
+        const { membershipStore, projectScope, orgId, newUser, newIdentity, insertMember } = await arrange();
+        const identity = await insertMember(projectScope, ActorRef.identity(await newIdentity(orgId)));
+        await insertMember(projectScope, ActorRef.user(await newUser()));
+
+        // Action
+        const found = await membershipStore.listByScope(projectScope, { actorType: identity.actorRef.type });
+
+        // Assert
+        expect(found.map((membership) => membership.id)).toEqual([identity.id]);
+      });
+    });
+  });
+
+  describe(`MembershipQueryStore contract (${name})`, () => {
+    describe("countLiveRoleHolders", () => {
+      test("should count only active users holding the org role permanently", async () => {
+        // Setup
+        const { seed, membershipQueryStore, orgId, newUser, newIdentity } = await arrange();
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { identityId: await newIdentity(orgId) },
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId: await newUser() },
+          isActive: false,
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin", temporaryAccessEndTime: new Date(FUTURE()) }]
+        });
+
+        // Action
+        const count = await membershipQueryStore.countLiveRoleHolders({
+          scope: { scope: "org", orgId },
+          role: "admin"
+        });
+
+        // Assert
+        expect(count).toBe(1);
+      });
+
+      test("should count any actor holding the project role permanently or until a future end", async () => {
+        // Setup
+        const { seed, membershipQueryStore, orgId, projectId, newUser, newIdentity } = await arrange();
+        const scope = { scope: AccessScope.Project as const, orgId, projectId };
+        await seed.membership({
+          ...scope,
+          actor: { identityId: await newIdentity(orgId) },
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({
+          ...scope,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin", temporaryAccessEndTime: new Date(FUTURE()) }]
+        });
+        await seed.membership({
+          ...scope,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin", temporaryAccessEndTime: PAST() }]
+        });
+
+        // Action
+        const count = await membershipQueryStore.countLiveRoleHolders({
+          scope: { scope: "project", projectId },
+          role: "admin"
+        });
+
+        // Assert
+        expect(count).toBe(2);
+      });
+
+      test("should leave out excluded memberships and count only the listed ones when asked", async () => {
+        // Setup
+        const { seed, membershipQueryStore, orgId, projectId, newUser } = await arrange();
+        const scope = { scope: AccessScope.Project as const, orgId, projectId };
+        const first = await seed.membership({
+          ...scope,
+          actor: { userId: await newUser() },
+          roles: [{ role: "admin" }]
+        });
+        await seed.membership({ ...scope, actor: { userId: await newUser() }, roles: [{ role: "admin" }] });
+        const countScope = { scope: "project" as const, projectId };
+
+        // Action
+        const [excluding, only] = await Promise.all([
+          membershipQueryStore.countLiveRoleHolders({
+            scope: countScope,
+            role: "admin",
+            excludeMembershipIds: [first.id]
+          }),
+          membershipQueryStore.countLiveRoleHolders({ scope: countScope, role: "admin", onlyMembershipIds: [first.id] })
+        ]);
+
+        // Assert
+        expect([excluding, only]).toEqual([1, 1]);
+      });
+    });
+
+    describe("findActorsWithActiveOrgAccess", () => {
+      test("should grant a group path only to actors with no direct org row", async () => {
+        // Setup
+        const { seed, membershipQueryStore, orgId, newUser } = await arrange();
+        const [direct, deactivated, viaGroup, outsider] = await Promise.all([
+          newUser(),
+          newUser(),
+          newUser(),
+          newUser()
+        ]);
+        const group = await seed.group({ orgId });
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id } });
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: direct } });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { userId: deactivated },
+          isActive: false
+        });
+        await seed.groupMember({ groupId: group.id, userId: deactivated });
+        await seed.groupMember({ groupId: group.id, userId: viaGroup });
+
+        // Action
+        const { userIds } = await membershipQueryStore.findActorsWithActiveOrgAccess({
+          orgId,
+          userIds: [direct, deactivated, viaGroup, outsider],
+          identityIds: []
+        });
+
+        // Assert
+        expect([...userIds].sort()).toEqual([direct, viaGroup].sort());
+      });
+    });
+  });
+
+  describe(`PrivilegeWriteStore contract (${name})`, () => {
+    test("should delete the actor's privileges in the project and nowhere else", async () => {
+      // Setup
+      const { seed, privilegeWriteStore, orgId, projectId, projectScope, newProject, newUser } = await arrange();
+      const userId = await newUser();
+      await seed.privilege({ actor: { userId }, projectId });
+      await seed.privilege({ actor: { userId }, projectId: await newProject(orgId) });
+      await seed.privilege({ actor: { userId: await newUser() }, projectId });
+
+      // Action
+      const deleted = await privilegeWriteStore.deleteForActorInScope({
+        scope: projectScope,
+        actor: ActorRef.user(userId)
+      });
+
+      // Assert
+      expect(deleted).toBe(1);
+    });
+  });
+};

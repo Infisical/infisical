@@ -1,8 +1,38 @@
-import { TMemberships } from "@app/db/schemas";
+import crypto from "node:crypto";
+
+import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
-import { RoleAssignment, TRoleAssignmentRecord } from "./role-assignment";
+import { ActorRef } from "./actor-ref";
+import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
+
+export type TMembershipScope =
+  | { scope: AccessScope.Organization; orgId: string }
+  | { scope: AccessScope.Project; orgId: string; projectId: string }
+  | { scope: typeof RESOURCE_SCOPE; orgId: string; projectId: string; resourceType: string; resourceId: string };
+
+// Custom role slugs a scope resolved to their ids. A slug not in it is a built-in role.
+export type TCustomRoleIds = ReadonlyMap<string, string>;
+
+export type TNewMembership = {
+  scope: TMembershipScope;
+  actor: ActorRef;
+  roles: TRoleInput[];
+  customRoleIds: TCustomRoleIds;
+  // Org memberships only: invited until the user accepts, or accepted at once.
+  status?: OrgMembershipStatus | null;
+  inviteEmail?: string | null;
+};
+
+export const scopeColumns = (scope: TMembershipScope) => ({
+  scope: scope.scope,
+  scopeOrgId: scope.orgId,
+  scopeProjectId: scope.scope === AccessScope.Organization ? null : scope.projectId,
+  scopeResourceType: scope.scope === RESOURCE_SCOPE ? scope.resourceType : null,
+  scopeResourceId: scope.scope === RESOURCE_SCOPE ? scope.resourceId : null
+});
 
 export type TMembershipRecord = TMemberships & { roles: TRoleAssignmentRecord[] };
 
@@ -14,9 +44,50 @@ export type TMembershipActor =
 // A group's membership applies to every member of the group.
 export class Membership {
   private constructor(
-    private readonly record: Omit<TMembershipRecord, "roles">,
-    private readonly roleAssignments: RoleAssignment[]
+    private record: Omit<TMembershipRecord, "roles">,
+    private roleAssignments: RoleAssignment[]
   ) {}
+
+  // The rules every new or changed set of roles has to meet, checked before the caller resolves custom roles so the
+  // refusals come in the order callers have always seen them.
+  static assertValidRoles(actor: ActorRef, roles: TRoleInput[]): void {
+    if (roles.every((role) => role.isTemporary)) {
+      throw new RuleViolationError({ message: `${actor.label} must have at least one permanent role` });
+    }
+    if (roles.some((role) => role.isTemporary && (!role.temporaryAccessStartTime || !role.temporaryRange))) {
+      throw new RuleViolationError({ message: "Temporary role must have access start time and range" });
+    }
+  }
+
+  static create(
+    { scope, actor, roles, customRoleIds, status = null, inviteEmail = null }: TNewMembership,
+    now: Date = new Date()
+  ): Membership {
+    Membership.assertValidRoles(actor, roles);
+    if (status && scope.scope !== AccessScope.Organization) {
+      throw new RuleViolationError({ message: "Only an organization membership can be invited or accepted" });
+    }
+    const id = crypto.randomUUID();
+    return new Membership(
+      {
+        id,
+        ...scopeColumns(scope),
+        actorUserId: actor.type === ActorType.USER ? actor.id : null,
+        actorIdentityId: actor.type === ActorType.IDENTITY ? actor.id : null,
+        actorGroupId: actor.isGroup ? actor.id : null,
+        isActive: true,
+        status,
+        inviteEmail,
+        lastInvitedAt: null,
+        lastLoginAuthMethod: null,
+        lastLoginTime: null,
+        projectFavorites: null,
+        createdAt: now,
+        updatedAt: now
+      },
+      roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now))
+    );
+  }
 
   // No validation. Dates can come back as strings from the cache.
   static restore({ roles, ...record }: TMembershipRecord): Membership {
@@ -34,6 +105,77 @@ export class Membership {
 
   get id(): string {
     return this.record.id;
+  }
+
+  get scope(): string {
+    return this.record.scope;
+  }
+
+  get orgId(): string {
+    return this.record.scopeOrgId;
+  }
+
+  get projectId(): string | null {
+    return this.record.scopeProjectId ?? null;
+  }
+
+  get membershipScope(): TMembershipScope {
+    const { scope, scopeOrgId, scopeProjectId, scopeResourceType, scopeResourceId } = this.record;
+    if (scope === AccessScope.Organization) return { scope: AccessScope.Organization, orgId: scopeOrgId };
+    if (scope === AccessScope.Project) {
+      return { scope: AccessScope.Project, orgId: scopeOrgId, projectId: scopeProjectId as string };
+    }
+    return {
+      scope: RESOURCE_SCOPE,
+      orgId: scopeOrgId,
+      projectId: scopeProjectId as string,
+      resourceType: scopeResourceType as string,
+      resourceId: scopeResourceId as string
+    };
+  }
+
+  get status(): string | null {
+    return this.record.status ?? null;
+  }
+
+  get inviteEmail(): string | null {
+    return this.record.inviteEmail ?? null;
+  }
+
+  get actorRef(): ActorRef {
+    const { actor } = this;
+    if (actor.type === "group") return ActorRef.group(actor.id);
+    return actor.type === ActorType.USER ? ActorRef.user(actor.id) : ActorRef.identity(actor.id);
+  }
+
+  // Replaces every role assignment. Same rules as a new membership.
+  changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
+    Membership.assertValidRoles(this.actorRef, roles);
+    this.roleAssignments = roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now));
+  }
+
+  activate(): void {
+    this.record = { ...this.record, isActive: true };
+  }
+
+  deactivate(): void {
+    this.record = { ...this.record, isActive: false };
+  }
+
+  // An invited org member who accepted. Accepting again changes nothing.
+  accept(): void {
+    if (this.record.scope !== AccessScope.Organization) {
+      throw new RuleViolationError({ message: "Only an organization membership can be accepted" });
+    }
+    this.record = { ...this.record, status: OrgMembershipStatus.Accepted };
+  }
+
+  // Whether it holds the built-in role permanently while active: what keeps a scope administered after a change.
+  holdsPermanently(builtInSlug: string): boolean {
+    return (
+      this.isActive &&
+      this.roleAssignments.some((role) => !role.customRoleId && role.role === builtInSlug && role.isPermanent)
+    );
   }
 
   get isActive(): boolean {

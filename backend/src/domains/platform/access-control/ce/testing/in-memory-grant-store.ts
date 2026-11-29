@@ -237,7 +237,7 @@ export class InMemoryGrantStore implements TGrantStore {
       .sort(byId);
   }
 
-  private assignmentsOf(membershipId: string): TRoleAssignmentRecord[] {
+  assignmentsOf(membershipId: string): TRoleAssignmentRecord[] {
     return [...this.rows.membershipRoles.values()]
       .filter((role) => role.membershipId === membershipId)
       .sort(byId)
