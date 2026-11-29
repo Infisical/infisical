@@ -3,10 +3,15 @@ import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
+  ProjectMemberRules,
   ProjectPermissionMemberActions,
   ProjectPermissionSub,
+  TProjectMemberAddition,
+  TProjectMembershipService,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -19,22 +24,15 @@ import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
-import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 
 import { TUserGroupMembershipDALFactory } from "../../ee/services/group/user-group-membership-dal";
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { lockMembershipsById } from "../membership/membership-dal";
-import {
-  assertProductWillRetainAdmin,
-  resolveMembershipRoleSlugs,
-  toBoundsTargets
-} from "../membership/membership-fns";
+import { resolveMembershipRoleSlugs, toBoundsTargets } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TOrgDALFactory } from "../org/org-dal";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
@@ -68,7 +66,7 @@ type TProjectMembershipServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectGhostUser" | "transaction" | "findProjectById">;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "findLatestProjectKey" | "delete" | "insertMany">;
   usageMeteringService: TUsageMeteringService;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
+  projectMembershipService: Pick<TProjectMembershipService, "within">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findPoliciesWhereSubjectIsApprover">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
   secretReminderRecipientsDAL: Pick<TSecretReminderRecipientsDALFactory, "delete">;
@@ -95,7 +93,7 @@ export const projectMembershipServiceFactory = ({
   projectKeyDAL,
   secretReminderRecipientsDAL,
   inAppNotificationService,
-  additionalPrivilegeDAL,
+  projectMembershipService,
   approvalPolicyDAL,
   approvalRequestDAL,
   membershipUserDAL,
@@ -289,24 +287,19 @@ export const projectMembershipServiceFactory = ({
       )
     );
 
+    // Checked above: every user is an org member holding the built-in member role, so nothing is left to resolve.
+    const addition: TProjectMemberAddition = {
+      scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+      rootOrgId: actor.org.rootOrgId,
+      roles: [{ role: ProjectMembershipRole.Member, isTemporary: false }],
+      customRoleIds: new Map()
+    };
     await membershipUserDAL.transaction(async (tx) => {
-      await lockAndAssertActiveOrgAccess(
-        { orgDAL, orgId: actor.org.id, userIds: orgMembers.map(({ actorUserId }) => actorUserId as string) },
-        tx
-      );
-      const projectMemberships = await membershipUserDAL.insertMany(
-        orgMembers.map(({ actorUserId }) => ({
-          scopeProjectId: projectId,
-          actorUserId,
-          scope: AccessScope.Project,
-          scopeOrgId: actor.org.id
-        })),
-        tx
-      );
-      await membershipRoleDAL.insertMany(
-        projectMemberships.map(({ id }) => ({ membershipId: id, role: ProjectMembershipRole.Member })),
-        tx
-      );
+      await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
+        addition,
+        actors: orgMembers.map(({ actorUserId }) => ActorRef.user(actorUserId as string)),
+        ifAlreadyMember: "refuse"
+      });
       const encKeyGroupByOrgMembId = groupBy(members, (i) => i.orgMembershipId);
       await projectKeyDAL.insertMany(
         orgMembers
@@ -416,42 +409,16 @@ export const projectMembershipServiceFactory = ({
     );
 
     const performDelete = async (tx: Knex) => {
-      await assertProductWillRetainAdmin({
-        project: await projectDAL.findById(projectId, tx),
-        excludeMembershipIds: projectMembers.map(({ id }) => id),
-        tx
+      const memberships = projectMembershipService.within(sealKnexTransaction(tx));
+      const removed = await memberships.removeMembers({
+        scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+        membershipIds: projectMembers.map(({ id }) => id),
+        retainAdmin: await memberships.retainAdminFor(projectId)
       });
-
-      const lockedMemberships = await lockMembershipsById(
-        projectMembers.map(({ id }) => id),
-        tx
-      );
-      const lockedMembershipIds = new Set(lockedMemberships.map(({ id }) => id));
-      const actorUserIds = projectMembers
-        .filter(({ id }) => lockedMembershipIds.has(id))
-        .map((membership) => membership.user.id);
-      if (actorUserIds.length) {
-        await additionalPrivilegeDAL.delete(
-          {
-            projectId,
-            $in: {
-              actorUserId: actorUserIds
-            }
-          },
-          tx
-        );
-      }
-
-      const deletedMemberships = await membershipUserDAL.delete(
-        {
-          scopeProjectId: projectId,
-          scope: AccessScope.Project,
-          $in: {
-            id: projectMembers.map(({ id }) => id)
-          }
-        },
-        tx
-      );
+      const deletedMemberships = removed.map((membership) => {
+        const { roles: _roles, ...row } = membership.toJSON();
+        return row;
+      });
 
       await applicationMembershipCleanupService.cleanupUsersApplicationMemberships(
         {
@@ -546,23 +513,18 @@ export const projectMembershipServiceFactory = ({
     );
 
     const deletedMembership = await membershipUserDAL.transaction(async (tx) => {
-      await assertProductWillRetainAdmin({ project, excludeMembershipIds: [actorMembership.id], tx });
-
-      const [lockedMembership] = await lockMembershipsById([actorMembership.id], tx);
-      if (!lockedMembership) {
+      const memberships = projectMembershipService.within(sealKnexTransaction(tx));
+      const [removed] = await memberships.removeMembers({
+        scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+        membershipIds: [actorMembership.id],
+        retainAdmin: ProjectMemberRules.retainAdminIn(project)
+      });
+      if (!removed) {
         throw new BadRequestError({
           message:
             "Your membership in this project changed before the leave completed. Leave the project again if you still want to remove it."
         });
       }
-
-      await additionalPrivilegeDAL.delete(
-        {
-          projectId: project.id,
-          actorUserId: actor.principal.id
-        },
-        tx
-      );
 
       await secretReminderRecipientsDAL.delete(
         {
@@ -572,7 +534,7 @@ export const projectMembershipServiceFactory = ({
         tx
       );
 
-      const membership = await membershipUserDAL.deleteById(lockedMembership.id, tx);
+      const { roles: _roles, ...membership } = removed.toJSON();
 
       await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
         {

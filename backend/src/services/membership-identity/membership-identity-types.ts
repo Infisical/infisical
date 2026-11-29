@@ -1,11 +1,9 @@
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
+// Reads only: the org decides org identity changes (orgMembershipService) and the project decides project ones
+// (projectMembershipService).
 export interface TMembershipIdentityScopeFactory {
-  onCreateMembershipIdentityGuard: (arg: TCreateMembershipIdentityDTO) => Promise<void>;
-
-  onUpdateMembershipIdentityGuard: (arg: TUpdateMembershipIdentityDTO) => Promise<void>;
-  onDeleteMembershipIdentityGuard: (arg: TDeleteMembershipIdentityDTO) => Promise<void>;
   onListMembershipIdentityGuard: (arg: TListMembershipIdentityDTO) => Promise<(arg: { identityId: string }) => boolean>;
   onGetMembershipIdentityByIdentityIdGuard: (arg: TGetMembershipIdentityByIdentityIdDTO) => Promise<void>;
   getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };

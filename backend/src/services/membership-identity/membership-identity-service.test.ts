@@ -1,9 +1,8 @@
-import knex, { Knex } from "knex";
+import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AccessScope, ProjectType } from "@app/db/schemas";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
-import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
 
 import { membershipIdentityServiceFactory } from "./membership-identity-service";
@@ -63,7 +62,6 @@ const createService = ({
   const revoked = [{ orgId: SUB_ORG_ID, identityId: IDENTITY_ID, projectIds: ["project-1"], resources: [] }];
   const revokeActorsInOrgs = vi.fn().mockResolvedValue({ revoked, sendPamCancellations: () => {} });
   const createAuditLog = vi.fn().mockResolvedValue(undefined);
-  const licenseService = new FakeLicenseService();
 
   // Access Control reads the membership under its row lock; tests that race it override applyChange.
   const orgMembershipWrites = {
@@ -102,6 +100,19 @@ const createService = ({
     within: vi.fn(() => orgMembershipWrites)
   };
 
+  const projectMembershipWrites = {
+    removeMembers: vi.fn(async () => [
+      { toJSON: () => ({ id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, roles: [] }) }
+    ])
+  };
+  const projectMembershipService = {
+    authorizeRemoval: vi.fn(async () => ({
+      scope: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: "project-1" },
+      membershipId: MEMBERSHIP_ID
+    })),
+    within: vi.fn(() => projectMembershipWrites)
+  };
+
   const membershipIdentityDAL = {
     findOne: vi.fn().mockResolvedValue(existingMembership),
     findById: vi.fn().mockResolvedValue(existingMembership),
@@ -120,12 +131,8 @@ const createService = ({
   const service = membershipIdentityServiceFactory({
     membershipService: { within: vi.fn(() => membershipWrites) } as never,
     orgMembershipService: orgMembershipService as never,
+    projectMembershipService: projectMembershipService as never,
     membershipIdentityDAL: membershipIdentityDAL as never,
-    roleDAL: { find: vi.fn().mockResolvedValue([]) } as never,
-    membershipRoleDAL: {
-      delete: vi.fn().mockResolvedValue(undefined),
-      insertMany: vi.fn().mockResolvedValue([])
-    } as never,
     orgPermissionService: {
       getOrgPermission: vi
         .fn()
@@ -147,13 +154,6 @@ const createService = ({
           ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: false })
         )
     } as never,
-    projectPermissionService: {
-      getProjectPermissionByRoles: vi
-        .fn()
-        .mockImplementation(async ({ roles }: { roles: string[] }) =>
-          roles.length ? [{ permission: Permission.none() }] : []
-        )
-    } as never,
     orgDAL: {
       findById: vi.fn().mockResolvedValue({}),
       lockActorsForOrgAccess,
@@ -162,11 +162,9 @@ const createService = ({
         identityIds: new Set(identityIds)
       }))
     } as never,
-    additionalPrivilegeDAL: { delete: vi.fn().mockResolvedValue(undefined) } as never,
     identityDAL: {
       findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
     } as never,
-    licenseService,
     usageMeteringService: new FakeUsageMeteringService(),
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
     projectDAL: {
@@ -270,35 +268,6 @@ describe("deleteMembership org project access", () => {
 });
 
 const PROJECT_ID = "project-1";
-
-describe("project admin identity deactivation", () => {
-  test.each([ProjectType.CertificateManager, ProjectType.PAM, ProjectType.AgentVault])(
-    "refuses disabling the last admin while retaining its Admin role in %s",
-    async (projectType) => {
-      const query = knex({ client: "pg" }).queryBuilder();
-      vi.spyOn(query, "first").mockResolvedValueOnce({ count: "0" }).mockResolvedValue({ count: "1" });
-      const tx = Object.assign(
-        vi.fn(() => query),
-        { raw: vi.fn().mockResolvedValue(undefined) }
-      ) as unknown as Knex;
-      const { service, membershipIdentityDAL } = createService({
-        projectType,
-        tx,
-        existingMembership: { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID, isActive: true }
-      });
-      await expect(
-        service.updateMembership({
-          ...buildDto(),
-          scopeData: { scope: AccessScope.Project, orgId: SUB_ORG_ID, projectId: PROJECT_ID },
-          data: { roles: [{ role: "admin", isTemporary: false }], isActive: false }
-        })
-      ).rejects.toThrow("must keep at least one admin");
-      expect(membershipIdentityDAL.updateById).not.toHaveBeenCalled();
-      expect(membershipIdentityDAL.findByIdForUpdate).not.toHaveBeenCalled();
-      expect(query.toSQL().bindings).toContain(MEMBERSHIP_ID);
-    }
-  );
-});
 
 describe("deleteMembership alert cleanup", () => {
   beforeEach(() => vi.clearAllMocks());

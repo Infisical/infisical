@@ -12,11 +12,9 @@ export type TMembershipGroupGuardReturn = {
   group: { id: string; name: string };
 };
 
-export interface TMembershipGroupScopeFactory {
-  onCreateMembershipGroupGuard: (arg: TCreateMembershipGroupDTO) => Promise<TMembershipGroupGuardReturn>;
-
-  onUpdateMembershipGroupGuard: (arg: TUpdateMembershipGroupDTO) => Promise<TMembershipGroupGuardReturn>;
-  onDeleteMembershipGroupGuard: (arg: TDeleteMembershipGroupDTO) => Promise<TMembershipGroupGuardReturn>;
+// Reads for every scope. Group project memberships are decided by Projects (projectMembershipService) and org group
+// links by Organizations, except unlinking a group from an org, which stays here.
+export interface TMembershipGroupScopeReadFactory {
   onListMembershipGroupGuard: (arg: TListMembershipGroupDTO) => Promise<void>;
   onGetMembershipGroupByGroupIdGuard: (arg: TGetMembershipGroupByGroupIdDTO) => Promise<void>;
   getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
@@ -25,6 +23,10 @@ export interface TMembershipGroupScopeFactory {
     scopeProjectId?: string | null;
   };
   isCustomRole: (role: string) => boolean;
+}
+
+export interface TMembershipGroupScopeFactory extends TMembershipGroupScopeReadFactory {
+  onDeleteMembershipGroupGuard: (arg: TDeleteMembershipGroupDTO) => Promise<TMembershipGroupGuardReturn>;
 }
 
 export type TCreateMembershipGroupDTO = {

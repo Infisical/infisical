@@ -1,17 +1,15 @@
 import { Knex } from "knex";
 
-import { AccessScope, ProjectMembershipRole, TemporaryPermissionMode, TMembershipRolesInsert } from "@app/db/schemas";
+import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
-import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
-import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
@@ -20,19 +18,15 @@ import { IDENTITY_AUTHENTICATION_RESOURCE_TYPE } from "@app/services/alert/provi
 import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 import { getIdentityActiveLockoutAuthMethods } from "@app/services/identity/identity-fns";
 
-import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
-import { assertProductWillRetainAdmin, assertSecretsTemporaryAccessAllowed } from "../membership/membership-fns";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory, TRevokedProjectAccess } from "../membership/project-access-revoke-service";
-import { auditRevokedProjectAccess, lockAndAssertActiveOrgAccess } from "../org/org-access-fns";
+import { auditRevokedProjectAccess } from "../org/org-access-fns";
 import { TOrgDALFactory } from "../org/org-dal";
 import { OrgAccessRemovalCause } from "../org/org-membership-events";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectDALFactory } from "../project/project-dal";
-import { TRoleDALFactory } from "../role/role-dal";
 import { TMembershipIdentityDALFactory } from "./membership-identity-dal";
 import {
   TCreateMembershipIdentityDTO,
@@ -47,16 +41,15 @@ import { newProjectMembershipIdentityFactory } from "./project/project-membershi
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
   orgMembershipService: TOrgMembershipService;
+  projectMembershipService: Pick<
+    TProjectMembershipService,
+    "assertRolesAllowed" | "authorizeAdd" | "authorizeUpdate" | "authorizeRemoval" | "within"
+  >;
   membershipIdentityDAL: TMembershipIdentityDALFactory;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
-  roleDAL: Pick<TRoleDALFactory, "find">;
   orgPermissionService: TOrgPermissionService;
-  projectPermissionService: TProjectPermissionService;
   secretsPermissionService: TSecretsPermissionService;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "lockActorsForOrgAccess">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
-  licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
@@ -78,16 +71,12 @@ export type TMembershipIdentityServiceFactory = ReturnType<typeof membershipIden
 export const membershipIdentityServiceFactory = ({
   membershipService,
   orgMembershipService,
+  projectMembershipService,
   membershipIdentityDAL,
-  roleDAL,
-  membershipRoleDAL,
   orgPermissionService,
-  projectPermissionService,
   secretsPermissionService,
   orgDAL,
-  additionalPrivilegeDAL,
   identityDAL,
-  licenseService,
   usageMeteringService,
   applicationMembershipCleanupService,
   projectDAL,
@@ -98,23 +87,22 @@ export const membershipIdentityServiceFactory = ({
   auditLogService
 }: TMembershipIdentityServiceFactoryDep) => {
   const scopeFactory = {
-    [AccessScope.Organization]: newOrgMembershipIdentityFactory({
-      orgPermissionService,
-      identityDAL,
-      membershipIdentityDAL
-    }),
-    [AccessScope.Project]: newProjectMembershipIdentityFactory({
-      membershipIdentityDAL,
-      orgDAL,
-      projectPermissionService,
-      secretsPermissionService,
-      identityDAL,
-      projectDAL
-    })
+    [AccessScope.Organization]: newOrgMembershipIdentityFactory({ orgPermissionService }),
+    [AccessScope.Project]: newProjectMembershipIdentityFactory({ secretsPermissionService })
   };
 
   const $findIdentity = (identityId: string) =>
     requestMemoize(requestMemoKeys.identityFindById(identityId), () => identityDAL.findById(identityId));
+
+  // Same add rule as everywhere else (findActorsWithActiveOrgAccess). Reconcile revokes the row if the group path goes.
+  const $assertIdentityInOrg = async (identityId: string, orgId: string) => {
+    const withOrgAccess = await orgDAL.findActorsWithActiveOrgAccess({ orgId, userIds: [], identityIds: [identityId] });
+    if (!withOrgAccess.identityIds.has(identityId)) {
+      throw new BadRequestError({
+        message: `Machine identity '${identityId}' is not an active member of this organization`
+      });
+    }
+  };
 
   const $assertNotProjectScoped = async (identityId: string) => {
     const identityDetails = await $findIdentity(identityId);
@@ -195,272 +183,85 @@ export const membershipIdentityServiceFactory = ({
   const createMembership = async (dto: TCreateMembershipIdentityDTO) => {
     if (dto.scopeData.scope === AccessScope.Organization) return $createOrgMembership(dto);
     const { scopeData, data } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { projectId } = scopeData;
+    const { identityId } = data;
 
-    const hasNoPermanentRole = data.roles.every((el) => el.isTemporary);
-    if (hasNoPermanentRole) {
-      throw new BadRequestError({
-        message: "Identity must have at least one permanent role"
-      });
-    }
-    const isInvalidTemporaryRole = data.roles.some((el) => {
-      if (el.isTemporary) {
-        if (!el.temporaryAccessStartTime || !el.temporaryRange) {
-          return true;
-        }
-      }
-      return false;
-    });
-    if (isInvalidTemporaryRole) {
-      throw new BadRequestError({
-        message: "Temporary role must have access start time and range"
-      });
-    }
-
-    await assertSecretsTemporaryAccessAllowed({
-      licenseService,
-      projectDAL,
-      scope: scopeData.scope,
-      projectId: scopeData.scope === AccessScope.Project ? scopeData.projectId : undefined,
-      orgId: scopeData.orgId,
+    await projectMembershipService.assertRolesAllowed({
+      projectId,
+      kind: ProjectMemberKind.Identity,
       roles: data.roles
     });
-
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    await factory.onCreateMembershipIdentityGuard(dto);
-
-    const customInputRoles = data.roles.filter((el) => factory.isCustomRole(el.role));
-    const hasCustomRole = customInputRoles.length > 0;
-    if (hasCustomRole) {
-      const plan = await licenseService.getPlan(scopeData.orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message:
-            "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
-        });
-    }
-
-    const scopeField = factory.getScopeField(dto.scopeData);
-    const customRoles = hasCustomRole
-      ? await roleDAL.find({
-          [scopeField.key]: scopeField.value,
-          $in: { slug: customInputRoles.map(({ role }) => role) }
-        })
-      : [];
-    if (customRoles.length !== customInputRoles.length) {
-      throw new NotFoundError({ message: "One or more custom roles not found" });
-    }
-
-    const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
-
-    const membership = await membershipIdentityDAL.transaction(async (tx) => {
-      if (scopeData.scope === AccessScope.Project) {
-        await lockAndAssertActiveOrgAccess({ orgDAL, orgId: scopeData.orgId, identityIds: [dto.data.identityId] }, tx);
-      }
-      const existingMembership = await membershipIdentityDAL.findOne(
-        {
-          scope: scopeData.scope,
-          ...scopeDatabaseFields,
-          actorIdentityId: dto.data.identityId
-        },
-        tx
-      );
-      if (existingMembership)
-        throw new BadRequestError({
-          message: "Identity is already a member"
-        });
-
-      const doc = await membershipIdentityDAL.create(
-        {
-          scope: scopeData.scope,
-          ...scopeDatabaseFields,
-          actorIdentityId: dto.data.identityId
-        },
-        tx
-      );
-
-      const roleDocs: TMembershipRolesInsert[] = [];
-      data.roles.forEach((membershipRole) => {
-        const isCustomRole = Boolean(customRolesGroupBySlug?.[membershipRole.role]?.[0]);
-        if (membershipRole.isTemporary) {
-          const relativeTimeInMs = membershipRole.temporaryRange ? ms(membershipRole.temporaryRange) : null;
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null,
-            isTemporary: true,
-            temporaryMode: TemporaryPermissionMode.Relative,
-            temporaryRange: membershipRole.temporaryRange,
-            temporaryAccessStartTime: new Date(membershipRole.temporaryAccessStartTime as string),
-            temporaryAccessEndTime: new Date(
-              new Date(membershipRole.temporaryAccessStartTime as string).getTime() + (relativeTimeInMs as number)
-            )
-          });
-        } else {
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null
-          });
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId
+    });
+    const addition = await projectMembershipService.authorizeAdd({
+      actor: dto.actor,
+      permission,
+      projectId,
+      kind: ProjectMemberKind.Identity,
+      roles: data.roles,
+      checkTargets: async () => {
+        await $assertIdentityInOrg(identityId, dto.actor.org.id);
+        const identityDetails = await $findIdentity(identityId);
+        if (identityDetails.projectId) {
+          throw new BadRequestError({ message: "Failed to create project membership for a project scoped identity" });
         }
-      });
-      await membershipRoleDAL.insertMany(roleDocs, tx);
-      return doc;
+        return [{ identityId: identityDetails.id }];
+      }
     });
 
+    const [added] = await membershipIdentityDAL.transaction((tx) =>
+      projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
+        addition,
+        actors: [ActorRef.identity(identityId)],
+        ifAlreadyMember: "refuse"
+      })
+    );
+    const { roles: _roles, ...membership } = added.toJSON();
+
     // Adding an identity to a project changes the secret-manager and PAM identity meters (a direct member).
-    if (scopeData.scope === AccessScope.Project) {
-      usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
-      usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
-      await invalidateFolderAccessCache(keyStore, scopeData.projectId);
-    }
+    usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
+    await invalidateFolderAccessCache(keyStore, projectId);
     return { membership };
   };
 
   const updateMembership = async (dto: TUpdateMembershipIdentityDTO) => {
     if (dto.scopeData.scope === AccessScope.Organization) return $updateOrgMembership(dto);
     const { scopeData, data } = dto;
-    const factory = scopeFactory[scopeData.scope];
+    if (scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { projectId } = scopeData;
+    const { identityId } = dto.selector;
 
-    await factory.onUpdateMembershipIdentityGuard(dto);
-
-    const customInputRoles = data.roles.filter((el) => factory.isCustomRole(el.role));
-    const hasCustomRole = customInputRoles.length > 0;
-    if (hasCustomRole) {
-      const plan = await licenseService.getPlan(scopeData.orgId);
-      if (!plan?.has(PlanFeature.Rbac))
-        throw new BadRequestError({
-          message:
-            "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
-        });
-    }
-
-    const hasNoPermanentRole = data.roles.every((el) => el.isTemporary);
-    if (hasNoPermanentRole) {
-      throw new BadRequestError({
-        message: "Identity must have at least one permanent role"
-      });
-    }
-    const isInvalidTemporaryRole = data.roles.some((el) => {
-      if (el.isTemporary) {
-        if (!el.temporaryAccessStartTime || !el.temporaryRange) {
-          return true;
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId
+    });
+    const change = await projectMembershipService.authorizeUpdate({
+      actor: dto.actor,
+      permission,
+      projectId,
+      kind: ProjectMemberKind.Identity,
+      member: ActorRef.identity(identityId),
+      roles: data.roles,
+      isActive: data.isActive,
+      checkTarget: async () => {
+        const identityDetails = await $findIdentity(identityId);
+        if (identityDetails.projectId && identityDetails.projectId !== projectId) {
+          throw new BadRequestError({ message: "Failed to update project membership for a project scoped identity" });
         }
+        if (!identityDetails.projectId) await $assertIdentityInOrg(identityId, dto.actor.org.id);
+        return { identityId };
       }
-      return false;
-    });
-    if (isInvalidTemporaryRole) {
-      throw new BadRequestError({
-        message: "Temporary role must have access start time and range"
-      });
-    }
-
-    await assertSecretsTemporaryAccessAllowed({
-      licenseService,
-      projectDAL,
-      scope: scopeData.scope,
-      projectId: scopeData.scope === AccessScope.Project ? scopeData.projectId : undefined,
-      orgId: scopeData.orgId,
-      roles: data.roles
     });
 
-    const scopeDatabaseFields = factory.getScopeDatabaseFields(dto.scopeData);
-    const existingMembership = await membershipIdentityDAL.findOne({
-      scope: scopeData.scope,
-      ...scopeDatabaseFields,
-      actorIdentityId: dto.selector.identityId
-    });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "Identity doesn't have membership"
-      });
-
-    const scopeField = factory.getScopeField(dto.scopeData);
-    const customRoles = hasCustomRole
-      ? await roleDAL.find({
-          [scopeField.key]: scopeField.value,
-          $in: { slug: customInputRoles.map(({ role }) => role) }
-        })
-      : [];
-    if (customRoles.length !== customInputRoles.length) {
-      throw new NotFoundError({ message: "One or more custom roles not found" });
-    }
-
-    const customRolesGroupBySlug = groupBy(customRoles, ({ slug }) => slug);
-
-    const membershipDoc = await membershipIdentityDAL.transaction(async (tx) => {
-      // The project advisory lock before the row lock, the order every other caller takes: a product-route
-      // change holding the advisory lock needs KEY SHARE on this row, so the reverse order deadlocks.
-      const newIsActive = data.isActive ?? existingMembership.isActive;
-      const newRolesHavePermanentAdmin =
-        newIsActive && data.roles.some((r) => r.role === ProjectMembershipRole.Admin && !r.isTemporary);
-      if (!newRolesHavePermanentAdmin && scopeData.scope === AccessScope.Project) {
-        await assertProductWillRetainAdmin({
-          project: await projectDAL.findById(scopeData.projectId, tx),
-          excludeMembershipIds: [existingMembership.id],
-          tx
-        });
-      }
-      const currentMembership = await membershipIdentityDAL.findByIdForUpdate(existingMembership.id, tx);
-      if (!currentMembership) {
-        throw new BadRequestError({ message: "Identity doesn't have membership" });
-      }
-
-      const doc =
-        typeof data.isActive === "undefined"
-          ? currentMembership
-          : await membershipIdentityDAL.updateById(
-              existingMembership.id,
-              {
-                isActive: data.isActive
-              },
-              tx
-            );
-
-      const roleDocs: TMembershipRolesInsert[] = [];
-      data.roles.forEach((membershipRole) => {
-        const isCustomRole = Boolean(customRolesGroupBySlug?.[membershipRole.role]?.[0]);
-        if (membershipRole.isTemporary) {
-          const relativeTimeInMs = membershipRole.temporaryRange ? ms(membershipRole.temporaryRange) : null;
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null,
-            isTemporary: true,
-            temporaryMode: TemporaryPermissionMode.Relative,
-            temporaryRange: membershipRole.temporaryRange,
-            temporaryAccessStartTime: new Date(membershipRole.temporaryAccessStartTime as string),
-            temporaryAccessEndTime: new Date(
-              new Date(membershipRole.temporaryAccessStartTime as string).getTime() + (relativeTimeInMs as number)
-            )
-          });
-        } else {
-          roleDocs.push({
-            membershipId: doc.id,
-            role: isCustomRole ? ProjectMembershipRole.Custom : membershipRole.role,
-            customRoleId: customRolesGroupBySlug[membershipRole.role]
-              ? customRolesGroupBySlug[membershipRole.role][0].id
-              : null
-          });
-        }
-      });
-      await membershipRoleDAL.delete(
-        {
-          membershipId: doc.id
-        },
-        tx
-      );
-      const insertedRoleDocs = await membershipRoleDAL.insertMany(roleDocs, tx);
-      return { ...doc, roles: insertedRoleDocs };
-    });
-
-    return { membership: membershipDoc };
+    const membership = await membershipIdentityDAL.transaction((tx) =>
+      projectMembershipService.within(sealKnexTransaction(tx)).applyChange(change)
+    );
+    const { roles, ...row } = membership.toJSON();
+    return { membership: { ...row, roles: roles.map((role) => ({ ...role, membershipId: row.id })) } };
   };
 
   // Takes an identity out of an org in the caller's tx: its rows there, its rows in the groups the org owns,
@@ -526,53 +327,52 @@ export const membershipIdentityServiceFactory = ({
   };
 
   const $authorizeProjectRemoval = async (dto: TDeleteMembershipIdentityDTO) => {
-    const factory = scopeFactory[dto.scopeData.scope];
-    await factory.onDeleteMembershipIdentityGuard(dto);
-
-    const existingMembership = await membershipIdentityDAL.findOne({
-      scope: dto.scopeData.scope,
-      ...factory.getScopeDatabaseFields(dto.scopeData),
-      actorIdentityId: dto.selector.identityId
+    if (dto.scopeData.scope !== AccessScope.Project) throw new BadRequestError({ message: "Expected a project scope" });
+    const { identityId } = dto.selector;
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: dto.scopeData.projectId
     });
-    if (!existingMembership)
-      throw new BadRequestError({
-        message: "Identity doesn't have membership"
-      });
-
-    if (existingMembership.actorIdentityId === dto.actor.principal.id)
-      throw new BadRequestError({
-        message: "You can't delete your own membership"
-      });
-    return existingMembership;
+    return projectMembershipService.authorizeRemoval({
+      actor: dto.actor,
+      permission,
+      projectId: dto.scopeData.projectId,
+      kind: ProjectMemberKind.Identity,
+      member: ActorRef.identity(identityId),
+      checkTarget: async () => {
+        const identityDetails = await $findIdentity(identityId);
+        if (identityDetails.projectId) {
+          throw new BadRequestError({ message: "Failed to delete project membership for a project scoped identity" });
+        }
+        return { identityId };
+      }
+    });
   };
 
   const deleteMembership = async (dto: TDeleteMembershipIdentityDTO, externalTx?: Knex) => {
     const { scopeData } = dto;
-    const existingMembership =
-      scopeData.scope === AccessScope.Organization
-        ? await $authorizeOrgRemoval(dto)
-        : await $authorizeProjectRemoval(dto);
+    const orgMembership = scopeData.scope === AccessScope.Organization ? await $authorizeOrgRemoval(dto) : undefined;
+    const projectRemoval = scopeData.scope === AccessScope.Project ? await $authorizeProjectRemoval(dto) : undefined;
 
     let revoked: TRevokedProjectAccess[] = [];
 
     const performDelete = async (tx: Knex) => {
-      if (scopeData.scope === AccessScope.Organization) {
+      if (orgMembership) {
         revoked = await $removeIdentityFromOrg({ identityId: dto.selector.identityId, orgId: scopeData.orgId }, tx);
-        return existingMembership;
+        return orgMembership;
+      }
+      if (!projectRemoval || scopeData.scope !== AccessScope.Project) {
+        throw new BadRequestError({ message: "Expected a project scope" });
       }
 
-      await assertProductWillRetainAdmin({
-        project: await projectDAL.findById(scopeData.projectId, tx),
-        excludeMembershipIds: [existingMembership.id],
-        tx
+      const [removed] = await projectMembershipService.within(sealKnexTransaction(tx)).removeMembers({
+        scope: projectRemoval.scope,
+        membershipIds: [projectRemoval.membershipId],
+        retainAdmin: projectRemoval.retainAdmin
       });
-
-      await additionalPrivilegeDAL.delete(
-        { actorIdentityId: dto.selector.identityId, projectId: scopeData.projectId },
-        tx
-      );
-      await membershipRoleDAL.delete({ membershipId: existingMembership.id }, tx);
-      const doc = await membershipIdentityDAL.deleteById(existingMembership.id, tx);
+      // Removed by someone else since the check.
+      if (!removed) throw new BadRequestError({ message: "Identity doesn't have membership" });
+      const { roles: _roles, ...doc } = removed.toJSON();
 
       await applicationMembershipCleanupService.cleanupActorApplicationMemberships(
         {

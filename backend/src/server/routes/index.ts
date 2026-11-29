@@ -924,21 +924,18 @@ export const registerRoutes = async (
   });
 
   const membershipGroupService = membershipGroupServiceFactory({
+    projectMembershipService: domains.projects.projectMembershipService,
     orgPermissionService,
-    projectPermissionService,
     secretsPermissionService,
     actorContextService,
     membershipGroupDAL,
     membershipRoleDAL,
     approvalPolicyDAL,
     approvalRequestDAL,
-    roleDAL,
     orgDAL,
     groupDAL,
-    licenseService,
     usageMeteringService,
     applicationMembershipCleanupService,
-    projectDAL,
     alertChannelRecipientDAL,
     additionalPrivilegeDAL,
     identityGroupMembershipDAL,
@@ -1256,17 +1253,13 @@ export const registerRoutes = async (
 
   const membershipIdentityService = membershipIdentityServiceFactory({
     orgMembershipService: domains.organizations.orgMembershipService,
+    projectMembershipService: domains.projects.projectMembershipService,
     membershipService: domains.accessControl.membershipService,
     orgPermissionService,
-    projectPermissionService,
     secretsPermissionService,
     identityDAL,
     membershipIdentityDAL,
-    membershipRoleDAL,
     orgDAL,
-    roleDAL,
-    additionalPrivilegeDAL,
-    licenseService,
     usageMeteringService,
     applicationMembershipCleanupService,
     projectDAL,
@@ -1282,8 +1275,8 @@ export const registerRoutes = async (
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     membershipService: domains.accessControl.membershipService,
+    projectMembershipService: domains.projects.projectMembershipService,
     orgPermissionService,
-    projectPermissionService,
     secretsPermissionService,
     orgInviteQuota,
     licenseService,
@@ -1300,7 +1293,6 @@ export const registerRoutes = async (
     tokenService,
     userAliasDAL,
     userGroupMembershipDAL,
-    additionalPrivilegeDAL,
     projectAccessRequestDAL,
     applicationMembershipCleanupService,
     projectAccessRevokeService,
@@ -1830,6 +1822,7 @@ export const registerRoutes = async (
   });
 
   const projectMembershipService = projectMembershipServiceFactory({
+    projectMembershipService: domains.projects.projectMembershipService,
     projectPermissionService,
     secretsPermissionService,
     projectMembershipDAL,
@@ -1845,7 +1838,6 @@ export const registerRoutes = async (
     usageMeteringService,
     inAppNotificationService,
     membershipUserDAL,
-    additionalPrivilegeDAL,
     approvalPolicyDAL,
     approvalRequestDAL,
     membershipRoleDAL,

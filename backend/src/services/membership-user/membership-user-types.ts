@@ -3,7 +3,24 @@ import { Knex } from "knex";
 import { AccessScopeData, TemporaryPermissionMode } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-export interface TMembershipUserScopeFactory {
+// What every scope answers: reads and the follow-up to a create. Project writes are decided by Projects
+// (projectMembershipService), so only the org scope has write guards.
+export interface TMembershipUserScopeReadFactory {
+  onCreateMembershipComplete: (
+    arg: TCreateMembershipUserDTO,
+    newMembers: { id: string; email?: string | null }[]
+  ) => Promise<{ signUpTokens: { email: string; link: string }[] }>;
+  onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
+  onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;
+  getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
+  getScopeDatabaseFields: (scope: AccessScopeData) => {
+    scopeOrgId: string;
+    scopeProjectId?: string | null;
+  };
+  isCustomRole: (role: string) => boolean;
+}
+
+export interface TMembershipUserScopeFactory extends TMembershipUserScopeReadFactory {
   onCreateMembershipUserGuard: (
     arg: TCreateMembershipUserDTO,
     newMembers: { id: string; email?: string | null }[],
@@ -13,22 +30,8 @@ export interface TMembershipUserScopeFactory {
     arg: TCreateMembershipUserDTO,
     newMemberCount: number
   ) => Promise<TMembershipReservation | undefined>;
-  onCreateMembershipComplete: (
-    arg: TCreateMembershipUserDTO,
-    newMembers: { id: string; email?: string | null }[]
-  ) => Promise<{ signUpTokens: { email: string; link: string }[] }>;
-
   onUpdateMembershipUserGuard: (arg: TUpdateMembershipUserDTO) => Promise<void>;
   onDeleteMembershipUserGuard: (arg: TDeleteMembershipUserDTO) => Promise<void>;
-
-  onListMembershipUserGuard: (arg: TListMembershipUserDTO) => Promise<void>;
-  onGetMembershipUserByUserIdGuard: (arg: TGetMembershipUserByUserIdDTO) => Promise<void>;
-  getScopeField: (scope: AccessScopeData) => { key: "orgId" | "projectId"; value: string };
-  getScopeDatabaseFields: (scope: AccessScopeData) => {
-    scopeOrgId: string;
-    scopeProjectId?: string | null;
-  };
-  isCustomRole: (role: string) => boolean;
 }
 
 export type TMembershipReservation = {
