@@ -125,10 +125,13 @@ const pickPreferredEntry = (entries: LookupAddress[]): LookupAddress =>
 
 // dns.lookup-shaped function that always returns the pre-validated IPs.
 // Installed on an http(s).Agent so connect-time DNS cannot land on a different
-// IP than the one validation approved.
-const makePinnedLookup = ({ hostname: validatedHostname, entries }: TValidatedHost): LookupFunction =>
+// IP than the one validation approved. With answerEveryName, every name gets them.
+const makePinnedLookup = (
+  { hostname: validatedHostname, entries }: TValidatedHost,
+  answerEveryName = false
+): LookupFunction =>
   ((hostname: string, optionsOrCb: unknown, maybeCb?: unknown) => {
-    if ((hostname.endsWith(".") ? hostname.slice(0, -1) : hostname) !== validatedHostname) {
+    if (!answerEveryName && (hostname.endsWith(".") ? hostname.slice(0, -1) : hostname) !== validatedHostname) {
       (dnsLookup as (...args: unknown[]) => void)(hostname, optionsOrCb, maybeCb);
       return;
     }
@@ -422,7 +425,8 @@ const pickReachableEntry = (validated: TValidatedHost, port: number) =>
     const socket = net.connect({
       host: validated.hostname,
       port,
-      lookup: makePinnedLookup(validated),
+      // The reachability probe connects only to the checked addresses
+      lookup: makePinnedLookup(validated, true),
       autoSelectFamily: true
     });
     let timer: NodeJS.Timeout | undefined;
