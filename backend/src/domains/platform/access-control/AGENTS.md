@@ -65,11 +65,13 @@ permission from what Access Control returns.
   members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
   or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
   with the project-add message; `findMember` read in the transaction; `removeAllInScope` for a scope being deleted,
-  which emits nothing because the scope's own event covers it), the third deliberate join after KMS
+  which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
+  resource rows of actors leaving projects, also without an event), the third deliberate join after KMS
   Core and Events. It exists so a scope owner can write a membership
   atomically with its own write (an org and its creator's admin membership) and so legacy orchestrators that keep their
   transaction (`deleteOrgMembershipsFn`, `removeIdentityFromOrg`, the org-access reconcile,
-  `projectAccessRevokeService.revokeActorsInOrgs`) stay atomic with the legacy deletes they make beside it. Resolve
+  `projectAccessRevokeService.revokeActorsInOrgs`, `applicationMembershipCleanupService`, `detachGroupFromOrg`, the
+  super-admin bootstrap, org create and join, and the ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
   custom roles with `resolveRoles` before the transaction; nothing in it calls the network or a cache.
   `changeMembership` locks the row (after the last-admin lock when a role must stay held) and returns what it read
   under that lock, so a caller deciding on the previous state (identity token revocation) reads committed state.
@@ -91,15 +93,24 @@ permission from what Access Control returns.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
   - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
-    SAML, OIDC, LDAP, GitHub org sync, `auth-login-service.oauth2Login`, `auth-signup-service`, `group-fns` add and
-    remove, `membership-user` org adds.
+    SAML, OIDC, LDAP, GitHub org sync, `auth-login-service` (`oauth2Login`, and the membership columns
+    `generateUserTokens`, `processProviderCallback` and `selectOrganization` write: last login, invited to accepted),
+    `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
+    (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`),
+    and `user-service.updateUserProjectFavorites` (`projectFavorites`).
   - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
-    metadata).
+    metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
+    `project-service.createProject` adds from a template.
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
-    project bootstraps and resolvers.
+    project bootstraps and resolvers. Also, under their product: PAM `ee/services/pam-folder/pam-folder-service`
+    (folder admin grants, folder delete) and `ee/services/pam-account/pam-account-service` (account delete); Agent
+    Vault `ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service` (grants, bundle delete, member
+    revoke); PKI `services/pki-application/pki-application-service` create and delete; signer
+    `services/signer/signer-service` create and delete.
   - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
   - Groups: `ee/services/group/group-service` delete (alert recipients, folder grants, Agent Vault values and PAM
-    sessions in its transaction) and the group member routes.
+    sessions in its transaction) and the group member routes. Removing a member from a group (`group-fns`) deletes
+    every privilege the member holds in each project it no longer reaches by another route, not only folder grants.
   - Groups' project rows: a removed group's members' project privileges are deleted by `membership-group` itself, after
     `projectMembershipService.within(tx).removeMembers` takes the group's row, until group membership moves here.
 - **Depends only on Events** and does no permission checks: callers authorize first.

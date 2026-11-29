@@ -58,7 +58,11 @@ What every request and every domain needs about orgs.
   `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`; the response schemas
   live in `router/organization-schemas.ts`. `router/org-group-membership-router.ts` serves list, link, read and update of org group memberships
   under `/api/v1/organizations/memberships/groups`; the unlink (DELETE) stays in the legacy router because
-  `detachGroupFromOrg` runs legacy cleanup in its transaction. Audit events go through the `auditLog` router dep
+  `detachGroupFromOrg` runs legacy cleanup in its transaction (approver checks, resource rows, folder grants, alert
+  recipients, PAM sessions); it removes the group's org and project rows through
+  `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
+  super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
+  takes an invite status and address. Audit events go through the `auditLog` router dep
   (`OrganizationsAuditEvent`), mapped onto the catalog in `server/routes/v1/index.ts`.
 - **Org roles:** `orgRoleService` (ce) decides an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
   root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and lists the
