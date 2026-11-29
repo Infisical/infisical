@@ -7,7 +7,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 
-import { SubOrganization, TNewSubOrganization, TSubOrganizationRecord } from "../models/sub-organization";
+import { SubOrganization, TSubOrganizationRecord } from "../models/sub-organization";
 import { TSubOrgListQuery, TSubOrgStore } from "../services/dependencies";
 
 const COLUMNS = ["id", "name", "slug", "rootOrgId", "parentOrgId", "createdAt", "updatedAt"].map(
@@ -100,28 +100,6 @@ export class SubOrgStore implements TSubOrgStore {
       return { subOrgs: rows.map(restore), totalCount: Number(total?.count ?? 0) };
     } catch (error) {
       throw new DatabaseError({ error, name: "ListSubOrgs" });
-    }
-  }
-
-  async insert(subOrg: TNewSubOrganization): Promise<SubOrganization> {
-    try {
-      const [row] = await this.connection.writer()(TableName.Organization).insert(subOrg).returning(COLUMNS);
-      return restore(row as TSubOrganizationRecord);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "CreateSubOrg" });
-    }
-  }
-
-  async rename(id: string, changes: { name?: string; slug?: string }): Promise<SubOrganization> {
-    try {
-      const [row] = await this.connection
-        .writer()(TableName.Organization)
-        .where({ id })
-        .update(changes)
-        .returning(COLUMNS);
-      return restore(row as TSubOrganizationRecord);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "RenameSubOrg" });
     }
   }
 }

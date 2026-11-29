@@ -13,6 +13,7 @@ import {
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
+  TNewSubOrganizationRow,
   TOrganizationRow,
   TOrganizationStore,
   TOrganizationWithAuthMethod,
@@ -327,6 +328,31 @@ export class OrganizationStore implements TOrganizationStore {
       return row;
     } catch (error) {
       throw new DatabaseError({ error, name: "Create organization" });
+    }
+  }
+
+  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .insert(subOrg)
+        .returning("*")) as TOrganizationRow[];
+      return row;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create sub-organization" });
+    }
+  }
+
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Organization)
+        .where({ id })
+        .update(changes)
+        .returning("*")) as TOrganizationRow[];
+      return row ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Rename sub-organization" });
     }
   }
 

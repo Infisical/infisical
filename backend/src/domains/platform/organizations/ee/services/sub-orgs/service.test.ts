@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -14,9 +13,7 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
-import { TSubOrganizationRecord } from "../../models/sub-organization";
 import { InMemorySubOrgStore } from "../../testing/in-memory-sub-org-store";
-import { TSubOrgStores } from "../dependencies";
 import { SubOrgService } from "./service";
 
 const arrange = async ({
@@ -25,31 +22,21 @@ const arrange = async ({
 }: { rootRole?: string; subOrgs?: boolean } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
-  const { organizationStore, orgPermissionService, actorContextService } = buildOrganizations({
+  const { organizationStore, organizationsService, orgPermissionService, actorContextService } = buildOrganizations({
     ...accessControl,
     licenseService
   });
   const root = actorOrg();
   organizationStore.add(root);
   licenseService.setPlan(root.id, { subOrganization: subOrgs });
-  const store = new InMemorySubOrgStore();
-  const runner = new InMemoryTransactionRunner<TSubOrgStores>(
-    {
-      snapshot: () => new Map([...store.rows].map(([id, row]) => [id, { ...row }])),
-      restore: (snapshot) => {
-        store.rows.clear();
-        (snapshot as Map<string, TSubOrganizationRecord>).forEach((row, id) => store.rows.set(id, row));
-      }
-    },
-    (locks) => ({ subOrgStore: store, locks })
-  );
+  const store = new InMemorySubOrgStore(organizationStore);
   const service = new SubOrgService(
     orgPermissionService,
     actorContextService,
     licenseService,
     accessControl.membershipService,
     store,
-    runner
+    organizationsService!
   );
   const userId = randomUUID();
   await accessControl.seed.membership({
@@ -62,11 +49,15 @@ const arrange = async ({
   const inRoot = () => actorContext({ principal, org: root });
   // A sub-org of the root, registered so an actor can act inside it.
   const subOrg = async (name: string, slug = name) => {
-    const created = await store.insert({ name, slug, rootOrgId: root.id, parentOrgId: root.id });
-    organizationStore.add(actorOrg({ id: created.id, rootOrgId: root.id, parentOrgId: root.id }));
-    return created.toJSON();
+    const created = await organizationStore.insertSubOrganization({
+      name,
+      slug,
+      rootOrgId: root.id,
+      parentOrgId: root.id
+    });
+    return { ...created, rootOrgId: root.id, parentOrgId: root.id };
   };
-  return { ...accessControl, service, store, licenseService, root, userId, principal, inRoot, subOrg };
+  return { ...accessControl, service, organizationStore, licenseService, root, userId, principal, inRoot, subOrg };
 };
 
 describe("SubOrgService.authorizeCreate and within(tx).createSubOrg", () => {
@@ -184,7 +175,7 @@ describe("SubOrgService.updateSubOrg", () => {
   test("should answer a sub-org outside the actor's root as not found, before checking the actor", async () => {
     // Setup
     const stranger = await arrange({ rootRole: OrgMembershipRole.NoAccess });
-    const elsewhere = await stranger.store.insert({
+    const elsewhere = await stranger.organizationStore.insertSubOrganization({
       name: "X",
       slug: "x",
       rootOrgId: randomUUID(),

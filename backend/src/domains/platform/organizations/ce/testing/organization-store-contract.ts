@@ -85,6 +85,28 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(await organizationStore.findById(inserted.id)).toBeNull();
     });
 
+    test("should insert a sub-org under its root with only the columns given, and rename it", async () => {
+      // Setup
+      const { organizationStore, newOrg } = await setup();
+      const root = await newOrg();
+
+      // Action
+      const inserted = await organizationStore.insertSubOrganization({
+        name: "Team",
+        slug: "team",
+        rootOrgId: root,
+        parentOrgId: root
+      });
+      const renamed = await organizationStore.renameSubOrganization(inserted.id, { name: "Squad", slug: "squad" });
+
+      // Assert
+      expect(inserted).toMatchObject({ name: "Team", slug: "team", rootOrgId: root, parentOrgId: root });
+      expect(inserted.createdByUserId ?? null).toBeNull();
+      expect(renamed).toMatchObject({ id: inserted.id, name: "Squad", slug: "squad" });
+      expect((await organizationStore.findSubOrg(root, inserted.id))?.slug).toBe("squad");
+      expect(await organizationStore.renameSubOrganization(randomUUID(), { name: "X" })).toBeNull();
+    });
+
     test("should read a sub-org only under its own root, and not as a root", async () => {
       // Setup
       const { organizationStore, newOrg } = await setup();

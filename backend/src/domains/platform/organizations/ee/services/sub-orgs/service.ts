@@ -1,7 +1,7 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -9,13 +9,14 @@ import {
   OrgPermissionSubjects,
   OrgPermissionSubOrgActions,
   TActorContextService,
+  TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
 import { SubOrganization, TNewSubOrganization, TSubOrganizationRecord } from "../../models/sub-organization";
-import { TSubOrgStore, TSubOrgStores } from "../dependencies";
+import { TSubOrgStore } from "../dependencies";
 
 export enum SubOrgOrderBy {
   Name = "name"
@@ -63,6 +64,25 @@ const actorRefOf = (actor: TActorContext) =>
     ? ActorRef.identity(actor.principal.id)
     : ActorRef.user(actor.principal.id);
 
+const toSubOrgRecord = (row: {
+  id: string;
+  name: string;
+  slug: string;
+  rootOrgId?: string | null;
+  parentOrgId?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): TSubOrganizationRecord =>
+  SubOrganization.restore({
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    rootOrgId: row.rootOrgId as string,
+    parentOrgId: row.parentOrgId as string,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  }).toJSON();
+
 const NO_PLAN_FLAGS = { customRoles: false, temporaryAccess: false };
 
 // Sub-orgs of a root org: who may create, change, enter and delete them, and the slug rules. Sub-orgs are managed from
@@ -74,7 +94,8 @@ export class SubOrgService implements TSubOrgService {
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly subOrgStore: TSubOrgStore,
-    private readonly transactionRunner: TTransactionRunner<TSubOrgStores>
+    // Writes sub-org rows: they are rows of `organizations`.
+    private readonly organizationsService: Pick<TOrganizationsService, "renameSubOrganization" | "within">
   ) {}
 
   async listSubOrgs({ actor, filter }: TListSubOrgsInput) {
@@ -116,7 +137,9 @@ export class SubOrgService implements TSubOrgService {
       if (holder && holder.id !== subOrgId) throw SubOrganization.slugTaken(changes.slug);
     }
     if (!Object.keys(changes).length) return subOrg.toJSON();
-    return (await this.subOrgStore.rename(subOrgId, changes)).toJSON();
+    const renamed = await this.organizationsService.renameSubOrganization(subOrgId, changes);
+    if (!renamed) throw notFound();
+    return toSubOrgRecord(renamed);
   }
 
   async joinSubOrg({ actor, subOrgId }: { actor: TActorContext; subOrgId: string }): Promise<TSubOrganizationRecord> {
@@ -176,15 +199,10 @@ export class SubOrgService implements TSubOrgService {
   within(tx: TTransaction): TSubOrgTransaction {
     return {
       createSubOrg: async ({ subOrg, actor }) => {
-        const created = await this.transactionRunner.within(tx).run(({ stores }) => stores.subOrgStore.insert(subOrg));
-        await this.membershipService.within(tx).addMembers({
-          scope: { scope: AccessScope.Organization, orgId: created.id },
-          actors: [actorRefOf(actor)],
-          roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
-          customRoleIds: new Map(),
-          status: OrgMembershipStatus.Accepted
-        });
-        return created.toJSON();
+        const created = await this.organizationsService
+          .within(tx)
+          .createSubOrganization({ subOrg, creator: actorRefOf(actor) });
+        return toSubOrgRecord(created);
       }
     };
   }

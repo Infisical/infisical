@@ -22,6 +22,9 @@ export type TOrganizationPage = { organizations: TOrganization[]; totalCount: nu
 // The full org row, columns other domains own included (see ../../AGENTS.md). orgAuthMethod is "saml" or "oidc" when
 // that SSO config is active, else "".
 export type TOrganizationRow = TOrganizations;
+// A sub-org row as legacy has always inserted it: no creator and no other column set.
+export type TNewSubOrganizationRow = { name: string; slug: string; rootOrgId: string; parentOrgId: string };
+
 export type TOrganizationWithAuthMethod = TOrganizationRow & { orgAuthMethod: string };
 
 // A root org the user holds a direct membership in, with that membership's role and status.
@@ -60,6 +63,9 @@ export type TOrganizationStore = {
   // Root orgs the user created and still holds an accepted, active membership in.
   countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
   insert(organization: NewOrganization): Promise<TOrganizationRow>;
+  insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
+  // Null when the org doesn't exist.
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // Null when the org doesn't exist.
   deleteById(orgId: string): Promise<TOrganizationRow | null>;
   // Only when the org is still on the old privilege system; null otherwise.

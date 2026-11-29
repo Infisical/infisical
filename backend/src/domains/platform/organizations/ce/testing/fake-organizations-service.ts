@@ -51,6 +51,10 @@ export class FakeOrganizationsService implements TOrganizationsService {
   getBillableIdentityOwnershipBreakdown: TOrganizationsService["getBillableIdentityOwnershipBreakdown"] =
     async () => [];
 
+  renameSubOrganization: TOrganizationsService["renameSubOrganization"] = async () => {
+    throw new Error("FakeOrganizationsService does not rename sub-organizations");
+  };
+
   within = () => ({
     lockAndCountBillableOrgActors: async (orgId: string | null) => {
       if (orgId === null) return this.countBillableOrgActors(null);
@@ -59,6 +63,9 @@ export class FakeOrganizationsService implements TOrganizationsService {
     },
     createOrganization: async () => {
       throw new Error("FakeOrganizationsService does not create organizations");
+    },
+    createSubOrganization: async () => {
+      throw new Error("FakeOrganizationsService does not create sub-organizations");
     },
     deleteOrganization: async () => {
       throw new Error("FakeOrganizationsService does not delete organizations");

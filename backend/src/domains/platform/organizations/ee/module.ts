@@ -3,13 +3,17 @@ import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/dat
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import {
+  TActorContextService,
+  TOrganizationsService,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 
 import { DnsClient } from "./clients/dns/client";
 import { PostgresEmailDomainLocks } from "./data-access/email-domain-locks";
 import { EmailDomainStore } from "./data-access/email-domain-store";
 import { SubOrgStore } from "./data-access/sub-org-store";
-import { TEmailDomainStores, TSubOrgStores } from "./services/dependencies";
+import { TEmailDomainStores } from "./services/dependencies";
 import { EmailDomainService, TEmailDomainService } from "./services/email-domains/service";
 import { OrgGroupService, TOrgGroupService } from "./services/org-groups/service";
 import { SubOrgService, TSubOrgService } from "./services/sub-orgs/service";
@@ -34,6 +38,7 @@ export type TOrganizationsEeDeps = {
   groupManagementService: TGroupManagementService;
   actorContextService: TActorContextService;
   membershipService: TMembershipService;
+  organizationsService: TOrganizationsService;
 };
 
 // Organizations' paid features: email domains for SSO, groups and sub-orgs.
@@ -50,7 +55,8 @@ export class OrganizationsEeModule {
     licenseService,
     groupManagementService,
     actorContextService,
-    membershipService
+    membershipService,
+    organizationsService
   }: TOrganizationsEeDeps) {
     this.emailDomainService = new EmailDomainService(
       orgPermissionService,
@@ -70,10 +76,7 @@ export class OrganizationsEeModule {
       licenseService,
       membershipService,
       new SubOrgStore(poolStoreConnection(db)),
-      new TransactionRunner<TSubOrgStores>(db, (trx, locks) => ({
-        subOrgStore: new SubOrgStore(singleStoreConnection(trx)),
-        locks
-      }))
+      organizationsService
     );
   }
 }

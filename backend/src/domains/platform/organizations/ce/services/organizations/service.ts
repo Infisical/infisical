@@ -9,6 +9,7 @@ import {
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
+  TOrganizationRow,
   TOrganizationStore,
   TOrganizationsStores
 } from "../dependencies";
@@ -32,6 +33,8 @@ export type TOrganizationsService = {
   // Org members in a Secret Manager/KMS project or in none. Null orgId = whole instance.
   countBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number }>;
   getBillableIdentityOwnershipBreakdown(orgId: string | null): Promise<TIdentityOwnership[]>;
+  // A sub-org's name and slug, in one statement. Null when it doesn't exist.
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;
   // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and org create and
   // delete while their orchestrators (product bootstraps, the cleanup of other domains' rows) still own the transaction.
   within(tx: TTransaction): TOrganizationsTransaction;
@@ -87,6 +90,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   getBillableIdentityOwnershipBreakdown(orgId: string | null) {
     return this.billableActorStore.getBillableIdentityOwnershipBreakdown(orgId);
+  }
+
+  renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
+    return this.organizationStore.renameSubOrganization(id, changes);
   }
 
   within(tx: TTransaction): TOrganizationsTransaction {

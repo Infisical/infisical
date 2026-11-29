@@ -6,7 +6,7 @@ import { EventModificationType, TEventEmitterTransaction } from "@app/domains/pl
 
 import { NewOrganization } from "../../models/new-organization";
 import { OrgMemberRules } from "../../models/org-member-rules";
-import { TOrganizationRow, TOrganizationsStores } from "../dependencies";
+import { TNewSubOrganizationRow, TOrganizationRow, TOrganizationsStores } from "../dependencies";
 import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
 export type TCreateOrganizationInput = {
@@ -24,6 +24,8 @@ export type TOrganizationsTransaction = {
   lockAndCountBillableOrgActors(orgId: string | null): Promise<{ users: number; identities: number } | null>;
   // The org and its creator's admin membership, committed together with whatever else the caller writes.
   createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationRow>;
+  // A sub-org and its creator's admin membership; the caller has checked the slug is free under the parent.
+  createSubOrganization(input: { subOrg: TNewSubOrganizationRow; creator: ActorRef }): Promise<TOrganizationRow>;
   // Cascades the org's rows and emits OrganizationModifiedEventV1 in the same transaction, so License hears about it
   // even if the pod dies right after commit.
   deleteOrganization(orgId: string): Promise<TOrganizationRow>;
@@ -79,6 +81,20 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
           status: OrgMembershipStatus.Accepted
         });
       }
+      return organization;
+    });
+  }
+
+  createSubOrganization({ subOrg, creator }: { subOrg: TNewSubOrganizationRow; creator: ActorRef }) {
+    return this.transactionRunner.run(async ({ stores }) => {
+      const organization = await stores.organizationStore.insertSubOrganization(subOrg);
+      await this.memberships.addMembers({
+        scope: { scope: AccessScope.Organization, orgId: organization.id },
+        actors: [creator],
+        roles: [{ role: OrgMemberRules.creatorRole, isTemporary: false }],
+        customRoleIds: new Map(),
+        status: OrgMembershipStatus.Accepted
+      });
       return organization;
     });
   }

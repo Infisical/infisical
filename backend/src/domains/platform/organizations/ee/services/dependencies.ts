@@ -4,7 +4,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
 import { EmailDomain } from "../models/email-domain";
-import { SubOrganization, TNewSubOrganization } from "../models/sub-organization";
+import { SubOrganization } from "../models/sub-organization";
 
 export type TEmailDomainStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<EmailDomain[]>;
@@ -45,7 +45,7 @@ export type TSubOrgListQuery = {
   offset?: number;
 };
 
-// Sub-org rows of `organizations`. The rest of an org row belongs to OrganizationStore.
+// Reads sub-org rows of `organizations`. OrganizationStore writes them.
 export type TSubOrgStore = {
   findInRoot(input: { rootOrgId: string; id: string }, options?: TReadOptions): Promise<SubOrganization | null>;
   findByParentAndSlug(
@@ -53,13 +53,6 @@ export type TSubOrgStore = {
     options?: TReadOptions
   ): Promise<SubOrganization | null>;
   list(query: TSubOrgListQuery, options?: TReadOptions): Promise<{ subOrgs: SubOrganization[]; totalCount: number }>;
-  insert(subOrg: TNewSubOrganization): Promise<SubOrganization>;
-  rename(id: string, changes: { name?: string; slug?: string }): Promise<SubOrganization>;
-};
-
-export type TSubOrgStores = {
-  subOrgStore: TSubOrgStore;
-  locks: TStoreLocks;
 };
 
 // The TXT records at a name, each joined from its chunks. Null when the lookup failed (no record, no such name,

@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+
 import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
 import { NewOrganization } from "../models/new-organization";
 import {
   TListRootOrganizationsQuery,
+  TNewSubOrganizationRow,
   TOrganization,
   TOrganizationName,
   TOrganizationPage,
@@ -61,6 +64,11 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
 
   add(org: TActorOrg, slug = `org-${org.id}`): void {
     this.orgs.set(org.id, { ...org, ssoPolicy: { ...org.ssoPolicy }, slug, row: rowFor(org, slug) });
+  }
+
+  // Sub-org rows as stored, for the in-memory sub-org read store.
+  subOrgRows(): TOrganizationRow[] {
+    return [...this.orgs.values()].filter((org) => org.rootOrgId !== org.id).map((org) => ({ ...org.row }));
   }
 
   addUserMembership(membership: Omit<TInMemoryUserMembership, "isActive"> & { isActive?: boolean }): void {
@@ -182,6 +190,30 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       slug: record.slug,
       row
     });
+    return { ...row };
+  }
+
+  async insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow> {
+    const now = new Date();
+    const row = OrganizationsSchema.parse({ id: randomUUID(), ...subOrg, createdAt: now, updatedAt: now });
+    this.orgs.set(row.id, {
+      id: row.id,
+      name: row.name,
+      rootOrgId: subOrg.rootOrgId,
+      parentOrgId: subOrg.parentOrgId,
+      shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
+      ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
+      slug: row.slug,
+      row
+    });
+    return { ...row };
+  }
+
+  async renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {
+    const org = this.orgs.get(id);
+    if (!org) return null;
+    const row = { ...org.row, ...changes, updatedAt: new Date() };
+    this.orgs.set(id, { ...org, name: row.name, slug: row.slug, row });
     return { ...row };
   }
 

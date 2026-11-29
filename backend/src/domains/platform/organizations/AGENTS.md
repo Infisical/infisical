@@ -86,9 +86,9 @@ What every request and every domain needs about orgs.
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
   those (`PATCH /api/v1/organization/:id`) stays in legacy `orgService.updateOrg` for now. Each moves behind the owning
   domain's service once it exists. Also read, never written: `organizations.authEnforced` (deleting the last verified
-  email domain) and `external_group_org_role_mappings` (User Federation's). `ee/data-access/sub-org-store.ts` writes
-  sub-org rows of `organizations` beside `OrganizationStore`; fold it into `OrganizationStore` (and sub-org create into
-  `createOrganization`) rather than adding to it.
+  email domain) and `external_group_org_role_mappings` (User Federation's). Sub-org rows are written only by
+  `OrganizationStore` (`within(tx).createSubOrganization`, `renameSubOrganization`); `ee/data-access/sub-org-store.ts`
+  only reads them.
 - Tests: model and service tests run on Access Control's in-memory grant store and `testing/` helpers; the counters
   and `findActorOrg` are pure SQL, tested on Postgres (`*.integration-test.ts`). License uses
   `FakeOrganizationsService`.
