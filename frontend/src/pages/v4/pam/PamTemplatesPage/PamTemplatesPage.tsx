@@ -385,6 +385,7 @@ export const PamTemplatesPage = () => {
         {templates && <MissingTemplatesAlert templates={templates} accountTypes={accountTypes} />}
         <FilterBar
           label="Template filters"
+          editor="batched"
           fields={[
             {
               key: "type",

@@ -280,6 +280,7 @@ export const PamSessionsPage = () => {
         />
         <FilterBar
           label="Session filters"
+          editor="batched"
           fields={[
             {
               key: "status",
