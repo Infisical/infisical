@@ -183,15 +183,21 @@ const MandateDeadlines = ({
   );
 };
 
-const RenewalHistory = ({ projectId, activeCerts }: { projectId: string; activeCerts: number }) => {
+const RenewalHistory = ({
+  projectId,
+  allActiveCerts
+}: {
+  projectId: string;
+  allActiveCerts: number;
+}) => {
   const { data: trend } = useV4Adapter("certificates").useActivityTrend(projectId, "6m");
   const periods = trend?.periods ?? [];
   if (!periods.some((period) => period.renewed > 0)) return null;
-  const neededPerMonth = Math.ceil((activeCerts * 365) / 12 / 47);
+  const neededPerMonth = Math.ceil((allActiveCerts * 365) / 12 / 47);
   return (
     <Stack gap={8}>
       <Meta mono={false}>
-        {`Renewed per month. The dashed line is the 47-day pace, ${neededPerMonth.toLocaleString()} a month.`}
+        {`Renewed per month, all certificates. The dashed line is the 47-day pace for ${allActiveCerts.toLocaleString()} active certificates, ${neededPerMonth.toLocaleString()} a month.`}
       </Meta>
       <ChartContainer
         config={renewedConfig}
@@ -243,10 +249,12 @@ const RenewalHistory = ({ projectId, activeCerts }: { projectId: string; activeC
 
 const ProjectedRenewals = ({
   projectId,
-  activeCerts
+  activeCerts,
+  allActiveCerts
 }: {
   projectId: string;
   activeCerts: number;
+  allActiveCerts: number;
 }) => {
   const data = [
     { label: "Current", renewals: activeCerts },
@@ -298,7 +306,7 @@ const ProjectedRenewals = ({
             {`Based on ${activeCerts.toLocaleString()} active certificate${activeCerts === 1 ? "" : "s"}`}
           </SmallText>
         </Stack>
-        <RenewalHistory projectId={projectId} activeCerts={activeCerts} />
+        <RenewalHistory projectId={projectId} allActiveCerts={allActiveCerts} />
       </Stack>
     </Card>
   );
@@ -323,7 +331,11 @@ export const ValidityReadinessSection = ({
       </Heading>
       <Grid gap={16} columns={3}>
         <MandateDeadlines buckets={buckets} activeCerts={tlsActiveCerts} />
-        <ProjectedRenewals projectId={projectId} activeCerts={tlsActiveCerts} />
+        <ProjectedRenewals
+          projectId={projectId}
+          activeCerts={tlsActiveCerts}
+          allActiveCerts={stats.totals.active}
+        />
         <DonutCard
           title="TLS certificates by validity period"
           stacked
