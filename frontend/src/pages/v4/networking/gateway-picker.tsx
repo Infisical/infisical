@@ -49,7 +49,7 @@ export const gatewayRouteOptions = ({
 ];
 
 /** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
-const useGatewaySetUpAction = (isPoolRequired: boolean) => {
+export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
   const canSetUp = isPoolRequired
