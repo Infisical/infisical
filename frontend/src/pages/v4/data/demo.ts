@@ -2,6 +2,7 @@ import { accessApprovalsDemo } from "./access-approvals/demo";
 import { accessDemo } from "./access/demo";
 import type { V4Adapters } from "./adapters";
 import { adminDemo } from "./admin/demo";
+import { agentVaultOauthVariablesDemo } from "./agent-vault-oauth-variables/demo";
 import { agentVaultResourcesDemo } from "./agent-vault-resources/demo";
 import { agentVaultSettingsDemo } from "./agent-vault-settings/demo";
 import { agentVaultDemo } from "./agent-vault/demo";
@@ -80,6 +81,7 @@ export const demoAdapters: V4Adapters = {
   orgSettings: orgSettingsDemo,
   productSettings: productSettingsDemo,
   agentVaultResources: agentVaultResourcesDemo,
+  agentVaultOauthVariables: agentVaultOauthVariablesDemo,
   appConnections: appConnectionsDemo,
   secretInsights: secretInsightsDemo,
   pamAccess: pamAccessDemo,

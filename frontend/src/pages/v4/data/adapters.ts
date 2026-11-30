@@ -4,6 +4,7 @@ import type { V4Mode } from "../mode";
 import type { AccessApprovalsAdapter } from "./access-approvals/contract";
 import type { AccessAdapter } from "./access/contract";
 import type { AdminAdapter } from "./admin/contract";
+import type { AgentVaultOauthVariablesAdapter } from "./agent-vault-oauth-variables/contract";
 import type { AgentVaultResourcesAdapter } from "./agent-vault-resources/contract";
 import type { AgentVaultSettingsAdapter } from "./agent-vault-settings/contract";
 import type { AgentVaultAdapter } from "./agent-vault/contract";
@@ -82,6 +83,7 @@ export type V4Adapters = {
   orgSettings: OrgSettingsAdapter;
   productSettings: ProductSettingsAdapter;
   agentVaultResources: AgentVaultResourcesAdapter;
+  agentVaultOauthVariables: AgentVaultOauthVariablesAdapter;
   appConnections: AppConnectionsAdapter;
   secretInsights: SecretInsightsAdapter;
   pamAccess: PamAccessAdapter;

@@ -2,6 +2,7 @@ import { accessApprovalsLive } from "./access-approvals/live";
 import { accessLive } from "./access/live";
 import type { V4Adapters } from "./adapters";
 import { adminLive } from "./admin/live";
+import { agentVaultOauthVariablesLive } from "./agent-vault-oauth-variables/live";
 import { agentVaultResourcesLive } from "./agent-vault-resources/live";
 import { agentVaultSettingsLive } from "./agent-vault-settings/live";
 import { agentVaultLive } from "./agent-vault/live";
@@ -80,6 +81,7 @@ export const liveAdapters: V4Adapters = {
   orgSettings: orgSettingsLive,
   productSettings: productSettingsLive,
   agentVaultResources: agentVaultResourcesLive,
+  agentVaultOauthVariables: agentVaultOauthVariablesLive,
   appConnections: appConnectionsLive,
   secretInsights: secretInsightsLive,
   pamAccess: pamAccessLive,

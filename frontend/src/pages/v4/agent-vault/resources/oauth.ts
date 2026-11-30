@@ -5,7 +5,9 @@ import { AgentVaultOauthAuthorizationStatus } from "@app/hooks/api/agentVault/en
 import { isTerminalOauthAuthorizationError } from "@app/hooks/api/agentVault/queries";
 import type {
   TAgentVaultOauthAuthorization,
-  TCreateAgentVaultOauthAuthorizationDTO
+  TAgentVaultOauthVariableSignInStart,
+  TCreateAgentVaultOauthAuthorizationDTO,
+  TStartAgentVaultOauthVariableSignInDTO
 } from "@app/hooks/api/agentVault/types";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -28,12 +30,15 @@ export const serverMessage = (error: unknown) => {
 };
 
 export const useOAuthAuthorize = ({
-  onAuthorized
+  onAuthorized,
+  onFailed
 }: {
   onAuthorized: (authorization: TAgentVaultOauthAuthorization) => void;
+  onFailed?: (message: string) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const createAuthorization = resources.useCreateOauthAuthorization();
+  const startVariableSignIn = useV4Adapter("agentVaultOauthVariables").useStartSignIn();
   const [state, setState] = useState<TOAuthAuthorizeState>({ status: "idle" });
   const [isClientRequired, setIsClientRequired] = useState(false);
   const [redirectUri, setRedirectUri] = useState<string | null>(null);
@@ -49,8 +54,10 @@ export const useOAuthAuthorize = ({
   const popupRef = useRef<Window | null>(null);
   const attemptRef = useRef(0);
   const onAuthorizedRef = useRef(onAuthorized);
+  const onFailedRef = useRef(onFailed);
   useEffect(() => {
     onAuthorizedRef.current = onAuthorized;
+    onFailedRef.current = onFailed;
   });
 
   const stop = useCallback(() => {
@@ -68,6 +75,7 @@ export const useOAuthAuthorize = ({
     (message: string) => {
       stop();
       setState({ status: "failed", message });
+      onFailedRef.current?.(message);
     },
     [stop]
   );
@@ -100,46 +108,80 @@ export const useOAuthAuthorize = ({
 
   // Browsers only allow a popup opened during a user gesture, so call this straight from the click handler: the
   // popup opens blank and is pointed at the authorize URL once the server returns it.
-  const authorize = useCallback(
-    (params: TCreateAgentVaultOauthAuthorizationDTO) => {
+  const begin = useCallback(
+    (start: () => Promise<{ id: string; authorizeUrl: string } | null>) => {
       stop();
       const attempt = attemptRef.current;
       const popup = window.open("", POPUP_NAME, POPUP_FEATURES);
       if (!popup) {
-        setState({
-          status: "failed",
-          message: "Your browser blocked the sign-in window. Allow pop-ups for this site."
-        });
+        fail("Your browser blocked the sign-in window. Allow pop-ups for this site.");
         return;
       }
       popup.opener = null;
       popupRef.current = popup;
       setState({ status: "starting" });
 
-      createAuthorization
-        .mutateAsync(params)
-        .then(
-          ({ registrationRequired, oauthAdvertised, redirectUri: uri, authorization: created }) => {
-            if (attemptRef.current !== attempt) return;
-            if (registrationRequired || !created) {
-              stop();
-              setIsClientRequired(true);
-              setRedirectUri(uri);
-              setIsOAuthAdvertised(oauthAdvertised);
-              setState({ status: "idle" });
-              return;
-            }
-            popup.location.href = created.authorizeUrl;
-            setState({ status: "pending" });
-            setPendingAuthorization({ id: created.id, attempt });
+      start()
+        .then((created) => {
+          if (attemptRef.current !== attempt) return;
+          if (!created) {
+            stop();
+            setState({ status: "idle" });
+            return;
           }
-        )
+          popup.location.href = created.authorizeUrl;
+          setState({ status: "pending" });
+          setPendingAuthorization({ id: created.id, attempt });
+        })
         .catch((error: unknown) => {
           if (attemptRef.current !== attempt) return;
           fail(serverMessage(error) ?? "Couldn't start the sign-in.");
         });
     },
-    [createAuthorization, fail, stop]
+    [fail, stop]
+  );
+
+  const authorize = useCallback(
+    (params: TCreateAgentVaultOauthAuthorizationDTO) =>
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const {
+          registrationRequired,
+          oauthAdvertised,
+          redirectUri: uri,
+          authorization: created
+        } = await createAuthorization.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        if (registrationRequired || !created) {
+          setIsClientRequired(true);
+          setRedirectUri(uri);
+          setIsOAuthAdvertised(oauthAdvertised);
+          return null;
+        }
+        return created;
+      }),
+    [begin, createAuthorization]
+  );
+
+  const authorizeVariable = useCallback(
+    (
+      prepare: () => Promise<TStartAgentVaultOauthVariableSignInDTO>,
+      onNotReady: (start: TAgentVaultOauthVariableSignInStart) => void
+    ) =>
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const params = await prepare();
+        if (attemptRef.current !== attempt) return null;
+        const start = await startVariableSignIn.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        setRedirectUri(start.redirectUri);
+        if (!start.authorization) {
+          onNotReady(start);
+          return null;
+        }
+        return start.authorization;
+      }),
+    [begin, startVariableSignIn]
   );
 
   const cancel = useCallback(() => {
@@ -154,6 +196,7 @@ export const useOAuthAuthorize = ({
     isOAuthAdvertised,
     redirectUri,
     authorize,
+    authorizeVariable,
     cancel
   };
 };
