@@ -124,17 +124,17 @@ export type TPlanFeatures = {
   enterprisePamAccount: boolean | null;
   crossProjectSecretSharing: boolean;
   secretsFolderRbac: boolean;
-  smProjectsPerOrgLimit?: number | null;
-  smTagsPerProjectLimit?: number | null;
-  smSecretImportsPerFolderLimit?: number | null;
-  smSecretSyncsPerProjectLimit?: number | null;
-  smSecretRotationsPerProjectLimit?: number | null;
-  smWebhooksPerProjectLimit?: number | null;
-  smServiceTokensPerProjectLimit?: number | null;
-  smIntegrationAuthsPerProjectLimit?: number | null;
-  smApprovalPoliciesPerEnvironmentLimit?: number | null;
-  smProjectTemplatesPerOrgLimit?: number | null;
-  smSecretValidationRulesPerEnvironmentLimit?: number | null;
+  secretsProjectsPerOrgLimit?: number | null;
+  secretsTagsPerProjectLimit?: number | null;
+  secretsImportsPerFolderLimit?: number | null;
+  secretsSyncsPerProjectLimit?: number | null;
+  secretsRotationsPerProjectLimit?: number | null;
+  secretsWebhooksPerProjectLimit?: number | null;
+  secretsServiceTokensPerProjectLimit?: number | null;
+  secretsIntegrationAuthsPerProjectLimit?: number | null;
+  secretsApprovalPoliciesPerEnvironmentLimit?: number | null;
+  secretsProjectTemplatesPerOrgLimit?: number | null;
+  secretsValidationRulesPerEnvironmentLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -219,17 +219,17 @@ export enum PlanLimit {
   Certificates = "maxCertificates",
   WildcardCertificates = "maxWildcardCertificates",
   SansPerCertificate = "maxSansPerCertificate",
-  SmProjectsPerOrg = "smProjectsPerOrgLimit",
-  SmTagsPerProject = "smTagsPerProjectLimit",
-  SmSecretImportsPerFolder = "smSecretImportsPerFolderLimit",
-  SmSecretSyncsPerProject = "smSecretSyncsPerProjectLimit",
-  SmSecretRotationsPerProject = "smSecretRotationsPerProjectLimit",
-  SmWebhooksPerProject = "smWebhooksPerProjectLimit",
-  SmServiceTokensPerProject = "smServiceTokensPerProjectLimit",
-  SmIntegrationAuthsPerProject = "smIntegrationAuthsPerProjectLimit",
-  SmApprovalPoliciesPerEnvironment = "smApprovalPoliciesPerEnvironmentLimit",
-  SmProjectTemplatesPerOrg = "smProjectTemplatesPerOrgLimit",
-  SmSecretValidationRulesPerEnvironment = "smSecretValidationRulesPerEnvironmentLimit"
+  SecretsProjectsPerOrg = "secretsProjectsPerOrgLimit",
+  SecretsTagsPerProject = "secretsTagsPerProjectLimit",
+  SecretsImportsPerFolder = "secretsImportsPerFolderLimit",
+  SecretsSyncsPerProject = "secretsSyncsPerProjectLimit",
+  SecretsRotationsPerProject = "secretsRotationsPerProjectLimit",
+  SecretsWebhooksPerProject = "secretsWebhooksPerProjectLimit",
+  SecretsServiceTokensPerProject = "secretsServiceTokensPerProjectLimit",
+  SecretsIntegrationAuthsPerProject = "secretsIntegrationAuthsPerProjectLimit",
+  SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
+  SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
+  SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {

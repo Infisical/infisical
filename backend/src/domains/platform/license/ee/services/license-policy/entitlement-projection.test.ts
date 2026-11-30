@@ -141,18 +141,18 @@ describe("cloud plan defaults for session log default storage", () => {
 
 describe("cloud plan Secrets Management resource caps", () => {
   test("take the org's value from the License Server", () => {
-    expect(cloudPlan({ sm_projects_per_org_limit: { value: 1000 } }).smProjectsPerOrgLimit).toBe(1000);
+    expect(cloudPlan({ secrets_projects_per_org_limit: { value: 1000 } }).secretsProjectsPerOrgLimit).toBe(1000);
   });
 
   test("are lifted when the License Server sends null", () => {
-    expect(cloudPlan({ sm_tags_per_project_limit: { value: null } }).smTagsPerProjectLimit).toBeNull();
+    expect(cloudPlan({ secrets_tags_per_project_limit: { value: null } }).secretsTagsPerProjectLimit).toBeNull();
   });
 
   test("are absent when the License Server doesn't send the key", () => {
-    expect(cloudPlan({}).smProjectsPerOrgLimit).toBeUndefined();
+    expect(cloudPlan({}).secretsProjectsPerOrgLimit).toBeUndefined();
   });
 
   test("are absent in the stand-in plan used while the License Server can't be reached", () => {
-    expect(cloudPlanFeatures(null).smWebhooksPerProjectLimit).toBeUndefined();
+    expect(cloudPlanFeatures(null).secretsWebhooksPerProjectLimit).toBeUndefined();
   });
 });

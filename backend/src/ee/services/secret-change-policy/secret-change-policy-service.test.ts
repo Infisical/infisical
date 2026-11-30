@@ -27,7 +27,7 @@ import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import { toSecretChangePolicy } from "./secret-change-policy-fns";
 import { secretChangePolicyServiceFactory } from "./secret-change-policy-service";
 
-const mockConfig = vi.hoisted(() => ({ INFISICAL_CLOUD: false }));
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/env")>()),
@@ -89,7 +89,7 @@ type TFindFilter = { policyId?: string; projectId?: string; envId?: string; orga
 // unexpected reach shows up as a crash rather than a silent pass.
 const buildService = ({
   permission = allowCreate,
-  plan = { secretApproval: true, smApprovalPoliciesPerEnvironmentLimit: 50 } as Partial<TPlanFeatures>,
+  plan = { secretApproval: true, secretsApprovalPoliciesPerEnvironmentLimit: 50 } as Partial<TPlanFeatures>,
   project = { id: PROJECT_ID, version: ProjectVersion.V3 } as { id: string; version: ProjectVersion } | null,
   envs = [ENV_DEV, ENV_PROD],
   users = [] as { id: string; username: string }[],
@@ -430,7 +430,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
   });
 
   test("refuses a policy past the Infisical Cloud cap on approval policies per environment", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       const { service, deps } = buildService({ envPolicyCounts: { "env-dev": 3, "env-prod": 50 } });
 
@@ -443,7 +443,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       );
       expect(deps.approvalPolicyDAL.create).not.toHaveBeenCalled();
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 
@@ -742,7 +742,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
   });
 
   test("refuses moving a policy into an environment at the Infisical Cloud cap", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       const { service, deps } = buildService({
         permission: allowEdit,
@@ -755,12 +755,12 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-prod"], TX);
       expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 
   test("keeps a policy editable in an environment already over the Infisical Cloud cap", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       const { service, deps } = buildService({
         permission: allowEdit,
@@ -775,7 +775,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
         TX
       );
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 

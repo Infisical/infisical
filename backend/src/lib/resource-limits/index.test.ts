@@ -3,7 +3,7 @@ import { BadRequestError } from "@app/lib/errors";
 
 import { getResourceLimits, ResourceLimit } from ".";
 
-const config = { INFISICAL_CLOUD: true };
+const config = { isCloud: true };
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -12,11 +12,11 @@ vi.mock("@app/lib/config/env", () => ({
 const ORG_ID = "org-1";
 
 const licenseWithWebhookCap = (cap: number | null | undefined) =>
-  new FakeLicenseService().setPlan(ORG_ID, { smWebhooksPerProjectLimit: cap });
+  new FakeLicenseService().setPlan(ORG_ID, { secretsWebhooksPerProjectLimit: cap });
 
 describe("resource limits", () => {
   beforeEach(() => {
-    config.INFISICAL_CLOUD = true;
+    config.isCloud = true;
   });
 
   test("caps come from the org's plan on Infisical Cloud", async () => {
@@ -38,7 +38,7 @@ describe("resource limits", () => {
   });
 
   test("self-hosted instances are never capped and never read the plan", async () => {
-    config.INFISICAL_CLOUD = false;
+    config.isCloud = false;
     const licenseService = licenseWithWebhookCap(1);
     const getPlan = vi.spyOn(licenseService, "getPlan");
 

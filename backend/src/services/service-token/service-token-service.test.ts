@@ -15,7 +15,7 @@ import { crypto } from "@app/lib/crypto";
 
 import { serviceTokenServiceFactory } from "./service-token-service";
 
-const mockConfig = vi.hoisted(() => ({ SALT_ROUNDS: 1, INFISICAL_CLOUD: false }));
+const mockConfig = vi.hoisted(() => ({ SALT_ROUNDS: 1, isCloud: false }));
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => mockConfig
@@ -102,7 +102,7 @@ const createService = (permission: MongoAbility<ProjectPermissionSet>) => {
     accessTokenQueue: accessTokenQueue as never,
     smtpService: smtpService as never,
     orgDAL: orgDAL as never,
-    licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { smServiceTokensPerProjectLimit: 1000 })
+    licenseService: new FakeLicenseService().setPlan(ACTOR_ORG_ID, { secretsServiceTokensPerProjectLimit: 1000 })
   });
 
   return { service, serviceTokenDAL, secretsPermissionService };
@@ -485,7 +485,7 @@ describe("createServiceToken authorization", () => {
 
   describe("Infisical Cloud cap", () => {
     afterEach(() => {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     });
 
     const adminPermission = () =>
@@ -498,7 +498,7 @@ describe("createServiceToken authorization", () => {
       });
 
     test("refuses a new token once the project is at the cap", async () => {
-      mockConfig.INFISICAL_CLOUD = true;
+      mockConfig.isCloud = true;
       const { service, serviceTokenDAL } = createService(adminPermission());
       serviceTokenDAL.find.mockResolvedValue([{ count: "1000" }]);
 

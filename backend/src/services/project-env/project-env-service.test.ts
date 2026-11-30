@@ -5,7 +5,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 
 import { projectEnvServiceFactory } from "./project-env-service";
 
-const config = vi.hoisted(() => ({ INFISICAL_CLOUD: false }));
+const config = vi.hoisted(() => ({ isCloud: false }));
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -123,14 +123,14 @@ describe("createEnvironment plan limit", () => {
 
 describe("restoreEnvironment resource limits on Infisical Cloud", () => {
   afterEach(() => {
-    config.INFISICAL_CLOUD = false;
+    config.isCloud = false;
   });
 
   test("refuses a restore that would bring the project's webhooks past the limit", async () => {
     // Setup
-    config.INFISICAL_CLOUD = true;
+    config.isCloud = true;
     const { restoreEnvironment, projectEnvDAL, webhookDAL } = createService({
-      plan: { smWebhooksPerProjectLimit: 3 },
+      plan: { secretsWebhooksPerProjectLimit: 3 },
       restore: { webhooksInEnv: 2, projectWebhooks: 2 }
     });
 
@@ -147,9 +147,9 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
 
   test("refuses a restore that would bring a folder importing from it past the import limit", async () => {
     // Setup
-    config.INFISICAL_CLOUD = true;
+    config.isCloud = true;
     const { restoreEnvironment, projectEnvDAL, secretImportDAL } = createService({
-      plan: { smSecretImportsPerFolderLimit: 3 },
+      plan: { secretsImportsPerFolderLimit: 3 },
       restore: { importPastLimit: { folderId: "folder-1", total: 4 } }
     });
 
@@ -164,9 +164,9 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
 
   test("restores when everything it brings back fits", async () => {
     // Setup
-    config.INFISICAL_CLOUD = true;
+    config.isCloud = true;
     const { restoreEnvironment, projectEnvDAL } = createService({
-      plan: { smWebhooksPerProjectLimit: 3, smSecretRotationsPerProjectLimit: 3, smSecretImportsPerFolderLimit: 3 },
+      plan: { secretsWebhooksPerProjectLimit: 3, secretsRotationsPerProjectLimit: 3, secretsImportsPerFolderLimit: 3 },
       restore: {
         webhooksInEnv: 1,
         projectWebhooks: 2,
@@ -185,7 +185,7 @@ describe("restoreEnvironment resource limits on Infisical Cloud", () => {
   test("counts nothing on a self-hosted instance", async () => {
     // Setup
     const { restoreEnvironment, projectEnvDAL, webhookDAL } = createService({
-      plan: { smWebhooksPerProjectLimit: 3 },
+      plan: { secretsWebhooksPerProjectLimit: 3 },
       restore: { webhooksInEnv: 50, projectWebhooks: 50 }
     });
 

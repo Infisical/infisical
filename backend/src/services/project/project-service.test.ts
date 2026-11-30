@@ -10,7 +10,7 @@ import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import { projectServiceFactory } from "./project-service";
 
-const config = { INFISICAL_CLOUD: false };
+const config = { isCloud: false };
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -199,18 +199,18 @@ describe("projects per organization cap", () => {
     });
 
   const onCloud = async (run: () => Promise<void>) => {
-    config.INFISICAL_CLOUD = true;
+    config.isCloud = true;
     try {
       await run();
     } finally {
-      config.INFISICAL_CLOUD = false;
+      config.isCloud = false;
     }
   };
 
   test("refuses a Secrets Management project once the organization tree is at the cap on Infisical Cloud", () =>
     onCloud(async () => {
       const { service, projectDAL, tx, licenseService } = setup();
-      licenseService.setPlan("root", { smProjectsPerOrgLimit: 1000 });
+      licenseService.setPlan("root", { secretsProjectsPerOrgLimit: 1000 });
       projectDAL.countActiveByTypeInOrgTree.mockResolvedValue(1000);
 
       await expect(createProject(service, ProjectType.SecretManager)).rejects.toThrow(
@@ -227,7 +227,7 @@ describe("projects per organization cap", () => {
     onCloud(async () => {
       const { service, orgDAL, projectDAL, tx, licenseService } = setup();
       orgDAL.findOne.mockResolvedValue({ id: "sub" });
-      licenseService.setPlan("sub", { smProjectsPerOrgLimit: 3 });
+      licenseService.setPlan("sub", { secretsProjectsPerOrgLimit: 3 });
       projectDAL.countActiveByTypeInOrgTree.mockResolvedValue(3);
 
       await expect(createProject(service, ProjectType.SecretManager, { id: "sub", rootOrgId: "root" })).rejects.toThrow(
@@ -239,7 +239,7 @@ describe("projects per organization cap", () => {
   test("does not cap or count projects of other products", () =>
     onCloud(async () => {
       const { service, projectDAL, licenseService } = setup();
-      licenseService.setPlan("root", { smProjectsPerOrgLimit: 1000 });
+      licenseService.setPlan("root", { secretsProjectsPerOrgLimit: 1000 });
       projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
 
       await expect(createProject(service, ProjectType.SecretScanning)).rejects.toThrow(

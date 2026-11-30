@@ -230,48 +230,48 @@ const secretManagerMappings: TFeatureMapping[] = [
     v1Field: "secretsFolderRbac"
   },
   {
-    v2Key: "sm_projects_per_org_limit",
-    v1Field: "smProjectsPerOrgLimit"
+    v2Key: "secrets_projects_per_org_limit",
+    v1Field: "secretsProjectsPerOrgLimit"
   },
   {
-    v2Key: "sm_tags_per_project_limit",
-    v1Field: "smTagsPerProjectLimit"
+    v2Key: "secrets_tags_per_project_limit",
+    v1Field: "secretsTagsPerProjectLimit"
   },
   {
-    v2Key: "sm_secret_imports_per_folder_limit",
-    v1Field: "smSecretImportsPerFolderLimit"
+    v2Key: "secrets_imports_per_folder_limit",
+    v1Field: "secretsImportsPerFolderLimit"
   },
   {
-    v2Key: "sm_secret_syncs_per_project_limit",
-    v1Field: "smSecretSyncsPerProjectLimit"
+    v2Key: "secrets_syncs_per_project_limit",
+    v1Field: "secretsSyncsPerProjectLimit"
   },
   {
-    v2Key: "sm_secret_rotations_per_project_limit",
-    v1Field: "smSecretRotationsPerProjectLimit"
+    v2Key: "secrets_rotations_per_project_limit",
+    v1Field: "secretsRotationsPerProjectLimit"
   },
   {
-    v2Key: "sm_webhooks_per_project_limit",
-    v1Field: "smWebhooksPerProjectLimit"
+    v2Key: "secrets_webhooks_per_project_limit",
+    v1Field: "secretsWebhooksPerProjectLimit"
   },
   {
-    v2Key: "sm_service_tokens_per_project_limit",
-    v1Field: "smServiceTokensPerProjectLimit"
+    v2Key: "secrets_service_tokens_per_project_limit",
+    v1Field: "secretsServiceTokensPerProjectLimit"
   },
   {
-    v2Key: "sm_integration_auths_per_project_limit",
-    v1Field: "smIntegrationAuthsPerProjectLimit"
+    v2Key: "secrets_integration_auths_per_project_limit",
+    v1Field: "secretsIntegrationAuthsPerProjectLimit"
   },
   {
-    v2Key: "sm_approval_policies_per_environment_limit",
-    v1Field: "smApprovalPoliciesPerEnvironmentLimit"
+    v2Key: "secrets_approval_policies_per_environment_limit",
+    v1Field: "secretsApprovalPoliciesPerEnvironmentLimit"
   },
   {
-    v2Key: "sm_project_templates_per_org_limit",
-    v1Field: "smProjectTemplatesPerOrgLimit"
+    v2Key: "secrets_project_templates_per_org_limit",
+    v1Field: "secretsProjectTemplatesPerOrgLimit"
   },
   {
-    v2Key: "sm_secret_validation_rules_per_environment_limit",
-    v1Field: "smSecretValidationRulesPerEnvironmentLimit"
+    v2Key: "secrets_validation_rules_per_environment_limit",
+    v1Field: "secretsValidationRulesPerEnvironmentLimit"
   }
 ];
 

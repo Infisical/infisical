@@ -19,17 +19,17 @@ export enum ResourceLimit {
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
-  [ResourceLimit.ProjectsPerOrg]: PlanLimit.SmProjectsPerOrg,
-  [ResourceLimit.TagsPerProject]: PlanLimit.SmTagsPerProject,
-  [ResourceLimit.ImportsPerFolder]: PlanLimit.SmSecretImportsPerFolder,
-  [ResourceLimit.SecretSyncsPerProject]: PlanLimit.SmSecretSyncsPerProject,
-  [ResourceLimit.SecretRotationsPerProject]: PlanLimit.SmSecretRotationsPerProject,
-  [ResourceLimit.WebhooksPerProject]: PlanLimit.SmWebhooksPerProject,
-  [ResourceLimit.ServiceTokensPerProject]: PlanLimit.SmServiceTokensPerProject,
-  [ResourceLimit.IntegrationAuthsPerProject]: PlanLimit.SmIntegrationAuthsPerProject,
-  [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SmApprovalPoliciesPerEnvironment,
-  [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SmProjectTemplatesPerOrg,
-  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SmSecretValidationRulesPerEnvironment
+  [ResourceLimit.ProjectsPerOrg]: PlanLimit.SecretsProjectsPerOrg,
+  [ResourceLimit.TagsPerProject]: PlanLimit.SecretsTagsPerProject,
+  [ResourceLimit.ImportsPerFolder]: PlanLimit.SecretsImportsPerFolder,
+  [ResourceLimit.SecretSyncsPerProject]: PlanLimit.SecretsSyncsPerProject,
+  [ResourceLimit.SecretRotationsPerProject]: PlanLimit.SecretsRotationsPerProject,
+  [ResourceLimit.WebhooksPerProject]: PlanLimit.SecretsWebhooksPerProject,
+  [ResourceLimit.ServiceTokensPerProject]: PlanLimit.SecretsServiceTokensPerProject,
+  [ResourceLimit.IntegrationAuthsPerProject]: PlanLimit.SecretsIntegrationAuthsPerProject,
+  [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SecretsApprovalPoliciesPerEnvironment,
+  [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SecretsProjectTemplatesPerOrg,
+  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment
 };
 
 export type TResourceLimits = {
@@ -60,13 +60,13 @@ const resourceLimitsFromPlan = (plan: Plan | null): TResourceLimits => {
 export const NO_RESOURCE_LIMITS = resourceLimitsFromPlan(null);
 
 export const resourceLimitsForPlan = (plan: Plan): TResourceLimits =>
-  getConfig().INFISICAL_CLOUD ? resourceLimitsFromPlan(plan) : NO_RESOURCE_LIMITS;
+  getConfig().isCloud ? resourceLimitsFromPlan(plan) : NO_RESOURCE_LIMITS;
 
 export const getResourceLimits = async (
   licenseService: Pick<TLicenseService, "getPlan">,
   orgId: string
 ): Promise<TResourceLimits> => {
-  if (!getConfig().INFISICAL_CLOUD) return NO_RESOURCE_LIMITS;
+  if (!getConfig().isCloud) return NO_RESOURCE_LIMITS;
   return resourceLimitsFromPlan(await licenseService.getPlan(orgId));
 };
 

@@ -18,7 +18,7 @@ const rotateCredentials = vi.fn<(inactive: unknown, callback: TRotationCallback)
 // What a provider does on success: issue new credentials and hand them to the service to persist.
 const runCallback = async (_inactive: unknown, callback: TRotationCallback) => callback({});
 
-const mockConfig = vi.hoisted(() => ({ INFISICAL_CLOUD: false }));
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/env")>()),
@@ -496,13 +496,13 @@ describe("rotation alert cleanup", () => {
 
 describe("create rotation cap", () => {
   afterEach(() => {
-    mockConfig.INFISICAL_CLOUD = false;
+    mockConfig.isCloud = false;
   });
 
   const createDeps = (rotationCount: number) => ({
     licenseService: new FakeLicenseService().setPlan("org-1", {
       secretRotation: true,
-      smSecretRotationsPerProjectLimit: 500
+      secretsRotationsPerProjectLimit: 500
     }),
     secretsPermissionService: {
       getSecretsPermission: vi.fn(async () => ({
@@ -532,7 +532,7 @@ describe("create rotation cap", () => {
   };
 
   test("refuses a new rotation on Infisical Cloud once the project is at the cap", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     const deps = createDeps(500);
     const service = secretRotationV2ServiceFactory(deps as never);
 

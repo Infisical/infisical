@@ -8,7 +8,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { secretImportServiceFactory } from "./secret-import-service";
 
 vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({ INFISICAL_CLOUD: false })
+  getConfig: () => ({ isCloud: false })
 }));
 
 const PROJECT_ID = "project-1";

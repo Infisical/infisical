@@ -8,7 +8,7 @@ import { BadRequestError } from "@app/lib/errors";
 
 import { projectTemplateServiceFactory } from "./project-template-service";
 
-const mockConfig = vi.hoisted(() => ({ INFISICAL_CLOUD: false }));
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => mockConfig
@@ -34,7 +34,7 @@ const createService = ({ orgTemplateCount }: { orgTemplateCount?: number } = {})
     licenseService: new FakeLicenseService().setPlan(ORG_ID, {
       projectTemplates: true,
       environmentLimit: null,
-      smProjectTemplatesPerOrgLimit: 100
+      secretsProjectTemplatesPerOrgLimit: 100
     }),
     orgPermissionService: {
       getOrgPermission: vi
@@ -106,7 +106,7 @@ describe("project-managed identity names", () => {
 
 describe("project template cap on Infisical Cloud", () => {
   test("create refuses a template past the per-organization cap", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       const result = create("deploy-bot", createService({ orgTemplateCount: 100 }));
       await expect(result).rejects.toBeInstanceOf(BadRequestError);
@@ -114,29 +114,29 @@ describe("project template cap on Infisical Cloud", () => {
         "Your organization and its sub-organizations already have the maximum of 100 Secrets Management project templates"
       );
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 
   test("create counts only Secrets Management templates, across the organization tree", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       await expect(create("deploy-bot", createService({ orgTemplateCount: 5 }))).rejects.toBe(REACHED_TRANSACTION);
       expect(templateCountQuery).toHaveBeenCalledWith(ORG_ID, ProjectType.SecretManager, {});
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 
   test("create does not cap templates of other products", async () => {
-    mockConfig.INFISICAL_CLOUD = true;
+    mockConfig.isCloud = true;
     try {
       await expect(create("deploy-bot", createService({ orgTemplateCount: 100 }), ProjectType.KMS)).rejects.toBe(
         REACHED_TRANSACTION
       );
       expect(templateCountQuery).not.toHaveBeenCalled();
     } finally {
-      mockConfig.INFISICAL_CLOUD = false;
+      mockConfig.isCloud = false;
     }
   });
 
