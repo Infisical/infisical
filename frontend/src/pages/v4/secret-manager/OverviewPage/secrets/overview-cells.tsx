@@ -17,7 +17,6 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import {
   BanIcon,
-  FingerprintIcon,
   GitBranchIcon,
   ImportIcon,
   type LucideIcon,
@@ -26,6 +25,7 @@ import {
   Undo2Icon
 } from "lucide-react";
 
+import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
 import { type Resource, type ResourceKind, selectionKey } from "../secrets-model";
 import type { PendingType } from "./batch/pending";
 import type { useManagedBlock } from "./row-actions/permissions";
@@ -92,16 +92,6 @@ export const useStableHandlers = <T extends Record<string, (...args: never[]) =>
 };
 export type EnvironmentStatus = "present" | "missing" | "empty" | "imported" | "no-access";
 type Glyph = { name?: IconName; icon?: LucideIcon };
-
-const kindGlyphs: Record<ResourceKind, Glyph> = {
-  folder: { name: "folder" },
-  secret: { name: "key" },
-  import: { icon: ImportIcon },
-  dynamic: { icon: FingerprintIcon },
-  rotation: { name: "sync" },
-  honey: { name: "honey" },
-  proxy: { name: "proxy" }
-};
 export function TruncatedLabel({ children }: { children: string }) {
   const label = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
@@ -118,19 +108,6 @@ export function TruncatedLabel({ children }: { children: string }) {
         {children}
       </span>
     </Tooltip>
-  );
-}
-
-export type KindOverlay = "rotation" | "honey";
-export function KindIcon({ kind, overlay }: { kind: ResourceKind; overlay?: KindOverlay }) {
-  if (!overlay) return <Icon {...kindGlyphs[kind]} className={styles.kindIcon} data-kind={kind} />;
-  return (
-    <span className={styles.overlayIcon}>
-      <Icon {...kindGlyphs[kind]} className={styles.kindIcon} data-kind={kind} />
-      <span className={styles.overlayMark} data-overlay={overlay}>
-        <Icon {...kindGlyphs[overlay]} size={10} className={styles.kindIcon} data-kind={overlay} />
-      </span>
-    </span>
   );
 }
 
@@ -346,7 +323,7 @@ export function SelectCell({
         data-selected={all || some || undefined}
       >
         <span className={styles.kindGlyph}>
-          <KindIcon kind={kind} overlay={overlay} />
+          <ResourceKindIcon kind={kind} overlay={overlay} />
         </span>
         {selectable && (
           <span className={styles.rowCheck}>
@@ -429,7 +406,7 @@ export function ExpandToggle({
       {kind ? (
         <span className={styles.expandSwap}>
           <span className={styles.expandKind}>
-            <KindIcon kind={kind} />
+            <ResourceKindIcon kind={kind} />
           </span>
           <span className={styles.expandChevron}>{chevron}</span>
         </span>
