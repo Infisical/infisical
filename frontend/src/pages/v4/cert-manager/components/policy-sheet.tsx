@@ -141,7 +141,7 @@ const RuleRow = ({
   const errorId = useId();
   return (
     <Stack gap={4}>
-      <Inline gap={8} align="center" wrap={false}>
+      <Inline gap={8} align="center">
         <Select
           aria-label={`${label} type`}
           width="md"
