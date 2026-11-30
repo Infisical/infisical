@@ -120,10 +120,22 @@ describe("Migration: Agent Vault session actions take an actorId condition", () 
       const bareSelf = await addRole(trx, [
         { action: ["read", "edit"], subject: SESSIONS, conditions: { actorId: "{{identity.id}}" } }
       ]);
+      // Edit and revoke reach only the sessions a role can read, which the old actions never checked, so down() keeps
+      // them to those sessions instead of everyone's.
+      const readsOwnEditsAll = await addRole(trx, [
+        { action: ["read"], subject: SESSIONS, conditions: OWN },
+        { action: ["edit", "revoke"], subject: SESSIONS }
+      ]);
+      const readsOthersEditsAll = await addRole(trx, [
+        { action: ["read"], subject: SESSIONS, conditions: OTHERS },
+        { action: ["edit"], subject: SESSIONS }
+      ]);
 
       await down(trx);
 
       expect(await sessionRulesOf(trx, bareSelf)).toEqual([{ action: ["edit", "read"] }]);
+      expect(await sessionRulesOf(trx, readsOwnEditsAll)).toEqual([{ action: ["edit", "read", "revoke"] }]);
+      expect(await sessionRulesOf(trx, readsOthersEditsAll)).toEqual([{ action: ["edit-any", "read-any"] }]);
 
       expect(await sessionRulesOf(trx, member)).toEqual([
         { action: ["create", "create-with-inline-skills", "edit", "read", "revoke"] }

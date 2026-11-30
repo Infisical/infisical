@@ -113,6 +113,12 @@ const toTwinActions = (rules: TRule[]): TRule[] | null => {
     });
   });
   if (!hasSessionRule) return null;
+  // Now an edit or revoke reaches only the sessions the role can read (any other is a 404), but the old actions never
+  // checked read. So each goes back only beside the read that covers the same sessions, or a rollback would widen it.
+  ["edit", "revoke"].forEach((action) => {
+    if (!allowed.has("read")) allowed.delete(action);
+    if (!allowed.has(`read${ANY_SUFFIX}`)) allowed.delete(`${action}${ANY_SUFFIX}`);
+  });
   return [...kept, ...sessionRule([...allowed], false), ...sessionRule([...denied], true)];
 };
 
