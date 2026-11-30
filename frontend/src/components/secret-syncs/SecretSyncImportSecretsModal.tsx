@@ -27,10 +27,12 @@ import {
 } from "@app/components/v3";
 import { SECRET_SYNC_IMPORT_BEHAVIOR_MAP, SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import {
+  SecretSync,
   SecretSyncImportBehavior,
   TSecretSync,
   useTriggerSecretSyncImportSecrets
 } from "@app/hooks/api/secretSyncs";
+import { AwsSecretsManagerSyncMappingBehavior } from "@app/hooks/api/secretSyncs/types/aws-secrets-manager-sync";
 import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 type Props = {
@@ -50,11 +52,31 @@ const FormSchema = z.object({
 
 type TFormData = z.infer<typeof FormSchema>;
 
+const getImportSourceValues = (secretSync: TSecretSync) => {
+  if (
+    secretSync.destination !== SecretSync.AWSSecretsManager ||
+    secretSync.destinationConfig.mappingBehavior !== AwsSecretsManagerSyncMappingBehavior.ManyToOne
+  )
+    return getSecretSyncDestinationColValues(secretSync);
+
+  const { secretName, region } = secretSync.destinationConfig;
+  const { keySchema } = secretSync.syncOptions;
+
+  return {
+    primaryText: keySchema
+      ? keySchema
+          .replace("{{secretKey}}", secretName)
+          .replaceAll("{{environment}}", secretSync.environment?.slug ?? "")
+      : secretName,
+    secondaryText: region
+  };
+};
+
 const Content = ({ secretSync, onComplete }: ContentProps) => {
   const { id: syncId, destination, projectId, environment, folder } = secretSync;
   const destinationName = SECRET_SYNC_MAP[destination].name;
   const { primaryText: destinationPrimaryText, secondaryText: destinationSecondaryText } =
-    getSecretSyncDestinationColValues(secretSync);
+    getImportSourceValues(secretSync);
 
   const {
     handleSubmit,

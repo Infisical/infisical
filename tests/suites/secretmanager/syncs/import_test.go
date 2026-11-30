@@ -104,6 +104,12 @@ func TestSecretSync_ImportSecrets(t *testing.T) {
 		// Assert
 		require.Equalf(t, "succeeded", got.status, "the import failed: %s", got.message)
 		require.Equal(t, map[string]string{"API_KEY": "infisical-value", "NEW_KEY": "new-value"}, secretsAt(t, proj, "/"))
+		tn := proj.Tenant()
+		metadata := fixture.RequireAuditedBy(t, tn, tn.Admin, "secret-sync-import-secrets", "syncId", s.ID.String())
+		require.EqualValues(t, 1, metadata["importedSecretCount"])
+		require.Equal(t, []any{"NEW_KEY"}, metadata["createdSecretKeys"])
+		require.Equal(t, []any{}, metadata["updatedSecretKeys"])
+		require.Equal(t, []any{"API_KEY"}, metadata["skippedSecretKeys"])
 	})
 
 	t.Run("should fail naming the rule and import nothing when a destination key is not a valid secret name", func(t *testing.T) {

@@ -501,6 +501,7 @@ export const secretSyncQueueFactory = ({
 
     const secretsToCreate: Parameters<typeof $createManySecretsRawFn>[0]["secrets"] = [];
     const secretsToUpdate: Parameters<typeof $updateManySecretsRawFn>[0]["secrets"] = [];
+    const emptyValueSecretKeys: string[] = [];
 
     Object.entries(importedSecrets).forEach(([key, secretData]) => {
       const { value, comment = "", skipMultilineEncoding } = secretData;
@@ -517,8 +518,9 @@ export const secretSyncQueueFactory = ({
 
       if (Object.hasOwn(secretMap, importKey)) {
         // Only update secrets if the source value is not empty
-        if (value && value !== secretMap[importKey].value) {
-          secretsToUpdate.push(secret);
+        if (value !== secretMap[importKey].value) {
+          if (value) secretsToUpdate.push(secret);
+          else emptyValueSecretKeys.push(importKey);
         }
       } else {
         secretsToCreate.push(secret);
@@ -553,7 +555,7 @@ export const secretSyncQueueFactory = ({
     return {
       createdSecretKeys: secretsToCreate.map((secret) => secret.secretName),
       updatedSecretKeys: secretsToOverwrite.map((secret) => secret.secretName),
-      skippedSecretKeys: secretsToSkip.map((secret) => secret.secretName)
+      skippedSecretKeys: [...secretsToSkip.map((secret) => secret.secretName), ...emptyValueSecretKeys]
     };
   };
 
