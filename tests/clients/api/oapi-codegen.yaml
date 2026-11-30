@@ -61,6 +61,10 @@ output-options:
     - listProjectMachineIdentities
     - createGitHubAppConnection
     - createServiceNowAppConnection
+    - createJiraAppConnection
+    - createIncidentIoAppConnection
+    - createAnthropicAppConnection
+    - updateOrganizationAiConfig
     - createGitHubSecretSync
     - getGitHubSecretSync
     - deleteGitHubSecretSync
