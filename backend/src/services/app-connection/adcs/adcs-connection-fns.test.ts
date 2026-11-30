@@ -53,7 +53,7 @@ const buildDeps = ({ adcsKerberos }: { adcsKerberos?: boolean } = {}) => {
     name: "gw-east",
     capabilities: adcsKerberos === undefined ? {} : { adcsKerberos }
   }));
-  const resolveEffectiveGatewayId = vi.fn(async (_: Record<string, unknown>) => POOL_GATEWAY_ID);
+  const resolveEffectiveGatewayId = vi.fn(async () => POOL_GATEWAY_ID);
   const deps = {
     gatewayV2Service: {
       getGatewayById,

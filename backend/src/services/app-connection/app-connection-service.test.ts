@@ -251,11 +251,12 @@ describe("pool validation runs only on members that support the connection's met
     ]
   });
 
-  class ValidationReached extends Error {}
+  // Stands in for the gateway call, so a test can stop once validation has picked its pool filter.
+  const validationReached = new Error("validation reached");
 
   const buildPoolService = (connection: Record<string, unknown> = {}) => {
     const runWithPoolFailover = vi.fn(async () => {
-      throw new ValidationReached();
+      throw validationReached;
     });
     const { service } = buildService(
       {
@@ -284,7 +285,7 @@ describe("pool validation runs only on members that support the connection's met
 
     await expect(
       createOnPool(service, AppConnection.ADCS, ADCSConnectionMethod.Kerberos, KERBEROS_CREDENTIALS)
-    ).rejects.toBeInstanceOf(ValidationReached);
+    ).rejects.toBe(validationReached);
     expect(runWithPoolFailover).toHaveBeenCalledWith(
       { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
       expect.any(Function)
@@ -297,7 +298,7 @@ describe("pool validation runs only on members that support the connection's met
   ])("create: %s %s passes no filter", async (app, method) => {
     const { service, runWithPoolFailover } = buildPoolService();
 
-    await expect(createOnPool(service, app, method, {})).rejects.toBeInstanceOf(ValidationReached);
+    await expect(createOnPool(service, app, method, {})).rejects.toBe(validationReached);
     expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
   });
 
@@ -315,7 +316,7 @@ describe("pool validation runs only on members that support the connection's met
         >[1],
         actor
       )
-    ).rejects.toBeInstanceOf(ValidationReached);
+    ).rejects.toBe(validationReached);
     expect(runWithPoolFailover).toHaveBeenCalledWith(
       { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
       expect.any(Function)
@@ -337,7 +338,7 @@ describe("pool validation runs only on members that support the connection's met
         } as Parameters<TService["updateAppConnection"]>[1],
         actor
       )
-    ).rejects.toBeInstanceOf(ValidationReached);
+    ).rejects.toBe(validationReached);
     expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
   });
 });

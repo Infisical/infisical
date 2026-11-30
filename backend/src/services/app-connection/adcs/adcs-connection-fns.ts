@@ -154,7 +154,7 @@ export const executeAdcsGatewayOperation = async <T>(
     throw new BadRequestError({ message: "Pool-backed connections require gatewayPoolService at the call site" });
   }
 
-  let gatewayId = args.gatewayId;
+  let { gatewayId } = args;
   if (args.gatewayPoolId && gatewayPoolService) {
     try {
       gatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
