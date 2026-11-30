@@ -26,7 +26,8 @@ describe("ProjectPrivilegeLookupStore on Postgres", () => {
         .where({ id: projectId })
         .update({ deleteAfter: new Date(Date.now() + 86_400_000) });
     },
-    addUser: async ({ username, email, superAdmin }) => (await h.factories.user({ username, email, superAdmin })).id,
+    addUser: async ({ username, email, superAdmin, firstName, lastName }) =>
+      (await h.factories.user({ username, email, superAdmin, firstName, lastName })).id,
     addIdentity: async ({ orgId, name }) => {
       const [identity] = await h.db(TableName.Identity).insert({ orgId, name }).returning("id");
       return identity.id as string;

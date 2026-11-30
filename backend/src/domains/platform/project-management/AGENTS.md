@@ -38,7 +38,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
   call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
   `authorizeRemoval`, and apply the result with `within(tx)`. The service resolves the actor's permission itself
-  through Projects Core's folder-grant registration. Pass the checks only the actor's owner can make as callbacks
+  from Projects Core's `getProjectPermission`. Pass the checks only the actor's owner can make as callbacks
   (`beforeRoleRules`, `checkTargets`, `checkTarget`), which run where legacy ran them so refusals keep their order and
   return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`). Product role rules
   (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on `ProjectMemberRules`; a
@@ -60,12 +60,16 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   catalogs. The template store also reads `users`, `groups` and `identities` to resolve the members a template names.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
-  `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's folder-grant registration. The
+  `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's `getProjectPermission`. The
   grant bounds (`privilege-bounds.ts`) are the legacy ones, new and old privilege systems. The user and v2 identity
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
   `projects`, `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them.
+- **Folder grants only in `projectPermissionsService` (EE):** `GET /api/v1/projects/:projectId/permissions` returns
+  the actor's permission with Secrets' folder grants, for the frontend, taking `secretsPermissionService` as a
+  constructor dependency. Folder roles only touch secret subjects, so member, role and privilege checks use Projects
+  Core's `getProjectPermission`; never read folder grants anywhere else here.
 - **Still legacy:** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `/search` and `/accessible-with-sub-orgs`
   stay in `projectService`; the project group membership routes stay legacy because `membership-group` runs
   approval-policy checks, resource and folder-grant cleanup, alert recipients and PAM termination inside their

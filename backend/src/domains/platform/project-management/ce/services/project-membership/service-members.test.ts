@@ -396,7 +396,7 @@ describe("ProjectMembershipService changing members", () => {
     await t.addProjectMember({ identityId }, [ProjectMembershipRole.Admin]);
     // The actor's permission as an admin, then its own row gone, so the identity is the project's only admin.
     const permissionWhileAdmin = await t.permission();
-    vi.spyOn(t.folderGrantPermissions, "getProjectPermissionWithFolderGrants").mockResolvedValue(permissionWhileAdmin);
+    vi.spyOn(t.projectPermissionService, "getProjectPermission").mockResolvedValue(permissionWhileAdmin);
     const actorMembership = await t.membershipService.getMember(t.scope, ActorRef.user(t.actorUserId));
     await t.seed.removeMembership(actorMembership!.id);
 

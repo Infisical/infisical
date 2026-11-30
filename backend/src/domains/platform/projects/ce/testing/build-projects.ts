@@ -4,7 +4,7 @@ import { buildAccessControl } from "@app/domains/platform/access-control/ce/test
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { TProjectRoles } from "../models/standard-project-roles";
-import { TProjectAccessListener, TProjectFolderGrantPermissions, TProjectsStores } from "../services/dependencies";
+import { TProjectAccessListener, TProjectsStores } from "../services/dependencies";
 import { ProjectPermissionService } from "../services/project-permission/service";
 import { ProjectResourcePermissionService } from "../services/project-resource-permission/service";
 import { ProjectsService } from "../services/projects/service";
@@ -68,13 +68,8 @@ export const buildProjects = ({
     projectLifecycleStore,
     transactionRunner
   );
-  // Stands in for Secrets' registration: the project permission without folder grants.
-  const folderGrantPermissions: TProjectFolderGrantPermissions = {
-    getProjectPermissionWithFolderGrants: (input) => projectPermissionService.getProjectPermission(input)
-  };
   return {
     ...accessControl,
-    folderGrantPermissions,
     projectsService,
     projectLifecycleStore,
     projectsTransactionRunner: transactionRunner,

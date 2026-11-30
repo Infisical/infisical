@@ -6,6 +6,7 @@ import {
   registerDeprecatedProjectRoleRouter,
   registerDeprecatedProjectRoleV2Router,
   registerProjectKmsRouter,
+  registerProjectPermissionsRouter,
   registerProjectRoleRouter,
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter,
@@ -86,6 +87,10 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
     telemetry
   });
 
+  await server.register(registerProjectPermissionsRouter, {
+    prefix: "/projects",
+    projectPermissionsService: domains.projectManagementEe.projectPermissionsService
+  });
   await server.register(registerProjectKmsRouter, {
     prefix: "/projects",
     projectEncryptionService: domains.projectManagementEe.projectEncryptionService,

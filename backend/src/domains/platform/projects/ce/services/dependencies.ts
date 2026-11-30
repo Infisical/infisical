@@ -1,5 +1,4 @@
 import { ProjectType, TProjects } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import type { ActorGrants, TGrantActor } from "@app/domains/platform/access-control/ce/module";
@@ -8,7 +7,6 @@ import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/modul
 import { NewProject } from "../models/new-project";
 import { Project } from "../models/project";
 import { TSoftDeleteChanges } from "../models/project-deletion";
-import { ProjectPermission } from "../models/project-permission";
 
 // Fires on every project access as it resolves (nested checks too) to feed the request's audit context, so the
 // domains never touch the request themselves.
@@ -75,13 +73,6 @@ export type TProjectLifecycleStore = {
   restore(projectId: string, now: Date): Promise<TProjects | null>;
   // The row and everything its foreign keys cascade to. Null when it is already gone.
   deleteById(projectId: string): Promise<TProjects | null>;
-};
-
-// The project permission Secrets resolves, folder grants included: what member and privilege changes are checked
-// against. Secrets is built after Projects, so it registers this from createDomains
-// (ProjectsModule.registerFolderGrantPermissions).
-export type TProjectFolderGrantPermissions = {
-  getProjectPermissionWithFolderGrants(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
 };
 
 export type TProjectCache = {

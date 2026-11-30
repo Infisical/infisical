@@ -53,8 +53,16 @@ export class ProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore
       const row = await this.connection
         .reader(options)<TUsers>(TableName.Users)
         .where({ id: userId })
-        .first("username", "email", "superAdmin");
-      return row ? { username: row.username, email: row.email ?? null, superAdmin: Boolean(row.superAdmin) } : null;
+        .first("username", "email", "firstName", "lastName", "superAdmin");
+      return row
+        ? {
+            username: row.username,
+            email: row.email ?? null,
+            firstName: row.firstName ?? null,
+            lastName: row.lastName ?? null,
+            superAdmin: Boolean(row.superAdmin)
+          }
+        : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "FindPrivilegeUser" });
     }

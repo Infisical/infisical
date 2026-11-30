@@ -1,6 +1,12 @@
 import { TPrivilegeProject, TProjectPrivilegeLookupStore } from "../services/dependencies";
 
-type TUserRow = { username: string; email: string | null; superAdmin: boolean };
+type TUserRow = {
+  username: string;
+  email: string | null;
+  superAdmin: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
+};
 
 export class InMemoryProjectPrivilegeLookupStore implements TProjectPrivilegeLookupStore {
   private readonly projects = new Map<string, TPrivilegeProject & { slug: string }>();
@@ -44,7 +50,8 @@ export class InMemoryProjectPrivilegeLookupStore implements TProjectPrivilegeLoo
   }
 
   async findUser(userId: string) {
-    return this.users.get(userId) ?? null;
+    const user = this.users.get(userId);
+    return user ? { ...user, firstName: user.firstName ?? null, lastName: user.lastName ?? null } : null;
   }
 
   async findIdentity(identityId: string) {

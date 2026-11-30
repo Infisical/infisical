@@ -14,9 +14,9 @@ projectPrivilegeLookupStoreContract("InMemoryProjectPrivilegeLookupStore", async
       return id;
     },
     scheduleDeletion: async (projectId) => store.scheduleDeletion(projectId),
-    addUser: async ({ username, email, superAdmin }) => {
+    addUser: async ({ username, email, superAdmin, firstName, lastName }) => {
       const id = randomUUID();
-      store.addUser(id, { username, email, superAdmin });
+      store.addUser(id, { username, email, superAdmin, firstName, lastName });
       return id;
     },
     addIdentity: async ({ name }) => {

@@ -31,10 +31,8 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
   `insertProject` (a chosen slug a project scheduled for deletion holds is refused, `ProjectDeletion.assertSlugFree`),
   `restoreProject`, `deleteProject`. Each write changes nothing and returns null when the row isn't in the state it
   starts from. When to call them, and what else happens around them, is Project Management's.
-- **Folder-grant registration:** Secrets is built after Projects, so `createDomains` hands its
-  `secretsPermissionService` to `ProjectsModule.registerFolderGrantPermissions`, and `projects.start()` (called in
-  `server/app.ts`) refuses to run without it. `ProjectsModule.folderGrantPermissions` is that registration, which
-  Project Management takes as a dep. Never take Secrets as a constructor dependency or import it here.
+- **No product knowledge:** Projects Core never imports a product or takes one as a dependency. Folder grants are
+  Secrets' and are read only in Project Management's `projectPermissionsService`.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
   `groups`, `identities`, `user_group_membership`, `identity_group_membership`). Those move behind the owning domain's
   service once it exists.

@@ -186,7 +186,6 @@ import { TProjectMembershipServiceFactory } from "@app/services/project-membersh
 import { TProjectServiceFactory } from "@app/services/project/project-service";
 import { TReminderServiceFactory } from "@app/services/reminder/reminder-types";
 import { TResourceMetadataServiceFactory } from "@app/services/resource-metadata/resource-metadata-service";
-import { TRoleServiceFactory } from "@app/services/role/role-service";
 import { TSecretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { TSecretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
@@ -531,7 +530,6 @@ declare module "fastify" {
     membershipIdentity: TMembershipIdentityServiceFactory;
     membershipGroup: TMembershipGroupServiceFactory;
     folderPermission: TFolderPermissionServiceFactory;
-    role: TRoleServiceFactory;
     convertor: TConvertorServiceFactory;
     subOrganization: TSubOrgServiceFactory;
     pkiAlertV2: TPkiAlertV2ServiceFactory;

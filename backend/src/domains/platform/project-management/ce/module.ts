@@ -4,11 +4,7 @@ import { TMembershipService, TRoleService } from "@app/domains/platform/access-c
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import type {
-  TProjectFolderGrantPermissions,
-  TProjectPermissionService,
-  TProjectsService
-} from "@app/domains/platform/projects/ce/module";
+import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
 import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
@@ -54,8 +50,6 @@ export type TProjectManagementDeps = {
   db: TDbClient;
   projectsService: TProjectsService;
   projectPermissionService: TProjectPermissionService;
-  // Projects Core's registration, which Secrets fills after it is built.
-  folderGrantPermissions: TProjectFolderGrantPermissions;
   orgPermissionService: TOrgPermissionService;
   membershipService: TMembershipService;
   roleService: TRoleService;
@@ -76,7 +70,6 @@ export class ProjectManagementModule {
     db,
     projectsService,
     projectPermissionService,
-    folderGrantPermissions,
     orgPermissionService,
     membershipService,
     roleService,
@@ -92,7 +85,6 @@ export class ProjectManagementModule {
       eventEmitterService
     );
     this.projectMembershipService = new ProjectMembershipService(
-      folderGrantPermissions,
       orgPermissionService,
       membershipService,
       projectsService,

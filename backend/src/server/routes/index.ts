@@ -527,7 +527,6 @@ import { dailyResourceCleanUpQueueServiceFactory } from "@app/services/resource-
 import { resourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { resourceMetadataServiceFactory } from "@app/services/resource-metadata/resource-metadata-service";
 import { roleDALFactory } from "@app/services/role/role-dal";
-import { roleServiceFactory } from "@app/services/role/role-service";
 import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/secret-blind-index-dal";
 import { secretBlindIndexServiceFactory } from "@app/services/secret-blind-index/secret-blind-index-service";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
@@ -948,11 +947,6 @@ export const registerRoutes = async (
     gatewayV2Service: deferredGatewayV2Service
   });
 
-  const roleService = roleServiceFactory({
-    secretsPermissionService,
-    identityDAL,
-    userDAL
-  });
   const folderPermissionService = folderPermissionServiceFactory({
     secretsPermissionService,
     additionalPrivilegeDAL,
@@ -5304,7 +5298,6 @@ export const registerRoutes = async (
     membershipUser: membershipUserService,
     membershipIdentity: membershipIdentityService,
     membershipGroup: membershipGroupService,
-    role: roleService,
     folderPermission: folderPermissionService,
     identityProject: identityProjectService,
     convertor: convertorService,

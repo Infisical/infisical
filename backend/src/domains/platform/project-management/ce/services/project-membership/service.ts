@@ -20,7 +20,6 @@ import {
 import {
   ProjectPermissionSet,
   TOrgProjectPage,
-  TProjectFolderGrantPermissions,
   TProjectPermissionService,
   TProjectRolePermission,
   TProjectsService
@@ -151,13 +150,14 @@ type TSubject = Extract<ProjectPermissionSet[1], string>;
 
 export class ProjectMembershipService implements TProjectMembershipService {
   constructor(
-    // Folder grants included: Secrets registers it with Projects Core.
-    private readonly folderGrantPermissions: TProjectFolderGrantPermissions,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly membershipService: TMembershipService,
     private readonly projectsService: Pick<TProjectsService, "findProject" | "listOrgProjects" | "within">,
     private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>,
-    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermissionByRoles">,
+    private readonly projectPermissionService: Pick<
+      TProjectPermissionService,
+      "getProjectPermission" | "getProjectPermissionByRoles"
+    >,
     private readonly licenseService: Pick<TLicenseService, "getPlan">
   ) {}
 
@@ -222,7 +222,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     beforeRoleRules,
     checkTargets
   }: TAuthorizeProjectMemberAddInput): Promise<TProjectMemberAddition> {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.create as TAction, subject });
@@ -268,7 +268,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     isActive,
     checkTarget
   }: TAuthorizeProjectMemberUpdateInput): Promise<TProjectMemberChange> {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.edit as TAction, subject, fields: this.subjectFields(member) });
@@ -335,7 +335,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     member,
     checkTarget
   }: TAuthorizeProjectMemberRemovalInput): Promise<TProjectMemberRemoval> {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     const rules = ProjectMemberRules.of(kind);
     const subject = rules.subject as TSubject;
     permission.assert({ action: rules.actions.delete as TAction, subject, fields: this.subjectFields(member) });

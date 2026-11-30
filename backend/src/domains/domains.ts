@@ -159,6 +159,7 @@ export {
   registerDeprecatedProjectRoleV2Router,
   registerIdentityProjectPrivilegeV2Router,
   registerProjectKmsRouter,
+  registerProjectPermissionsRouter,
   registerProjectRoleRouter,
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter
@@ -319,7 +320,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     projectsService,
     projectPermissionService,
-    folderGrantPermissions: projects.folderGrantPermissions,
     orgPermissionService: organizations.orgPermissionService,
     membershipService: accessControl.membershipService,
     roleService: accessControl.roleService,
@@ -336,7 +336,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
-    folderGrantPermissions: projects.folderGrantPermissions
+    secretsPermissionService: secrets.secretsPermissionService
   });
 
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.
@@ -364,7 +364,6 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   // Project Management checks member and privilege changes against the project permission folder grants add to,
   // which Secrets resolves.
-  projects.registerFolderGrantPermissions(secrets.secretsPermissionService);
 
   const auditLogEe = new AuditLogEeModule({
     db: deps.auditLogDb ?? deps.db,

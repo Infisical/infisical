@@ -10,7 +10,13 @@ export type TProjectPrivilegeLookupFixture = {
     allowsAdditionalPrivileges: boolean;
   }) => Promise<string>;
   scheduleDeletion: (projectId: string) => Promise<void>;
-  addUser: (input: { username: string; email: string; superAdmin: boolean }) => Promise<string>;
+  addUser: (input: {
+    username: string;
+    email: string;
+    superAdmin: boolean;
+    firstName: string;
+    lastName: string;
+  }) => Promise<string>;
   addIdentity: (input: { orgId: string; name: string }) => Promise<string>;
 };
 
@@ -79,7 +85,13 @@ export const projectPrivilegeLookupStoreContract = (
       const { store, newOrg, addUser, addIdentity } = await makeFixture();
       const orgId = await newOrg();
       const username = `ada-${Math.random().toString(36).slice(2, 10)}@example.com`;
-      const userId = await addUser({ username, email: username, superAdmin: true });
+      const userId = await addUser({
+        username,
+        email: username,
+        superAdmin: true,
+        firstName: "Ada",
+        lastName: "Lovelace"
+      });
       const identityId = await addIdentity({ orgId, name: "deployer" });
 
       // Action
@@ -88,7 +100,7 @@ export const projectPrivilegeLookupStoreContract = (
       const unknown = await store.findUser("00000000-0000-0000-0000-000000000000");
 
       // Assert
-      expect(user).toEqual({ username, email: username, superAdmin: true });
+      expect(user).toEqual({ username, email: username, superAdmin: true, firstName: "Ada", lastName: "Lovelace" });
       expect(identity).toEqual({ name: "deployer" });
       expect(unknown).toBeNull();
     });

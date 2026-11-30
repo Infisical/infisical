@@ -33,7 +33,6 @@ export const buildProjectManagement = ({
     projects.eventEmitterService
   );
   const projectMembershipService = new ProjectMembershipService(
-    projects.folderGrantPermissions,
     projects.orgPermissionService,
     projects.membershipService,
     projects.projectsService,

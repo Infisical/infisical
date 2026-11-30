@@ -127,8 +127,7 @@ rule about it shows up.
   constructor and `static async create(deps)` (`LicenseModule.create`). Never a holder that throws until
   something fills it later. The one exception is what a platform domain needs from domains built after it: it takes
   that through a register call `createDomains` makes once before returning (`LicenseModule.registerOrgDirectory`,
-  `registerUsageCounters`, `EventsModule.registerConsumer`, `ProjectsModule.registerFolderGrantPermissions`), and
-  its `start()` refuses to run until it happened.
+  `registerUsageCounters`, `EventsModule.registerConsumer`), and its `start()` refuses to run until it happened.
 - Anything that runs on its own (workers, crons, timers) goes in `start()`, which `main()` (`server/app.ts`)
   calls once after `createDomains`. A refresh of this process's own cache, which every pod runs whatever its run mode,
   gets its own method returning a handle that `routes/index.ts` stops on shutdown (`LicenseModule.startBackgroundSync`).
@@ -387,8 +386,7 @@ in-memory stores and lets EE plug in without `ce/` importing it.
   move the boundary.
 - A platform domain needing something from products built on it defines a type in its `dependencies.ts` and
   takes implementations through a register call `domains.ts` makes after building them (License's
-  `registerUsageCounters` and `registerOrgDirectory`; Projects' `registerFolderGrantPermissions`, which Secrets
-  answers). Foundations are built first, at the top of `createDomains`.
+  `registerUsageCounters` and `registerOrgDirectory`). Foundations are built first, at the top of `createDomains`.
 - A use case no product calls (an admin route, a worker) that needs products goes in a domain built after them rather
   than through a register call: Project Management (`platform/project-management`) is that layer for projects. No
   domain imports it, and lint enforces that.

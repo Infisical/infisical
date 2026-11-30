@@ -5,15 +5,14 @@ import type { TMembershipService, TPrivilegeService } from "@app/domains/platfor
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import type {
-  TProjectFolderGrantPermissions,
-  TProjectPermissionService
-} from "@app/domains/platform/projects/ce/module";
+import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 
 import { ProjectPrivilegeLookupStore } from "./data-access/project-privilege-lookup-store";
 import { ProjectTemplateStore } from "./data-access/project-template-store";
 import { TProjectTemplateStores } from "./services/dependencies";
 import { ProjectEncryptionService, TProjectEncryptionService } from "./services/encryption/service";
+import { ProjectPermissionsService, TProjectPermissionsService } from "./services/project-permissions/service";
 import { ProjectPrivilegeService, TProjectPrivilegeService } from "./services/project-privileges/service";
 import { ProjectTemplateService, TProjectTemplateService } from "./services/project-templates/service";
 
@@ -26,6 +25,8 @@ export type { TProjectTemplateView } from "./models/project-template";
 export type { TProjectEncryptionService, TProjectKmsKeyView } from "./services/encryption/service";
 export type { TProjectTemplateForProject, TProjectTemplateService } from "./services/project-templates/service";
 export type { TPrivilegeView, TProjectPrivilegeService } from "./services/project-privileges/service";
+export type { TProjectPermissionsService } from "./services/project-permissions/service";
+export { registerProjectPermissionsRouter } from "./router/project-permissions-router";
 export { registerIdentityProjectPrivilegeV2Router } from "./router/identity-project-privilege-v2-router";
 export { registerUserProjectPrivilegeRouter } from "./router/user-project-privilege-router";
 export { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent } from "./router/audit";
@@ -46,8 +47,8 @@ export type TProjectManagementEeDeps = {
   actorContextService: TActorContextService;
   membershipService: TMembershipService;
   privilegeService: TPrivilegeService;
-  // Projects Core's registration, which Secrets fills after it is built (ProjectsModule.registerFolderGrantPermissions).
-  folderGrantPermissions: TProjectFolderGrantPermissions;
+  // Folder grants, for GET /projects/:projectId/permissions only.
+  secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">;
 };
 
 // Project Management's paid features: project templates, the project's own encryption key, and additional
@@ -59,6 +60,8 @@ export class ProjectManagementEeModule {
 
   readonly projectPrivilegeService: TProjectPrivilegeService;
 
+  readonly projectPermissionsService: TProjectPermissionsService;
+
   constructor({
     db,
     orgPermissionService,
@@ -69,15 +72,17 @@ export class ProjectManagementEeModule {
     actorContextService,
     membershipService,
     privilegeService,
-    folderGrantPermissions
+    secretsPermissionService
   }: TProjectManagementEeDeps) {
+    const lookupStore = new ProjectPrivilegeLookupStore(poolStoreConnection(db));
     this.projectPrivilegeService = new ProjectPrivilegeService(
-      folderGrantPermissions,
+      projectPermissionService,
       actorContextService,
       membershipService,
       privilegeService,
-      new ProjectPrivilegeLookupStore(poolStoreConnection(db))
+      lookupStore
     );
+    this.projectPermissionsService = new ProjectPermissionsService(secretsPermissionService, lookupStore);
     this.projectEncryptionService = new ProjectEncryptionService(
       projectPermissionService,
       licenseService,

@@ -7,7 +7,6 @@ import { ActorPermission, ActorRef } from "@app/domains/platform/access-control/
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import {
   ProjectPermission,
-  TProjectFolderGrantPermissions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSecretActions,
@@ -84,8 +83,8 @@ const setup = ({
     : [];
   const actorPermission = permissionOf(actorRules, [{ type: ActorType.USER, id: ACTOR_ID }]);
   const targetPermission = permissionOf([], targetMembers);
-  const folderGrantPermissions: TProjectFolderGrantPermissions = {
-    getProjectPermissionWithFolderGrants: async ({ actor }) =>
+  const projectPermissionService = {
+    getProjectPermission: async ({ actor }: { actor: TActorContext }) =>
       actor.principal.id === ACTOR_ID ? actorPermission : targetPermission
   };
   const actorContextService = {
@@ -96,7 +95,7 @@ const setup = ({
   };
 
   const service = new ProjectPrivilegeService(
-    folderGrantPermissions,
+    projectPermissionService,
     actorContextService,
     accessControl.membershipService,
     accessControl.privilegeService,

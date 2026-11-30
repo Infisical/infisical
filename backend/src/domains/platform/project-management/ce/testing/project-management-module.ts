@@ -25,9 +25,6 @@ export const buildProjectManagementModule = (
     db,
     projectsService: projects.projectsService,
     projectPermissionService: projects.projectPermissionService,
-    folderGrantPermissions: {
-      getProjectPermissionWithFolderGrants: (input) => projects.projectPermissionService.getProjectPermission(input)
-    },
     orgPermissionService: organizations.orgPermissionService,
     membershipService: accessControl.membershipService,
     roleService: accessControl.roleService,

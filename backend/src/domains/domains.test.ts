@@ -70,18 +70,6 @@ describe("createDomains", () => {
     expect(start).not.toThrow();
   });
 
-  test("should hand Projects the folder grant permission Secrets resolves, so it starts", async () => {
-    // Setup
-    vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => undefined);
-    const domains = await createDomains(buildDeps());
-
-    // Action
-    const start = () => domains.projects.start();
-
-    // Assert
-    expect(start).not.toThrow();
-  });
-
   test("should refuse an unlicensed FIPS instance before KMS Core writes a root key", async () => {
     // Setup
     vi.spyOn(crypto, "verifyFipsLicense").mockImplementation(() => {

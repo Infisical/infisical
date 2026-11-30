@@ -14,7 +14,7 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
-import type { TProjectFolderGrantPermissions } from "@app/domains/platform/projects/ce/module";
+import type { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -95,7 +95,7 @@ const noMembership = () => new RuleViolationError({ message: "Actor doesn't have
 // folder access.
 export class ProjectPrivilegeService implements TProjectPrivilegeService {
   constructor(
-    private readonly folderGrantPermissions: TProjectFolderGrantPermissions,
+    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">,
     private readonly actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">,
     private readonly membershipService: Pick<TMembershipService, "hasDirectMembershipInProject" | "getMemberById">,
     private readonly privilegeService: TPrivilegeService,
@@ -110,7 +110,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     permissions,
     temporary
   }: TCreateProjectPrivilegeInput): Promise<TPrivilegeView> {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert(editOf(target));
 
     const project = await this.lookupStore.findProject(projectId);
@@ -147,7 +147,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     privilegeId,
     changes
   }: TUpdateProjectPrivilegeInput): Promise<TPrivilegeView> {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert(editOf(target));
 
     await this.assertCanGrant({
@@ -280,7 +280,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     target,
     check
   }: TTargetInput & { check: ReturnType<typeof editOf> | ReturnType<typeof readOf> }) {
-    const permission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({ actor, projectId });
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert(check);
     // Any of the target's own rows carrying the project counts, a resource membership included, as it always has.
     const isMember = await this.membershipService.hasDirectMembershipInProject({
@@ -300,7 +300,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     rules,
     message
   }: TTargetInput & {
-    actorPermission: Awaited<ReturnType<TProjectFolderGrantPermissions["getProjectPermissionWithFolderGrants"]>>;
+    actorPermission: ProjectPermission;
     rules: () => Promise<unknown>;
     message: string;
   }) {
@@ -309,7 +309,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
       requester: actor,
       target
     });
-    const targetPermission = await this.folderGrantPermissions.getProjectPermissionWithFolderGrants({
+    const targetPermission = await this.projectPermissionService.getProjectPermission({
       actor: targetActor,
       projectId
     });

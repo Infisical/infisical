@@ -41,7 +41,13 @@ export type TProjectPrivilegeLookupStore = {
   findUser(
     userId: string,
     options?: TReadOptions
-  ): Promise<{ username: string; email: string | null; superAdmin: boolean } | null>;
+  ): Promise<{
+    username: string;
+    email: string | null;
+    firstName: string | null;
+    lastName: string | null;
+    superAdmin: boolean;
+  } | null>;
   findIdentity(identityId: string, options?: TReadOptions): Promise<{ name: string } | null>;
 };
 

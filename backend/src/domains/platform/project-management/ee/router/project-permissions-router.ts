@@ -1,12 +1,20 @@
 import { z } from "zod";
 
-import { AccessScope } from "@app/db/schemas";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-// The project role routes are Projects' (EE) router; this one still needs Secrets' folder-grant permission.
-export const registerProjectPermissionsRouter = async (server: FastifyZodProvider) => {
+import { TProjectPermissionsService } from "../services/project-permissions/service";
+
+export type TProjectPermissionsRouterDeps = {
+  projectPermissionsService: TProjectPermissionsService;
+};
+
+// Mounted at /api/v1/projects.
+export const registerProjectPermissionsRouter = async (
+  server: FastifyZodProvider,
+  { projectPermissionsService }: TProjectPermissionsRouterDeps
+) => {
   server.route({
     method: "GET",
     url: "/:projectId/permissions",
@@ -48,22 +56,11 @@ export const registerProjectPermissionsRouter = async (server: FastifyZodProvide
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { permissions, memberships, assumedPrivilegeDetails } = await server.services.role.getUserPermission({
+      const data = await projectPermissionsService.getMyPermissions({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          projectId: req.params.projectId,
-          orgId: req.actor.orgId
-        }
+        projectId: req.params.projectId
       });
-
-      return {
-        data: {
-          permissions,
-          memberships,
-          assumedPrivilegeDetails
-        }
-      };
+      return { data };
     }
   });
 };
