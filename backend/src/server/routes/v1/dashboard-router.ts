@@ -2055,7 +2055,7 @@ export const registerDashboardRouter = async (server: FastifyZodProvider) => {
     handler: async (req, reply) => {
       const orgBudget = server.secretsOrgBudget(req, reply);
       const readSlot = server.secretReadSlot(req, reply);
-      const { secrets: importedSecrets } = await server.services.secretImport.getRawSecretsFromImports({
+      const importedSecrets = await server.services.secretImport.getRawSecretsFromImports({
         actor: req.actor,
         ...req.query,
         secretReadSlot: async (work, opts) => {

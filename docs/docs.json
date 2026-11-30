@@ -3059,7 +3059,6 @@
                     "group": "Secret imports",
                     "pages": [
                       "api-reference/endpoints/secret-imports/list",
-                      "api-reference/endpoints/secret-imports/list-secrets",
                       "api-reference/endpoints/secret-imports/get-by-id",
                       "api-reference/endpoints/secret-imports/create",
                       "api-reference/endpoints/secret-imports/update",
