@@ -1,17 +1,12 @@
 import { useMemo, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
-import { Button } from "@infisical/cipher/ui/button";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Combobox } from "@infisical/cipher/ui/combobox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
+import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { CustomRolesUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
@@ -35,18 +30,16 @@ import { useResolveV4Href } from "../../resolveV4Href";
 import { accessLinks } from "../links";
 import { useOrgId, useOrgPermission, useProjectPermission } from "../permissions";
 import { roleOptions } from "../roles";
-import { failed, saved } from "../toast";
+import { readableFailure, saved } from "../toast";
 import { personName, useMemberRoleAccess } from "./member-access";
 import { accessNoun, accessThe, accessThis } from "./product";
 import { useProjectScope } from "./scope";
 
-export const AddMemberDialog = ({
+const AddMemberFlow = ({
   projectId,
-  open,
   onOpenChange
 }: {
   projectId: string;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
   const orgId = useOrgId();
@@ -73,7 +66,7 @@ export const AddMemberDialog = ({
   const [picked, setPicked] = useState<string[]>();
   const [roles, setRoles] = useState<string[]>([]);
   const [invited, setInvited] = useState<string[]>([]);
-  const [pending, setPending] = useState(false);
+  const [completed, setCompleted] = useState(false);
 
   const canAdd = projectPermission.can(
     ProjectPermissionMemberActions.Create,
@@ -124,161 +117,169 @@ export const AddMemberDialog = ({
     : "No users match your search";
 
   const close = () => {
-    setPicked(undefined);
     if (requesterEmail)
       navigate({
         to: ".",
         search: (prev: object) => ({ ...prev, requesterEmail: "" }),
         replace: true
       });
-    setRoles([]);
-    setInvited([]);
     onOpenChange(false);
   };
-
-  const submit = async () => {
-    if (!canAdd || loadFailed) return;
-    if (project.data?.version === ProjectVersion.V1) {
-      failed(
-        `Please upgrade ${accessThe(scope.projectType)} to invite new members to ${accessThe(scope.projectType)}.`
-      );
-      return;
-    }
-    setPending(true);
-    try {
-      await addUsers.mutateAsync({
-        usernames: users,
-        orgId,
-        projectId,
-        projectType: scope.projectType,
-        roleSlugs: roles
-      });
-      saved(`Successfully added user to ${accessThe(scope.projectType)}`);
-      close();
-    } catch (error) {
-      failed(`Failed to add users to ${accessThe(scope.projectType)}`, error);
-    } finally {
-      setPending(false);
-    }
-  };
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: !completed && (picked !== undefined || roles.length > 0),
+    onDiscard: close
+  });
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>{`Add users to ${accessThe(scope.projectType)}`}</DialogTitle>
-          <DialogDescription>Users get an email with instructions to join.</DialogDescription>
-        </DialogHeader>
-        <form
-          id="add-project-members"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <Stack gap={16}>
-            {!canAdd && (
-              <Alert
-                tone="warn"
-                title="Permission required"
-              >{`You don't have permission to add users to ${accessThis(scope.projectType)}.`}</Alert>
-            )}
-            {loadFailed && (
-              <Alert tone="bad" title="Could not load member options">
-                Refresh the page to try again.
-              </Alert>
-            )}
-            {isRequesterMember && (
-              <Alert
-                tone="bad"
-                title={`The requested user is already part of ${accessThe(scope.projectType)}`}
-              />
-            )}
-            {requester && !isRequesterMember && (
-              <Alert
-                tone="info"
-                title={`Assign a role to give ${personName(requester) ?? requester.email ?? requester.username} access`}
-              />
-            )}
-            <Combobox
-              multiple
-              label={`Invite users to ${accessNoun(scope.projectType)}`}
-              placeholder="Add one or more users..."
-              disabled={availableUsers.isPending}
-              emptyText={emptyText}
-              noMatchText={noMatchText}
-              options={options}
-              value={users}
-              onChange={setUsers}
-              createLabel={(query) => `Invite ${query}`}
-              onCreate={
-                canInvite
-                  ? (query) => {
-                      const email = normalizeEmail(query);
-                      if (!isValidEmail(email) || known.has(email))
-                        throw new Error(
-                          "Enter an email address that isn't already in this organization"
-                        );
-                      setInvited((current) => [...new Set([...current, email])]);
-                      setUsers((current) => [...new Set([...current, email])]);
+    <>
+      <MultiStep
+        variant="dialog"
+        open
+        title={`Add users to ${accessThe(scope.projectType)}`}
+        description="Users get an email with instructions to join."
+        completeLabel="Add members"
+        onOpenChange={(next) => !next && requestDiscard()}
+        onComplete={async () => {
+          if (project.data?.version === ProjectVersion.V1)
+            return {
+              message: `Please upgrade ${accessThe(scope.projectType)} to invite new members to ${accessThe(scope.projectType)}.`
+            };
+          await addUsers
+            .mutateAsync({
+              usernames: users,
+              orgId,
+              projectId,
+              projectType: scope.projectType,
+              roleSlugs: roles
+            })
+            .catch(readableFailure(`Couldn't add users to ${accessThe(scope.projectType)}`));
+          saved(`Successfully added user to ${accessThe(scope.projectType)}`);
+          setCompleted(true);
+          close();
+          return true;
+        }}
+        steps={[
+          {
+            title: "Add users",
+            disabledReason:
+              (!canAdd &&
+                `You don't have permission to add users to ${accessThis(scope.projectType)}.`) ||
+              (loadFailed && "Couldn't load member options") ||
+              undefined,
+            validate: () => {
+              const fields = {
+                ...(!users.length && { users: "Select at least one user" }),
+                ...(!roles.length && { roles: "Select at least one role" })
+              };
+              return Object.keys(fields).length ? { fields } : true;
+            },
+            content: (
+              <Stack gap={16}>
+                {!canAdd && (
+                  <Alert
+                    tone="warn"
+                    title="Permission required"
+                  >{`You don't have permission to add users to ${accessThis(scope.projectType)}.`}</Alert>
+                )}
+                {loadFailed && (
+                  <Alert tone="bad" title="Could not load member options">
+                    Refresh the page to try again.
+                  </Alert>
+                )}
+                {isRequesterMember && (
+                  <Alert
+                    tone="bad"
+                    title={`The requested user is already part of ${accessThe(scope.projectType)}`}
+                  />
+                )}
+                {requester && !isRequesterMember && (
+                  <Alert
+                    tone="info"
+                    title={`Assign a role to give ${personName(requester) ?? requester.email ?? requester.username} access`}
+                  />
+                )}
+                <Field label={`Invite users to ${accessNoun(scope.projectType)}`} name="users">
+                  <Combobox
+                    multiple
+                    label={`Invite users to ${accessNoun(scope.projectType)}`}
+                    placeholder="Add one or more users..."
+                    disabled={availableUsers.isPending}
+                    emptyText={emptyText}
+                    noMatchText={noMatchText}
+                    options={options}
+                    value={users}
+                    onChange={setUsers}
+                    createLabel={(query) => `Invite ${query}`}
+                    onCreate={
+                      canInvite
+                        ? (query) => {
+                            const email = normalizeEmail(query);
+                            if (!isValidEmail(email) || known.has(email))
+                              throw new Error(
+                                "Enter an email address that isn't already in this organization"
+                              );
+                            setInvited((current) => [...new Set([...current, email])]);
+                            setUsers((current) => [...new Set([...current, email])]);
+                          }
+                        : undefined
                     }
-                  : undefined
-              }
-            />
-            <MultiSelect
-              label="Select roles"
-              placeholder="Select roles..."
-              searchable
-              options={roleOptions(assignable)}
-              value={roles}
-              onChange={setRoles}
-              onOpenChange={(isOpen) => {
-                if (isOpen) refetchRoles?.();
-              }}
-              createAction={
-                canCreateRole
-                  ? {
-                      label: "Create custom role",
-                      onSelect: () => {
-                        if (subscription && !subscription.rbac) {
-                          setUpgradeOpen(true);
-                          return;
-                        }
-                        window.open(
-                          resolveHref(
-                            `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`
-                          ),
-                          "_blank",
-                          "noopener"
-                        );
-                      }
+                  />
+                </Field>
+                <Field label="Roles" name="roles">
+                  <MultiSelect
+                    label="Roles"
+                    placeholder="Select roles..."
+                    searchable
+                    options={roleOptions(assignable)}
+                    value={roles}
+                    onChange={setRoles}
+                    onOpenChange={(isOpen) => {
+                      if (isOpen) refetchRoles?.();
+                    }}
+                    createAction={
+                      canCreateRole
+                        ? {
+                            label: "Create custom role",
+                            onSelect: () => {
+                              if (subscription && !subscription.rbac) {
+                                setUpgradeOpen(true);
+                                return;
+                              }
+                              window.open(
+                                resolveHref(
+                                  `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`
+                                ),
+                                "_blank",
+                                "noopener"
+                              );
+                            }
+                          }
+                        : undefined
                     }
-                  : undefined
-              }
-            />
-          </Stack>
-        </form>
-        <DialogFooter>
-          <Button variant="ghost" onClick={close}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            type="submit"
-            form="add-project-members"
-            loading={pending}
-            disabled={!canAdd || loadFailed || !users.length || !roles.length}
-          >
-            Add members
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+                  />
+                </Field>
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
       <UpgradeGate
         paywallKey="project.role"
         isOpen={upgradeOpen}
         onOpenChange={setUpgradeOpen}
         intent={{ ...CustomRolesUpgradeIntent, isEnterpriseFeature: false }}
       />
-    </Dialog>
+    </>
   );
 };
+
+export const AddMemberDialog = ({
+  projectId,
+  open,
+  onOpenChange
+}: {
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) => (open ? <AddMemberFlow projectId={projectId} onOpenChange={onOpenChange} /> : null);

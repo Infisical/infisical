@@ -12,6 +12,7 @@ import {
   canModifyByGrantConditions,
   filterByGrantConditions,
   getGroupAssignRoleConditions,
+  getIdentityAssignRoleConditions,
   getMemberAssignRoleConditions
 } from "@app/lib/fn/permission";
 
@@ -84,14 +85,21 @@ export const useIdentityRoleAccess = (projectId: string, identityId: string) => 
   const { permission } = useProjectPermission(projectId);
   const roles = useV4Adapter("access").useProjectRoles(projectId, scope.projectType);
   const all = useMemo(() => roles.data ?? [], [roles.data]);
+  const hasGrantRules = useMemo(
+    () => Boolean(getIdentityAssignRoleConditions(permission)),
+    [permission]
+  );
   const assignable = useMemo(
-    () => all.filter((role) => canAssignIdentityRole(permission, identityId, role.slug)),
-    [all, permission, identityId]
+    () =>
+      hasGrantRules
+        ? all.filter((role) => canAssignIdentityRole(permission, identityId, role.slug))
+        : all,
+    [all, hasGrantRules, permission, identityId]
   );
   return {
     assignable,
     optionsFor: (slug: string) => withCurrent(assignable, all, slug),
-    targetAllowed: assignable.length > 0
+    targetAllowed: !hasGrantRules || assignable.length > 0
   };
 };
 

@@ -1,17 +1,10 @@
 import { useState } from "react";
-import { Button } from "@infisical/cipher/ui/button";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle
-} from "@infisical/cipher/ui/sheet";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import slugify from "@sindresorhus/slugify";
 
 import type { TProjectRole } from "@app/hooks/api/roles/types";
@@ -21,7 +14,7 @@ import { sanitizeDuplicateRolePermissions } from "@app/pages/project/RoleDetails
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
-import { failed, saved } from "../toast";
+import { readableFailure, saved } from "../toast";
 import { accessLabel } from "./product";
 import { useProjectScope } from "./scope";
 
@@ -59,125 +52,106 @@ export const RoleListRoleSheet = ({
   const [slug, setSlug] = useState(() => toSlug(initialName));
   const [slugDirty, setSlugDirty] = useState(false);
   const [description, setDescription] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [pending, setPending] = useState(false);
-
-  const parsedSlug = slugSchema({ min: 1 }).safeParse(slug);
-  const slugTaken = roles.some((role) => role.slug === slug.trim());
-  const nameError = submitted && !name ? "Name required" : undefined;
-  const slugError = (() => {
-    if (!parsedSlug.success && (submitted || slugDirty || name))
-      return parsedSlug.error.issues[0]?.message;
-    if (submitted && slugTaken) return "A role with this slug already exists";
-    return undefined;
-  })();
-
-  const submit = async () => {
-    setSubmitted(true);
-    if (!name || !parsedSlug.success || slugTaken) return;
-    if (duplicate && !source) return;
-    setPending(true);
-    try {
-      const role = await createRole.mutateAsync({
-        projectId,
-        projectType: scope.projectType,
-        name,
-        slug: parsedSlug.data,
-        description,
-        permissions: source ? sanitizeDuplicateRolePermissions(source.permissions) : []
-      });
-      saved(
-        `${accessLabel(scope.projectType, "role")} "${name}" ${duplicate ? "duplicated" : "created"}`
-      );
-      onOpenChange(false);
-      go(accessLinks.projectRole(scope, role.slug));
-    } catch (error) {
-      failed(
-        duplicate
-          ? `Failed to duplicate ${accessLabel(scope.projectType, "role").toLowerCase()}`
-          : `Failed to create ${accessLabel(scope.projectType, "role").toLowerCase()}`,
-        error
-      );
-    } finally {
-      setPending(false);
-    }
-  };
+  const [completed, setCompleted] = useState(false);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: !completed && (name !== initialName || slugDirty || Boolean(description)),
+    onDiscard: () => onOpenChange(false)
+  });
+  const roleLabel = accessLabel(scope.projectType, "role");
+  const submitLabel = duplicate ? "Duplicate role" : "Create role";
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent pending={pending}>
-        <SheetHeader>
-          <SheetTitle>{duplicate ? "Duplicate role" : "Create role"}</SheetTitle>
-          <SheetDescription>
-            {mode.kind === "duplicate"
-              ? `Copies the permissions of ${mode.source.name}.`
-              : "You set its permissions after it's created."}
-          </SheetDescription>
-        </SheetHeader>
-        <SheetBody>
-          <form
-            id="project-role-form"
-            autoComplete="off"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
-            }}
-          >
-            <Stack gap={16}>
-              <Field label="Name" error={nameError}>
-                <Input
-                  autoFocus
-                  placeholder="Billing team"
-                  data-1p-ignore
-                  value={name}
-                  invalid={Boolean(nameError)}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    if (!slugDirty) setSlug(toSlug(event.target.value));
-                  }}
-                />
-              </Field>
-              <Field label="Slug" error={slugError}>
-                <Input
-                  mono
-                  placeholder="billing"
-                  data-1p-ignore
-                  value={slug}
-                  invalid={Boolean(slugError)}
-                  onChange={(event) => {
-                    setSlug(event.target.value);
-                    setSlugDirty(true);
-                  }}
-                />
-              </Field>
-              <Field label="Description">
-                <Input
-                  placeholder="Manage billing settings"
-                  data-1p-ignore
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </Field>
-            </Stack>
-          </form>
-        </SheetBody>
-        <SheetFooter>
-          <Inline gap={8} justify="end">
-            <Button variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              type="submit"
-              form="project-role-form"
-              loading={pending}
-              disabled={duplicate && !source}
-            >
-              {duplicate ? "Duplicate role" : "Create role"}
-            </Button>
-          </Inline>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+    <>
+      <MultiStep
+        variant="sheet"
+        open={open}
+        title={submitLabel}
+        description={
+          mode.kind === "duplicate"
+            ? `Copies the permissions of ${mode.source.name}.`
+            : "You set its permissions after it's created."
+        }
+        completeLabel={submitLabel}
+        onOpenChange={(next) => !next && requestDiscard()}
+        onComplete={async () => {
+          const parsed = slugSchema({ min: 1 }).parse(slug);
+          const role = await createRole
+            .mutateAsync({
+              projectId,
+              projectType: scope.projectType,
+              name,
+              slug: parsed,
+              description,
+              permissions: source ? sanitizeDuplicateRolePermissions(source.permissions) : []
+            })
+            .catch(
+              readableFailure(
+                `Couldn't ${duplicate ? "duplicate" : "create"} ${roleLabel.toLowerCase()}`
+              )
+            );
+          saved(`${roleLabel} "${name}" ${duplicate ? "duplicated" : "created"}`);
+          setCompleted(true);
+          onOpenChange(false);
+          go(accessLinks.projectRole(scope, role.slug));
+        }}
+        steps={[
+          {
+            title: submitLabel,
+            disabledReason: duplicate && !source ? "Loading the role to copy" : undefined,
+            validate: () => {
+              const parsedSlug = slugSchema({ min: 1 }).safeParse(slug);
+              const slugError = !parsedSlug.success
+                ? (name.trim() || slugDirty) && parsedSlug.error.issues[0]?.message
+                : roles.some((role) => role.slug === slug.trim()) &&
+                  "A role with this slug already exists";
+              const fields = {
+                ...(!name.trim() && { name: "Name required" }),
+                ...(slugError && { slug: slugError })
+              };
+              return Object.keys(fields).length ? { fields } : true;
+            },
+            content: (
+              <Stack gap={16}>
+                <Field label="Name" name="name">
+                  <Input
+                    placeholder="Billing team"
+                    autoComplete="off"
+                    data-1p-ignore
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      if (!slugDirty) setSlug(toSlug(event.target.value));
+                    }}
+                  />
+                </Field>
+                <Field label="Slug" name="slug">
+                  <Input
+                    mono
+                    placeholder="billing"
+                    autoComplete="off"
+                    data-1p-ignore
+                    value={slug}
+                    onChange={(event) => {
+                      setSlug(event.target.value);
+                      setSlugDirty(true);
+                    }}
+                  />
+                </Field>
+                <Field label="Description" name="description">
+                  <Input
+                    placeholder="Manage billing settings"
+                    autoComplete="off"
+                    data-1p-ignore
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </Field>
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
+    </>
   );
 };
