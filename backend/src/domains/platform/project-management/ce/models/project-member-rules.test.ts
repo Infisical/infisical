@@ -1,25 +1,6 @@
-import { getAdminMemberOnlyProductLabel, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 
 import { ProjectMemberRules } from "./project-member-rules";
-
-describe("getAdminMemberOnlyProductLabel", () => {
-  // The set is the whole contract: a product missing from it silently accepts a role that its permission resolver
-  // then upgrades to the member rule set.
-  test.each([
-    [ProjectType.CertificateManager, "Certificate Manager"],
-    [ProjectType.PAM, "Privileged Access Manager"],
-    [ProjectType.AgentVault, "Agent Vault"]
-  ])("should cover %s", (type, label) => {
-    expect(getAdminMemberOnlyProductLabel(type)).toBe(label);
-  });
-
-  test.each([[ProjectType.SecretManager], [ProjectType.KMS], [ProjectType.SecretScanning]])(
-    "should leave %s alone",
-    (type) => {
-      expect(getAdminMemberOnlyProductLabel(type)).toBeUndefined();
-    }
-  );
-});
 
 describe("ProjectMemberRules.assertProductAllowsRoles", () => {
   test.each([[ProjectType.AgentVault], [ProjectType.PAM], [ProjectType.CertificateManager]])(

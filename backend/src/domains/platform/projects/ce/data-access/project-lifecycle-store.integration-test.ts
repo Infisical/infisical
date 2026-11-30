@@ -17,7 +17,11 @@ describe("ProjectLifecycleStore on Postgres", () => {
     const org = await h.factories.organization();
     const user = await h.factories.user();
     const { project } = await h.factories.project({ orgId: org.id, slug: "payments" });
-    const { changes } = ProjectDeletion.plan(project, { hardDelete: false, deletedBy: { type: "user", id: user.id } });
+    const { changes } = ProjectDeletion.plan(project, {
+      hardDelete: false,
+      gracePeriod: true,
+      deletedBy: { type: "user", id: user.id }
+    });
 
     // Action
     const deleted = await store().softDelete(project.id, changes);

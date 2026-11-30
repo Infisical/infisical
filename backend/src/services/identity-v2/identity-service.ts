@@ -1,6 +1,5 @@
 import {
   AccessScope,
-  getAdminMemberOnlyProductLabel,
   OrgMembershipRole,
   ProjectMembershipRole,
   ProjectType,
@@ -21,6 +20,7 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import { projectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import {
   isCustomProjectRole,
   ProjectPermissionIdentityActions,
@@ -152,7 +152,8 @@ export const identityV2ServiceFactory = ({
       const project = await requestMemoize(requestMemoKeys.projectFindById(scopeData.projectId), () =>
         projectDAL.findById(scopeData.projectId)
       );
-      const adminMemberOnlyLabel = getAdminMemberOnlyProductLabel(project?.type);
+      const productPolicy = projectProductPolicy(project?.type);
+      const adminMemberOnlyLabel = productPolicy.roles.adminMemberOnly ? productPolicy.label : undefined;
       if (adminMemberOnlyLabel) {
         const invalidRoles = data.roles.filter(
           (r) => r.role !== ProjectMembershipRole.Admin && r.role !== ProjectMembershipRole.Member
@@ -401,7 +402,7 @@ export const identityV2ServiceFactory = ({
     const deletedIdentity = await identityDAL.transaction(async (tx) => {
       if (scopeData.scope === AccessScope.Project) {
         const project = await projectDAL.findById(scopeData.projectId, tx);
-        if (getAdminMemberOnlyProductLabel(project?.type)) {
+        if (projectProductPolicy(project?.type).roles.adminMemberOnly) {
           const memberships = await membershipIdentityDAL.find(
             {
               scope: AccessScope.Project,

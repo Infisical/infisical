@@ -1,18 +1,12 @@
 import { AbilityTuple } from "@casl/ability";
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  getAdminMemberOnlyProductLabel,
-  OrgMembershipRole,
-  ProjectMembershipRole,
-  ProjectType,
-  TableName
-} from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { projectProductPolicy } from "@app/domains/platform/project-management/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorAuthMethod, ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
@@ -152,13 +146,12 @@ export const assertProductWillRetainAdmin = async ({
   tx: Knex;
 }) => {
   if (!project) return;
-  const productLabel = getAdminMemberOnlyProductLabel(project.type);
-  if (!productLabel) return;
-  // An org holds many Agent Vault projects, so the message names the project rather than the product.
+  const { roles } = projectProductPolicy(project.type);
+  if (!roles.adminMemberOnly) return;
   await assertWillRetainProjectAdmin({
     scopeProjectId: project.id,
     excludeMembershipIds,
-    productLabel: project.type === ProjectType.AgentVault ? "This project" : productLabel,
+    productLabel: roles.retainRefusalSubject,
     tx
   });
 };

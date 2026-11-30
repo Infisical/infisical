@@ -40,6 +40,8 @@ export type {
   TUpdateProjectRoleInput
 } from "./services/project-roles/service";
 export type { TProjectAccessNotifier } from "./services/dependencies";
+export { PROJECT_PRODUCT_POLICIES, projectProductPolicy } from "./models/project-product-policies";
+export type { TProjectProductPolicy } from "./models/project-product-policies";
 export { ProjectsAuditEvent } from "./router/audit";
 export type { TProjectsAuditLog } from "./router/audit";
 export { deletedBySchema, registerDeletedProjectRouter } from "./router/deleted-project-router";

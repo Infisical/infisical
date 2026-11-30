@@ -66,6 +66,14 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
   `projects`, `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them.
+- **Per-product rules come from `ce/models/project-product-policies.ts`:** one `TProjectProductPolicy` per
+  `ProjectType` in `PROJECT_PRODUCT_POLICIES` (compile-checked, so a new type must declare its rules), read through
+  `projectProductPolicy(type)`. It holds what sets a product's projects apart (create, update and delete refusals,
+  templates, one per org, default environments, the plan's project limit, admin/member-only roles and who a
+  must-keep-an-admin refusal names, paid temporary access, the grace period), with the messages callers have always
+  seen. Never branch on `project.type` for these here or in legacy callers (`project-service`, `membership-fns`,
+  `identity-v2`); add a field instead. A rule that needs a query (Cert Manager's last or active project) stays a normal
+  check.
 - **Folder grants only in `projectPermissionsService` (EE):** `GET /api/v1/projects/:projectId/permissions` returns
   the actor's permission with Secrets' folder grants, for the frontend, taking `secretsPermissionService` as a
   constructor dependency. Folder roles only touch secret subjects, so member, role and privilege checks use Projects

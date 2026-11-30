@@ -1,4 +1,4 @@
-import { getAdminMemberOnlyProductLabel, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { ProjectMembershipRole } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -7,6 +7,8 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+
+import { projectProductPolicy } from "./project-product-policies";
 
 export enum ProjectMemberKind {
   User = "user",
@@ -90,8 +92,8 @@ export class ProjectMemberRules {
   // PAM and Agent Vault memberships hold exactly one role, admin or member: their routes write one and their member
   // lists read one.
   static assertProductAllowsRoles(projectType: string | null | undefined, roles: { role: string }[]): void {
-    const label = getAdminMemberOnlyProductLabel(projectType);
-    if (!label) return;
+    const { label, roles: rules } = projectProductPolicy(projectType);
+    if (!rules.adminMemberOnly) return;
     if (roles.some((role) => role.role !== ProjectMembershipRole.Admin && role.role !== ProjectMembershipRole.Member)) {
       throw new RuleViolationError({ message: `${label} only supports Admin and Member roles.` });
     }
@@ -100,22 +102,19 @@ export class ProjectMemberRules {
     }
   }
 
-  // Only the admin-or-member products must keep an admin. An org holds many Agent Vault projects, so its refusal names
-  // the project rather than the product.
+  // Only the admin-or-member products must keep an admin.
   static retainAdminIn(project: { id: string; type?: string | null }): TRetainRole | undefined {
-    const label = getAdminMemberOnlyProductLabel(project.type);
-    if (!label) return undefined;
-    const subject = project.type === ProjectType.AgentVault ? "This project" : label;
+    const { roles } = projectProductPolicy(project.type);
+    if (!roles.adminMemberOnly) return undefined;
     return {
       role: ProjectMembershipRole.Admin,
       scope: { scope: "project", projectId: project.id },
-      refusal: `${subject} must keep at least one admin`
+      refusal: `${roles.retainRefusalSubject} must keep at least one admin`
     };
   }
 
-  // Secrets Manager sells temporary access separately; other products include it.
   static temporaryAccessNeedsPlan(projectType: string | null | undefined): boolean {
-    return projectType === ProjectType.SecretManager;
+    return projectProductPolicy(projectType).temporaryAccessNeedsPlan;
   }
 
   static keepsPermanentAdmin(roles: { role: string; isTemporary: boolean }[], isActive: boolean): boolean {

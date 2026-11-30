@@ -1,6 +1,6 @@
 import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, Role, TMembershipService, TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -21,6 +21,7 @@ import {
   TProjectsService
 } from "@app/domains/platform/projects/ce/module";
 
+import { projectProductPolicy } from "../../models/project-product-policies";
 import { ProjectDeletedEventV1 } from "../helpers/project-events";
 
 export type TDeletedProject = TProjects & { deleteAfter: Date };
@@ -83,6 +84,8 @@ export class ProjectLifecycleService implements TProjectLifecycleService {
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
     ProjectDeletion.assertDeletable(project);
+    const policy = projectProductPolicy(project.type);
+    if (!policy.delete.allowed) throw new RuleViolationError({ message: policy.delete.refusal });
   }
 
   async softDelete({
@@ -96,6 +99,7 @@ export class ProjectLifecycleService implements TProjectLifecycleService {
   }) {
     const { changes, hasGracePeriod } = ProjectDeletion.plan(project, {
       hardDelete,
+      gracePeriod: projectProductPolicy(project.type).gracePeriod,
       deletedBy: { type: actor.principal.type, id: actor.principal.id }
     });
     const deleted = await this.projectsService.softDeleteProject(project.id, changes);

@@ -34,7 +34,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
+import { projectProductPolicy, TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
 import {
   ProjectDeletion,
   TProjectsService,
@@ -304,13 +304,10 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
-    if (type === ProjectType.PAM) {
-      throw new BadRequestError({
-        message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[type]} projects cannot be created directly. One is created for your organization automatically.`
-      });
-    }
-    if (type === ProjectType.AgentVault && template !== InfisicalProjectTemplate.Default) {
-      throw new BadRequestError({ message: "Agent Vault projects don't use project templates" });
+    const { create: createPolicy } = projectProductPolicy(type);
+    if (!createPolicy.allowed) throw new BadRequestError({ message: createPolicy.refusal });
+    if (createPolicy.templateRefusal && template !== InfisicalProjectTemplate.Default) {
+      throw new BadRequestError({ message: createPolicy.templateRefusal });
     }
 
     const organization = await orgDAL.findOne({ id: actor.org.id });
@@ -332,7 +329,7 @@ export const projectServiceFactory = ({
 
       // Counted under the lock on this transaction, so concurrent creates and restores can't pass the limit
       // together, and an import creating many projects in one transaction counts the ones it already made.
-      if (plan.isLimited(PlanLimit.Projects) && type === ProjectType.SecretManager) {
+      if (plan.isLimited(PlanLimit.Projects) && projectProductPolicy(type).countsTowardPlanLimit) {
         const currentProjectCount = await projectsService
           .within(sealKnexTransaction(tx))
           .lockAndCountWorkspaces(organization.id);
@@ -353,17 +350,9 @@ export const projectServiceFactory = ({
         });
       }
 
-      if (type === ProjectType.SecretScanning) {
-        const [existingSecretScanningProject] = await projectDAL.find(
-          { orgId: organization.id, type: ProjectType.SecretScanning },
-          { limit: 1, tx }
-        );
-
-        if (existingSecretScanningProject) {
-          throw new BadRequestError({
-            message: "Secret Scanning is limited to one project per organization at this time."
-          });
-        }
+      if (createPolicy.onePerOrgRefusal) {
+        const [existingProject] = await projectDAL.find({ orgId: organization.id, type }, { limit: 1, tx });
+        if (existingProject) throw new BadRequestError({ message: createPolicy.onePerOrgRefusal });
       }
 
       if (kmsKeyId) {
@@ -588,7 +577,7 @@ export const projectServiceFactory = ({
             }
           }
         }
-      } else if (createDefaultEnvs && type !== ProjectType.AgentVault) {
+      } else if (createDefaultEnvs && createPolicy.defaultEnvironments) {
         envs = await projectEnvDAL.insertMany(
           DEFAULT_PROJECT_ENVS.map((el, i) => ({ ...el, projectId: project.id, position: i + 1 })),
           tx
@@ -787,7 +776,7 @@ export const projectServiceFactory = ({
           if (isProjectCapped) {
             await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.CreateProject(project.orgId)]);
           }
-          if (plan.isLimited(PlanLimit.Projects) && project.type === ProjectType.SecretManager) {
+          if (plan.isLimited(PlanLimit.Projects) && projectProductPolicy(project.type).countsTowardPlanLimit) {
             const currentProjectCount = await projectsService
               .within(sealKnexTransaction(tx))
               .lockAndCountWorkspaces(project.orgId);
@@ -951,13 +940,8 @@ export const projectServiceFactory = ({
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
-    // PAM owns one implicit project per org, so its name, slug and delete protection are not the caller's to
-    // change. Create and delete are already guarded; this route was not.
-    if (project.type === ProjectType.PAM) {
-      throw new BadRequestError({
-        message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[project.type]} is managed for your organization and cannot be renamed or reconfigured here.`
-      });
-    }
+    const { update: updatePolicy } = projectProductPolicy(project.type);
+    if (!updatePolicy.allowed) throw new BadRequestError({ message: updatePolicy.refusal });
 
     if (update.secretDetectionIgnoreValues && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
@@ -965,10 +949,8 @@ export const projectServiceFactory = ({
       });
     }
 
-    if (project.type === ProjectType.CertificateManager && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
-      throw new ForbiddenRequestError({
-        message: "Only admins can update Certificate Manager project settings"
-      });
+    if (updatePolicy.adminOnlyRefusal && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
+      throw new ForbiddenRequestError({ message: updatePolicy.adminOnlyRefusal });
     }
 
     if (update.auditLogsRetentionDays !== undefined) {

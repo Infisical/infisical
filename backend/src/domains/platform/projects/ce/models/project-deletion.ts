@@ -1,4 +1,3 @@
-import { ProjectType } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 
@@ -36,24 +35,21 @@ export class ProjectDeletion {
     if (project.hasDeleteProtection) {
       throw new PermissionDeniedError({ message: "Project delete protection is enabled" });
     }
-    // One per org, and deleting it would cascade the data migrated into it.
-    if (project.type === ProjectType.PAM) {
-      throw new RuleViolationError({ message: "Privileged Access Manager projects cannot be deleted." });
-    }
   }
 
-  // Only Secrets Management projects get a grace period to be restored in; the rest, and hard deletes, go on the
-  // cleanup worker's next run. A restorable project keeps its slug so it comes back unchanged, like an environment;
+  // A project with a grace period (its product decides) can be restored until it ends; the rest, and hard deletes, go
+  // on the cleanup worker's next run. A restorable project keeps its slug so it comes back unchanged, like an environment;
   // otherwise the slug is freed so a project with the same name can be created at once.
   static plan(
     project: TProjectDeletionTarget,
     {
       hardDelete,
+      gracePeriod,
       deletedBy,
       now = new Date()
-    }: { hardDelete: boolean; deletedBy: { type: string; id: string }; now?: Date }
+    }: { hardDelete: boolean; gracePeriod: boolean; deletedBy: { type: string; id: string }; now?: Date }
   ): { changes: TSoftDeleteChanges; hasGracePeriod: boolean } {
-    const hasGracePeriod = !hardDelete && project.type === ProjectType.SecretManager;
+    const hasGracePeriod = !hardDelete && gracePeriod;
     return {
       hasGracePeriod,
       changes: {
