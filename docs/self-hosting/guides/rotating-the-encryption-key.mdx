@@ -53,6 +53,9 @@ value**, so generating a key changes nothing until you deploy it.
     Set `ENCRYPTION_KEY` to the new value and restart your instances as you normally would. A rolling
     restart works and needs no downtime.
 
+    Set the new value only in `ENCRYPTION_KEY`. If your deployment also sets `ROOT_ENCRYPTION_KEY`, remove
+    it, because Infisical replaces it with the new key.
+
     The first instance that starts with the new key applies the rotation. Instances that haven't restarted
     yet keep serving normally, and instances that restart on the old key still start.
 
