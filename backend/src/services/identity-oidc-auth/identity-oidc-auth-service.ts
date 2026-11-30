@@ -35,7 +35,7 @@ import {
   recordAuthAttemptMetric
 } from "@app/lib/telemetry/metrics";
 import { getValueByDot } from "@app/lib/template/dot-access";
-import { doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
+import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "@app/lib/token-claim-matching";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeJwksFetcher, safeRequest } from "@app/lib/validator";
 import {
   emitIdentityAuthMethodChanged,
@@ -406,7 +406,7 @@ export const identityOidcAuthServiceFactory = ({
       if (identityOidcAuth.boundAudiences) {
         if (
           !splitCommaSeparatedPolicyValues(identityOidcAuth.boundAudiences).some((policyValue) =>
-            doesClaimValueMatchPolicy(verifiedTokenData.aud, policyValue)
+            doesAudienceMatchPolicy(verifiedTokenData.aud, policyValue)
           )
         ) {
           throw new UnauthorizedError({
