@@ -15,10 +15,10 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
   - **TCP 135** (RPC endpoint mapper) and the server's **dynamic RPC port range** (default `49152-65535`) for MS-WCCE/MS-CSRA over DCOM
   - **TCP 445** (SMB) only if you rely on automatic CA-name discovery (reads the CA name over the Remote Registry service)
 - For the Kerberos method:
-  - An up-to-date [Gateway](/documentation/platform/gateways/overview). If it's too old, the connection form warns you when you select it.
-  - An account with AES Kerberos keys (if its password hasn't changed in years, change it once to create them)
+  - An up-to-date Gateway
+  - An account with AES Kerberos keys (if the account's password hasn't changed in years, change the password once to create the keys)
   - Network reachability from the Gateway to a domain controller on TCP 88
-  - A Gateway host that uses your Active Directory DNS (otherwise, enter a domain controller's IP address in **KDC Address**, and enter **CA Host** as an IP address with **SPN** set)
+  - A Gateway host that uses your Active Directory DNS (otherwise, enter a domain controller's IP address in **KDC Address**, enter the CA server's IP address in **CA Host**, and set **SPN**)
   - A Gateway host whose clock is within 5 minutes of your domain controllers
 
 ## Connection setup
@@ -37,7 +37,7 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
     | Field | Description |
     | --- | --- |
     | **Name** | A name for this connection, such as `production-adcs` |
-    | **Method** | How the Gateway signs in to AD CS: **NTLM** or **Kerberos** (you can't change the method after you create the connection) |
+    | **Method** | The sign-in method the Gateway uses with AD CS: **NTLM** or **Kerberos** (you can't change the method after you create the connection) |
     | **Gateway** | The Gateway that can reach the AD CS server |
     | **CA Host** | The address the Gateway uses to reach your AD CS server, without a scheme (`https://`), port, or path |
 
@@ -62,8 +62,8 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
         | **Username** | The account's pre-Windows 2000 logon name, such as `svc-pki` |
         | **Password** | The account's password |
         | **Realm** | Your Active Directory domain's DNS name, such as `CORP.EXAMPLE.COM`, not the short name like `CORP` |
-        | **KDC Address** | A domain controller to sign in through, such as `dc01.corp.example.com`. Add `:port` if it doesn't use port 88 (optional; if you leave it blank, the Gateway finds one through DNS) |
-        | **SPN** | The CA server's service principal name (optional; defaults to `host/<CA Host>`) |
+        | **KDC Address** | (Optional) A domain controller to sign in through, such as `dc01.corp.example.com`, followed by `:<port>` if the domain controller doesn't use port 88. If you leave it blank, the Gateway finds a domain controller through DNS |
+        | **SPN** | (Optional) The CA server's service principal name. If you leave it blank, the Gateway uses `host/<CA Host>` |
 
         Enter the CA server's fully qualified domain name (FQDN) in **CA Host**, such as `ca01.corp.example.com`. If **CA Host** is an IP address or an alias, set **SPN** to `host/` followed by the server's FQDN.
 
