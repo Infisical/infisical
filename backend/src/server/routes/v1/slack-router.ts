@@ -395,8 +395,8 @@ export const registerSlackRouter = async (server: FastifyZodProvider) => {
         hide: true,
         body: z.string().max(64 * 1024),
         headers: z.object({
-          "x-slack-request-timestamp": z.string().optional(),
-          "x-slack-signature": z.string().optional()
+          "x-slack-request-timestamp": z.string().max(32).optional(),
+          "x-slack-signature": z.string().max(128).optional()
         }),
         response: {
           200: z.string(),

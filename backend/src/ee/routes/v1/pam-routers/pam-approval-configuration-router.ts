@@ -176,11 +176,13 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
     url: "/:folderId/approval-configuration/slack-matches",
     config: { rateLimit: readLimit },
     schema: {
+      operationId: "getPamFolderSlackApproverMatches",
+      description: "Look up which of a folder's approvers have a Slack account in a Slack integration's workspace",
       params: z.object({
-        folderId: z.string().uuid()
+        folderId: z.string().uuid().describe("The PAM folder whose approvers are looked up.")
       }),
       querystring: z.object({
-        workflowIntegrationId: z.string().uuid(),
+        workflowIntegrationId: z.string().uuid().describe("The Slack integration whose workspace is searched."),
         approvers: z
           .string()
           .max(4096)

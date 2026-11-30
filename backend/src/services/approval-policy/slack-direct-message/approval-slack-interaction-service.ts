@@ -28,23 +28,26 @@ const DENY_REASON_ACTION_ID = "value";
 const MAX_DENY_REASON_LENGTH = 1000;
 
 const SlackActorSchema = z.object({
-  user: z.object({ id: z.string() }),
-  team: z.object({ id: z.string() }).nullish()
+  user: z.object({ id: z.string().max(64) }),
+  team: z.object({ id: z.string().max(64) }).nullish()
 });
 
 const BlockActionsPayloadSchema = SlackActorSchema.extend({
   type: z.literal("block_actions"),
-  trigger_id: z.string(),
-  actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1)
+  trigger_id: z.string().max(256),
+  actions: z
+    .array(z.object({ action_id: z.string().max(255), value: z.string().max(2000).optional() }))
+    .min(1)
+    .max(10)
 });
 
 const ViewSubmissionPayloadSchema = SlackActorSchema.extend({
   type: z.literal("view_submission"),
   view: z.object({
-    callback_id: z.string(),
-    private_metadata: z.string(),
+    callback_id: z.string().max(255),
+    private_metadata: z.string().max(3000),
     state: z.object({
-      values: z.record(z.record(z.object({ value: z.string().nullish() })))
+      values: z.record(z.record(z.object({ value: z.string().max(3000).nullish() })))
     })
   })
 });
