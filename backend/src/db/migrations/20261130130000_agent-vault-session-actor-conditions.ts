@@ -113,11 +113,17 @@ const toTwinActions = (rules: TRule[]): TRule[] | null => {
     });
   });
   if (!hasSessionRule) return null;
-  // Now an edit or revoke reaches only the sessions the role can read (any other is a 404), but the old actions never
-  // checked read. So each goes back only beside the read that covers the same sessions, or a rollback would widen it.
+  // Now an edit or revoke reaches only the sessions the caller can read (any other is a 404), whichever role allows or
+  // denies the read, but the old actions never checked read. So a denied read takes the matching edit and revoke with
+  // it, which also holds when another role grants them, and an allowed edit or revoke goes back only beside a read the
+  // role allows and doesn't deny for the same sessions. Otherwise a rollback would widen the role.
+  const reads = (action: string) => allowed.has(action) && !denied.has(action);
   ["edit", "revoke"].forEach((action) => {
-    if (!allowed.has("read")) allowed.delete(action);
-    if (!allowed.has(`read${ANY_SUFFIX}`)) allowed.delete(`${action}${ANY_SUFFIX}`);
+    const twin = `${action}${ANY_SUFFIX}`;
+    if (denied.has("read")) denied.add(action);
+    if (denied.has(`read${ANY_SUFFIX}`)) denied.add(twin);
+    if (!reads("read")) allowed.delete(action);
+    if (!reads(`read${ANY_SUFFIX}`)) allowed.delete(twin);
   });
   return [...kept, ...sessionRule([...allowed], false), ...sessionRule([...denied], true)];
 };

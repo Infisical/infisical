@@ -130,12 +130,21 @@ describe("Migration: Agent Vault session actions take an actorId condition", () 
         { action: ["read"], subject: SESSIONS, conditions: OTHERS },
         { action: ["edit"], subject: SESSIONS }
       ]);
+      // A denied read takes the matching edit and revoke with it, also over another role that grants them.
+      const deniesReadingOthers = await addRole(trx, [
+        { action: ["read", "edit", "revoke"], subject: SESSIONS },
+        { action: ["read"], subject: SESSIONS, conditions: OTHERS, inverted: true }
+      ]);
 
       await down(trx);
 
       expect(await sessionRulesOf(trx, bareSelf)).toEqual([{ action: ["edit", "read"] }]);
       expect(await sessionRulesOf(trx, readsOwnEditsAll)).toEqual([{ action: ["edit", "read", "revoke"] }]);
       expect(await sessionRulesOf(trx, readsOthersEditsAll)).toEqual([{ action: ["edit-any", "read-any"] }]);
+      expect(await sessionRulesOf(trx, deniesReadingOthers)).toEqual([
+        { action: ["edit", "read", "read-any", "revoke"] },
+        { action: ["edit-any", "read-any", "revoke-any"], inverted: true }
+      ]);
 
       expect(await sessionRulesOf(trx, member)).toEqual([
         { action: ["create", "create-with-inline-skills", "edit", "read", "revoke"] }
