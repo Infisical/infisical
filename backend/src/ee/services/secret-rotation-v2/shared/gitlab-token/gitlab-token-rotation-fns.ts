@@ -44,6 +44,11 @@ const isGitLabPermissionError = (error: unknown) =>
   (error.response?.status === HttpStatusCode.Forbidden ||
     (error.response?.status === HttpStatusCode.BadRequest && /permission/i.test(getGitLabErrorMessage(error))));
 
+const isGitLabTokenAlreadyRevokedError = (error: unknown) =>
+  error instanceof AxiosError &&
+  error.response?.status === HttpStatusCode.BadRequest &&
+  /token already revoked/i.test(getGitLabErrorMessage(error));
+
 const formatGitLabTokenError = (action: string, error: unknown, permissionHint: string) =>
   `${action}. GitLab responded: "${getGitLabErrorMessage(error)}".${isGitLabPermissionError(error) ? ` ${permissionHint}` : ""}`;
 
@@ -107,9 +112,10 @@ export const createGitLabToken = async ({
 
 /**
  * Rotates a token in place: GitLab revokes it and issues the replacement to the same user, so a group
- * access token keeps its bot user. Returns null when GitLab no longer has the token (revoked, expired or
- * deleted). Rotating a token that was already revoked also makes GitLab revoke every active token rotated
- * from it, including one someone rotated outside Infisical.
+ * access token keeps its bot user. Returns null when the token can't be rotated because GitLab no longer has
+ * it (expired or deleted) or has it as already revoked, so the caller creates a new token instead. Rotating a
+ * token that was already revoked also makes GitLab revoke every active token rotated from it, including one
+ * someone rotated outside Infisical.
  */
 export const rotateGitLabToken = async ({
   auth,
@@ -131,7 +137,7 @@ export const rotateGitLabToken = async ({
       method: "POST",
       path: `${tokensPath}/${encodeURIComponent(tokenId)}/rotate`,
       data: { expires_at: getGitLabTokenExpiresAt(rotationInterval) },
-      // a retried rotate whose first response was lost would find the token revoked and revoke its replacement
+      // a rotate is not idempotent: a retry whose first response was lost finds the token already revoked
       retry: false
     });
 
@@ -144,8 +150,10 @@ export const rotateGitLabToken = async ({
     if (error instanceof BadRequestError) throw error;
 
     if (
-      error instanceof AxiosError &&
-      (error.response?.status === HttpStatusCode.Unauthorized || error.response?.status === HttpStatusCode.NotFound)
+      (error instanceof AxiosError &&
+        (error.response?.status === HttpStatusCode.Unauthorized ||
+          error.response?.status === HttpStatusCode.NotFound)) ||
+      isGitLabTokenAlreadyRevokedError(error)
     ) {
       return null;
     }

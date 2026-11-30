@@ -311,6 +311,38 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
     expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
   });
 
+  it.each(["400 Bad request - token already revoked", "400 Bad request - Token already revoked"])(
+    "creates a new token when GitLab refuses to rotate the inactive one with '%s'",
+    async (message) => {
+      postMock
+        .mockRejectedValueOnce(axiosError(400, { message }))
+        .mockResolvedValueOnce({ data: { id: 101, token: "glpat-new" } });
+
+      const result = await buildFactory().rotateCredentials(
+        { tokenId: "77", token: "glpat-old", settings: TOKEN_SETTINGS },
+        callback,
+        { tokenId: "88", token: "glpat-active" }
+      );
+
+      expect(postMock.mock.calls.map(([url]) => url)).toEqual([`${TOKENS_URL}/77/rotate`, TOKENS_URL]);
+      expect(deleteMock).not.toHaveBeenCalled();
+      expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    }
+  );
+
+  it("does not create a token when GitLab rejects the rotate request as invalid", async () => {
+    postMock.mockRejectedValue(axiosError(400, { message: { expires_at: ["is invalid"] } }));
+
+    await expect(
+      buildFactory().rotateCredentials({ tokenId: "77", token: "glpat-old", settings: TOKEN_SETTINGS }, callback, {
+        tokenId: "88",
+        token: "glpat-active"
+      })
+    ).rejects.toThrow("Failed to rotate GitLab token '77' of group '34'. GitLab responded: \"expires_at is invalid\".");
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(callback).not.toHaveBeenCalled();
+  });
+
   it("replaces the token with a new one when the rotation's settings changed", async () => {
     await buildFactory().rotateCredentials(
       { tokenId: "77", token: "glpat-old", settings: { ...TOKEN_SETTINGS, scopes: ["api"] } },
