@@ -53,7 +53,7 @@ func TestOrderPollingJob(t *testing.T) {
 		fakenet.SetTXT(t, fixture.FakenetAdmin(t, tn), "_dnsauth."+name, placed.DCVRandomValue)
 
 		// Action
-		runJob(t, h, api.DigicertOrderPolling)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameDigicertOrderPolling)
 
 		// Assert
 		got := o.Settled(t, requestID)
@@ -72,7 +72,7 @@ func TestOrderPollingJob(t *testing.T) {
 		requestID, _ := o.order(t, pki.ServerCertificate("www."+id.Short()+".digicert.test"), api.GetCertificateRequest200JSONResponseBodyStatusPendingValidation)
 
 		// Action
-		runJob(t, h, api.DigicertOrderPolling)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameDigicertOrderPolling)
 
 		// Assert
 		got := o.Settled(t, requestID, api.GetCertificateRequest200JSONResponseBodyStatusPendingValidation)
@@ -95,7 +95,7 @@ func TestOrderPollingJob(t *testing.T) {
 		fakenet.SetTXT(t, fixture.FakenetAdmin(t, tn), "_dnsauth."+name, ordered.DomainToken)
 
 		// Action
-		runJob(t, h, api.GodaddyOrderPolling)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameGodaddyOrderPolling)
 
 		// Assert
 		got := o.Settled(t, requestID)
@@ -122,7 +122,7 @@ func TestDigiCertRevocationSyncJob(t *testing.T) {
 		dc.Seed(t, digicert.RevokeOrder(orderFor(t, dc, "www."+domain)))
 
 		// Action
-		runJob(t, h, api.DigicertRevocationSync)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameDigicertRevocationSync)
 
 		// Assert
 		require.Equal(t, "revoked", pki.ReadCertificate(t, o.Operator, revoked).JSON200.Certificate.Status)
