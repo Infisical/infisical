@@ -22,6 +22,7 @@ import {
 import type { TDashboardStats } from "@app/hooks/api/certificates/types";
 
 import { useV4Adapter } from "../../../data/adapters";
+import { formatAxisCount } from "./dashboard.utils";
 import { DonutCard } from "./DonutCard";
 
 const phases = [
@@ -167,7 +168,12 @@ const MandateDeadlines = ({
                 fill="var(--color-within)"
                 isAnimationActive={false}
               >
-                <LabelList dataKey="within" position="insideLeft" fill="var(--cipher-black)" />
+                <LabelList
+                  dataKey="within"
+                  position="insideLeft"
+                  fill="var(--cipher-black)"
+                  formatter={(value) => Number(value).toLocaleString()}
+                />
               </Bar>
               <Bar
                 dataKey="over"
@@ -223,6 +229,7 @@ const RenewalHistory = ({
             tickLine={false}
             axisLine={false}
             tick={axisTick}
+            tickFormatter={formatAxisCount}
           />
           <ChartTooltip
             content={
@@ -284,6 +291,7 @@ const ProjectedRenewals = ({
                 tickLine={false}
                 axisLine={false}
                 tick={axisTick}
+                tickFormatter={formatAxisCount}
               />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Bar
@@ -298,7 +306,12 @@ const ProjectedRenewals = ({
                     fill={index === 0 ? "var(--chart-1)" : "var(--color-renewals)"}
                   />
                 ))}
-                <LabelList dataKey="renewals" position="top" fill="var(--cipher-ink)" />
+                <LabelList
+                  dataKey="renewals"
+                  position="top"
+                  fill="var(--cipher-ink)"
+                  formatter={(value) => Number(value).toLocaleString()}
+                />
               </Bar>
             </BarChart>
           </ChartContainer>

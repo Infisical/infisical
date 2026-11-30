@@ -31,20 +31,20 @@ export const InventoryCard = ({ stats }: { stats: TDashboardStats }) => {
     >
       <Stack gap={16}>
         <Heading level={3} size="display">
-          {total}
+          {total.toLocaleString()}
         </Heading>
         <Progress
           label="Active"
-          valueLabel={`${active} (${formatShare(active, total)})`}
+          valueLabel={`${active.toLocaleString()} (${formatShare(active, total)})`}
           value={active}
           max={total}
         />
         <DataList
           variant="meta"
           items={[
-            [statusLink("Renewed", "renewed"), renewed],
-            [statusLink("Expired", "expired"), expired],
-            [statusLink("Revoked", "revoked"), revoked]
+            [statusLink("Renewed", "renewed"), renewed.toLocaleString()],
+            [statusLink("Expired", "expired"), expired.toLocaleString()],
+            [statusLink("Revoked", "revoked"), revoked.toLocaleString()]
           ]}
         />
       </Stack>

@@ -3,6 +3,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -46,6 +47,10 @@ export const useAgentVaultNav = (orgId: string, projectId: string | undefined) =
     ProjectPermissionSub.AuditLogs
   );
   const canManageSkills = canManageAgentVaultSkills(permission);
+  const canReadHooks = permission.can(
+    ProjectPermissionAgentVaultHookActions.Read,
+    ProjectPermissionSub.AgentVaultHooks
+  );
   const hidden = useMemo(
     () =>
       enabled
@@ -54,13 +59,14 @@ export const useAgentVaultNav = (orgId: string, projectId: string | undefined) =
               ["access", canReadAccess],
               ["audit", canReadAudit],
               ["skills", canManageSkills],
+              ["hooks", canReadHooks],
               ["session-logs", canReadSettings]
             ] as const
           )
             .filter(([, isAllowed]) => !isAllowed)
             .map(([itemId]) => itemId)
         : [],
-    [enabled, canReadAccess, canReadAudit, canManageSkills, canReadSettings]
+    [enabled, canReadAccess, canReadAudit, canManageSkills, canReadHooks, canReadSettings]
   );
   if (!enabled) return { hidden, badges: {} };
 

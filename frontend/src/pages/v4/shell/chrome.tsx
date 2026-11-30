@@ -6,7 +6,7 @@ import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import type { ShellMenuEntry, TopBarAccount } from "@infisical/cipher/ui/top-bar";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Github, LogOut, Mail, MessagesSquare, Users } from "lucide-react";
+import { BookOpen, Github, Info, LogOut, Mail, MessagesSquare, Users } from "lucide-react";
 
 import {
   OrgPermissionMemberActions,
@@ -18,10 +18,11 @@ import type { TAnnouncement } from "@app/hooks/api/announcement/types";
 
 import { accessLinks } from "../access/links";
 import { failed, toast } from "../access/toast";
+import { useAgentVaultIntroDismissed } from "../agent-vault/intro";
 import { copyText } from "../clipboard";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { useV4Session } from "../data/session/contract";
-import { useGo, v4Path } from "../links";
+import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { ServerAdminsDialog } from "./server-admins";
 
@@ -98,7 +99,7 @@ const useVersion = (): { label?: string; badge: ReactNode } => {
   };
 };
 
-export const useShellChrome = () => {
+export const useShellChrome = (agentVaultProjectId?: string) => {
   const { user, organization } = useV4Session();
   const orgId = organization.id;
   const inServerConsole = useRouterState({
@@ -112,6 +113,7 @@ export const useShellChrome = () => {
     orgId
   });
   const { theme, setTheme } = useV4ThemeChoice("profile-menu");
+  const [, setIntroDismissed] = useAgentVaultIntroDismissed();
   const go = useGo();
   const canInvite = Boolean(
     orgPermission?.permission.can(OrgPermissionMemberActions.Create, OrgPermissionSubjects.Member)
@@ -224,6 +226,18 @@ export const useShellChrome = () => {
         icon: Mail,
         href: supportEmailHref(orgId, currentOrg?.rootOrgId)
       },
+      ...(agentVaultProjectId
+        ? [
+            {
+              label: "About Agent Vault",
+              icon: Info,
+              onSelect: () => {
+                setIntroDismissed(false);
+                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/sessions`));
+              }
+            }
+          ]
+        : []),
       ...(isInfisicalCloud()
         ? []
         : [
