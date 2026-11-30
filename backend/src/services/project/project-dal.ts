@@ -7,14 +7,12 @@ import {
   ProjectType,
   ProjectUpgradeStatus,
   ProjectVersion,
-  SortDirection,
   TableName,
   TProjects,
   TProjectsUpdate
 } from "@app/db/schemas";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
-import { sanitizeSqlLikeString } from "@app/lib/fn";
 import {
   buildFindFilter,
   ormify,
@@ -31,34 +29,7 @@ import {
   hardDeleteSecretVersionsInBatches,
   projectFolderIdsSubquery
 } from "../secret-v2-bridge/secret-tree-hard-delete-fns";
-import { Filter, ProjectFilterType, SearchProjectSortBy } from "./project-types";
-
-type TDeletedByRow = {
-  deletedByUserId: string | null;
-  deletedByIdentityId: string | null;
-  deletedByUserEmail: string | null;
-  deletedByUserUsername: string | null;
-  deletedByUserFirstName: string | null;
-  deletedByUserLastName: string | null;
-  deletedByIdentityName: string | null;
-};
-
-const toDeletedBy = (row: TDeletedByRow) => {
-  if (row.deletedByUserId) {
-    return {
-      type: "user" as const,
-      id: row.deletedByUserId,
-      email: row.deletedByUserEmail,
-      username: row.deletedByUserUsername,
-      firstName: row.deletedByUserFirstName,
-      lastName: row.deletedByUserLastName
-    };
-  }
-  if (row.deletedByIdentityId) {
-    return { type: "identity" as const, id: row.deletedByIdentityId, name: row.deletedByIdentityName ?? "" };
-  }
-  return null;
-};
+import { Filter, ProjectFilterType } from "./project-types";
 
 export type TProjectDALFactory = ReturnType<typeof projectDALFactory>;
 
@@ -769,119 +740,6 @@ export const projectDALFactory = (db: TDbClient) => {
     };
   };
 
-  const searchProjects = async (dto: {
-    orgId: string;
-    actor: ActorType;
-    actorId: string;
-    type?: ProjectType;
-    limit?: number;
-    offset?: number;
-    name?: string;
-    sortBy?: SearchProjectSortBy;
-    sortDir?: SortDirection;
-    projectIds?: string[];
-  }) => {
-    const { limit = 20, offset = 0, sortBy = SearchProjectSortBy.NAME, sortDir = SortDirection.ASC } = dto;
-    const groupMembershipSubquery = db(TableName.Groups)
-      .leftJoin(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-      .where(`${TableName.UserGroupMembership}.userId`, dto.actorId)
-      .select(db.ref("id").withSchema(TableName.Groups));
-
-    const identityGroupMembershipSubquery = db
-      .replicaNode()(TableName.Groups)
-      .leftJoin(
-        TableName.IdentityGroupMembership,
-        `${TableName.IdentityGroupMembership}.groupId`,
-        `${TableName.Groups}.id`
-      )
-      .where(`${TableName.IdentityGroupMembership}.identityId`, dto.actorId)
-      .select(db.ref("id").withSchema(TableName.Groups));
-
-    const membershipSubQuery = db(TableName.Membership)
-      .where(`${TableName.Membership}.scope`, AccessScope.Project)
-      .where((qb) => {
-        if (dto.actor === ActorType.IDENTITY) {
-          void qb
-            .where(`${TableName.Membership}.actorIdentityId`, dto.actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, identityGroupMembershipSubquery);
-        } else {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, dto.actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, groupMembershipSubquery);
-        }
-      })
-      .select("scopeProjectId");
-
-    const directMembershipSubQuery = db(TableName.Membership)
-      .where(`${TableName.Membership}.scope`, AccessScope.Project)
-      .where(
-        dto.actor === ActorType.IDENTITY
-          ? `${TableName.Membership}.actorIdentityId`
-          : `${TableName.Membership}.actorUserId`,
-        dto.actorId
-      )
-      .select("scopeProjectId");
-
-    // Get the SQL strings for the subqueries
-    const membershipSQL = membershipSubQuery.toQuery();
-    const directMembershipSQL = directMembershipSubQuery.toQuery();
-
-    const query = db
-      .replicaNode()(TableName.Project)
-      .where(`${TableName.Project}.orgId`, dto.orgId)
-      .whereNull(`${TableName.Project}.deleteAfter`)
-      .select(selectAllTableCols(TableName.Project))
-      .select(db.raw("COUNT(*) OVER() AS count"))
-      .select<(TProjects & { isMember: boolean; isDirectMember: boolean; count: number })[]>(
-        db.raw(
-          `
-                  CASE
-                    WHEN ${TableName.Project}.id IN (?) THEN TRUE
-                    ELSE FALSE
-                  END as "isMember"
-                `,
-          [db.raw(membershipSQL)]
-        ),
-        db.raw(
-          `
-                  CASE
-                    WHEN ${TableName.Project}.id IN (?) THEN TRUE
-                    ELSE FALSE
-                  END as "isDirectMember"
-                `,
-          [db.raw(directMembershipSQL)]
-        )
-      )
-      .limit(limit)
-      .offset(offset);
-    const sortColumn = {
-      [SearchProjectSortBy.NAME]: `${TableName.Project}.name`,
-      [SearchProjectSortBy.DESCRIPTION]: `${TableName.Project}.description`,
-      [SearchProjectSortBy.CREATED_AT]: `${TableName.Project}.createdAt`
-    }[sortBy];
-
-    void query.orderBy(sortColumn, sortDir, "last");
-    if (sortBy !== SearchProjectSortBy.NAME) {
-      void query.orderBy(`${TableName.Project}.name`, SortDirection.ASC);
-    }
-    void query.orderBy(`${TableName.Project}.id`, SortDirection.ASC);
-
-    if (dto.type) {
-      void query.where(`${TableName.Project}.type`, dto.type);
-    }
-    if (dto.name) {
-      void query.whereILike(`${TableName.Project}.name`, `%${sanitizeSqlLikeString(dto.name)}%`);
-    }
-
-    if (dto.projectIds?.length) {
-      void query.whereIn(`${TableName.Project}.id`, dto.projectIds);
-    }
-
-    const docs = await query;
-
-    return { docs, totalCount: Number(docs?.[0]?.count ?? 0) };
-  };
-
   const findProjectByEnvId = async (envId: string, tx?: Knex) => {
     const project = await (tx || db.replicaNode())(TableName.Project)
       .leftJoin(TableName.Environment, function joinActiveEnvByProject() {
@@ -895,51 +753,6 @@ export const projectDALFactory = (db: TDbClient) => {
       .select(selectAllTableCols(TableName.Project))
       .first();
     return project;
-  };
-
-  const findProjectDeletedEnvironments = async (projectId: string, tx?: Knex) => {
-    try {
-      type DeletedEnvironmentRow = TDeletedByRow & {
-        id: string;
-        slug: string;
-        name: string;
-        deleteAfter: Date;
-        softDeletedAt: Date;
-      };
-
-      const rows = (await (tx || db.replicaNode())(TableName.Environment)
-        .leftJoin(TableName.Users, `${TableName.Environment}.deletedByUserId`, `${TableName.Users}.id`)
-        .leftJoin(TableName.Identity, `${TableName.Environment}.deletedByIdentityId`, `${TableName.Identity}.id`)
-        .where(`${TableName.Environment}.projectId`, projectId)
-        .whereNotNull(`${TableName.Environment}.deleteAfter`)
-        .whereNotNull(`${TableName.Environment}.softDeletedAt`)
-        .select(
-          `${TableName.Environment}.id`,
-          `${TableName.Environment}.slug`,
-          `${TableName.Environment}.name`,
-          `${TableName.Environment}.deleteAfter`,
-          `${TableName.Environment}.softDeletedAt`,
-          `${TableName.Environment}.deletedByUserId`,
-          `${TableName.Environment}.deletedByIdentityId`,
-          db.ref("email").withSchema(TableName.Users).as("deletedByUserEmail"),
-          db.ref("username").withSchema(TableName.Users).as("deletedByUserUsername"),
-          db.ref("firstName").withSchema(TableName.Users).as("deletedByUserFirstName"),
-          db.ref("lastName").withSchema(TableName.Users).as("deletedByUserLastName"),
-          db.ref("name").withSchema(TableName.Identity).as("deletedByIdentityName")
-        )
-        .orderBy(`${TableName.Environment}.position`, "asc")) as DeletedEnvironmentRow[];
-
-      return rows.map((row) => ({
-        id: row.id,
-        slug: row.slug,
-        name: row.name,
-        deleteAfter: row.deleteAfter,
-        softDeletedAt: row.softDeletedAt,
-        deletedBy: toDeletedBy(row)
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find project deleted environments" });
-    }
   };
 
   // Other live projects this project shares folders of live environments with. A deleted environment's grants
@@ -989,9 +802,7 @@ export const projectDALFactory = (db: TDbClient) => {
     findProjectBySlug,
     findProjectWithOrg,
     checkProjectUpgradeStatus,
-    searchProjects,
     findProjectByEnvId,
-    findProjectDeletedEnvironments,
     findProjectsSharedWith
   };
 };

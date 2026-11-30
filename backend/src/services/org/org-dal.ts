@@ -20,7 +20,7 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
-import { groupBy, sanitizeSqlLikeString, unique } from "@app/lib/fn";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
 import {
   buildFindFilter,
   ormify,
@@ -33,7 +33,7 @@ import {
 import { applyScimComparison, generateKnexQueryFromScim, TScimAttributeResolver } from "@app/lib/knex/scim";
 import { OrderByDirection } from "@app/lib/types";
 
-import { OrgAuthMethod, TOrgWithSubOrgs } from "./org-types";
+import { OrgAuthMethod } from "./org-types";
 
 export type TOrgDALFactory = ReturnType<typeof orgDALFactory>;
 
@@ -265,93 +265,6 @@ export const orgDALFactory = (db: TDbClient) => {
    * Returns all root orgs the actor can see (has membership, direct or via group),
    * each with its sub-organizations. Basic org fields and suborg id/name/slug only.
    */
-  const listOrganizationsWithSubOrgs = async (dto: { actorId: string }): Promise<TOrgWithSubOrgs[]> => {
-    try {
-      const conn = db.replicaNode();
-
-      // Query 1: Get root orgs the user has direct membership in (full org info)
-      const rootOrgs = (await conn(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", db.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, db.raw("?", [AccessScope.Organization]))
-            .andOn(`${TableName.Membership}.actorUserId`, db.raw("?", [dto.actorId]));
-        })
-        .whereNull(`${TableName.Organization}.rootOrgId`)
-        .leftJoin(TableName.SamlConfig, (qb) => {
-          qb.on(`${TableName.SamlConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.SamlConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .leftJoin(TableName.OidcConfig, (qb) => {
-          qb.on(`${TableName.OidcConfig}.orgId`, "=", `${TableName.Organization}.id`).andOn(
-            `${TableName.OidcConfig}.isActive`,
-            "=",
-            db.raw("true")
-          );
-        })
-        .select(
-          selectAllTableCols(TableName.Organization),
-          db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt"),
-          db.raw(`
-            CASE
-              WHEN ${TableName.SamlConfig}."orgId" IS NOT NULL THEN 'saml'
-              WHEN ${TableName.OidcConfig}."orgId" IS NOT NULL THEN 'oidc'
-              ELSE ''
-            END as "orgAuthMethod"
-        `)
-        )) as (TOrganizations & { orgAuthMethod: string; userJoinedAt: Date | null })[];
-
-      if (rootOrgs.length === 0) return [];
-
-      const rootOrgIds = rootOrgs.map((o) => o.id);
-
-      // Query 2: Get sub-orgs under those root orgs that the user can access (direct or via group)
-      const userGroupIdsSubquery = conn(TableName.Groups)
-        .join(TableName.UserGroupMembership, `${TableName.UserGroupMembership}.groupId`, `${TableName.Groups}.id`)
-        .where(`${TableName.UserGroupMembership}.userId`, dto.actorId)
-        .select(db.ref("id").withSchema(TableName.Groups));
-
-      const subOrgs = await conn(TableName.Organization)
-        .join(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.scopeOrgId`, "=", db.ref("id").withSchema(TableName.Organization))
-            .andOn(`${TableName.Membership}.scope`, db.raw("?", [AccessScope.Organization]));
-        })
-        .whereIn(`${TableName.Organization}.rootOrgId`, rootOrgIds)
-        .andWhere((qb) => {
-          void qb
-            .where(`${TableName.Membership}.actorUserId`, dto.actorId)
-            .orWhereIn(`${TableName.Membership}.actorGroupId`, userGroupIdsSubquery);
-        })
-        .select(
-          db.ref("id").withSchema(TableName.Organization),
-          db.ref("name").withSchema(TableName.Organization),
-          db.ref("slug").withSchema(TableName.Organization),
-          db.ref("rootOrgId").withSchema(TableName.Organization),
-          db.ref("createdAt").withSchema(TableName.Membership).as("userJoinedAt")
-        );
-
-      const uniqueSubOrgs = unique(subOrgs, (s) => s.id);
-      const subOrgsByRootId = groupBy(uniqueSubOrgs, (s) => s.rootOrgId as string);
-
-      return rootOrgs.map((org) => ({
-        ...org,
-        userJoinedAt: org.userJoinedAt ?? null,
-        subOrganizations: (subOrgsByRootId[org.id] ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          slug: s.slug,
-          userJoinedAt: s.userJoinedAt ?? null
-        }))
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "List organizations with sub orgs" });
-    }
-  };
-
   const findOrgById = async (orgId: string) => {
     try {
       const org = (await db
@@ -1460,7 +1373,6 @@ export const orgDALFactory = (db: TDbClient) => {
     countAllOrgMembers,
     countSecretManagerProjectMembers,
     listSubOrganizations,
-    listOrganizationsWithSubOrgs,
     findOrgById,
     findOrgBySlug,
     findAllOrgsByUserId,

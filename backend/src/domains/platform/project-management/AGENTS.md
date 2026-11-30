@@ -49,8 +49,17 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
   take the service from their mount site. `GET /api/v1/projects/:projectId/permissions` stays in the legacy role
   service for now.
-- **Routers:** `ce/router/` serves `/api/v1/organization-admin/projects*` and `GET /api/v1/projects/deleted`, with deps
-  typed in `router/types.ts` and audit events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
+- **Project reads (`projectReadsService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
+  `GET /accessible-with-sub-orgs`. Which projects an actor reaches comes from Access Control
+  (`membershipService.findReachableProjects`, direct or through a group, and `findOrgsWithActiveMembership` for
+  sub-orgs); the rows from Projects Core (`listProjectsByIds`, `findProjectRow`, `searchProjects`); environments and
+  deleted environments from Secrets (`secretsEnvironmentService`, a constructor dependency). Get checks access with
+  Projects Core's `getProjectAccess`, or Secrets' permission for a service token, whose access is its scopes. The
+  deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP `list-projects` tool reach it through
+  `server.services.projectReads`.
+- **Routers:** `ce/router/` serves `/api/v1/organization-admin/projects*`, `GET /api/v1/projects/deleted` and the
+  project reads (`project-read-router.ts`), with deps typed beside them and audit events mapped onto the catalog at
+  the mount site (`server/routes/v1/index.ts`).
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through

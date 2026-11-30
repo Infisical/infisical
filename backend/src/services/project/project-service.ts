@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import {
   AccessScope,
   OrgMembershipRole,
-  OrgMembershipStatus,
   ProjectMembershipRole,
   ProjectType,
   TableName,
@@ -28,13 +27,16 @@ import {
 } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
-  OrgPermissionMemberActions,
   OrgPermissionProjectActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import { projectProductPolicy, TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
+import {
+  projectProductPolicy,
+  TProjectLifecycleService,
+  TProjectReadsService
+} from "@app/domains/platform/project-management/ce/module";
 import {
   ProjectDeletion,
   TProjectsService,
@@ -71,7 +73,6 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getResourceLimits, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
@@ -99,7 +100,6 @@ import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
 import { TPkiCollectionDALFactory } from "../pki-collection/pki-collection-dal";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
-import { getPredefinedRoles } from "../project-role/project-role-fns";
 import { TRoleDALFactory } from "../role/role-dal";
 import { ROOT_FOLDER_NAME, TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretValueTrackingServiceFactory } from "../secret-value-tracking/secret-value-tracking-service";
@@ -113,14 +113,12 @@ import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
 import { TProjectQueueFactory } from "./project-queue";
 import {
-  ProjectFilterType,
   TCreateProjectDTO,
   TDeleteProjectDTO,
   TDeleteProjectWorkflowIntegration,
   TEnableSecretBlindIndexDTO,
   TGetActivityTrendDTO,
   TGetDashboardStatsDTO,
-  TGetProjectDTO,
   TGetProjectWorkflowIntegrationConfig,
   TListDeletedProjectsDTO,
   TListProjectAlertsDTO,
@@ -128,9 +126,7 @@ import {
   TListProjectCertificateTemplatesDTO,
   TListProjectCertsDTO,
   TListProjectPkiSubscribersDTO,
-  TListProjectsDTO,
   TProjectAccessRequestDTO,
-  TSearchProjectsDTO,
   TUpdateAuditLogsRetentionDTO,
   TUpdateProjectDTO,
   TUpdateProjectWorkflowIntegration,
@@ -147,6 +143,7 @@ type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
   projectLifecycleService: TProjectLifecycleService;
+  projectReadsService: Pick<TProjectReadsService, "getProject">;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -194,7 +191,7 @@ type TProjectServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
-  orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership" | "listOrganizationsWithSubOrgs">;
+  orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
   roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
   kmsKeyService: TKmsKeyService;
@@ -232,6 +229,7 @@ export const projectServiceFactory = ({
   projectDAL,
   projectsService,
   projectLifecycleService,
+  projectReadsService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -842,97 +840,6 @@ export const projectServiceFactory = ({
     }
   };
 
-  const getProjects = async ({ actor, includeRoles, type, limit, offset }: TListProjectsDTO) => {
-    const { projects: actorProjects, totalCount } = await projectDAL.findActorProjects({
-      actorType: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
-      actorId: actor.principal.id,
-      orgIds: [actor.org.id],
-      projectType: type,
-      limit,
-      offset
-    });
-    const workspaces = actorProjects.map((workspace) => ({
-      ...workspace,
-      deletedEnvironments: [] as {
-        id: string;
-        name: string;
-        slug: string;
-        deleteAfter: Date;
-        softDeletedAt: Date;
-        deletedBy:
-          | {
-              type: "user";
-              id: string;
-              email: string | null;
-              username: string | null;
-              firstName: string | null;
-              lastName: string | null;
-            }
-          | { type: "identity"; id: string; name: string }
-          | null;
-      }[]
-    }));
-
-    if (includeRoles) {
-      const permission = await orgPermissionService.getOrgPermission({ actor });
-
-      // `includeRoles` is specifically used by organization admins when inviting new users to the organizations to avoid looping redundant api calls.
-      permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
-      const customRoles = await roleDAL.find({
-        $in: {
-          projectId: workspaces.map((workspace) => workspace.id)
-        }
-      });
-
-      const workspaceMappedToRoles = groupBy(customRoles, (role) => role.projectId as string);
-
-      const workspacesWithRoles = await Promise.all(
-        workspaces.map(async (workspace) => {
-          return {
-            ...workspace,
-            roles: [
-              ...(workspaceMappedToRoles[workspace.id] || []),
-              ...getPredefinedRoles({ projectId: workspace.id, projectType: workspace.type as ProjectType })
-            ]
-          };
-        })
-      );
-
-      return { projects: workspacesWithRoles, totalCount };
-    }
-
-    return { projects: workspaces, totalCount };
-  };
-
-  const getAccessibleProjectsWithSubOrgs = async ({ actorId, actorOrgId }: { actorId: string; actorOrgId: string }) => {
-    const organizations = await orgDAL.listOrganizationsWithSubOrgs({ actorId });
-    const currentOrganization = organizations.find((organization) => organization.id === actorOrgId);
-    const organizationIds = [actorOrgId];
-    for (const organization of currentOrganization?.subOrganizations ?? []) {
-      // eslint-disable-next-line no-await-in-loop -- Keep membership reads bounded to one database connection.
-      const membership = await orgDAL.findEffectiveOrgMembership({
-        actorType: ActorType.USER,
-        actorId,
-        orgId: organization.id,
-        status: OrgMembershipStatus.Accepted
-      });
-      if (membership?.isActive) organizationIds.push(organization.id);
-    }
-
-    const projects = await projectDAL.findUserProjects(actorId, organizationIds);
-    return projects.map(({ id, orgId, name, slug, type }) => ({ id, orgId, name, slug, type }));
-  };
-
-  const getAProject = async ({ filter, actor }: TGetProjectDTO) => {
-    const project = await projectDAL.findProjectByFilter(filter);
-
-    await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId: project.id });
-
-    const deletedEnvironments = await projectDAL.findProjectDeletedEnvironments(project.id);
-
-    return { ...project, deletedEnvironments };
-  };
-
   const updateProject = async ({ actor, update, filter }: TUpdateProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const appCfg = getConfig();
@@ -1074,14 +981,7 @@ export const projectServiceFactory = ({
   } & TActorInput) => {
     if (projectId) return projectId;
     if (!projectSlug) throw new BadRequestError({ message: "You must provide projectSlug or workspaceId" });
-    const project = await getAProject({
-      filter: {
-        type: ProjectFilterType.SLUG,
-        orgId: actor.org.id,
-        slug: projectSlug
-      },
-      actor
-    });
+    const project = await projectReadsService.getProject({ filter: { orgId: actor.org.id, slug: projectSlug }, actor });
 
     if (!project) throw new NotFoundError({ message: `No project found with slug ${projectSlug}` });
     return project.id;
@@ -1755,33 +1655,6 @@ export const projectServiceFactory = ({
     });
   };
 
-  const searchProjects = async ({
-    name,
-    offset,
-    actor,
-    limit,
-    type,
-    orderBy,
-    orderDirection,
-    projectIds
-  }: TSearchProjectsDTO) => {
-    // check user belong to org
-    await orgPermissionService.getOrgPermission({ actor });
-
-    return projectDAL.searchProjects({
-      limit,
-      offset,
-      name,
-      type,
-      projectIds,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
-      sortBy: orderBy,
-      sortDir: orderDirection
-    });
-  };
-
   const requestProjectAccess = async ({ actor, comment, projectId }: TProjectAccessRequestDTO) => {
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
@@ -1930,11 +1803,8 @@ export const projectServiceFactory = ({
     restoreProject,
     permanentlyDeleteProject,
     getProjectNamesByIds,
-    getProjects,
-    getAccessibleProjectsWithSubOrgs,
     updateProject,
     getProjectUpgradeStatus,
-    getAProject,
     upgradeProject,
     listProjectCas,
     listProjectCertificates,
@@ -1952,7 +1822,6 @@ export const projectServiceFactory = ({
     deleteProjectWorkflowIntegration,
     requestProjectAccess,
     getMyPendingProjectAccessRequests,
-    searchProjects,
     extractProjectIdFromSlug,
     enableSecretBlindIndex,
     getSecretBlindIndexMigrationStatus

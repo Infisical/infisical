@@ -6,6 +6,8 @@ import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fak
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 import { TProjectRoles } from "@app/domains/platform/projects/ce/module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
+import { buildSecretsEnvironmentService } from "@app/domains/secrets-manager/secrets/ce/testing/build-environment-service";
+import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
 import { ProjectManagementModule } from "../module";
 
@@ -29,7 +31,10 @@ export const buildProjectManagementModule = (
     membershipService: accessControl.membershipService,
     roleService: accessControl.roleService,
     eventEmitterService,
-    licenseService: new FakeLicenseService()
+    licenseService: new FakeLicenseService(),
+    orgDetailsService: organizations.orgDetailsService,
+    secretsEnvironmentService: buildSecretsEnvironmentService(db),
+    secretsPermissionService: new FakeSecretsPermissionService()
   });
   return { projects, projectManagement };
 };
