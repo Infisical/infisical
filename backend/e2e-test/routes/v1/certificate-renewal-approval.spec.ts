@@ -591,7 +591,9 @@ describe("Certificate renewal approval", async () => {
           done: (notices) => notices.length > 0
         });
         expect(requesterNotice?.title, "the requester hears the renewal failed").toBe("Certificate Renewal Failed");
-        expect(requesterNotice?.body, "the notice gives the reason").toContain("Certificate Authority is disabled");
+        expect(requesterNotice?.body, "the notice gives the reason").toContain(
+          "The issuing certificate authority is disabled. Enable it before renewing"
+        );
         expect(
           await failureNotices(ctx.approverToken, approvalRequest.id),
           "the approver still in the Application hears"
