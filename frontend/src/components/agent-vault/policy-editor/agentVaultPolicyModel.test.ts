@@ -8,7 +8,6 @@ import { TProjectPermission } from "@app/hooks/api/roles/types";
 import { SUBJECTS_WITHOUT_DENY } from "./agentVaultPermissionCatalog";
 import {
   addResourceItems,
-  AGENT_VAULT_ROLE_TEMPLATES,
   canonicalRulesKey,
   clearPermissionRow,
   createEmptyAgentVaultPolicy,
@@ -576,10 +575,6 @@ describe("round trips", () => {
       project: { allow: ["edit"], deny: [] }
     });
   });
-
-  it.each(AGENT_VAULT_ROLE_TEMPLATES)("reads back the $name template", (template) => {
-    expectRoundTrip(template.policy);
-  });
 });
 
 describe("built-in roles", () => {
@@ -1137,15 +1132,16 @@ describe("editing", () => {
   const sessions = { rowKey: "sessions" } as const;
 
   it("ticks read with any action, and whatever else the action needs", () => {
-    expect(setActionAllowed(empty(), sessions, "edit-any", true).sessions.allow).toEqual([
+    expect(setActionAllowed(empty(), sessions, "edit", true).sessions.allow).toEqual([
       "read",
-      "edit",
+      "edit"
+    ]);
+    // Everyone else's sessions are a reach of their own, so their actions need only their own View.
+    expect(setActionAllowed(empty(), sessions, "edit-any", true).sessions.allow).toEqual([
       "read-any",
       "edit-any"
     ]);
     expect(setActionAllowed(empty(), sessions, "revoke-any", true).sessions.allow).toEqual([
-      "read",
-      "revoke",
       "read-any",
       "revoke-any"
     ]);
@@ -1169,11 +1165,14 @@ describe("editing", () => {
   });
 
   it("locks an action while something that needs it is ticked", () => {
-    const policy = setActionAllowed(empty(), sessions, "edit-any", true);
-
-    expect(getActionState(policy, sessions, "read").allowLock).toBe(
-      "Needed by Edit Own, View Everyone's, Edit Everyone's"
+    const policy = setActionAllowed(
+      setActionAllowed(empty(), sessions, "edit", true),
+      sessions,
+      "edit-any",
+      true
     );
+
+    expect(getActionState(policy, sessions, "read").allowLock).toBe("Needed by Edit Own");
     expect(getActionState(policy, sessions, "read-any").allowLock).toBe(
       "Needed by Edit Everyone's"
     );
@@ -1195,7 +1194,11 @@ describe("editing", () => {
       "edit",
       "revoke"
     ]);
-    expect(setActionAllowed(policy, sessions, "read", false).sessions.allow).toEqual([]);
+    expect(setActionAllowed(policy, sessions, "read", false).sessions.allow).toEqual([
+      "read-any",
+      "edit-any",
+      "revoke-any"
+    ]);
   });
 
   it("ties inline services to starting sessions, across the two rows", () => {
@@ -1220,8 +1223,8 @@ describe("editing", () => {
     );
 
     expect(policy.sessions).toEqual({
-      allow: [],
-      deny: ["read", "create", "edit", "revoke", "read-any", "edit-any", "revoke-any"]
+      allow: ["read-any", "edit-any", "revoke-any"],
+      deny: ["read", "create", "edit", "revoke"]
     });
     expect(policy.inlineServices).toEqual({ allow: [], deny: ["create-with-inline-services"] });
 
@@ -1232,12 +1235,10 @@ describe("editing", () => {
       true
     );
     expect(partial.sessions).toEqual({
-      allow: ["read", "create", "edit", "read-any", "edit-any"],
-      deny: ["revoke", "revoke-any"]
+      allow: ["read", "create", "edit", "read-any", "edit-any", "revoke-any"],
+      deny: ["revoke"]
     });
-    expect(setActionDenied(partial, sessions, "revoke", false).sessions.deny).toEqual([
-      "revoke-any"
-    ]);
+    expect(setActionDenied(partial, sessions, "revoke", false).sessions.deny).toEqual([]);
   });
 
   it("allowing an action lifts the deny on it and on what it needs", () => {
@@ -1245,7 +1246,7 @@ describe("editing", () => {
     const policy = setActionAllowed(denied, sessions, "create", true);
 
     expect(policy.sessions.allow).toEqual(["read", "create"]);
-    expect(policy.sessions.deny).toEqual(["edit", "revoke", "read-any", "edit-any", "revoke-any"]);
+    expect(policy.sessions.deny).toEqual(["edit", "revoke"]);
   });
 
   it("sets a named level to exactly its actions and clears denies", () => {
@@ -1369,6 +1370,16 @@ describe("warnings", () => {
     ]);
   });
 
+  it("asks nothing of a role that reaches only other people's sessions, or only delegations", () => {
+    const { policy } = rulesToPolicy([
+      { subject: SESSIONS, action: ["read", "revoke"], conditions: OTHERS_SESSIONS },
+      { subject: SESSIONS, action: ["manage-delegations"] }
+    ]);
+
+    expect(getRowWarnings(policy, "sessions")).toEqual([]);
+    expect(getRowWarnings(policy, "delegations")).toEqual([]);
+  });
+
   it("names what else stored rules are missing, in the row that misses it", () => {
     const { policy } = rulesToPolicy([
       { subject: SESSIONS, action: ["read"], conditions: OWN_SESSIONS },
@@ -1381,9 +1392,7 @@ describe("warnings", () => {
     ]);
 
     expect(getRowWarnings(policy, "sessions").map(({ message }) => message)).toEqual([
-      "Edit Everyone's needs Edit Own.",
-      "Edit Everyone's and Revoke Everyone's need View Everyone's.",
-      "Revoke Everyone's needs Revoke Own."
+      "Edit Everyone's and Revoke Everyone's need View Everyone's."
     ]);
     expect(getRowWarnings(policy, "inlineServices").map(({ message }) => message)).toEqual([
       "Start With Inline Services needs Start in Sessions."
@@ -1427,9 +1436,6 @@ describe("warnings", () => {
     );
 
     PERMISSION_ROWS.forEach((row) => expect(getRowWarnings(policy, row.key)).toEqual([]));
-    AGENT_VAULT_ROLE_TEMPLATES.forEach((template) =>
-      PERMISSION_ROWS.forEach((row) => expect(getRowWarnings(template.policy, row.key)).toEqual([]))
-    );
   });
 
   it("flags the rows that reach past their holder", () => {
@@ -1602,57 +1608,6 @@ describe("summaries", () => {
 
     expect(getPolicyWarning(startOnly, "role")).toBeUndefined();
     expect(getRowWarnings(startOnly, "sessions")).toHaveLength(1);
-  });
-});
-
-describe("templates", () => {
-  const template = (id: string) =>
-    AGENT_VAULT_ROLE_TEMPLATES.find((candidate) => candidate.id === id)?.policy ?? empty();
-  it("carry the basics explicitly", () => {
-    AGENT_VAULT_ROLE_TEMPLATES.forEach(({ policy }) => {
-      expect(policy.sessions.allow).toEqual(
-        expect.arrayContaining(["read", "create", "edit", "revoke"])
-      );
-      expect(policy.inlineSkills.allow).toEqual(["create-with-inline-skills"]);
-      expect(policy.proxies.allow).toContain("read");
-    });
-  });
-
-  it("grant what their names say", () => {
-    const ownSessions: TProjectPermission[] = [
-      { subject: SESSIONS, action: ["create", "create-with-inline-skills"] },
-      { subject: SESSIONS, action: ["read", "edit", "revoke"], conditions: OWN_SESSIONS }
-    ];
-    expect(policyToRules(template("service-user"))).toEqual([
-      ...ownSessions,
-      { subject: PROXIES, action: ["read"] },
-      { subject: HOOKS, action: ["read"] }
-    ]);
-    expect(policyToRules(template("builder"))).toEqual([
-      { subject: SERVICES, action: ["read", "use", "edit", "create"] },
-      { subject: BUNDLES, action: ["read", "use", "edit", "create"] },
-      ...ownSessions,
-      { subject: PROXIES, action: ["read"] },
-      { subject: HOOKS, action: ["read"] }
-    ]);
-    expect(policyToRules(template("auditor"))).toEqual([
-      { subject: SESSIONS, action: ["create", "create-with-inline-skills", "read"] },
-      { subject: SESSIONS, action: ["edit", "revoke"], conditions: OWN_SESSIONS },
-      { subject: PROXIES, action: ["read"] },
-      { subject: HOOKS, action: ["read"] },
-      { subject: "member", action: ["read"] },
-      { subject: "groups", action: ["read"] },
-      { subject: "identity", action: ["read"] },
-      { subject: "settings", action: ["read"] },
-      { subject: "audit-logs", action: ["read"] }
-    ]);
-    expect(getRowLevel(template("proxy-operator"), "proxies")).toBe("manage");
-  });
-
-  it("start a Service User with what the Member role the role migration makes grants", () => {
-    expect(canonicalRulesKey(policyToRules(template("service-user")))).toBe(
-      canonicalRulesKey(MEMBER_RULES)
-    );
   });
 });
 

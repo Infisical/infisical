@@ -133,12 +133,16 @@ export const SUBJECT_RULES: Partial<Record<ProjectPermissionSub, TSubjectRules>>
   [Sub.AgentVaultSkills]: { readAction: ResourceAction.Read, idField: "skillId" },
   [Sub.AgentVaultSessions]: {
     readAction: SessionAction.Read,
+    // Everyone else's sessions are a separate reach from the caller's own (an `actorId` condition), so they need only
+    // their own View. Starting and acting on one's own sessions need View Own: a session works only while its owner can
+    // view it.
     requires: {
-      [SessionEveryone.Read]: [SessionAction.Read],
-      [SessionEveryone.Edit]: [SessionAction.Edit, SessionEveryone.Read],
-      [SessionEveryone.Revoke]: [SessionAction.Revoke, SessionEveryone.Read],
+      [SessionEveryone.Read]: [],
+      [SessionEveryone.Edit]: [SessionEveryone.Read],
+      [SessionEveryone.Revoke]: [SessionEveryone.Read],
       [SessionAction.CreateWithInlineServices]: [SessionAction.Create],
-      [SessionAction.CreateWithInlineSkills]: [SessionAction.Create]
+      [SessionAction.CreateWithInlineSkills]: [SessionAction.Create],
+      [SessionAction.ManageDelegations]: []
     }
   },
   [Sub.AgentVaultVariables]: { readAction: VariableAction.Read },

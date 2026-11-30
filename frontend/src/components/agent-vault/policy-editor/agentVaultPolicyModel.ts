@@ -79,13 +79,12 @@ const isSubset = (a: string[], b: string[]) => a.every((value) => b.includes(val
 const without = (values: string[], removed: string[]) =>
   values.filter((value) => !removed.includes(value));
 
+// An action listed in its subject's `requires` needs exactly those; any other needs the subject's read action.
 const directPrerequisites = (subject: ProjectPermissionSub, action: string) => {
   const rules = SUBJECT_RULES[subject];
+  if (rules?.requires && action in rules.requires) return rules.requires[action];
   const { readAction } = rules ?? {};
-  return unique([
-    ...(rules?.requires?.[action] ?? []),
-    ...(readAction && readAction !== action ? [readAction] : [])
-  ]);
+  return readAction && readAction !== action ? [readAction] : [];
 };
 
 const allPrerequisites = (subject: ProjectPermissionSub, action: string): string[] => {
@@ -1388,66 +1387,6 @@ export const getPolicyWarning = (policy: TAgentVaultPolicy, kind: TPolicyKind) =
     : undefined;
 };
 
-export type TAgentVaultRoleTemplate = {
-  id: string;
-  name: string;
-  description: string;
-  policy: TAgentVaultPolicy;
-};
-
-const withLevels = (levels: Partial<Record<TPermissionRowKey, string>>) =>
-  (Object.entries(levels) as [TPermissionRowKey, string][]).reduce(
-    (policy, [rowKey, level]) => setRowLevel(policy, rowKey, level),
-    createEmptyAgentVaultPolicy()
-  );
-
-// What a role that starts sessions needs: its own sessions, with skills sent along, and viewing proxies and hooks.
-const SESSION_USER_LEVELS: Partial<Record<TPermissionRowKey, string>> = {
-  sessions: "own",
-  inlineSkills: "yes",
-  proxies: "view",
-  hooks: "view"
-};
-
-const BASICS = "Their own sessions, and viewing proxies and hooks";
-
-export const AGENT_VAULT_ROLE_TEMPLATES: TAgentVaultRoleTemplate[] = [
-  {
-    id: "service-user",
-    name: "Service User",
-    description: `${BASICS}. Pick the access bundles, services and skills they use on the next page.`,
-    policy: withLevels(SESSION_USER_LEVELS)
-  },
-  {
-    id: "builder",
-    name: "Builder",
-    description: `${BASICS}, plus creating access bundles and services, and using and editing every one of them.`,
-    policy: (["accessBundles", "services"] as const).reduce(
-      (policy, rowKey) => setActionAllowed(policy, { rowKey }, ResourceAction.Create, true),
-      withLevels({ ...SESSION_USER_LEVELS, accessBundles: "edit", services: "edit" })
-    )
-  },
-  {
-    id: "auditor",
-    name: "Auditor",
-    description: `${BASICS}, plus seeing everyone's sessions, members, audit logs and session log settings.`,
-    policy: withLevels({
-      ...SESSION_USER_LEVELS,
-      sessions: "see-all",
-      members: "view",
-      sessionLogSettings: "view",
-      auditLogs: "view"
-    })
-  },
-  {
-    id: "proxy-operator",
-    name: "Proxy Operator",
-    description: `${BASICS}, plus creating, editing and deleting proxies, and issuing and revoking their tokens.`,
-    policy: withLevels({ ...SESSION_USER_LEVELS, proxies: "manage" })
-  }
-];
-
-/** Every action the editor shows, allowed everywhere: what the built-in Admin role can do. */
 // The actions the built-in admin role holds that the editor hides, so a copy of admin keeps them.
 const ADMIN_HIDDEN_RULES: NonNullable<TAgentVaultPolicy["hidden"]> = [
   {
@@ -1464,6 +1403,7 @@ const ADMIN_HIDDEN_RULES: NonNullable<TAgentVaultPolicy["hidden"]> = [
   }
 ];
 
+/** Every action the editor shows, allowed everywhere: what the built-in Admin role can do. */
 export const createFullAgentVaultPolicy = (): TAgentVaultPolicy => ({
   ...PERMISSION_ROWS.reduce((policy, row) => {
     const top = row.levels[row.levels.length - 1];
