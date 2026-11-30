@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole, ProjectMembershipRole, ResourceMembershipRole, TableName } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import {
   ApprovalPolicyType,
   ApprovalRequestStatus,
   ApproverType,
   CertRequestPolicyOperation
 } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateRequestStatus } from "@app/services/certificate-common/certificate-constants";
 import { CertStatus } from "@app/services/certificate/certificate-types";

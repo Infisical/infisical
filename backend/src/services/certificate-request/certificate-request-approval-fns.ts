@@ -1,5 +1,6 @@
 import { Knex } from "knex";
 
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 
@@ -8,7 +9,6 @@ import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-poli
 import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
 import { parseCertRequestPolicyOperation } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestPolicy, TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
-import { ActorType } from "../auth/auth-type";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 

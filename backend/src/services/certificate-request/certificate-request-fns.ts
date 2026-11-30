@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TCertificateRequests } from "@app/db/schemas";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -14,7 +15,6 @@ import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-
 import { getApprovalRequestAuditLabel } from "../approval-policy/approval-request-fns";
 import { getRenewedCertificateId } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
-import { ActorType } from "../auth/auth-type";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { caUsesExternalIssuanceQueue } from "../certificate-authority/certificate-authority-maps";

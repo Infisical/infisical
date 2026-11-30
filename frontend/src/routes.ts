@@ -426,6 +426,14 @@ const organizationRoutes = route("/organizations/$orgId", [
       "organization/ProductSettingsPage/SecretsManagement/project-templates/route.tsx"
     )
   ]),
+  route(
+    "/projects/cert-manager/product-settings",
+    "organization/ProductSettingsPage/CertManager/route.tsx"
+  ),
+  route(
+    "/projects/secret-scanning/product-settings",
+    "organization/ProductSettingsPage/SecretScanning/route.tsx"
+  ),
   route("/projects/product-settings/$type", [
     index("organization/ProductSettingsPage/ProjectTemplates/route.tsx"),
     route(
@@ -473,6 +481,7 @@ export const routes = rootRoute("root.tsx", [
   route("/secret-request/secret/$secretRequestId", "public/ViewSecretRequestByIDPage/route.tsx"),
   route("/share-secret", "public/ShareSecretPage/legacy-route.tsx"),
   route("/cli-redirect", "auth/CliRedirectPage/route.tsx"),
+  route("/account-blocked", "auth/AccountBlockedPage/route.tsx"),
   middleware("restrict-login-signup.tsx", [
     route("/admin/signup", "admin/SignUpPage/route.tsx"),
     route("/login", [

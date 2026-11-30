@@ -1,36 +1,37 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import {
-  ActionProjectType,
-  OrganizationActionScope,
   ProjectMembershipRole,
   RESOURCE_SCOPE,
   ResourceType,
   TApprovalPolicies,
   TApprovalRequests
 } from "@app/db/schemas";
+import {
+  ApplicationApprovalPolicyPermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionApprovalRequestActions,
   ProjectPermissionApprovalRequestGrantActions,
   ProjectPermissionCodeSigningActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import {
-  ResourcePermissionApprovalPolicyActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
+import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
@@ -64,6 +65,7 @@ import {
   PolicyBypasser,
   TApprovalAccessStatus,
   TApprovalActor,
+  TApprovalActorContext,
   TApprovalPolicy,
   TApprovalPolicyInputs,
   TApprovalRequest,
@@ -109,10 +111,9 @@ type TApprovalPolicyServiceFactoryDep = {
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: TKmsDataKeyService;
   notificationService: TNotificationServiceFactory;
-  permissionService: Pick<
-    TPermissionServiceFactory,
-    "getProjectPermission" | "getOrgPermission" | "getResourcePermission"
-  >;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
   licenseService: TLicenseService;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectMembershipsByUserIds">;
   membershipDAL: Pick<TMembershipDALFactory, "find">;
@@ -143,6 +144,14 @@ export const isApprovalRequestExpired = (
   now: Date = new Date()
 ): boolean => Boolean(request.expiresAt && new Date(request.expiresAt) < now);
 
+export const toApprovalActorContext = (actor: TActorContext): TApprovalActorContext => ({
+  ...actor,
+  id: actor.principal.id,
+  type: actor.principal.type,
+  authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
+  orgId: actor.org.id
+});
+
 export const approvalPolicyServiceFactory = ({
   approvalPolicyDAL,
   approvalPolicyStepsDAL,
@@ -157,7 +166,9 @@ export const approvalPolicyServiceFactory = ({
   slackIntegrationDAL,
   kmsDataKeyService,
   notificationService,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
+  applicationPermissionService,
   licenseService,
   projectMembershipDAL,
   membershipDAL,
@@ -455,8 +466,8 @@ export const approvalPolicyServiceFactory = ({
     projectId: string,
     scopeType: string | null | undefined,
     scopeId: string | null | undefined,
-    actor: TApprovalActor,
-    resourceAction: ResourcePermissionApprovalPolicyActions,
+    actor: TApprovalActorContext,
+    resourceAction: ApplicationApprovalPolicyPermissionActions,
     policyType: ApprovalPolicyType
   ) => {
     const assertDomainCanManage = resources[policyType]?.assertCanManagePolicy;
@@ -466,29 +477,18 @@ export const approvalPolicyServiceFactory = ({
     }
 
     if (scopeType === ApprovalPolicyScope.PkiApplication && scopeId) {
-      const { permission } = await permissionService.getResourcePermission({
-        actor: actor.type,
-        actorId: actor.id,
+      const permission = await applicationPermissionService.getApplicationPermission({
+        actor,
         projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: scopeId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId
+        applicationId: scopeId
       });
-      ForbiddenError.from(permission).throwUnlessCan(resourceAction, ResourcePermissionSub.ApprovalPolicies);
+      permission.assert({ action: resourceAction, subject: ApplicationPermissionSub.ApprovalPolicies });
       return;
     }
 
-    const { hasRole } = await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorAuthMethod: actor.authMethod,
-      actorId: actor.id,
-      actorOrgId: actor.orgId,
-      projectId,
-      actionProjectType: ActionProjectType.Any
-    });
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    if (!hasRole(ProjectMembershipRole.Admin)) {
+    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
     }
   };
@@ -730,7 +730,7 @@ export const approvalPolicyServiceFactory = ({
       bypassers,
       autoApproval
     }: TCreatePolicyDTO,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const resolved = await $resolveScope(scope, inputScopeId, policyType);
     const { projectId, scopeType: dbScopeType, scopeId: dbScopeId } = resolved;
@@ -747,7 +747,7 @@ export const approvalPolicyServiceFactory = ({
       dbScopeType,
       dbScopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Create,
+      ApplicationApprovalPolicyPermissionActions.Create,
       policyType
     );
 
@@ -894,7 +894,7 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     scope: ApprovalPolicyScope,
     inputScopeId: string,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const {
       projectId,
@@ -907,7 +907,7 @@ export const approvalPolicyServiceFactory = ({
       dbScopeType,
       dbScopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Read,
+      ApplicationApprovalPolicyPermissionActions.Read,
       policyType
     );
 
@@ -919,7 +919,7 @@ export const approvalPolicyServiceFactory = ({
     return { policies: await $withAutoApproval(policies), projectId };
   };
 
-  const getById = async (policyId: string, actor: TApprovalActor, policyType: ApprovalPolicyType) => {
+  const getById = async (policyId: string, actor: TApprovalActorContext, policyType: ApprovalPolicyType) => {
     const policy = await approvalPolicyDAL.findById(policyId);
     if (!policy) {
       throw new ForbiddenRequestError({ message: "Policy not found" });
@@ -930,7 +930,7 @@ export const approvalPolicyServiceFactory = ({
       policy.scopeType ?? null,
       policy.scopeId ?? null,
       actor,
-      ResourcePermissionApprovalPolicyActions.Read,
+      ApplicationApprovalPolicyPermissionActions.Read,
       policy.type as ApprovalPolicyType
     );
 
@@ -958,7 +958,7 @@ export const approvalPolicyServiceFactory = ({
       bypassers,
       autoApproval
     }: TUpdatePolicyDTO,
-    actor: TApprovalActor,
+    actor: TApprovalActorContext,
     policyType: ApprovalPolicyType
   ) => {
     const policy = await approvalPolicyDAL.findById(policyId);
@@ -974,7 +974,7 @@ export const approvalPolicyServiceFactory = ({
       policyScopeType,
       policyScopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Edit,
+      ApplicationApprovalPolicyPermissionActions.Edit,
       policy.type as ApprovalPolicyType
     );
 
@@ -1116,7 +1116,7 @@ export const approvalPolicyServiceFactory = ({
     };
   };
 
-  const deleteById = async (policyId: string, actor: TApprovalActor, policyType: ApprovalPolicyType) => {
+  const deleteById = async (policyId: string, actor: TApprovalActorContext, policyType: ApprovalPolicyType) => {
     const policy = await approvalPolicyDAL.findById(policyId);
     if (!policy) {
       throw new ForbiddenRequestError({ message: "Policy not found" });
@@ -1127,7 +1127,7 @@ export const approvalPolicyServiceFactory = ({
       policy.scopeType ?? null,
       policy.scopeId ?? null,
       actor,
-      ResourcePermissionApprovalPolicyActions.Delete,
+      ApplicationApprovalPolicyPermissionActions.Delete,
       policy.type as ApprovalPolicyType
     );
 
@@ -1363,7 +1363,7 @@ export const approvalPolicyServiceFactory = ({
       requesterEmail: string;
       machineIdentityId?: string;
     },
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const { projectId } = await $resolveScope(scope, inputScopeId, policyType);
 
@@ -1371,25 +1371,18 @@ export const approvalPolicyServiceFactory = ({
 
     // A type with its own authorization model owns this outright; its gate runs once the policy matched
     if (!assertDomainCanCreateRequest) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
-        projectId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
       if (policyType === ApprovalPolicyType.CertCodeSigning) {
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionCodeSigningActions.Sign,
-          ProjectPermissionSub.CodeSigners
-        );
+        permission.assert({
+          action: ProjectPermissionCodeSigningActions.Sign,
+          subject: ProjectPermissionSub.CodeSigners
+        });
       } else {
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionApprovalRequestActions.Create,
-          ProjectPermissionSub.ApprovalRequests
-        );
+        permission.assert({
+          action: ProjectPermissionApprovalRequestActions.Create,
+          subject: ProjectPermissionSub.ApprovalRequests
+        });
       }
     }
 
@@ -1542,15 +1535,8 @@ export const approvalPolicyServiceFactory = ({
     return { request: decorated };
   };
 
-  const $assertOrgMember = (organizationId: string, actor: TApprovalActor) =>
-    permissionService.getOrgPermission({
-      actor: actor.type,
-      actorId: actor.id,
-      orgId: organizationId,
-      actorOrgId: actor.orgId,
-      scope: OrganizationActionScope.Any,
-      actorAuthMethod: actor.authMethod
-    });
+  const $assertOrgMember = (organizationId: string, actor: TApprovalActorContext) =>
+    orgPermissionService.getOrgPermission({ actor, orgId: organizationId });
 
   // Reads through the caller's transaction, which holds the lock that keeps a replacement request from racing this one.
   // Without a transaction, pass the primary: the flag on a listed or fetched request must agree with what revoking does.
@@ -1586,7 +1572,7 @@ export const approvalPolicyServiceFactory = ({
   const isPendingRequestUndecidable = async (requestId: string, tx: Knex) =>
     (await findUndecidablePendingRequestIds([requestId], tx)).has(requestId);
 
-  const getRequestById = async (requestId: string, actor: TApprovalActor) => {
+  const getRequestById = async (requestId: string, actor: TApprovalActorContext) => {
     const request = await approvalRequestDAL.findById(requestId);
     if (!request) {
       throw new ForbiddenRequestError({ message: "Request not found" });
@@ -1620,17 +1606,16 @@ export const approvalPolicyServiceFactory = ({
     // If user is requester or approver, allow access regardless of role permission
     if (!isRequester && !isApprover) {
       if (request.scopeType === ApprovalPolicyScope.PkiApplication && request.scopeId) {
-        const { permission: resourcePermission } = await permissionService.getResourcePermission({
-          actor: actor.type,
-          actorId: actor.id,
+        const resourcePermission = await applicationPermissionService.getApplicationPermission({
+          actor,
           projectId: request.projectId,
-          resourceType: ResourceType.CertificateApplication,
-          resourceId: request.scopeId,
-          actorAuthMethod: actor.authMethod,
-          actorOrgId: actor.orgId
+          applicationId: request.scopeId
         });
         if (
-          !resourcePermission.can(ProjectPermissionApprovalRequestActions.Read, ResourcePermissionSub.ApprovalRequests)
+          !resourcePermission.can({
+            action: ProjectPermissionApprovalRequestActions.Read,
+            subject: ApplicationPermissionSub.ApprovalRequests
+          })
         ) {
           throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
         }
@@ -1639,18 +1624,11 @@ export const approvalPolicyServiceFactory = ({
           throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
         }
       } else {
-        const { permission } = await permissionService.getProjectPermission({
-          actor: actor.type,
-          actorAuthMethod: actor.authMethod,
-          actorId: actor.id,
-          actorOrgId: actor.orgId,
-          projectId: request.projectId,
-          actionProjectType: ActionProjectType.Any
+        const permission = await projectPermissionService.getProjectPermission({ actor, projectId: request.projectId });
+        permission.assert({
+          action: ProjectPermissionApprovalRequestActions.Read,
+          subject: ProjectPermissionSub.ApprovalRequests
         });
-        ForbiddenError.from(permission).throwUnlessCan(
-          ProjectPermissionApprovalRequestActions.Read,
-          ProjectPermissionSub.ApprovalRequests
-        );
       }
     }
 
@@ -1686,7 +1664,7 @@ export const approvalPolicyServiceFactory = ({
   const approveRequest = async (
     requestId: string,
     { comment, bypassReason }: { comment?: string; bypassReason?: string },
-    actor: TApprovalActor,
+    actor: TApprovalActorContext,
     policyType: ApprovalPolicyType
   ): Promise<{
     request: TApprovalRequests & { steps: unknown[] } & TBypassAffordances;
@@ -1912,7 +1890,7 @@ export const approvalPolicyServiceFactory = ({
   const rejectRequest = async (
     requestId: string,
     { comment }: { comment?: string },
-    actor: TApprovalActor,
+    actor: TApprovalActorContext,
     policyType: ApprovalPolicyType
   ) => {
     $assertNotScopeNarrowed();
@@ -2024,7 +2002,7 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     scope: ApprovalPolicyScope,
     inputScopeId: string,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const {
       projectId,
@@ -2034,34 +2012,23 @@ export const approvalPolicyServiceFactory = ({
 
     let hasReadPermission: boolean;
     if (scope === ApprovalPolicyScope.PkiApplication && inputScopeId) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
-        actor: actor.type,
-        actorId: actor.id,
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
+        actor,
         projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: inputScopeId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId
+        applicationId: inputScopeId
       });
-      hasReadPermission = resourcePermission.can(
-        ProjectPermissionApprovalRequestActions.Read,
-        ResourcePermissionSub.ApprovalRequests
-      );
+      hasReadPermission = resourcePermission.can({
+        action: ProjectPermissionApprovalRequestActions.Read,
+        subject: ApplicationPermissionSub.ApprovalRequests
+      });
     } else if (resources[policyType]?.canReadScope) {
       hasReadPermission = await resources[policyType]!.canReadScope!({ projectId, scopeId: dbScopeId, actor });
     } else {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
-        projectId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+      hasReadPermission = permission.can({
+        action: ProjectPermissionApprovalRequestActions.Read,
+        subject: ProjectPermissionSub.ApprovalRequests
       });
-      hasReadPermission = permission.can(
-        ProjectPermissionApprovalRequestActions.Read,
-        ProjectPermissionSub.ApprovalRequests
-      );
     }
 
     const requests = await approvalRequestDAL.findByProjectId(
@@ -2090,22 +2057,21 @@ export const approvalPolicyServiceFactory = ({
     await Promise.all(
       applicationScopeIds.map(async (applicationId) => {
         try {
-          const { permission: resourcePermission } = await permissionService.getResourcePermission({
-            actor: actor.type,
-            actorId: actor.id,
+          const resourcePermission = await applicationPermissionService.getApplicationPermission({
+            actor,
             projectId,
-            resourceType: ResourceType.CertificateApplication,
-            resourceId: applicationId,
-            actorAuthMethod: actor.authMethod,
-            actorOrgId: actor.orgId
+            applicationId
           });
           if (
-            resourcePermission.can(ProjectPermissionApprovalRequestActions.Read, ResourcePermissionSub.ApprovalRequests)
+            resourcePermission.can({
+              action: ProjectPermissionApprovalRequestActions.Read,
+              subject: ApplicationPermissionSub.ApprovalRequests
+            })
           ) {
             readableApplicationIds.add(applicationId);
           }
         } catch (error) {
-          if (!(error instanceof ForbiddenRequestError)) throw error;
+          if (!(error instanceof PermissionDeniedError)) throw error;
         }
       })
     );
@@ -2230,7 +2196,7 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     scope: ApprovalPolicyScope,
     inputScopeId: string,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const {
       projectId,
@@ -2239,20 +2205,16 @@ export const approvalPolicyServiceFactory = ({
     } = await $resolveScope(scope, inputScopeId, policyType);
 
     if (scope === ApprovalPolicyScope.PkiApplication && inputScopeId) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
-        actor: actor.type,
-        actorId: actor.id,
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
+        actor,
         projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: inputScopeId,
-        actorAuthMethod: actor.authMethod,
-        actorOrgId: actor.orgId
+        applicationId: inputScopeId
       });
       if (
-        !resourcePermission.can(
-          ProjectPermissionApprovalRequestGrantActions.Read,
-          ResourcePermissionSub.ApprovalRequestGrants
-        )
+        !resourcePermission.can({
+          action: ProjectPermissionApprovalRequestGrantActions.Read,
+          subject: ApplicationPermissionSub.ApprovalRequestGrants
+        })
       ) {
         throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
       }
@@ -2261,18 +2223,11 @@ export const approvalPolicyServiceFactory = ({
         throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
       }
     } else {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
-        projectId,
-        actionProjectType: ActionProjectType.Any
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+      permission.assert({
+        action: ProjectPermissionApprovalRequestGrantActions.Read,
+        subject: ProjectPermissionSub.ApprovalRequestGrants
       });
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionApprovalRequestGrantActions.Read,
-        ProjectPermissionSub.ApprovalRequestGrants
-      );
     }
 
     const grants = await approvalRequestGrantsDAL.findByProjectAndScope({
@@ -2295,7 +2250,7 @@ export const approvalPolicyServiceFactory = ({
     return { grants: updatedGrants, projectId };
   };
 
-  const getGrantById = async (grantId: string, actor: TApprovalActor) => {
+  const getGrantById = async (grantId: string, actor: TApprovalActorContext) => {
     const grant = await approvalRequestGrantsDAL.findById(grantId);
     if (!grant) {
       throw new NotFoundError({ message: "Grant not found" });
@@ -2308,19 +2263,12 @@ export const approvalPolicyServiceFactory = ({
         throw new ForbiddenRequestError({ message: "User has insufficient privileges" });
       }
     } else {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
-        projectId: grant.projectId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId: grant.projectId });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionApprovalRequestGrantActions.Read,
-        ProjectPermissionSub.ApprovalRequestGrants
-      );
+      permission.assert({
+        action: ProjectPermissionApprovalRequestGrantActions.Read,
+        subject: ProjectPermissionSub.ApprovalRequestGrants
+      });
     }
 
     let { status } = grant;
@@ -2337,7 +2285,7 @@ export const approvalPolicyServiceFactory = ({
   const revokeGrant = async (
     grantId: string,
     { revocationReason }: { revocationReason?: string },
-    actor: TApprovalActor,
+    actor: TApprovalActorContext,
     policyType: ApprovalPolicyType
   ) => {
     const grant = await approvalRequestGrantsDAL.findById(grantId);
@@ -2365,42 +2313,31 @@ export const approvalPolicyServiceFactory = ({
     if (assertDomainCanRevoke) {
       await assertDomainCanRevoke({ grant, request, actor });
     } else {
-      const { permission } = await permissionService.getProjectPermission({
-        actor: actor.type,
-        actorAuthMethod: actor.authMethod,
-        actorId: actor.id,
-        actorOrgId: actor.orgId,
-        projectId: grant.projectId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId: grant.projectId });
 
-      const allowedAtProject = permission.can(
-        ProjectPermissionApprovalRequestGrantActions.Revoke,
-        ProjectPermissionSub.ApprovalRequestGrants
-      );
+      const allowedAtProject = permission.can({
+        action: ProjectPermissionApprovalRequestGrantActions.Revoke,
+        subject: ProjectPermissionSub.ApprovalRequestGrants
+      });
 
       if (!allowedAtProject) {
         const requestScopeType = (request as { scopeType?: string | null } | null)?.scopeType ?? null;
         const requestScopeId = (request as { scopeId?: string | null } | null)?.scopeId ?? null;
         if (requestScopeType === ApprovalPolicyScope.PkiApplication && requestScopeId) {
-          const { permission: resourcePerm } = await permissionService.getResourcePermission({
-            actor: actor.type,
-            actorId: actor.id,
+          const resourcePerm = await applicationPermissionService.getApplicationPermission({
+            actor,
             projectId: grant.projectId,
-            resourceType: ResourceType.CertificateApplication,
-            resourceId: requestScopeId,
-            actorAuthMethod: actor.authMethod,
-            actorOrgId: actor.orgId
+            applicationId: requestScopeId
           });
-          ForbiddenError.from(resourcePerm).throwUnlessCan(
-            ProjectPermissionApprovalRequestGrantActions.Revoke,
-            ResourcePermissionSub.ApprovalRequestGrants
-          );
+          resourcePerm.assert({
+            action: ProjectPermissionApprovalRequestGrantActions.Revoke,
+            subject: ApplicationPermissionSub.ApprovalRequestGrants
+          });
         } else {
-          ForbiddenError.from(permission).throwUnlessCan(
-            ProjectPermissionApprovalRequestGrantActions.Revoke,
-            ProjectPermissionSub.ApprovalRequestGrants
-          );
+          permission.assert({
+            action: ProjectPermissionApprovalRequestGrantActions.Revoke,
+            subject: ProjectPermissionSub.ApprovalRequestGrants
+          });
         }
       }
     }
@@ -2445,16 +2382,9 @@ export const approvalPolicyServiceFactory = ({
   const checkPolicyMatch = async (
     policyType: ApprovalPolicyType,
     { projectId, inputs }: { projectId: string; inputs: TApprovalPolicyInputs },
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
-    await permissionService.getProjectPermission({
-      actor: actor.type,
-      actorAuthMethod: actor.authMethod,
-      actorId: actor.id,
-      actorOrgId: actor.orgId,
-      projectId,
-      actionProjectType: ActionProjectType.Any
-    });
+    await projectPermissionService.getProjectPermission({ actor, projectId });
 
     const resource = $resource(policyType);
 
@@ -2484,7 +2414,7 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     scope: ApprovalPolicyScope,
     inputScopeId: string,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const { projectId, scopeType, scopeId } = await $resolveScope(scope, inputScopeId, policyType);
     await $assertCanManagePolicy(
@@ -2492,7 +2422,7 @@ export const approvalPolicyServiceFactory = ({
       scopeType,
       scopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Read,
+      ApplicationApprovalPolicyPermissionActions.Read,
       policyType
     );
 
@@ -2520,7 +2450,7 @@ export const approvalPolicyServiceFactory = ({
       siblings: Record<string, string[]>;
       selected: string[];
     },
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const { projectId, scopeType, scopeId } = await $resolveScope(scope, inputScopeId, policyType);
     await $assertCanManagePolicy(
@@ -2528,7 +2458,7 @@ export const approvalPolicyServiceFactory = ({
       scopeType,
       scopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Edit,
+      ApplicationApprovalPolicyPermissionActions.Edit,
       policyType
     );
 
@@ -2740,6 +2670,7 @@ export const approvalPolicyServiceFactory = ({
         ...request,
         grantId: grant?.id ?? null,
         grantExpiresAt: grant?.expiresAt ?? null,
+        grantCreatedAt: grant?.createdAt ?? null,
         grantStatus: grant?.status ?? null,
         isBreakGlass: Boolean(grant?.isBreakGlass),
         bypassReason: grant?.bypassReason ?? null,
@@ -2758,7 +2689,7 @@ export const approvalPolicyServiceFactory = ({
     scope: ApprovalPolicyScope,
     scopeId: string,
     { status, offset, limit }: { status?: string; offset?: number; limit?: number },
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const { projectId } = await $resolveScope(scope, scopeId, policyType);
     await $assertCanManagePolicy(
@@ -2766,7 +2697,7 @@ export const approvalPolicyServiceFactory = ({
       scope,
       scopeId,
       actor,
-      ResourcePermissionApprovalPolicyActions.Read,
+      ApplicationApprovalPolicyPermissionActions.Read,
       policyType
     );
 
@@ -2926,7 +2857,7 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     scope: ApprovalPolicyScope,
     scopeId: string,
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ): Promise<TApprovalScopeConfiguration> => {
     const { policies } = await list(policyType, scope, scopeId, actor);
     const policy = policies[0];
@@ -2962,7 +2893,7 @@ export const approvalPolicyServiceFactory = ({
       conditions: TApprovalPolicy["conditions"]["conditions"];
       constraints: TApprovalPolicy["constraints"]["constraints"];
     },
-    actor: TApprovalActor
+    actor: TApprovalActorContext
   ) => {
     const { projectId } = await $resolveScope(scope, scopeId, policyType);
     const [existing] = await approvalPolicyDAL.findByProjectId(policyType, projectId, {

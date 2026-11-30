@@ -104,7 +104,7 @@ Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https
 
 ### Auth & Permissions
 
-Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN) are extracted in `backend/src/server/plugins/auth/`. Authorization uses CASL (`@casl/ability`) with project-level and org-level permission checks — see `backend/AGENTS.md` for backend details and `frontend/AGENTS.md` for frontend permission hooks/HOCs. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated — do not use them in new code.
+Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN, OAUTH) are extracted in `backend/src/server/plugins/auth/`, which also builds `req.actor`: the actor context (`TActorContext`: the principal and the org) that services take as `actor`, and checks the org's SSO policy on the session once per request. Authorization is owned by the scope owner, never by a shared service: `orgPermissionService` (Organizations), `projectPermissionService` (Projects) for checks every project type shares, and each product's own service for its checks (`secretsPermissionService`, `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`, `signerPermissionService`, `kmsPermissionService`). They return permission objects (`permission.assert({ action, subject, fields })`) built from what Access Control says the actor holds; see `backend/src/domains/platform/access-control/AGENTS.md` before changing how one is built, and `backend/AGENTS.md` for the details. Frontend permission hooks/HOCs are in `frontend/AGENTS.md`. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated; do not use them in new code.
 
 ### Org-Scoped Products
 
@@ -125,6 +125,17 @@ methods. Never query `super_admin` or decrypt its columns elsewhere; its cached 
 previous release. The env values an instance admin can override (`EnvOverrides.KEYS` in Instance Config Core) are not
 in `lib/config/env.ts` and never go back into `envSchema`: read them from `getOverridableEnv()` per use, never at boot,
 and destructure only the keys you need, because that object holds plaintext secrets. See `backend/src/domains/platform/instance-config-core/AGENTS.md`.
+
+### Cloud Blocklist
+
+Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
+the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
+through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
+until one succeeds and enforces nothing until then). The only check is
+`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
+(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
+that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)
 
@@ -151,7 +162,7 @@ endpoint**: secret access (`ee/services/access-approval-*`) and secret change
 (`ee/services/secret-change-policy/`, `ee/services/secret-change-request/`) approvals both run on this module and no
 longer read the legacy `access_approval_*` / `secret_approval_*` tables. The one exception is
 `secret_approval_requests_secrets_v2` (and its tags table), which still stores the commits of a secret change request.
-Secret change policies exist only on V3 projects, so older projects have no secret approval path. A secret change policy with `enforceOnSecretImports` refuses same-project imports in the folders it governs that read their source directly: `createImport` and a repoint in `updateImport` return a 400, and existing direct imports are never converted, only listed after the policy is saved (`listSecretApprovalPolicyImports` with `isReplication: false`) for the admin to recreate. A product-facing service on top of it (PAM's `pam-access-request-service.ts`) is
+Secret change policies exist only on V3 projects, so older projects have no secret approval path. A secret change policy with `enforceOnSecretImports` refuses same-project imports in the folders it governs that read their source directly: `createImport` and a repoint in `updateImport` return a 400, a folder rename that would carry a direct import there from outside that policy is refused for every actor, including identities the policy bypasses (`findDirectImportEnteringEnforcedPath`), and existing direct imports are never converted, only listed after the policy is saved (`listSecretApprovalPolicyImports` with `isReplication: false`) for the admin to recreate. A product-facing service on top of it (PAM's `pam-access-request-service.ts`) is
 for product vocabulary only: resolving the resource a request names, notifications, and read models.
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
