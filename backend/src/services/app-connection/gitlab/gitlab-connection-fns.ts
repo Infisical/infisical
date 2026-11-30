@@ -500,6 +500,10 @@ const getGitLabAuthHeaders = (method: GitLabConnectionMethod, accessToken: strin
     ? { Authorization: `Bearer ${accessToken}` }
     : { "PRIVATE-TOKEN": accessToken };
 
+/** The instance's base URL, normalized so two references to one instance compare equal. */
+export const resolveGitLabInstanceUrl = (instanceUrl?: string) =>
+  instanceUrl ? removeTrailingSlash(instanceUrl) : IntegrationUrls.GITLAB_URL;
+
 /** Resolves the connection's credentials once, refreshing an expired OAuth token, for a series of requests. */
 export const getGitLabConnectionRequestAuth = async ({
   appConnection,
@@ -544,7 +548,7 @@ export const gitLabRequest = async <T>(
     retry?: boolean;
   }
 ) => {
-  const url = `${auth.instanceUrl ? removeTrailingSlash(auth.instanceUrl) : IntegrationUrls.GITLAB_URL}/api/v4${path}`;
+  const url = `${resolveGitLabInstanceUrl(auth.instanceUrl)}/api/v4${path}`;
   const options = {
     headers: data === undefined ? auth.headers : { ...auth.headers, "Content-Type": "application/json" },
     ...(params && { params }),

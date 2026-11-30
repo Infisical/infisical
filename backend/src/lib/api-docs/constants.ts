@@ -4588,7 +4588,9 @@ export const SecretRotations = {
       description: "The token description, if one was set.",
       scopes: "The scopes granted to the token, sorted alphabetically.",
       accessLevel:
-        "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens."
+        "The token's role in the group, for group access tokens: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). Absent for service account tokens.",
+      instanceUrl:
+        "The GitLab instance the token was issued on. Infisical only sends the token to this instance, and refuses to revoke or rotate it while the connection points to another one. Absent for tokens created before Infisical recorded it."
     }
   }
 };

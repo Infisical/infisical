@@ -60,7 +60,8 @@ export const GitLabTokenGeneratedCredentialsSchema = z
         accessLevel: z.number().optional().describe(SecretRotations.GENERATED_CREDENTIALS.GITLAB_TOKEN.accessLevel)
       })
       .optional()
-      .describe(SecretRotations.GENERATED_CREDENTIALS.GITLAB_TOKEN.settings)
+      .describe(SecretRotations.GENERATED_CREDENTIALS.GITLAB_TOKEN.settings),
+    instanceUrl: z.string().optional().describe(SecretRotations.GENERATED_CREDENTIALS.GITLAB_TOKEN.instanceUrl)
   })
   .array()
   .min(1)

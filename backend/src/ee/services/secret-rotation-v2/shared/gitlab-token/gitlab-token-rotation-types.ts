@@ -16,4 +16,6 @@ export type TGitLabTokenCredentials = {
   token: string;
   /** the settings the token was created with; tokens saved before this was recorded have none */
   settings?: TGitLabTokenSettings;
+  /** the instance the token was issued on, the only one it is ever sent to; tokens saved before this was recorded have none */
+  instanceUrl?: string;
 };

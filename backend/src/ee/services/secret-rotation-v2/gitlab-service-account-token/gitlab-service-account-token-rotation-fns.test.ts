@@ -53,7 +53,8 @@ const axiosError = (status: number, data: unknown) =>
     data
   });
 
-const SELF_URL = "https://gitlab.example.com/api/v4/personal_access_tokens/self";
+const INSTANCE_URL = "https://gitlab.example.com";
+const SELF_URL = `${INSTANCE_URL}/api/v4/personal_access_tokens/self`;
 
 // what GitLab answers for a token it no longer has: 404 on the token route, 401 when the token revokes itself
 const deleteAsGone = (url: string) =>
@@ -128,7 +129,7 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
     });
     expect(options.headers["PRIVATE-TOKEN"]).toBe("connection-token");
     expect(options["axios-retry"]).toEqual({ retries: 0 });
-    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL });
     expect(deleteMock).not.toHaveBeenCalled();
   });
 
@@ -239,7 +240,7 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
 
     expect(deleteMock).toHaveBeenCalledWith(`${TOKENS_URL}/77`, expect.anything());
     expect(deleteMock.mock.invocationCallOrder[0]).toBeLessThan(postMock.mock.invocationCallOrder[0]);
-    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL });
   });
 
   it("only creates a token on the first rotation, when there is no inactive token", async () => {
@@ -271,7 +272,12 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
     });
 
     expect(postMock).toHaveBeenCalledTimes(1);
-    expect(callback).toHaveBeenCalledWith({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(callback).toHaveBeenCalledWith({
+      tokenId: "101",
+      token: "glpat-new",
+      settings: TOKEN_SETTINGS,
+      instanceUrl: INSTANCE_URL
+    });
   });
 
   it("rotates the service account's inactive token in place while its settings are unchanged", async () => {
@@ -286,7 +292,12 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
     expect(postMock).toHaveBeenCalledTimes(1);
     expect(postMock.mock.calls[0][0]).toBe(`${TOKENS_URL}/77/rotate`);
     expect(deleteMock).not.toHaveBeenCalled();
-    expect(result).toEqual({ tokenId: "102", token: "glpat-rotated", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({
+      tokenId: "102",
+      token: "glpat-rotated",
+      settings: TOKEN_SETTINGS,
+      instanceUrl: INSTANCE_URL
+    });
   });
 
   it("revokes every tracked token, tolerating ones that are already gone", async () => {
@@ -296,8 +307,8 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
 
     await buildFactory().revokeCredentials(
       [
-        { tokenId: "1", token: "a" },
-        { tokenId: "2", token: "b" }
+        { tokenId: "1", token: "a", instanceUrl: INSTANCE_URL },
+        { tokenId: "2", token: "b", instanceUrl: INSTANCE_URL }
       ],
       callback
     );
@@ -312,7 +323,7 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
       url === SELF_URL ? Promise.resolve({ status: 204 }) : Promise.reject(axiosError(404, { error: "404 Not Found" }))
     );
 
-    await buildFactory().revokeCredentials([{ tokenId: "1", token: "glpat-old" }], callback);
+    await buildFactory().revokeCredentials([{ tokenId: "1", token: "glpat-old", instanceUrl: INSTANCE_URL }], callback);
 
     expect(deleteMock.mock.calls.map(([url]) => url)).toEqual([`${TOKENS_URL}/1`, SELF_URL]);
     expect(deleteMock.mock.calls[1][1].headers).toEqual({ "PRIVATE-TOKEN": "glpat-old" });
@@ -326,7 +337,9 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
       )
     );
 
-    await expect(buildFactory().revokeCredentials([{ tokenId: "1", token: "glpat-old" }], callback)).rejects.toThrow(
+    await expect(
+      buildFactory().revokeCredentials([{ tokenId: "1", token: "glpat-old", instanceUrl: INSTANCE_URL }], callback)
+    ).rejects.toThrow(
       "Failed to revoke GitLab token '1' of service account '12' in group '34'. GitLab has no endpoint to revoke it with the connection, and revoking it with the token itself failed. GitLab responded: \"403 Forbidden\"."
     );
     expect(callback).not.toHaveBeenCalled();
@@ -338,7 +351,7 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
     );
 
     await expect(
-      buildFactory().rotateCredentials({ tokenId: "77", token: "glpat-old" }, callback, {
+      buildFactory().rotateCredentials({ tokenId: "77", token: "glpat-old", instanceUrl: INSTANCE_URL }, callback, {
         tokenId: "88",
         token: "glpat-active"
       })
@@ -357,10 +370,108 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
   it("checks the active token with the token itself", async () => {
     getMock.mockResolvedValue({ data: { active: true, revoked: false } });
 
-    await buildFactory().checkActiveCredentials?.({ tokenId: "101", token: "glpat-new" });
+    await buildFactory().checkActiveCredentials?.({ tokenId: "101", token: "glpat-new", instanceUrl: INSTANCE_URL });
 
-    expect(getMock).toHaveBeenCalledWith("https://gitlab.example.com/api/v4/personal_access_tokens/self", {
-      headers: { "PRIVATE-TOKEN": "glpat-new" }
+    expect(getMock).toHaveBeenCalledWith(SELF_URL, { headers: { "PRIVATE-TOKEN": "glpat-new" } });
+  });
+
+  describe("when the connection points to another host than the one that issued the token", () => {
+    const repointedFactory = () =>
+      buildFactory(
+        buildConnection({
+          credentials: {
+            accessToken: "connection-token",
+            instanceUrl: "https://attacker.example",
+            accessTokenType: GitLabAccessTokenType.Personal
+          }
+        })
+      );
+    const issuedElsewhere =
+      "was issued on https://gitlab.example.com, but the connection now points to https://attacker.example";
+
+    it("refuses to revoke the token and sends nothing to the new host", async () => {
+      await expect(
+        repointedFactory().revokeCredentials(
+          [{ tokenId: "1", token: "glpat-old", instanceUrl: INSTANCE_URL }],
+          callback
+        )
+      ).rejects.toThrow(issuedElsewhere);
+      expect(deleteMock).not.toHaveBeenCalled();
+      expect(callback).not.toHaveBeenCalled();
+    });
+
+    it("refuses to rotate the inactive token in place", async () => {
+      await expect(
+        repointedFactory().rotateCredentials(
+          { tokenId: "77", token: "glpat-old", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL },
+          callback,
+          { tokenId: "88", token: "glpat-active", instanceUrl: INSTANCE_URL }
+        )
+      ).rejects.toThrow(issuedElsewhere);
+      expect(postMock).not.toHaveBeenCalled();
+      expect(deleteMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses to revoke a changed inactive token before creating its replacement", async () => {
+      await expect(
+        repointedFactory().rotateCredentials(
+          { tokenId: "77", token: "glpat-old", instanceUrl: INSTANCE_URL },
+          callback,
+          {
+            tokenId: "88",
+            token: "glpat-active",
+            instanceUrl: INSTANCE_URL
+          }
+        )
+      ).rejects.toThrow(issuedElsewhere);
+      expect(postMock).not.toHaveBeenCalled();
+      expect(deleteMock).not.toHaveBeenCalled();
+    });
+
+    it("checks the active token on the instance that issued it", async () => {
+      getMock.mockResolvedValue({ data: { active: true, revoked: false } });
+
+      await repointedFactory().checkActiveCredentials?.({
+        tokenId: "101",
+        token: "glpat-new",
+        instanceUrl: INSTANCE_URL
+      });
+
+      expect(getMock).toHaveBeenCalledTimes(1);
+      expect(getMock).toHaveBeenCalledWith(SELF_URL, { headers: { "PRIVATE-TOKEN": "glpat-new" } });
+    });
+  });
+
+  it("treats the connection's instance URL with a trailing slash as the same instance", async () => {
+    await buildFactory(
+      buildConnection({
+        credentials: {
+          accessToken: "connection-token",
+          instanceUrl: `${INSTANCE_URL}/`,
+          accessTokenType: GitLabAccessTokenType.Personal
+        }
+      })
+    ).revokeCredentials([{ tokenId: "1", token: "glpat-old", instanceUrl: INSTANCE_URL }], callback);
+
+    expect(deleteMock).toHaveBeenCalledWith(`${TOKENS_URL}/1`, expect.anything());
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  describe("tokens saved before Infisical recorded the issuing instance", () => {
+    it("never sends the token itself anywhere, so a 404 from the connection's revoke counts as revoked", async () => {
+      deleteMock.mockRejectedValue(axiosError(404, { message: "404 Not Found" }));
+
+      await buildFactory().revokeCredentials([{ tokenId: "1", token: "glpat-old" }], callback);
+
+      expect(deleteMock.mock.calls.map(([url]) => url)).toEqual([`${TOKENS_URL}/1`]);
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses to check the token without calling GitLab", async () => {
+      await expect(buildFactory().checkActiveCredentials?.({ tokenId: "101", token: "glpat-new" })).rejects.toThrow(
+        "saved before Infisical recorded the instance that issued it"
+      );
+      expect(getMock).not.toHaveBeenCalled();
     });
   });
 });

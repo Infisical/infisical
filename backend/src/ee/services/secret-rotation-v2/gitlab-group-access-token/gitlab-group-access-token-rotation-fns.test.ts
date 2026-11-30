@@ -50,7 +50,8 @@ const axiosError = (status: number, data: unknown) =>
     data
   });
 
-const SELF_URL = "https://gitlab.example.com/api/v4/personal_access_tokens/self";
+const INSTANCE_URL = "https://gitlab.example.com";
+const SELF_URL = `${INSTANCE_URL}/api/v4/personal_access_tokens/self`;
 
 // what GitLab answers for a token it no longer has: 404 on the token route, 401 when the token revokes itself
 const deleteAsGone = (url: string) =>
@@ -147,7 +148,7 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
     });
     expect(options.headers["PRIVATE-TOKEN"]).toBe("connection-token");
     expect(options["axios-retry"]).toEqual({ retries: 0 });
-    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL });
     expect(deleteMock).not.toHaveBeenCalled();
   });
 
@@ -229,7 +230,7 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
 
     expect(deleteMock).toHaveBeenCalledWith(`${TOKENS_URL}/77`, expect.anything());
     expect(deleteMock.mock.invocationCallOrder[0]).toBeLessThan(postMock.mock.invocationCallOrder[0]);
-    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL });
   });
 
   it("does not create a token when the inactive one cannot be revoked", async () => {
@@ -248,7 +249,7 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
   it("treats a token GitLab no longer has as already revoked", async () => {
     deleteMock.mockImplementation(deleteAsGone);
 
-    await buildFactory().rotateCredentials({ tokenId: "77", token: "glpat-old" }, callback, {
+    await buildFactory().rotateCredentials({ tokenId: "77", token: "glpat-old", instanceUrl: INSTANCE_URL }, callback, {
       tokenId: "88",
       token: "glpat-active"
     });
@@ -257,7 +258,8 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
     expect(callback).toHaveBeenCalledWith({
       tokenId: "101",
       token: "glpat-new",
-      settings: TOKEN_SETTINGS
+      settings: TOKEN_SETTINGS,
+      instanceUrl: INSTANCE_URL
     });
   });
 
@@ -276,7 +278,12 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
     expect(body).toEqual({ expires_at: "2027-01-20" });
     expect(options["axios-retry"]).toEqual({ retries: 0 });
     expect(deleteMock).not.toHaveBeenCalled();
-    expect(result).toEqual({ tokenId: "102", token: "glpat-rotated", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({
+      tokenId: "102",
+      token: "glpat-rotated",
+      settings: TOKEN_SETTINGS,
+      instanceUrl: INSTANCE_URL
+    });
   });
 
   it("matches the settings regardless of scope order", async () => {
@@ -308,7 +315,7 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
 
     expect(postMock.mock.calls.map(([url]) => url)).toEqual([`${TOKENS_URL}/77/rotate`, TOKENS_URL]);
     expect(deleteMock).not.toHaveBeenCalled();
-    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+    expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS, instanceUrl: INSTANCE_URL });
   });
 
   it.each(["400 Bad request - token already revoked", "400 Bad request - Token already revoked"])(
@@ -326,7 +333,12 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
 
       expect(postMock.mock.calls.map(([url]) => url)).toEqual([`${TOKENS_URL}/77/rotate`, TOKENS_URL]);
       expect(deleteMock).not.toHaveBeenCalled();
-      expect(result).toEqual({ tokenId: "101", token: "glpat-new", settings: TOKEN_SETTINGS });
+      expect(result).toEqual({
+        tokenId: "101",
+        token: "glpat-new",
+        settings: TOKEN_SETTINGS,
+        instanceUrl: INSTANCE_URL
+      });
     }
   );
 
@@ -375,8 +387,8 @@ describe("gitLabGroupAccessTokenRotationFactory", () => {
 
     await buildFactory().revokeCredentials(
       [
-        { tokenId: "1", token: "a" },
-        { tokenId: "2", token: "b" }
+        { tokenId: "1", token: "a", instanceUrl: INSTANCE_URL },
+        { tokenId: "2", token: "b", instanceUrl: INSTANCE_URL }
       ],
       callback
     );

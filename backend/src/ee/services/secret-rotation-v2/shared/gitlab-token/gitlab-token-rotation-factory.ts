@@ -117,6 +117,7 @@ export const gitLabTokenRotationFactory = ({
           tokensPath,
           tokenId: credentials.tokenId,
           token: credentials.token,
+          issuedOnInstanceUrl: credentials.instanceUrl,
           resourceLabel,
           permissionHint
         });
@@ -146,8 +147,16 @@ export const gitLabTokenRotationFactory = ({
 
     const auth = await $getAuth();
     await Promise.all(
-      generatedCredentials.map(({ tokenId, token }) =>
-        revokeGitLabToken({ auth, tokensPath, tokenId, token, resourceLabel, permissionHint })
+      generatedCredentials.map(({ tokenId, token, instanceUrl }) =>
+        revokeGitLabToken({
+          auth,
+          tokensPath,
+          tokenId,
+          token,
+          issuedOnInstanceUrl: instanceUrl,
+          resourceLabel,
+          permissionHint
+        })
       )
     );
 
@@ -169,6 +178,7 @@ export const gitLabTokenRotationFactory = ({
         auth,
         tokensPath,
         tokenId: credentialsToRevoke.tokenId,
+        issuedOnInstanceUrl: credentialsToRevoke.instanceUrl,
         rotationInterval,
         resourceLabel,
         permissionHint
@@ -183,6 +193,7 @@ export const gitLabTokenRotationFactory = ({
         tokensPath,
         tokenId: credentialsToRevoke.tokenId,
         token: credentialsToRevoke.token,
+        issuedOnInstanceUrl: credentialsToRevoke.instanceUrl,
         resourceLabel,
         permissionHint
       });
@@ -203,10 +214,7 @@ export const gitLabTokenRotationFactory = ({
   const checkActiveCredentials: TRotationFactoryCheckActiveCredentials<TGitLabTokenRotationCredentials> = async (
     activeCredentials
   ) => {
-    await verifyGitLabToken({
-      instanceUrl: connection.credentials.instanceUrl,
-      token: activeCredentials.token
-    });
+    await verifyGitLabToken({ instanceUrl: activeCredentials.instanceUrl, token: activeCredentials.token });
   };
 
   return {

@@ -8,7 +8,8 @@ import {
 import {
   getGitLabErrorMessage,
   getGitLabTokenRequestAuth,
-  gitLabRequest
+  gitLabRequest,
+  resolveGitLabInstanceUrl
 } from "@app/services/app-connection/gitlab/gitlab-connection-fns";
 import { TGitLabConnection, TGitLabRequestAuth } from "@app/services/app-connection/gitlab/gitlab-connection-types";
 
@@ -51,6 +52,26 @@ const isGitLabTokenAlreadyRevokedError = (error: unknown) =>
 
 const formatGitLabTokenError = (action: string, error: unknown, permissionHint: string) =>
   `${action}. GitLab responded: "${getGitLabErrorMessage(error)}".${isGitLabPermissionError(error) ? ` ${permissionHint}` : ""}`;
+
+// A connection repointed to another host must not be able to act on, or receive, tokens another instance issued.
+const assertTokenIssuedOnConnectionInstance = ({
+  auth,
+  tokenId,
+  issuedOnInstanceUrl,
+  resourceLabel
+}: {
+  auth: TGitLabRequestAuth;
+  tokenId: string;
+  issuedOnInstanceUrl?: string;
+  resourceLabel: string;
+}) => {
+  const connectionInstanceUrl = resolveGitLabInstanceUrl(auth.instanceUrl);
+  if (!issuedOnInstanceUrl || issuedOnInstanceUrl === connectionInstanceUrl) return;
+
+  throw new BadRequestError({
+    message: `GitLab token '${tokenId}' of ${resourceLabel} was issued on ${issuedOnInstanceUrl}, but the connection now points to ${connectionInstanceUrl}. Point the connection back to ${issuedOnInstanceUrl}, or delete this rotation without revoking its tokens and create a new one.`
+  });
+};
 
 /**
  * Creates a token under `tokensPath`, a GitLab token collection such as
@@ -100,7 +121,7 @@ export const createGitLabToken = async ({
       throw new BadRequestError({ message: `GitLab did not return a token for ${resourceLabel}` });
     }
 
-    return { tokenId: data.id.toString(), token: data.token };
+    return { tokenId: data.id.toString(), token: data.token, instanceUrl: resolveGitLabInstanceUrl(auth.instanceUrl) };
   } catch (error: unknown) {
     if (error instanceof BadRequestError) throw error;
 
@@ -121,6 +142,7 @@ export const rotateGitLabToken = async ({
   auth,
   tokensPath,
   tokenId,
+  issuedOnInstanceUrl,
   rotationInterval,
   resourceLabel,
   permissionHint
@@ -128,10 +150,13 @@ export const rotateGitLabToken = async ({
   auth: TGitLabRequestAuth;
   tokensPath: string;
   tokenId: string;
+  issuedOnInstanceUrl?: string;
   rotationInterval: number;
   resourceLabel: string;
   permissionHint: string;
 }): Promise<TGitLabTokenCredentials | null> => {
+  assertTokenIssuedOnConnectionInstance({ auth, tokenId, issuedOnInstanceUrl, resourceLabel });
+
   try {
     const { data } = await gitLabRequest<TGitLabCreateTokenResponse>(auth, {
       method: "POST",
@@ -145,7 +170,7 @@ export const rotateGitLabToken = async ({
       throw new BadRequestError({ message: `GitLab did not return a rotated token for ${resourceLabel}` });
     }
 
-    return { tokenId: data.id.toString(), token: data.token };
+    return { tokenId: data.id.toString(), token: data.token, instanceUrl: resolveGitLabInstanceUrl(auth.instanceUrl) };
   } catch (error: unknown) {
     if (error instanceof BadRequestError) throw error;
 
@@ -173,6 +198,7 @@ export const revokeGitLabToken = async ({
   tokensPath,
   tokenId,
   token,
+  issuedOnInstanceUrl,
   resourceLabel,
   permissionHint
 }: {
@@ -180,9 +206,13 @@ export const revokeGitLabToken = async ({
   tokensPath: string;
   tokenId: string;
   token: string;
+  /** where the token itself may be sent; without it a 404 counts as revoked */
+  issuedOnInstanceUrl?: string;
   resourceLabel: string;
   permissionHint: string;
 }) => {
+  assertTokenIssuedOnConnectionInstance({ auth, tokenId, issuedOnInstanceUrl, resourceLabel });
+
   const failedToRevoke = `Failed to revoke GitLab token '${tokenId}' of ${resourceLabel}`;
 
   try {
@@ -194,10 +224,12 @@ export const revokeGitLabToken = async ({
     }
   }
 
+  if (!issuedOnInstanceUrl) return;
+
   // A 404 can also mean GitLab lacks the revoke route (service account tokens before GitLab 17.11), so the token
   // revokes itself. GitLab answers 401 when it no longer accepts the token, which is the state revocation wants.
   try {
-    await gitLabRequest(getGitLabTokenRequestAuth(auth.instanceUrl, token), {
+    await gitLabRequest(getGitLabTokenRequestAuth(issuedOnInstanceUrl, token), {
       method: "DELETE",
       path: "/personal_access_tokens/self"
     });
@@ -212,6 +244,13 @@ export const revokeGitLabToken = async ({
 
 /** Checks a generated token by introspecting it with itself, since the connection's token can't. */
 export const verifyGitLabToken = async ({ instanceUrl, token }: { instanceUrl?: string; token: string }) => {
+  if (!instanceUrl) {
+    throw new BadRequestError({
+      message:
+        "This GitLab token was saved before Infisical recorded the instance that issued it, so it can't be checked. Rotate the secrets, then check the new token."
+    });
+  }
+
   try {
     const { data } = await gitLabRequest<{ active?: boolean; revoked?: boolean }>(
       getGitLabTokenRequestAuth(instanceUrl, token),
