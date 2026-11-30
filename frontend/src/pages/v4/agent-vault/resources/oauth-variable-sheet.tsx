@@ -248,7 +248,6 @@ export const OAuthVariableSheet = ({
           key: values.key,
           oauth: buildOAuthVariableSettings(values)
         });
-        onCreated?.(result);
       } else {
         const oauth = result.oauth
           ? buildOAuthVariableSettingsUpdate(result.oauth, values)
@@ -256,6 +255,7 @@ export const OAuthVariableSheet = ({
         const key = values.key === result.key ? undefined : values.key;
         if (oauth || key) result = await update.mutateAsync({ variableId: result.id, key, oauth });
       }
+      if (!variable) onCreated?.(result);
       setSaved(result);
       setBaseline(values);
       return result;

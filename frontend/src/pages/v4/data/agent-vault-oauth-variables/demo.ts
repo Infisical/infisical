@@ -2,14 +2,17 @@ import { AgentVaultOauthStatus, AgentVaultVariableType } from "@app/hooks/api/ag
 import type { TStartAgentVaultOauthVariableSignInDTO } from "@app/hooks/api/agentVault/types";
 
 import { agentVaultDemoStore, updateDemoProject } from "../agent-vault-demo-store";
+import { demoAuthorization } from "../agent-vault-resources/demo";
 import { fixtureMutation } from "../fixture-store";
 import type { AgentVaultOauthVariablesAdapter } from "./contract";
 
-const connect = (variableId: string) => {
+const connect = (variableId: string): string[] => {
   const entry = Object.entries(agentVaultDemoStore.get().projects).find(([, project]) =>
     project.variables.some((variable) => variable.id === variableId)
   );
   if (!entry) throw new Error("Variable not found");
+  const scopes =
+    entry[1].variables.find((variable) => variable.id === variableId)?.oauth?.scopes ?? [];
   const now = new Date().toISOString();
   updateDemoProject(entry[0], (project) => ({
     ...project,
@@ -34,14 +37,16 @@ const connect = (variableId: string) => {
         : variable
     )
   }));
+  return scopes;
 };
 
 export const agentVaultOauthVariablesDemo: AgentVaultOauthVariablesAdapter = {
   useStartSignIn: fixtureMutation(({ variableId }: TStartAgentVaultOauthVariableSignInDTO) => {
-    connect(variableId);
+    const id = crypto.randomUUID();
+    demoAuthorization(id, connect(variableId));
     return {
       authorization: {
-        id: crypto.randomUUID(),
+        id,
         authorizeUrl: "about:blank",
         expiresAt: new Date(Date.now() + 600_000).toISOString()
       },

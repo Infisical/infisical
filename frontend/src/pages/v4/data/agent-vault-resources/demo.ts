@@ -33,7 +33,8 @@ import type {
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
   TUpdateAgentVaultHookDTO,
-  TUpdateAgentVaultServiceDTO
+  TUpdateAgentVaultServiceDTO,
+  TUpdateAgentVaultVariableDTO
 } from "@app/hooks/api/agentVault/types";
 
 import {
@@ -1086,14 +1087,14 @@ const serverUrlOfDemo = (service: TAgentVaultService) =>
   service.type === AgentVaultServiceType.Mcp ? new URL(service.serverUrl).origin : "";
 
 const demoAuthorizations = new Map<string, TAgentVaultOauthAuthorization>();
-const demoAuthorization = (id: string) => {
+export const demoAuthorization = (id: string, scopes = DEMO_OAUTH_SCOPES) => {
   const existing = demoAuthorizations.get(id);
   if (existing) return existing;
   const created = {
     id,
     status: AgentVaultOauthAuthorizationStatus.Authorized,
     error: null,
-    scopes: DEMO_OAUTH_SCOPES
+    scopes
   };
   demoAuthorizations.set(id, created);
   return created;
@@ -1552,12 +1553,29 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       result: created
     };
   }),
-  useUpdateVariable: mutation((dto: { variableId: string; key?: string }, state) => {
+  useUpdateVariable: mutation((dto: TUpdateAgentVaultVariableDTO, state) => {
     const variable =
       state.variables.find((seed) => seed.id === dto.variableId) ?? notFound("Variable");
+    let { oauth } = variable;
+    if (oauth && dto.oauth) {
+      const settings = Object.fromEntries(
+        Object.entries(dto.oauth).filter(([field, value]) => value !== undefined && field in oauth!)
+      );
+      const clientId = "clientId" in settings ? (dto.oauth.clientId ?? null) : oauth.clientId;
+      oauth = {
+        ...oauth,
+        ...settings,
+        scopes: dto.oauth.scopes ?? oauth.scopes,
+        clientId,
+        registration: clientId ? "manual" : "dynamic",
+        status: AgentVaultOauthStatus.NotConnected,
+        connection: null
+      };
+    }
     const updated = {
       ...variable,
       key: dto.key ?? variable.key,
+      oauth,
       updatedAt: new Date().toISOString()
     };
     return {
