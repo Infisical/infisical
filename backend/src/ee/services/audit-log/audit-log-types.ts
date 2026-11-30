@@ -1013,6 +1013,7 @@ export enum EventType {
   ROTATE_OAUTH_CLIENT_SECRET = "rotate-oauth-client-secret",
   OAUTH_CLIENT_AUTHORIZE = "oauth-client-authorize",
   OAUTH_CLIENT_TOKEN_EXCHANGE = "oauth-client-token-exchange",
+  REVOKE_MCP_CONNECTION = "revoke-mcp-connection",
 
   // OIDC Issuer
   ISSUE_OIDC_TOKEN = "issue-oidc-token",
@@ -8627,6 +8628,17 @@ interface OauthClientAuthorizeEvent {
   };
 }
 
+interface RevokeMcpConnectionEvent {
+  type: EventType.REVOKE_MCP_CONNECTION;
+  metadata: {
+    connectionId: string;
+    memberUserId: string;
+    memberEmail: string | null;
+    clientId: string | null;
+    clientName: string;
+  };
+}
+
 interface OauthClientTokenExchangeEvent {
   type: EventType.OAUTH_CLIENT_TOKEN_EXCHANGE;
   metadata: {
@@ -9787,6 +9799,7 @@ export type Event =
   | DeleteOauthClientEvent
   | RotateOauthClientSecretEvent
   | OauthClientAuthorizeEvent
+  | RevokeMcpConnectionEvent
   | OauthClientTokenExchangeEvent
   | IssueOidcTokenEvent
   | CreateEmailDomainEvent

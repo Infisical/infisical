@@ -419,6 +419,9 @@ import {
   TMemberships,
   TMembershipsInsert,
   TMembershipsUpdate,
+  TOauthAuthorizations,
+  TOauthAuthorizationsInsert,
+  TOauthAuthorizationsUpdate,
   TOauthClients,
   TOauthClientsInsert,
   TOauthClientsUpdate,
@@ -1448,6 +1451,11 @@ declare module "knex/types/tables" {
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;
     [TableName.OauthClient]: KnexOriginal.CompositeTableType<TOauthClients, TOauthClientsInsert, TOauthClientsUpdate>;
+    [TableName.OauthAuthorization]: KnexOriginal.CompositeTableType<
+      TOauthAuthorizations,
+      TOauthAuthorizationsInsert,
+      TOauthAuthorizationsUpdate
+    >;
     [TableName.OidcConfig]: KnexOriginal.CompositeTableType<TOidcConfigs, TOidcConfigsInsert, TOidcConfigsUpdate>;
     [TableName.LdapConfig]: KnexOriginal.CompositeTableType<TLdapConfigs, TLdapConfigsInsert, TLdapConfigsUpdate>;
     [TableName.LdapGroupMap]: KnexOriginal.CompositeTableType<

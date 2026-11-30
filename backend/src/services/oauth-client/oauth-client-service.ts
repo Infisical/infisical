@@ -30,12 +30,14 @@ import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { TOauthAuthorizationDALFactory, TOauthAuthorizationRow } from "./oauth-authorization-dal";
 import { TOauthClientDALFactory } from "./oauth-client-dal";
 import {
   assertOrgAllowsMcp,
   assertValidOauthClientGrantConfig,
   computePkceChallenge,
   getMcpOauthUrls,
+  getOauthClientIdFromSessionUserAgent,
   getOauthClientSessionUserAgent,
   hasClientAuthorityChanged,
   hasWithdrawnTokenExchangeTrust,
@@ -48,6 +50,7 @@ import {
   DEFAULT_OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   DEFAULT_OAUTH_GRANT_TYPES,
   OauthAuthorizationCodePayloadSchema,
+  OauthAuthorizationResource,
   OauthDelegationMode,
   OauthGrantType,
   OauthTokenType,
@@ -57,6 +60,8 @@ import {
   TOauthConsentDTO,
   TOauthRefreshJwtTokenPayload,
   TOauthTokenExchangeDTO,
+  TListMcpConnectionsDTO,
+  TRevokeMcpConnectionDTO,
   TUpdateOauthClientDTO
 } from "./oauth-client-types";
 import { getOauthScopeDescriptions, OAUTH_SCOPE_DEFINITIONS, OauthScope, parseOauthScopeString } from "./oauth-scope";
@@ -65,6 +70,10 @@ import { verifySubjectToken } from "./oauth-token-exchange-fns";
 
 type TOauthClientServiceFactoryDep = {
   oauthClientDAL: TOauthClientDALFactory;
+  oauthAuthorizationDAL: Pick<
+    TOauthAuthorizationDALFactory,
+    "insertIfMissing" | "existsForSession" | "findByOrg" | "findOneInOrg" | "deleteSessionInOrg"
+  >;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
@@ -182,6 +191,7 @@ const signOauthToken = (
 
 export const oauthClientServiceFactory = ({
   oauthClientDAL,
+  oauthAuthorizationDAL,
   actorContextService,
   ssoSessionService,
   orgPermissionService,
@@ -728,17 +738,19 @@ export const oauthClientServiceFactory = ({
       });
     }
 
-    // Each consent to a public client gets its own session. Sessions are otherwise shared per user, IP and client, so a
-    // second connection (another org, another config) would rotate the first one's refresh token, and its next refresh
-    // would look like token reuse and end both.
+    // Each consent to a public client or to the MCP server gets its own session. Sessions are otherwise shared per user, IP
+    // and client, so a second connection (another org, another config) would rotate the first one's refresh token, and
+    // its next refresh would look like token reuse and end both. It also gives each MCP connection its own row on the
+    // organization's connections list, with its own access level.
     const sessionDetails = {
       userId: dto.userId,
       ip: dto.ip,
       userAgent: getOauthClientSessionUserAgent(client.clientId)
     };
-    const tokenSession = client.orgId
-      ? await tokenService.getUserTokenSession(sessionDetails)
-      : await tokenService.createUserTokenSession(sessionDetails);
+    const tokenSession =
+      client.orgId && !resource
+        ? await tokenService.getUserTokenSession(sessionDetails)
+        : await tokenService.createUserTokenSession(sessionDetails);
     if (!tokenSession) throw new BadRequestError({ message: "Failed to create user token session" });
 
     const code = crypto.randomBytes(32).toString("hex");
@@ -758,7 +770,8 @@ export const oauthClientServiceFactory = ({
         codeChallenge: dto.codeChallenge,
         codeChallengeMethod: dto.codeChallengeMethod,
         scopes: grantedScopes,
-        resource
+        resource,
+        clientName: client.name
       })
     );
 
@@ -811,6 +824,11 @@ export const oauthClientServiceFactory = ({
 
   const getTokenLifetimes = async (client: Pick<TOauthClients, "accessTokenTTL">, orgId: string) =>
     resolveTokenLifetimes(client, await orgDAL.findById(orgId));
+
+  // The session was revoked or signed out while the grant was being issued. UnauthorizedError maps to the grant's
+  // rejected-grant code, so the client signs in again instead of retrying a server error.
+  const $sessionEnded = () =>
+    new UnauthorizedError({ name: "InvalidToken", message: "This session is no longer valid. Sign in again." });
 
   // RFC 8693 token exchange is the SSO login path with the token handed to us directly instead of
   // collected through a browser redirect. With no redirect URI, PKCE or browser session to anchor trust
@@ -997,6 +1015,21 @@ export const oauthClientServiceFactory = ({
     };
   };
 
+  // A public client's name is only in its metadata document. Reading it can fail, and that must not fail the refresh.
+  const $resolveClientName = async (client: { clientId: string; name?: string }) => {
+    if (client.name) return client.name;
+    const { hostname } = new URL(client.clientId);
+    try {
+      return (await getMetadataDocumentClient(client.clientId)).name;
+    } catch (error) {
+      logger.warn(
+        error,
+        `Failed to read the OAuth client metadata document while recording a connection [host=${hostname}]`
+      );
+      return hostname;
+    }
+  };
+
   const exchangeToken = async (dto: TOauthTokenExchangeDTO) => {
     const assertClientGrant = (client: Pick<TOauthClients, "grantTypes">) =>
       assertGrantEnabled(
@@ -1100,6 +1133,18 @@ export const oauthClientServiceFactory = ({
           )
         : undefined;
 
+      // Only MCP connections are recorded, for the organization's MCP connections list.
+      if (codePayload.resource) {
+        const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
+          sessionId: tokenSession.id,
+          orgId: codePayload.orgId,
+          clientName: codePayload.clientName ?? ("name" in client ? client.name : new URL(client.clientId).hostname),
+          scopes: grantedScopes,
+          resource: OauthAuthorizationResource.Mcp
+        });
+        if (!isRecorded) throw $sessionEnded();
+      }
+
       return {
         access_token: accessToken,
         token_type: "Bearer" as const,
@@ -1133,6 +1178,18 @@ export const oauthClientServiceFactory = ({
 
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const grantedScopes = oauthDecodedToken.scopes ?? [];
+
+    // MCP connections made before oauth_authorizations existed get their row from the claims their token carries.
+    if (oauthDecodedToken.aud && !(await oauthAuthorizationDAL.existsForSession(tokenVersion.id))) {
+      const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
+        sessionId: tokenVersion.id,
+        orgId: decodedToken.organizationId,
+        clientName: await $resolveClientName(client),
+        scopes: grantedScopes,
+        resource: OauthAuthorizationResource.Mcp
+      });
+      if (!isRecorded) throw $sessionEnded();
+    }
 
     const sharedClaims = {
       authMethod: decodedToken.authMethod,
@@ -1181,6 +1238,58 @@ export const oauthClientServiceFactory = ({
     };
   };
 
+  const $toMcpConnection = (row: TOauthAuthorizationRow) => ({
+    id: row.sessionId,
+    clientId: getOauthClientIdFromSessionUserAgent(row.sessionUserAgent),
+    clientName: row.clientName,
+    scopes: row.scopes ?? [],
+    createdAt: row.authorizedAt,
+    lastUsedAt: row.lastUsedAt,
+    isOrgMember: row.isOrgMember,
+    user: {
+      id: row.userId,
+      email: row.email,
+      username: row.username,
+      firstName: row.firstName,
+      lastName: row.lastName
+    }
+  });
+
+  const $assertMcpConnectionPermission = async (actor: TActorContext, action: OrgPermissionActions) => {
+    const permission = await orgPermissionService.getOrgPermission({
+      actor,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action, subject: OrgPermissionSubjects.Settings });
+  };
+
+  const listMcpConnections = async ({ actor, offset, limit, search }: TListMcpConnectionsDTO) => {
+    await $assertMcpConnectionPermission(actor, OrgPermissionActions.Read);
+
+    const { authorizations, totalCount } = await oauthAuthorizationDAL.findByOrg({
+      orgId: actor.org.id,
+      resource: OauthAuthorizationResource.Mcp,
+      search,
+      offset,
+      limit
+    });
+
+    return { connections: authorizations.map($toMcpConnection), totalCount };
+  };
+
+  const revokeMcpConnection = async ({ actor, connectionId }: TRevokeMcpConnectionDTO) => {
+    await $assertMcpConnectionPermission(actor, OrgPermissionActions.Edit);
+
+    const scope = { orgId: actor.org.id, sessionId: connectionId, resource: OauthAuthorizationResource.Mcp };
+    const connection = await oauthAuthorizationDAL.findOneInOrg(scope);
+    // Missing and revoked a moment ago look the same, so a repeated revoke is a 404 rather than a second audit entry.
+    if (!connection || !(await oauthAuthorizationDAL.deleteSessionInOrg(scope))) {
+      throw new NotFoundError({ message: `MCP connection with ID '${connectionId}' not found` });
+    }
+
+    return $toMcpConnection(connection);
+  };
+
   return {
     createOauthClient,
     listOauthClients,
@@ -1191,6 +1300,8 @@ export const oauthClientServiceFactory = ({
     getAuthorizeInfo,
     authorizeConsent,
     assertOrgMcpAccess,
-    exchangeToken
+    exchangeToken,
+    listMcpConnections,
+    revokeMcpConnection
   };
 };

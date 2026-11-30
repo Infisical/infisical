@@ -920,6 +920,28 @@ export const USERS = {
   }
 };
 
+export const MCP_CONNECTIONS = {
+  LIST: {
+    offset: "The number of connections to skip, for paging through the list.",
+    limit: "The number of connections to return.",
+    search: "Only return connections whose member name, email or username, client name or client ID contains this text."
+  },
+  REVOKE: {
+    connectionId: "The ID of the connection to revoke, from the list of MCP connections."
+  },
+  CONNECTION: {
+    id: "The ID of the connection.",
+    clientId: "The client ID of the MCP client, such as the URL of its metadata document.",
+    clientName: "The name the MCP client gave itself when the member authorized it.",
+    scopes: "The scopes the member granted, which set its access level.",
+    createdAt: "When the member authorized the client.",
+    lastUsedAt: "When the client last called a tool or refreshed its token, accurate to about 5 minutes.",
+    isOrgMember:
+      "Whether the member who authorized the client still belongs to the organization. A removed member's client stops working, but works again if they're added back, until the connection is revoked.",
+    user: "The member who authorized the client."
+  }
+};
+
 export const ORGANIZATIONS = {
   UPDATE: {
     mcpEnabled:

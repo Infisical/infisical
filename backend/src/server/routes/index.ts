@@ -479,6 +479,7 @@ import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-t
 import { notificationQueueServiceFactory } from "@app/services/notification/notification-queue";
 import { notificationServiceFactory } from "@app/services/notification/notification-service";
 import { userNotificationDALFactory } from "@app/services/notification/user-notification-dal";
+import { oauthAuthorizationDALFactory } from "@app/services/oauth-client/oauth-authorization-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
@@ -928,6 +929,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientDAL = oauthClientDALFactory(db);
+  const oauthAuthorizationDAL = oauthAuthorizationDALFactory(db);
 
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
@@ -1340,6 +1342,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientService = oauthClientServiceFactory({
+    oauthAuthorizationDAL,
     actorContextService,
     ssoSessionService,
     orgPermissionService,

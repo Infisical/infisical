@@ -53,6 +53,9 @@ export type TAuthTokenServiceFactory = ReturnType<typeof tokenServiceFactory>;
 // of this size stays well under Postgres's ~65k bind-parameter limit for a single statement.
 const CREATE_TOKENS_CHUNK_SIZE = 1000;
 
+// How far behind a session's lastUsed may fall before markSessionUsed writes it again.
+const SESSION_LAST_USED_RESOLUTION_MS = 5 * 60 * 1000;
+
 const generateSixDigitToken = (): string => String(crypto.randomInt(10 ** 5, 10 ** 6 - 1));
 
 const generateRandomHex = (size: number): string => crypto.randomBytes(size).toString("hex");
@@ -282,6 +285,11 @@ export const tokenServiceFactory = ({
 
   const revokeSessionsByUserAgent = async (userAgent: string, tx?: Knex) =>
     tokenDAL.deleteTokenSession({ userAgent }, tx);
+
+  // A session's lastUsed otherwise moves only when its refresh token rotates, which an MCP client does about once an
+  // access token lifetime.
+  const markSessionUsed = async (sessionId: string) =>
+    tokenDAL.updateTokenSessionLastUsed(sessionId, new Date(Date.now() - SESSION_LAST_USED_RESOLUTION_MS));
 
   const sessionNoLongerValid = () =>
     new UnauthorizedError({
@@ -662,6 +670,7 @@ export const tokenServiceFactory = ({
     revokeAllMySessions,
     revokeMySessionById,
     revokeSessionsByUserAgent,
+    markSessionUsed,
     validateRefreshToken,
     rotateRefreshToken,
     validateUserSessionFreshness,

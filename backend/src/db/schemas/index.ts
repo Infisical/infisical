@@ -151,6 +151,7 @@ export * from "./membership-roles";
 export * from "./memberships";
 export * from "./microsoft-teams-integrations";
 export * from "./models";
+export * from "./oauth-authorizations";
 export * from "./oauth-clients";
 export * from "./oidc-configs";
 export * from "./org-agent-proxy-config";

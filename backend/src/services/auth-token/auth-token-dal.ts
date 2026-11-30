@@ -144,6 +144,18 @@ export const tokenDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Conditional so a busy client writes at most once per window instead of on every call.
+  const updateTokenSessionLastUsed = async (sessionId: string, staleBefore: Date) => {
+    try {
+      await db(TableName.AuthTokenSession)
+        .where({ id: sessionId })
+        .where("lastUsed", "<", staleBefore)
+        .update({ lastUsed: new Date() });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "UpdateTokenSessionLastUsed" });
+    }
+  };
+
   const deleteTokenSession = async (filter: Partial<TAuthTokenSessions>, tx?: Knex) => {
     try {
       const sessions = await (tx || db)(TableName.AuthTokenSession).where(filter).del().returning("*");
@@ -156,6 +168,7 @@ export const tokenDALFactory = (db: TDbClient) => {
   return {
     ...authOrm,
     findTokenSessions,
+    updateTokenSessionLastUsed,
     deleteTokenForUser,
     deleteTokensForUsers,
     decrementTriesField,

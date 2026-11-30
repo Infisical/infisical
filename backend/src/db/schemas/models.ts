@@ -366,6 +366,7 @@ export enum TableName {
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthClient = "oauth_clients",
+  OauthAuthorization = "oauth_authorizations",
 
   // Honey Tokens
   HoneyTokenConfig = "honey_token_configs",

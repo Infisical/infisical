@@ -7,6 +7,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   BadRequestError,
   ConflictError,
@@ -72,6 +73,14 @@ export const createMcpToolContext = (
     }
   };
 
+  // Feeds Last Used on the organization's MCP connections list. Bookkeeping must never fail or slow a tool call.
+  const markConnectionUsed = () => {
+    if (req.auth.authMode !== AuthMode.OAUTH) return;
+    void server.services.authToken.markSessionUsed(req.auth.tokenVersionId).catch((error) => {
+      logger.error(error, `Failed to record MCP connection use [actorId=${req.actor.id}]`);
+    });
+  };
+
   const registerTool = <T extends z.ZodTypeAny>(
     name: string,
     config: { description: string; inputSchema: T; annotations: ToolAnnotations },
@@ -90,6 +99,7 @@ export const createMcpToolContext = (
       } catch (error) {
         return toToolError(error);
       }
+      markConnectionUsed();
 
       try {
         // Scopes narrow a delegated token through the request context. Refuse rather than run unnarrowed if a
