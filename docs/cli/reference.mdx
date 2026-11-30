@@ -684,7 +684,7 @@ The commands run as your logged-in user, or as a machine identity if you pass it
 
 By default, Infisical generates the private key when it issues or renews a certificate. To keep the key on your machine, pass `--csr` with a certificate signing request (CSR), and Infisical issues the certificate for the key in the CSR.
 
-The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
+The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. A symlink in one of these paths must lead to an existing file or directory. On macOS and Windows, two new files whose names differ only in letter case count as the same file. Whether a directory can be written to is checked only when the files are written, after Infisical issues the certificate, and a failed write prints the command that downloads the certificate again. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
 
 <br />
 ### Issuer limits
@@ -742,7 +742,7 @@ After [certificates issue](/cli/reference#cert-manager-certificates-issue) or [c
 <br />
 ### Errors in scripts
 
-Every failure exits with status `1`. For the errors in the table below, the command prints what went wrong and, when there is one, the command to run next. With `-o json` or `-o yaml`, it prints these errors to standard error in that format instead, and `next` can be an empty array. Other failures, such as an unreachable Infisical or a file that can't be written, print plain text even with `-o json` or `-o yaml`:
+Every failure exits with status `1`. For the errors in the table below, the command prints what went wrong and, when there is one, the command to run next. With `-o json` or `-o yaml`, it prints these errors to standard error in that format instead, and `next` can be an empty array. Other failures, such as an unreachable Infisical, print plain text even with `-o json` or `-o yaml`:
 
 ```json
 {"error": {"code": "application_not_found", "message": "Application \"paymnts-api\" doesn't exist, or you can't access it.", "next": ["infisical cert-manager applications get"]}}
@@ -766,6 +766,7 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `certificate_revocation_rejected` | The revocation's approval request was rejected, expired, or cancelled, or too few of its approvers can still approve it. The approval request didn't revoke the certificate |
 | `private_key_unavailable` | You asked for the private key of a certificate whose key isn't in Infisical, such as one issued from a CSR, so nothing was written |
 | `certificate_unavailable` | The certificate request was issued, but its certificate was deleted from Infisical, so nothing was written |
+| `certificate_not_written` | Infisical issued the certificate, but the CLI couldn't write its files. `next` has the command that downloads it again |
 | `invalid_argument` | The certificate ID or request ID isn't a valid ID |
 | `invalid_flag_value` | A flag is missing or has a value the command can't use, such as a `--status` that isn't in the list or a `--output-certificate-file` that already exists |
 | `service_token_not_supported` | `--token` holds a service token |
@@ -848,7 +849,7 @@ Issue, find, renew, and revoke certificates in an application. Every `certificat
     { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application. Find it with [infisical cert-manager applications get](/cli/reference#cert-manager-applications-get)." },
     { name: "--certificate-profile", value: "<string>", type: "string", description: "List only the certificates issued from this profile, by name." },
     { name: "--expires-within", value: "<string>", type: "string", description: "List only the certificates that expire within this time, such as `30d` or `12h`." },
-    { name: "--force", type: "bool", description: "Overwrite files that already exist. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
     { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output. Needs a certificate ID." },
     { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the certificates as `json` or `yaml` instead of a table." },
     { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the certificate to this file. Needs a certificate ID." },
@@ -884,7 +885,7 @@ With a certificate ID, the command shows the certificate and prints its PEM. To 
     { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes." },
     { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
     { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`." },
-    { name: "--force", type: "bool", description: "Overwrite files that already exist. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
     { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output." },
     { name: "--is-ca", type: "bool", description: "Issue a CA certificate, if the profile's [certificate policy](/documentation/platform/pki/settings/policies) allows it. Most external CAs can't issue one; see [Issuer limits](#issuer-limits)." },
     { name: "--key-algorithm", value: "<string>", type: "string", description: "The key algorithm, such as `RSA_2048` or `EC_prime256v1`." },
@@ -940,7 +941,7 @@ Without the file flags, the command prints the certificate's PEM after the table
     { name: "--custom-extension", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep. The profile's default values still apply to any OID you leave out." },
     { name: "--domain-component", value: "<stringArray>", type: "stringArray", repeatable: true, description: "A domain component (DC) of the subject. The values you pass replace the certificate's current ones, so pass every one you want to keep. Only some CAs apply it; see [Issuer limits](#issuer-limits)." },
     { name: "--extended-key-usage", value: "<stringArray>", type: "stringArray", repeatable: true, description: "An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. The values you pass replace the certificate's current ones, so pass every one you want to keep." },
-    { name: "--force", type: "bool", description: "Overwrite files that already exist. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
     { name: "--include-private-key", type: "bool", description: "Print the new private key, and include it as `privateKey` in `-o json` or `-o yaml` output." },
     { name: "--is-ca", type: "bool", description: "Make the renewed certificate a CA certificate, if the profile's certificate policy allows it." },
     { name: "--key-algorithm", value: "<string>", type: "string", description: "The key algorithm of the new key, such as `RSA_2048` or `EC_prime256v1`." },
@@ -993,7 +994,7 @@ List the application's certificate requests, and pick up the certificate of a re
   ]}
   flags={[
     { name: "--application", value: "<string>", type: "string", required: true, description: "The name or ID of the application the request belongs to." },
-    { name: "--force", type: "bool", description: "Overwrite files that already exist. A replaced certificate or chain keeps its mode, owner, and group." },
+    { name: "--force", type: "bool", description: "Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group." },
     { name: "--include-private-key", type: "bool", description: "Print the private key, and include it as `privateKey` in `-o json` or `-o yaml` output. Needs a request ID." },
     { name: "--output", short: "-o", value: "<string>", type: "string", description: "Print the requests as `json` or `yaml` instead of a table." },
     { name: "--output-certificate-file", value: "<string>", type: "string", description: "Write the certificate to this file. Needs a request ID." },
