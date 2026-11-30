@@ -109,9 +109,7 @@ export const GitLabGroupField = ({ onGroupChange }: GitLabGroupFieldProps) => {
               setGroupSearch("");
             }}
             clearAriaLabel="Clear group"
-            onInputValueChange={setGroupSearch}
-            shouldFilter={false}
-            includeMissingSelectedOptions={!groupSearch && !groupsError}
+            onSearchChange={setGroupSearch}
             options={(groups ?? []).map((group) => group.id)}
             placeholder="Search for a group..."
             getOptionLabel={(id) => groups?.find((group) => group.id === id)?.fullPath ?? id}

@@ -143,7 +143,7 @@ Infisical needs a GitLab connection whose user has the Owner role on the group, 
 
         A token's expiry is fixed when Infisical creates it. When you change the rotation interval, Infisical rotates the token right away so the new token's expiry matches the new interval, and later rotations follow the new schedule.
 
-        If an administrator set a shorter [maximum token lifetime](https://docs.gitlab.com/administration/settings/account_and_limit_settings/#limit-the-lifetime-of-access-tokens) on your instance, keep the rotation interval under half of that limit. Otherwise GitLab rejects the new token and the rotation fails with GitLab's error.
+        If an administrator set a shorter [maximum token lifetime](https://docs.gitlab.com/administration/settings/account_and_limit_settings/#limit-the-lifetime-of-access-tokens) on your instance, choose a rotation interval where twice the interval plus three days fits within that limit. Otherwise GitLab rejects the new token and the rotation fails with GitLab's error.
     </Accordion>
     <Accordion title="Does Infisical change tokens it didn't create?">
         No. Infisical only revokes the tokens it created for the rotation, so it never revokes the connection's own token or group access tokens you created by hand.
