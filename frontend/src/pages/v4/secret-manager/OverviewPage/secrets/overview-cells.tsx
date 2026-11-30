@@ -40,6 +40,7 @@ export type EnvironmentOption = { value: string; label: string };
 export type RowContext = {
   environments: EnvironmentOption[];
   columns: EnvironmentOption[];
+  narrow: boolean;
   single: boolean;
   path: string;
   writeBlock?: string;

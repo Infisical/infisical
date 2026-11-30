@@ -356,7 +356,7 @@ export function FolderBreadcrumbBar({
     </>
   );
   return (
-    <div className={styles.pathBar}>
+    <div className={styles.pathBar} data-nested={segments.length > 0 || undefined}>
       <Breadcrumb
         aria-label="Folder path"
         className={styles.crumbs}

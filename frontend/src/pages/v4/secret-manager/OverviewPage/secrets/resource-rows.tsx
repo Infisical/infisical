@@ -676,7 +676,7 @@ function KindRowView({
             <StatusCell key={environment.value} status={presenceOf(entries, environment.value)} />
           )
         )}
-        <TableActionsCell slots={ROW_ACTION_SLOTS} />
+        <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} />
       </TableRow>
       {expanded && (
         <EnvironmentTable
@@ -838,8 +838,8 @@ function FolderRowView({
           ctx.columns.map((environment) => (
             <StatusCell key={environment.value} status={presenceOf(entries, environment.value)} />
           ))}
-        <TableActionsCell slots={ROW_ACTION_SLOTS} onClick={stopRowClick}>
-          <RowActions lazy {...rowActions} />
+        <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
+          <RowActions lazy folded={ctx.narrow} {...rowActions} />
         </TableActionsCell>
       </TableRow>
     </RowContextMenu>
@@ -1143,7 +1143,7 @@ export function ImportRow({
                 source={source}
               />
             ))}
-          <TableActionsCell slots={ROW_ACTION_SLOTS} onClick={stopRowClick}>
+          <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
             {ctx.single && <RowActions lazy {...rowActions} />}
           </TableActionsCell>
         </TableRow>
@@ -1202,7 +1202,7 @@ export function ImportRow({
                 source={source}
               />
             ))}
-            <TableActionsCell slots={ROW_ACTION_SLOTS} />
+            <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} />
           </TableRow>
         ))}
       {!ctx.single && expanded && importedKeys.length === 0 && (

@@ -1866,8 +1866,8 @@ function SecretRowView({
               />
             );
           })}
-          <TableActionsCell slots={ROW_ACTION_SLOTS} onClick={stopRowClick}>
-            <RowActions lazy {...groupActions} />
+          <TableActionsCell slots={ctx.narrow ? 1 : ROW_ACTION_SLOTS} onClick={stopRowClick}>
+            <RowActions lazy folded={ctx.narrow} {...groupActions} />
           </TableActionsCell>
         </TableRow>
       </RowContextMenu>

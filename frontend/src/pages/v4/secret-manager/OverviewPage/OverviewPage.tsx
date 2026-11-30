@@ -282,7 +282,7 @@ const filterRowTypes: Record<ResourceKind, string> = {
   proxy: "proxiedService"
 };
 const SELECTION_COLUMN = 40;
-const ACTIONS_COLUMN = 68;
+const actionsColumn = (width: number) => (width < 640 ? 40 : 68);
 const environmentColumnMin = (width: number) => {
   if (width < 640) return 80;
   return width <= 800 ? 112 : 160;
@@ -291,7 +291,8 @@ const nameColumnMin = (width: number) => {
   if (width < 640) return 160;
   return width <= 800 ? 240 : 400;
 };
-const pinnedColumns = (width: number) => SELECTION_COLUMN + nameColumnMin(width) + ACTIONS_COLUMN;
+const pinnedColumns = (width: number) =>
+  SELECTION_COLUMN + nameColumnMin(width) + actionsColumn(width);
 const parseList = (value?: string) =>
   (value ?? "")
     .split(",")
@@ -1274,9 +1275,11 @@ export const OverviewPage = () => {
     reserve: pinnedColumns
   });
   const columns = columnWindow.slice(visibleEnvironments);
+  const narrow = !single && columnWindow.width !== null && columnWindow.width < 640;
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
+    narrow,
     single,
     path,
     writeBlock,
@@ -2148,7 +2151,7 @@ export const OverviewPage = () => {
           <span className={styles.envSlug}>
             <TruncatedLabel>{environment.value}</TruncatedLabel>
           </span>
-          <span className={styles.push}>
+          <span className={`${styles.push} ${styles.envChevron}`}>
             <Icon
               name={sort.environment === environment.value ? sortIcon : "chev-down"}
               size="var(--cipher-size-icon-xs)"
@@ -2530,7 +2533,7 @@ export const OverviewPage = () => {
                                 </TableHead>
                               ))
                             )}
-                            <TableActionsHead slots={ROW_ACTION_SLOTS} />
+                            <TableActionsHead slots={narrow ? 1 : ROW_ACTION_SLOTS} />
                           </TableRow>
                         </TableHeader>
                         <TableBody>
