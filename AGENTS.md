@@ -181,7 +181,10 @@ run outside any guard, so it can still throw, and a failed issuance is audited b
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
-provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. A
+provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
+a provider or condition, decide whether secrets management policies may use it and list it in
+`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
+nothing new reaches secrets management by default. A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved

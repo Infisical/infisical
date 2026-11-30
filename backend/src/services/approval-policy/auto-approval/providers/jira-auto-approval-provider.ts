@@ -26,17 +26,7 @@ import {
   TAutoApprovalProviderDeps,
   TAutoApprovalTestResult
 } from "../auto-approval-types";
-
-export const JIRA_SUBMITTED_TICKET_SUBJECT = "submitted-ticket";
-
-export enum JiraTicketConstraint {
-  AssignedToRequester = "assigned-to-requester",
-  Approved = "approved",
-  Status = "status",
-  Project = "project",
-  Type = "type",
-  Label = "label"
-}
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
 
 export type TJiraTicketFacts = {
   // Stays the same when the ticket moves to another project and gets a new key

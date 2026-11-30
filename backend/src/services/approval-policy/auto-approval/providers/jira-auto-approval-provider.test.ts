@@ -10,13 +10,8 @@ import {
 } from "@app/services/app-connection/jira";
 
 import { TAutoApprovalContext } from "../auto-approval-types";
-import {
-  JIRA_AUTO_APPROVAL_PROVIDER,
-  JIRA_SUBMITTED_TICKET_SUBJECT,
-  JiraTicketConstraint,
-  parseJiraTicket,
-  TJiraTicketFacts
-} from "./jira-auto-approval-provider";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./jira-auto-approval-constants";
+import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("@app/services/app-connection/jira", async (importOriginal) => ({

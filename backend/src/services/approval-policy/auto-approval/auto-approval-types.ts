@@ -3,6 +3,9 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
+import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";
+import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./providers/jira-auto-approval-constants";
+
 // Conditions on the requester's own account in a service carry this subject and no input
 export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
 
@@ -212,4 +215,34 @@ export type TAutoApprovalOutcome = {
       ai: TAutoApprovalAiOutcome | null;
     }[];
   }[];
+};
+
+// Which providers and conditions a product's policies may use. Listed by hand, never derived from the registry,
+// so a new provider or condition is not offered to a product until someone decides it should be.
+export type TAutoApprovalAvailability = {
+  // Constraints per app connection and subject; an app left out is not offered
+  providers: Partial<Record<AppConnection, Record<string, string[]>>>;
+  requesterCheck: string[];
+  ai: string[];
+};
+
+export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailability = {
+  providers: {
+    [AppConnection.Jira]: {
+      [JIRA_SUBMITTED_TICKET_SUBJECT]: [
+        JiraTicketConstraint.AssignedToRequester,
+        JiraTicketConstraint.Approved,
+        JiraTicketConstraint.Status,
+        JiraTicketConstraint.Project,
+        JiraTicketConstraint.Type,
+        JiraTicketConstraint.Label,
+        AUTO_APPROVAL_UNUSED_CONSTRAINT
+      ]
+    },
+    [AppConnection.IncidentIo]: {
+      [AUTO_APPROVAL_REQUESTER_SUBJECT]: [IncidentIoRequesterConstraint.OnCall]
+    }
+  },
+  requesterCheck: [AUTO_APPROVAL_REQUESTER_CONSTRAINT],
+  ai: [AUTO_APPROVAL_AI_CONSTRAINT]
 };
