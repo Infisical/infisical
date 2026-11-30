@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertCircleIcon, InfoIcon, MoreHorizontal, Search, UnplugIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import { OrgPermissionCan, PermissionDeniedBanner } from "@app/components/permissions";
+import { PermissionDeniedBanner } from "@app/components/permissions";
 import {
   Alert,
   AlertDescription,
@@ -77,7 +77,10 @@ const RelativeTime = ({ date }: { date: string }) => (
 export const OrgMcpConnections = () => {
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
-  const canReadSettings = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Settings);
+  const canManageConnections = permission.can(
+    OrgPermissionActions.Edit,
+    OrgPermissionSubjects.Settings
+  );
   const { page, setPage, perPage, setPerPage, offset, search, setSearch, debouncedSearch } =
     usePagination("lastUsedAt", { initPerPage: 10 });
   // Kept after the dialog closes so its text doesn't empty out while it animates away.
@@ -86,7 +89,7 @@ export const OrgMcpConnections = () => {
 
   const { data, isPending, isPlaceholderData, isError, refetch } = useListMcpConnections(
     { orgId: currentOrg.id, offset, limit: perPage, search: debouncedSearch },
-    { enabled: canReadSettings }
+    { enabled: canManageConnections }
   );
   const { mutateAsync: revokeConnection, isPending: isRevoking } = useRevokeMcpConnection();
 
@@ -116,7 +119,7 @@ export const OrgMcpConnections = () => {
   };
 
   const renderConnections = () => {
-    if (!canReadSettings) return <PermissionDeniedBanner />;
+    if (!canManageConnections) return <PermissionDeniedBanner />;
 
     if (isError) {
       return (
@@ -205,7 +208,7 @@ export const OrgMcpConnections = () => {
                     const accessLevel = getSecretsManagementAccessLevel(connection.scopes);
                     return (
                       <TableRow key={connection.id}>
-                        <TableCell className="h-auto py-2">
+                        <TableCell>
                           <div className="flex min-w-40 flex-col">
                             <span className="flex items-center gap-1.5 leading-5 font-medium">
                               {memberName}
@@ -229,7 +232,7 @@ export const OrgMcpConnections = () => {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="h-auto py-2">
+                        <TableCell>
                           <div className="flex min-w-40 flex-col">
                             <span className="leading-5">{connection.clientName}</span>
                             {connection.clientId && (
@@ -263,21 +266,13 @@ export const OrgMcpConnections = () => {
                               </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
-                              <OrgPermissionCan
-                                I={OrgPermissionActions.Edit}
-                                a={OrgPermissionSubjects.Settings}
+                              <DropdownMenuItem
+                                variant="danger"
+                                onClick={() => openRevokeDialog(connection)}
                               >
-                                {(isAllowed) => (
-                                  <DropdownMenuItem
-                                    variant="danger"
-                                    isDisabled={!isAllowed}
-                                    onClick={() => openRevokeDialog(connection)}
-                                  >
-                                    <UnplugIcon />
-                                    Revoke Connection
-                                  </DropdownMenuItem>
-                                )}
-                              </OrgPermissionCan>
+                                <UnplugIcon />
+                                Revoke Connection
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -306,7 +301,7 @@ export const OrgMcpConnections = () => {
       <FieldContent>
         <FieldTitle>
           Connections
-          {canReadSettings && !isLoading && !isError && (
+          {canManageConnections && !isLoading && !isError && (
             <Badge variant="neutral">{totalCount}</Badge>
           )}
         </FieldTitle>

@@ -1258,16 +1258,18 @@ export const oauthClientServiceFactory = ({
     user: { id: userId, email, username, firstName, lastName }
   });
 
-  const $assertMcpConnectionPermission = async (actor: TActorContext, action: OrgPermissionActions) => {
+  // Listing and revoking both need permission to edit settings: the list shows every member's MCP clients and access
+  // levels, which is for admins.
+  const $assertMcpConnectionPermission = async (actor: TActorContext) => {
     const permission = await orgPermissionService.getOrgPermission({
       actor,
       scope: OrganizationActionScope.ParentOrganization
     });
-    permission.assert({ action, subject: OrgPermissionSubjects.Settings });
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
   };
 
   const listMcpConnections = async ({ actor, offset, limit, search }: TListMcpConnectionsDTO) => {
-    await $assertMcpConnectionPermission(actor, OrgPermissionActions.Read);
+    await $assertMcpConnectionPermission(actor);
 
     const { authorizations, totalCount } = await oauthAuthorizationDAL.findByOrg({
       orgId: actor.org.id,
@@ -1281,7 +1283,7 @@ export const oauthClientServiceFactory = ({
   };
 
   const revokeMcpConnection = async ({ actor, connectionId }: TRevokeMcpConnectionDTO) => {
-    await $assertMcpConnectionPermission(actor, OrgPermissionActions.Edit);
+    await $assertMcpConnectionPermission(actor);
 
     const connection = await oauthAuthorizationDAL.findOneInOrg({
       orgId: actor.org.id,

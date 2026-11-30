@@ -335,14 +335,14 @@ const connectionRow = {
 };
 
 describe("Organization MCP connections", () => {
-  test("listing needs permission to read organization settings and only returns this organization's MCP connections", async () => {
+  test("listing needs permission to edit organization settings and only returns this organization's MCP connections", async () => {
     const { service, permission, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
     oauthAuthorizationDAL.findByOrg.mockResolvedValue({ authorizations: [connectionRow], totalCount: 1 });
 
     const result = await service.listMcpConnections({ actor, offset: 0, limit: 20, search: "ava" });
 
     expect(permission.assert).toHaveBeenCalledWith({
-      action: OrgPermissionActions.Read,
+      action: OrgPermissionActions.Edit,
       subject: OrgPermissionSubjects.Settings
     });
     expect(oauthAuthorizationDAL.findByOrg).toHaveBeenCalledWith({

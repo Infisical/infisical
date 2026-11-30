@@ -316,6 +316,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
             connectionId: connection.id,
             memberUserId: connection.user.id,
             memberEmail: connection.user.email ?? null,
+            memberUsername: connection.user.username,
             clientId: connection.clientId,
             clientName: connection.clientName
           }

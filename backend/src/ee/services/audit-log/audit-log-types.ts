@@ -8634,6 +8634,7 @@ interface RevokeMcpConnectionEvent {
     connectionId: string;
     memberUserId: string;
     memberEmail: string | null;
+    memberUsername: string;
     clientId: string | null;
     clientName: string;
   };
