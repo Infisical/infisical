@@ -294,6 +294,7 @@ export const CertificatesTab = ({
           action={action}
           caType={caType(action.cert)}
           projectId={projectId}
+          applicationName={application.name}
           onClose={() => setAction(undefined)}
         />
       )}

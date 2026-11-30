@@ -137,10 +137,12 @@ export const CertificateRowMenu = ({
 const CertificateRenewSheet = ({
   cert,
   projectId,
+  applicationName,
   onClose
 }: {
   cert: TCertificate;
   projectId: string;
+  applicationName?: string;
   onClose: () => void;
 }) => {
   const { permission } = useProjectPermission(projectId);
@@ -153,18 +155,27 @@ const CertificateRenewSheet = ({
         permission: appAccess?.permission
       }).canDelete
     : permission.can(ProjectPermissionCertificateActions.Delete, ProjectPermissionSub.Certificates);
-  return <RenewCertificateSheet cert={cert} canRevoke={canRevoke} onClose={onClose} />;
+  return (
+    <RenewCertificateSheet
+      cert={cert}
+      applicationName={applicationName}
+      canRevoke={canRevoke}
+      onClose={onClose}
+    />
+  );
 };
 
 export const CertificateRowDialogs = ({
   action: { kind, cert },
   caType,
   projectId,
+  applicationName,
   onClose
 }: {
   action: CertificateRowAction;
   caType?: CaType;
   projectId: string;
+  applicationName?: string;
   onClose: () => void;
 }) => {
   const { isRevocationApprovalRequired } = useRevocationApprovals(cert.applicationId)(cert);
@@ -172,7 +183,14 @@ export const CertificateRowDialogs = ({
     case "export":
       return <ExportCertificateDialog cert={cert} projectId={projectId} onClose={onClose} />;
     case "renew":
-      return <CertificateRenewSheet cert={cert} projectId={projectId} onClose={onClose} />;
+      return (
+        <CertificateRenewSheet
+          cert={cert}
+          projectId={projectId}
+          applicationName={applicationName}
+          onClose={onClose}
+        />
+      );
     case "autoRenew":
       return <AutoRenewalDialog cert={cert} onClose={onClose} />;
     case "sync":
