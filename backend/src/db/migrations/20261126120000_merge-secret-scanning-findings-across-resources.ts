@@ -94,12 +94,11 @@ const mergeValue = async (tx: Knex, findings: TFinding[]) => {
   await tx(LOCATION).whereIn("findingId", loserIds).update({ findingId: winner.id });
 
   const verdict = findings.reduce((best, finding) => (isSafer(finding, best) ? finding : best));
-  // Triage saved before triagedAt existed has none, so a verdict or a comment counts too, or its reason would be lost.
+  // Triage saved before triagedAt existed has none, so a comment or a verdict other than the merged one counts too.
   const notes = findings
     .filter(
       (finding) =>
-        finding !== verdict &&
-        Boolean(finding.triagedAt || finding.status !== SecretScanningFindingStatus.Unresolved || finding.triageComment)
+        finding !== verdict && Boolean(finding.triagedAt || finding.triageComment || finding.status !== verdict.status)
     )
     .sort((a, b) => (a.triagedAt?.getTime() ?? -Infinity) - (b.triagedAt?.getTime() ?? -Infinity))
     .map(
@@ -235,25 +234,29 @@ export async function up(knex: Knex): Promise<void> {
 const splitBatch = async (tx: Knex, findingIds: string[]) => {
   await tx.raw(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
 
+  // A split finding takes its oldest location's id, which `up` gave the id of the finding it merged away, so pull
+  // request checks saved before the merge still find it after a rollback and another `up`.
   await tx.raw(
     `CREATE TEMPORARY TABLE finding_split ON COMMIT DROP AS
      SELECT DISTINCT ON (l."findingId", l."resourceId")
-       l."findingId", l."resourceId", gen_random_uuid() AS "newId", l."scanId", l.fingerprint, l.details, l."createdAt"
+       l."findingId", l."resourceId",
+       CASE WHEN EXISTS (SELECT 1 FROM ?? AS t WHERE t.id = l.id) THEN gen_random_uuid() ELSE l.id END AS "newId",
+       l."scanId", l.fingerprint, l.details, l."createdAt"
      FROM ?? AS l
      JOIN ?? AS f ON f.id = l."findingId"
      WHERE l."resourceId" <> f."resourceId" AND f.id = ANY(?::uuid[])
      ORDER BY l."findingId", l."resourceId", l."createdAt", l.id`,
-    [LOCATION, FINDING, findingIds]
+    [FINDING, LOCATION, FINDING, findingIds]
   );
 
+  // The triage stays with the finding being split, since the next `up` would merge copies of it back as notes.
   await tx.raw(
     `INSERT INTO ?? (
        id, "resourceId", "scanId", fingerprint, details, rule, severity, confidence, status, "triageComment",
        "triagedByUserId", "triagedAt", "resolvedAt", "secretFindingBlindIndex", "createdAt", "lastDetectedAt"
      )
      SELECT s."newId", s."resourceId", s."scanId", s.fingerprint, s.details, f.rule, f.severity, f.confidence, f.status,
-       f."triageComment", f."triagedByUserId", f."triagedAt", f."resolvedAt", f."secretFindingBlindIndex", s."createdAt",
-       f."lastDetectedAt"
+       NULL, NULL, NULL, f."resolvedAt", f."secretFindingBlindIndex", s."createdAt", f."lastDetectedAt"
      FROM finding_split AS s
      JOIN ?? AS f ON f.id = s."findingId"`,
     [FINDING, FINDING]

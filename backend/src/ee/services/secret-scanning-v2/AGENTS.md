@@ -83,10 +83,10 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   `scans.markFailed`), and the queue keeps what runs after commit (pull request check, telemetry, audit logs).
 - `secrets-detected` fires only for news (`countNewUnresolvedByScanId`): unresolved findings this scan created, plus,
   for diff scans only, findings it reopened. A known value turning up in a new place, in any
-  resource, is no news and never alerts. The creating scan is the finding's `scanId`, set under the advisory locks;
-  never infer it from location `createdAt` (transaction start time), and keep that column when the rollback-only
-  finding columns go. A resource's first full scan alerts like any other: don't exempt it, since a scan that found
-  secrets and stayed silent looks broken.
+  resource, is no news and never alerts. The creating scan is the finding's `createdByScanId`, set under the advisory
+  locks and never moved; never count by `scanId`, which `detachResources` points at another resource's scan, nor infer
+  it from location `createdAt` (transaction start time). A resource's first full scan alerts like any other: don't
+  exempt it, since a scan that found secrets and stayed silent looks broken.
 - Every data source gets its alerts in the transaction that creates it: the ones its creator passed in `alerts`
   (`prepareAlertForNewResource`, which needs edit on data sources), or `SECRET_SCANNING_DEFAULT_ALERTS` when `alerts` is
   left out. Its id is chosen before that transaction so the alerts can be prepared, a KMS call, outside it. Never put

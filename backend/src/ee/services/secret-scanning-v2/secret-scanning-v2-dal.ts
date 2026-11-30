@@ -389,15 +389,12 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
       const candidates = isFromThisScan ? losers : [winner, ...losers];
       const verdict = candidates.reduce((best, finding) => (isSaferFinding(finding, best) ? finding : best));
       const isReopened = isFromThisScan && verdict.status === SecretScanningFindingStatus.Resolved;
-      // Triage saved before triagedAt existed has none, so a verdict or a comment counts too, or its reason would be
-      // lost.
+      // Triage saved before triagedAt existed has none, so a comment or a verdict other than the merged one counts too.
       const notes = candidates
         .filter(
           (finding) =>
             finding !== verdict &&
-            Boolean(
-              finding.triagedAt || finding.status !== SecretScanningFindingStatus.Unresolved || finding.triageComment
-            )
+            Boolean(finding.triagedAt || finding.triageComment || finding.status !== verdict.status)
         )
         .sort((a, b) => (a.triagedAt?.getTime() ?? -Infinity) - (b.triagedAt?.getTime() ?? -Infinity))
         .map(
@@ -632,8 +629,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
         // eslint-disable-next-line no-await-in-loop
         const created = await tx(TableName.SecretScanningFinding)
           .insert(
-            // The first location is kept on the finding too, for the release before locations existed. Its scanId is
-            // also how countNewUnresolvedByScanId knows which scan created the finding.
+            // The first location is kept on the finding too, for the release before locations existed.
             chunk.map(({ secretFindingBlindIndex, rule, severity, fingerprint, details }) => ({
               resourceId,
               secretFindingBlindIndex,
@@ -641,6 +637,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
               severity,
               lastDetectedAt: now,
               scanId,
+              createdByScanId: scanId,
               fingerprint,
               details
             }))
@@ -1487,12 +1484,12 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // detachResources can point an older finding's scanId at a later scan, so a finding created before the scan began
-  // is never one it created.
+  // Counted by createdByScanId, never scanId, which detachResources points at another resource's scan. A finding that
+  // took in an older one is no news, and a merge moves its createdAt back to before the scan began.
   const countNewUnresolvedByScanId = async (scanId: string, tx?: Knex) => {
     try {
       const [result] = (await (tx || db)(TableName.SecretScanningFinding)
-        .where({ scanId, status: SecretScanningFindingStatus.Unresolved })
+        .where({ createdByScanId: scanId, status: SecretScanningFindingStatus.Unresolved })
         .whereRaw(`"createdAt" >= (SELECT s."createdAt" FROM ?? AS s WHERE s.id = ?)`, [
           TableName.SecretScanningScan,
           scanId
