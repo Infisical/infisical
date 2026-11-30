@@ -237,7 +237,7 @@ export const AuthMethodDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="kmip-server-auth"
             loading={pending}
@@ -333,7 +333,7 @@ export const CertConfigDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="kmip-server-cert"
             loading={pending}

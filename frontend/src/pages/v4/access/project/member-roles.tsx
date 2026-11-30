@@ -77,7 +77,7 @@ const EditRoleDialog = ({
           onChange={setDraft}
         />
         <DialogFooter>
-          <Button variant="primary" disabled={!dirty || !canEdit} onClick={() => onSave(draft)}>
+          <Button variant="accent" disabled={!dirty || !canEdit} onClick={() => onSave(draft)}>
             Save role
           </Button>
         </DialogFooter>

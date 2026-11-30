@@ -348,7 +348,7 @@ const ExtensionRuleDialog = ({
               <Button variant="outline" type="button" onClick={onClose}>
                 Cancel
               </Button>
-              <Button variant="primary" type="submit">
+              <Button variant="accent" type="submit">
                 {rule ? "Save rule" : "Add rule"}
               </Button>
             </Inline>

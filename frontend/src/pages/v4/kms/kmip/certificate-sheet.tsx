@@ -185,12 +185,7 @@ export const KmipCertificateSheet = ({
             <Button variant="outline" disabled={pending} onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="kmip-client-certificate"
-              loading={pending}
-            >
+            <Button variant="accent" type="submit" form="kmip-client-certificate" loading={pending}>
               {isCsr ? "Sign certificate" : "Generate certificate"}
             </Button>
           </Inline>

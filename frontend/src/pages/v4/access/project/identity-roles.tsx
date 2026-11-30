@@ -99,7 +99,7 @@ const EditRoleDialog = ({
         <RoleGrantRow grant={draft} options={roles} onChange={setDraft} />
         <DialogFooter>
           <Button
-            variant="primary"
+            variant="accent"
             loading={pending}
             disabled={!dirty || !canEdit}
             onClick={async () => {
