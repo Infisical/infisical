@@ -2631,8 +2631,7 @@ export const registerRoutes = async (
     keyStore,
     licenseService,
     folderDAL,
-    approvalPolicySecretEnvironmentDAL,
-    secretV2BridgeDAL
+    approvalPolicySecretEnvironmentDAL
   });
 
   const secretTagService = secretTagServiceFactory({ secretTagDAL, secretsPermissionService, secretV2BridgeDAL });
