@@ -24,7 +24,9 @@ vi.mock("@app/services/app-connection/app-connection-fns", () => ({
   decryptAppConnection: async (raw: unknown) => raw
 }));
 vi.mock("./auto-approval-providers", () => ({
-  AUTO_APPROVAL_APPS: [],
+  AUTO_APPROVAL_APPS: ["jira", "incident-io"],
+  AUTO_APPROVAL_FIELD_APPS: ["jira"],
+  AUTO_APPROVAL_REQUESTER_APPS: ["incident-io"],
   getAutoApprovalProvider: () => ({
     subjects: {
       "submitted-ticket": {
@@ -500,5 +502,98 @@ describe("autoApprovalService.validateConfig availability", () => {
     await expect(validate([ticketCondition("assigned")])).resolves.toMatchObject({
       rules: [{ conditions: [{ constraint: "assigned" }] }]
     });
+  });
+});
+
+describe("autoApprovalService catalog availability", () => {
+  const actor = actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) });
+  const jiraOnly: TAutoApprovalAvailability = {
+    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "not-used-before"] } },
+    requesterCheck: [],
+    ai: []
+  };
+
+  const setupCatalog = () => {
+    const service = autoApprovalServiceFactory({
+      approvalPolicyAutoApprovalDAL: {} as never,
+      appConnectionDAL: {} as never,
+      appConnectionService: {
+        listAvailableAppConnectionsForUser: async (app: AppConnection) =>
+          app === AppConnection.Jira || app === AppConnection.IncidentIo
+            ? [{ id: `${app}-connection`, name: `${app} connection`, app }]
+            : [],
+        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+          id: connectionId,
+          app: AppConnection.Jira,
+          name: "Change tickets"
+        })
+      } as never,
+      aiService: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() } as never,
+      kmsDataKeyService: {} as never,
+      gatewayV2Service: {} as never,
+      gatewayPoolService: {} as never,
+      membershipDAL: {} as never,
+      userDAL: {} as never,
+      groupDAL: {} as never,
+      userGroupMembershipDAL: {} as never
+    });
+    return service;
+  };
+
+  test("lists every registered app, subject and check when no availability is given", async () => {
+    const catalog = await setupCatalog().getCatalog({ projectId: "project-1", actor });
+
+    expect(catalog.apps).toEqual([AppConnection.Jira, AppConnection.IncidentIo]);
+    expect(catalog.requesterApps).toEqual([AppConnection.IncidentIo]);
+    expect(catalog.ai.model).toBe("claude-test");
+    expect(catalog.connections.map((connection) => connection.app)).toEqual([
+      AppConnection.Jira,
+      AppConnection.IncidentIo
+    ]);
+    expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual([
+      "submitted-ticket",
+      AUTO_APPROVAL_REQUESTER_SUBJECT
+    ]);
+    expect(catalog.connections[0].subjects[0].constraints.map((constraint) => constraint.id)).toEqual([
+      "status",
+      "assigned",
+      "not-used-before"
+    ]);
+  });
+
+  test("leaves out the apps, subjects and checks the availability doesn't list", async () => {
+    const catalog = await setupCatalog().getCatalog({ projectId: "project-1", actor, availability: jiraOnly });
+
+    expect(catalog.apps).toEqual([AppConnection.Jira]);
+    expect(catalog.fieldApps).toEqual([AppConnection.Jira]);
+    expect(catalog.requesterApps).toEqual([]);
+    expect(catalog.ai.model).toBeNull();
+    expect(catalog.connections).toHaveLength(1);
+    expect(catalog.connections[0].subjects).toHaveLength(1);
+    expect(catalog.connections[0].subjects[0]).toMatchObject({
+      id: "submitted-ticket",
+      input: { label: "Jira ticket" }
+    });
+    expect(catalog.connections[0].subjects[0].constraints.map((constraint) => constraint.id)).toEqual([
+      "status",
+      "not-used-before"
+    ]);
+  });
+
+  test("lists no values for a check the availability leaves out", async () => {
+    const service = setupCatalog();
+    const listOptions = (constraint: string) =>
+      service.listOptions({
+        projectId: "project-1",
+        actor,
+        connectionId: "jira-connection",
+        subject: "submitted-ticket",
+        constraint,
+        siblings: {},
+        selected: [],
+        availability: jiraOnly
+      });
+
+    await expect(listOptions("assigned")).resolves.toEqual({ options: [] });
   });
 });

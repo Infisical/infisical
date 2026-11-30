@@ -33,6 +33,9 @@ import {
   getAutoApprovalSubjectKey,
   getAvailableAutoApprovalConstraints,
   isAiCondition,
+  filterAvailableAutoApprovalApps,
+  isAutoApprovalAiAvailable,
+  isAutoApprovalConstraintAvailable,
   TAiConditionResult,
   TResolvedAutoApprovalSubject
 } from "./auto-approval-fns";
@@ -87,6 +90,34 @@ const getConstraintDefinition = (
 ): TConstraintDefinition | undefined => {
   if (subject.input && constraintId === AUTO_APPROVAL_UNUSED_CONSTRAINT) return UNUSED_CONSTRAINT;
   return Object.hasOwn(subject.constraints, constraintId) ? subject.constraints[constraintId] : undefined;
+};
+
+// The subjects and checks a connection offers in the catalog, leaving out what the availability doesn't allow
+const getCatalogSubjects = (app: AppConnection, availability?: TAutoApprovalAvailability) => {
+  const provider = getAutoApprovalProvider(app);
+  if (!provider) return [];
+
+  return Object.entries(provider.subjects).flatMap(([subjectId, subject]) => {
+    const constraints = [
+      ...Object.entries(subject.constraints).map(([constraintId, constraint]) => ({
+        id: constraintId,
+        label: constraint.label,
+        value: constraint.value,
+        hasOptions: Boolean(constraint.listOptions)
+      })),
+      ...(subject.input ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false }] : [])
+    ].filter((constraint) => isAutoApprovalConstraintAvailable(availability, app, subjectId, constraint.id));
+    if (!constraints.length) return [];
+
+    return [
+      {
+        id: subjectId,
+        label: subject.label,
+        input: subject.input ? { label: subject.input.label, placeholder: subject.input.placeholder } : null,
+        constraints
+      }
+    ];
+  });
 };
 
 type TAutoApprovalServiceFactoryDep = {
@@ -942,7 +973,16 @@ export const autoApprovalServiceFactory = ({
     };
   };
 
-  const getCatalog = async ({ projectId, actor }: { projectId: string; actor: TActorContext }) => {
+  const getCatalog = async ({
+    projectId,
+    actor,
+    availability
+  }: {
+    projectId: string;
+    actor: TActorContext;
+    // Leaving it out lists every provider and condition in the registry
+    availability?: TAutoApprovalAvailability;
+  }) => {
     // Someone who manages a policy without rights to the project's own connections still sees the org's
     const listConnections = async (app: (typeof AUTO_APPROVAL_APPS)[number]) => {
       try {
@@ -963,11 +1003,11 @@ export const autoApprovalServiceFactory = ({
     const connectionsByApp = new Map(listed);
 
     return {
-      apps: AUTO_APPROVAL_APPS,
-      fieldApps: AUTO_APPROVAL_FIELD_APPS,
-      requesterApps: AUTO_APPROVAL_REQUESTER_APPS,
+      apps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability),
+      fieldApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_FIELD_APPS, availability),
+      requesterApps: filterAvailableAutoApprovalApps(AUTO_APPROVAL_REQUESTER_APPS, availability),
       ai: {
-        model: aiModel?.model ?? null,
+        model: isAutoApprovalAiAvailable(availability) ? (aiModel?.model ?? null) : null,
         contextApps: AI_CONTEXT_APPS,
         contextConnections: AI_CONTEXT_APPS.flatMap((app) => connectionsByApp.get(app) ?? []).map((connection) => ({
           id: connection.id,
@@ -976,34 +1016,12 @@ export const autoApprovalServiceFactory = ({
           tools: listAppConnectionAiTools(connection.app)
         }))
       },
-      connections: AUTO_APPROVAL_APPS.flatMap((app) => connectionsByApp.get(app) ?? []).flatMap((connection) => {
-        const provider = getAutoApprovalProvider(connection.app);
-        if (!provider) return [];
-
-        return [
-          {
-            id: connection.id,
-            name: connection.name,
-            app: connection.app,
-            subjects: Object.entries(provider.subjects).map(([id, subject]) => ({
-              id,
-              label: subject.label,
-              input: subject.input ? { label: subject.input.label, placeholder: subject.input.placeholder } : null,
-              constraints: [
-                ...Object.entries(subject.constraints).map(([constraintId, constraint]) => ({
-                  id: constraintId,
-                  label: constraint.label,
-                  value: constraint.value,
-                  hasOptions: Boolean(constraint.listOptions)
-                })),
-                ...(subject.input
-                  ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false }]
-                  : [])
-              ]
-            }))
-          }
-        ];
-      })
+      connections: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability)
+        .flatMap((app) => connectionsByApp.get(app) ?? [])
+        .flatMap((connection) => {
+          const subjects = getCatalogSubjects(connection.app, availability);
+          return subjects.length ? [{ id: connection.id, name: connection.name, app: connection.app, subjects }] : [];
+        })
     };
   };
 
@@ -1015,7 +1033,8 @@ export const autoApprovalServiceFactory = ({
     constraint: constraintId,
     search,
     siblings,
-    selected
+    selected,
+    availability
   }: {
     projectId: string;
     actor: TActorContext;
@@ -1025,6 +1044,7 @@ export const autoApprovalServiceFactory = ({
     search?: string;
     siblings: Record<string, string[]>;
     selected: string[];
+    availability?: TAutoApprovalAvailability;
   }) => {
     const connection = await appConnectionService.validateAppConnectionUsageById(
       AUTO_APPROVAL_APPS,
@@ -1039,7 +1059,12 @@ export const autoApprovalServiceFactory = ({
       });
     }
 
-    if (!constraint.listOptions) return { options: [] };
+    if (
+      !constraint.listOptions ||
+      !isAutoApprovalConstraintAvailable(availability, connection.app, subjectId, constraintId)
+    ) {
+      return { options: [] };
+    }
 
     return {
       options: await constraint.listOptions(

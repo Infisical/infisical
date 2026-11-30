@@ -6055,6 +6055,16 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
 };
 
 export const SECRET_CHANGE_POLICIES = {
+  AUTO_APPROVAL_CATALOG: {
+    description:
+      "List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one",
+    projectId: "The ID of the project the policy belongs to."
+  },
+  AUTO_APPROVAL_OPTIONS: {
+    description:
+      "List the values a secret change policy's auto-approval condition can check, read from the connected service",
+    projectId: "The ID of the project the policy belongs to."
+  },
   autoApproval:
     "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
   enforceOnSecretImports:

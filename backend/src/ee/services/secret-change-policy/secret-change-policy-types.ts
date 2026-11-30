@@ -72,6 +72,18 @@ export type TDeleteSapDTO = {
 
 export type TListSapDTO = { projectId: string } & TActorInput;
 
+export type TGetSapAutoApprovalCatalogDTO = { projectId: string } & TActorInput;
+
+export type TListSapAutoApprovalOptionsDTO = {
+  projectId: string;
+  connectionId: string;
+  subject: string;
+  constraint: string;
+  search?: string;
+  siblings: Record<string, string[]>;
+  selected: string[];
+} & TActorInput;
+
 export type TGetSapByIdDTO = TActorInput & { sapId: string };
 
 export type TGetBoardSapDTO = {
@@ -132,6 +144,10 @@ export type TSecretChangePolicyMethods = {
   getSecretApprovalPolicyOfFolder: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
   getSecretApprovalPolicyBoard: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
+  getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
+  listAutoApprovalOptions: (
+    dto: TListSapAutoApprovalOptionsDTO
+  ) => ReturnType<TAutoApprovalServiceFactory["listOptions"]>;
 };
 
 export type TSecretChangePolicyServiceFactoryDep = {
@@ -157,6 +173,6 @@ export type TSecretChangePolicyServiceFactoryDep = {
   licenseService: TLicenseService;
   autoApprovalService: Pick<
     TAutoApprovalServiceFactory,
-    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse"
+    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse" | "getCatalog" | "listOptions"
   >;
 };

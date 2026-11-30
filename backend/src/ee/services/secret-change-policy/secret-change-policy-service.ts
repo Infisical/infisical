@@ -475,7 +475,42 @@ export const secretChangePolicyServiceFactory = ({
     return coveredImports;
   };
 
+  const getAutoApprovalCatalog: TSecretChangePolicyMethods["getAutoApprovalCatalog"] = async ({ actor, projectId }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
+
+    return autoApprovalService.getCatalog({
+      projectId,
+      actor,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+  };
+
+  const listAutoApprovalOptions: TSecretChangePolicyMethods["listAutoApprovalOptions"] = async ({
+    actor,
+    projectId,
+    ...query
+  }) => {
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
+    // Values are only picked while writing a policy, and someone creating one may not be able to edit others
+    if (
+      !permission.can({ action: ProjectPermissionActions.Create, subject: ProjectPermissionSub.SecretApproval }) &&
+      !permission.can({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval })
+    ) {
+      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval });
+    }
+
+    return autoApprovalService.listOptions({
+      ...query,
+      projectId,
+      actor,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+  };
+
   return {
+    getAutoApprovalCatalog,
+    listAutoApprovalOptions,
     listSecretApprovalPolicyImports,
     findSecretChangePolicyById,
     createSecretApprovalPolicy,

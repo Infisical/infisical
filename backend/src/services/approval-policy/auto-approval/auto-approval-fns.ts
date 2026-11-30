@@ -2,6 +2,7 @@ import { logger } from "@app/lib/logger";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
 
 import {
+  AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_CONSTRAINT_LABEL,
   AUTO_APPROVAL_AI_SUBJECT,
   AUTO_APPROVAL_AI_SUBJECT_LABEL,
@@ -31,6 +32,25 @@ export const getAvailableAutoApprovalConstraints = (
     : undefined;
   return subjects && Object.hasOwn(subjects, subject) ? subjects[subject] : undefined;
 };
+
+// Leaving the availability out allows every provider and condition in the registry
+export const isAutoApprovalAppAvailable = (availability: TAutoApprovalAvailability | undefined, app: string) =>
+  !availability || Object.hasOwn(availability.providers, app);
+
+export const filterAvailableAutoApprovalApps = <T extends string>(
+  apps: T[],
+  availability: TAutoApprovalAvailability | undefined
+) => apps.filter((app) => isAutoApprovalAppAvailable(availability, app));
+
+export const isAutoApprovalConstraintAvailable = (
+  availability: TAutoApprovalAvailability | undefined,
+  app: string,
+  subject: string,
+  constraint: string
+) => !availability || (getAvailableAutoApprovalConstraints(availability, app, subject) ?? []).includes(constraint);
+
+export const isAutoApprovalAiAvailable = (availability: TAutoApprovalAvailability | undefined) =>
+  !availability || availability.ai.includes(AUTO_APPROVAL_AI_CONSTRAINT);
 
 export type TAiConditionResult = { passed: boolean; reason: string | null; ai: TAiJudgeResult | null };
 

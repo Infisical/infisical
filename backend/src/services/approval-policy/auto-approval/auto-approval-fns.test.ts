@@ -1,8 +1,11 @@
 import {
   evaluateAutoApprovalRules,
+  filterAvailableAutoApprovalApps,
   getAutoApprovalSummary,
   getAvailableAutoApprovalConstraints,
   getClosestFailedRule,
+  isAutoApprovalAiAvailable,
+  isAutoApprovalConstraintAvailable,
   toAutoApprovalOutcome,
   TResolvedAutoApprovalSubject
 } from "./auto-approval-fns";
@@ -410,5 +413,26 @@ describe("getAvailableAutoApprovalConstraints", () => {
     expect(
       getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "jira", "constructor")
     ).toBeUndefined();
+  });
+});
+
+describe("auto-approval availability checks", () => {
+  test("allow everything when no availability is given", () => {
+    expect(filterAvailableAutoApprovalApps(["jira", "github"], undefined)).toEqual(["jira", "github"]);
+    expect(isAutoApprovalConstraintAvailable(undefined, "github", "requester", "anything")).toBe(true);
+    expect(isAutoApprovalAiAvailable(undefined)).toBe(true);
+  });
+
+  test("keep only the apps, checks and AI the availability lists", () => {
+    const availability = SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY;
+
+    expect(filterAvailableAutoApprovalApps(["jira", "github", "incident-io"], availability)).toEqual([
+      "jira",
+      "incident-io"
+    ]);
+    expect(isAutoApprovalConstraintAvailable(availability, "incident-io", "requester", "on-call")).toBe(true);
+    expect(isAutoApprovalConstraintAvailable(availability, "jira", "requester", "on-call")).toBe(false);
+    expect(isAutoApprovalAiAvailable(availability)).toBe(true);
+    expect(isAutoApprovalAiAvailable({ ...availability, ai: [] })).toBe(false);
   });
 });

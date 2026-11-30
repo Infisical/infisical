@@ -179,7 +179,9 @@ const buildService = ({
       toPolicyResponse: vi.fn((stored?: TStoredAutoApproval) => ({
         inputs: stored?.inputs ?? [],
         rules: stored?.rules ?? []
-      }))
+      })),
+      getCatalog: vi.fn().mockResolvedValue({ apps: [], fieldApps: [], requesterApps: [], ai: {}, connections: [] }),
+      listOptions: vi.fn().mockResolvedValue({ options: [{ value: "Done", label: "Done" }] })
     }
   };
 
@@ -1047,5 +1049,63 @@ describe("secretChangePolicy auto-approval", () => {
 
     expect(policy?.autoApproval).toBeUndefined();
     expect(deps.autoApprovalService.findByPolicyIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("secretChangePolicy auto-approval catalog and options", () => {
+  const listOptions = (service: TService) =>
+    service.listAutoApprovalOptions({
+      ...ctx,
+      projectId: PROJECT_ID,
+      connectionId: "connection-1",
+      subject: "submitted-ticket",
+      constraint: "status",
+      siblings: {},
+      selected: []
+    });
+
+  test("lists the catalog for someone who can read secret approval policies, limited to what secrets management allows", async () => {
+    const { service, deps } = buildService({ permission: allowRead });
+
+    await service.getAutoApprovalCatalog({ ...ctx, projectId: PROJECT_ID });
+
+    expect(deps.autoApprovalService.getCatalog).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      actor: ctx.actor,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+  });
+
+  test("refuses the catalog to someone who can't read secret approval policies", async () => {
+    const { service, deps } = buildService({ permission: denyAll });
+
+    await expect(service.getAutoApprovalCatalog({ ...ctx, projectId: PROJECT_ID })).rejects.toBeInstanceOf(
+      PermissionDeniedError
+    );
+    expect(deps.autoApprovalService.getCatalog).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["create", allowCreate],
+    ["edit", allowEdit]
+  ])("lists condition values for someone who can %s secret approval policies", async (_, permission) => {
+    const { service, deps } = buildService({ permission });
+
+    await expect(listOptions(service)).resolves.toEqual({ options: [{ value: "Done", label: "Done" }] });
+    expect(deps.autoApprovalService.listOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: PROJECT_ID,
+        connectionId: "connection-1",
+        constraint: "status",
+        availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+      })
+    );
+  });
+
+  test("refuses condition values to someone who can only read secret approval policies", async () => {
+    const { service, deps } = buildService({ permission: allowRead });
+
+    await expect(listOptions(service)).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(deps.autoApprovalService.listOptions).not.toHaveBeenCalled();
   });
 });

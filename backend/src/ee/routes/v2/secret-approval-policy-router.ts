@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 
 import { ApproverType, BypasserType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
-import { SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
+import { APPROVAL_POLICY_AUTO_APPROVAL, SECRET_CHANGE_POLICIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { canonicalizeSecretPathPattern, hasDotPathSegment, removeTrailingSlash } from "@app/lib/fn";
 import { EnforcementLevel } from "@app/lib/types";
@@ -10,7 +10,12 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { secretChangePolicyPubSchema } from "@app/server/routes/sanitizedSchemas";
-import { AutoApprovalConfigSchema } from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
+import {
+  AutoApprovalCatalogSchema,
+  AutoApprovalConfigSchema,
+  AutoApprovalSelectedSchema,
+  AutoApprovalSiblingsSchema
+} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { DelegatedApprovalSchema } from "@app/services/delegated-approval/delegated-approval-schemas";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -398,5 +403,64 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       });
       return { policy };
     }
+  });
+
+  server.route({
+    url: "/auto-approval/catalog",
+    method: "GET",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "getSecretApprovalPolicyAutoApprovalCatalog",
+      description: SECRET_CHANGE_POLICIES.AUTO_APPROVAL_CATALOG.description,
+      querystring: z.object({
+        projectId: z.string().trim().min(1).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_CATALOG.projectId)
+      }),
+      response: {
+        200: AutoApprovalCatalogSchema
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { apps, fieldApps, requesterApps, ai, connections } =
+        await server.services.secretChangePolicy.getAutoApprovalCatalog({
+          actor: req.actor,
+          projectId: req.query.projectId
+        });
+      return { apps, fieldApps, requesterApps, ai, connections };
+    }
+  });
+
+  server.route({
+    url: "/auto-approval/options",
+    method: "GET",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      operationId: "listSecretApprovalPolicyAutoApprovalOptions",
+      description: SECRET_CHANGE_POLICIES.AUTO_APPROVAL_OPTIONS.description,
+      querystring: z.object({
+        projectId: z.string().trim().min(1).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_OPTIONS.projectId),
+        connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
+        subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
+        constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
+        search: z.string().trim().max(255).optional().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSearch),
+        siblings: AutoApprovalSiblingsSchema,
+        selected: AutoApprovalSelectedSchema
+      }),
+      response: {
+        200: z.object({
+          options: z.object({ value: z.string(), label: z.string() }).array()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) =>
+      server.services.secretChangePolicy.listAutoApprovalOptions({
+        actor: req.actor,
+        ...req.query
+      })
   });
 };
