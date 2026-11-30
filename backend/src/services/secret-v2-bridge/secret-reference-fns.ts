@@ -163,20 +163,24 @@ export const MAX_SECRET_REFERENCE_EXPANSION_CHARACTERS = 10 * 1024 * 1024;
 // a value that is accepted can still expand together with the references of the secrets it points to.
 export const MAX_SECRET_REFERENCES_PER_VALUE = 100;
 
-const exceedsReferenceOccurrences = (value: string, limit: number) => {
+// Counts every occurrence; stops once past `stopAfter`, since callers only compare against a limit.
+export const countSecretReferences = (value: string, stopAfter = Number.POSITIVE_INFINITY) => {
   const regex = new RE2(INTERPOLATION_PATTERN_STRING, "g");
   let occurrences = 0;
   // eslint-disable-next-line no-cond-assign
   while (regex.exec(value) !== null) {
     occurrences += 1;
-    if (occurrences > limit) return true;
+    if (occurrences > stopAfter) break;
   }
-  return false;
+  return occurrences;
 };
 
 export const assertSecretReferencesWithinLimit = (secrets: { secretKey: string; secretValue?: string | null }[]) => {
   for (const { secretKey, secretValue } of secrets) {
-    if (secretValue && exceedsReferenceOccurrences(secretValue, MAX_SECRET_REFERENCES_PER_VALUE)) {
+    if (
+      secretValue &&
+      countSecretReferences(secretValue, MAX_SECRET_REFERENCES_PER_VALUE) > MAX_SECRET_REFERENCES_PER_VALUE
+    ) {
       throw new BadRequestError({
         name: "SecretReferenceLimitExceeded",
         message: `The value of secret '${secretKey}' holds more than ${MAX_SECRET_REFERENCES_PER_VALUE.toLocaleString("en-US")} secret references, counting a reference each time it repeats. Reduce the references in it, or split it into several secrets.`
