@@ -1,6 +1,7 @@
 package scep_test
 
 import (
+	"crypto/x509"
 	"net/http"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 			got := readCertRep(t, r.p.post(t, r.req.msg.Raw), r.req, r.signer)
 
 			// Assert
-			require.Equalf(t, scep.PENDING, got.status, "the renewal sent again was not answered PENDING: %s", got.failInfo)
+			require.Equalf(t, scep.PENDING, got.status, "the renewal sent again was not answered PENDING: %s", got)
 			require.Equal(t, []string{r.requestID}, r.heldRequests(t))
 		})
 	}
@@ -47,7 +48,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		r := newHeldRenewal(t, tn, scep.RenewalReq)
 		again := underNewTransaction(t, r.req, r.signer)
 		resent := readCertRep(t, r.p.post(t, again.msg.Raw), again, r.signer)
-		require.Equalf(t, scep.PENDING, resent.status, "the renewal sent as a new transaction was not answered PENDING: %s", resent.failInfo)
+		require.Equalf(t, scep.PENDING, resent.status, "the renewal sent as a new transaction was not answered PENDING: %s", resent)
 		require.Equal(t, []string{r.requestID}, r.heldRequests(t))
 		approved, err := r.approver.API.ApproveCertRequestApprovalRequestWithResponse(t.Context(), pki.ApprovalFor(t, r.p.app, r.requestID), api.ApproveCertRequestApprovalRequestJSONRequestBody{})
 		require.NoError(t, err)
@@ -59,7 +60,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		got := r.p.poll(t, again, r.signer)
 
 		// Assert
-		require.Equalf(t, scep.SUCCESS, got.status, "polling the new transaction failed: %s", got.failInfo)
+		require.Equalf(t, scep.SUCCESS, got.status, "polling the new transaction failed: %s", got)
 		require.Equal(t, pki.ParseLeaf(t, *issued.JSON200.Certificate).Raw, got.cert.Raw)
 	})
 
@@ -78,6 +79,95 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status)
 		require.Equal(t, "A renewal of this certificate is already waiting for approval.", apierr.Message(body))
 		require.Equal(t, []string{r.requestID}, r.heldRequests(t))
+	})
+
+	for _, tc := range []struct {
+		name    string
+		msgType scep.MessageType
+		resend  func(t *testing.T, r heldRenewal) request
+	}{
+		{"a RenewalReq again", scep.RenewalReq, func(_ *testing.T, r heldRenewal) request { return r.req }},
+		{"a PKCSReq signed by the issued certificate again", scep.PKCSReq, func(_ *testing.T, r heldRenewal) request { return r.req }},
+		{"the renewal again as a new transaction", scep.RenewalReq, func(t *testing.T, r heldRenewal) request { return underNewTransaction(t, r.req, r.signer) }},
+	} {
+		t.Run("should return the approved certificate and raise no second request when the device sends "+tc.name+" after approval", func(t *testing.T) {
+			t.Parallel()
+
+			// Setup
+			tn := h.NewTenant(t)
+			r := newHeldRenewal(t, tn, tc.msgType)
+			issued := r.approve(t, tn)
+			before := r.requests(t)
+			again := tc.resend(t, r)
+
+			// Action
+			got := readCertRep(t, r.p.post(t, again.msg.Raw), again, r.signer)
+
+			// Assert
+			require.Equalf(t, scep.SUCCESS, got.status, "the renewal sent again was not answered SUCCESS: %s", got)
+			require.Equal(t, issued.Raw, got.cert.Raw)
+			require.Equal(t, before, r.requests(t))
+		})
+	}
+
+	t.Run("should hold a new request when the device renews again with the same key, signed by the certificate it was renewed to", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		renewed := device{key: r.req.key, cert: r.approve(t, tn)}
+		again := request{msg: message(t, scep.RenewalReq, r.req.ra, renewed, r.req.msg.CSR), ra: r.req.ra, key: r.req.key}
+		require.Equal(t, r.req.msg.TransactionID, again.msg.TransactionID)
+
+		// Action
+		got := readCertRep(t, r.p.post(t, again.msg.Raw), again, renewed)
+
+		// Assert
+		require.Equalf(t, scep.PENDING, got.status, "the second renewal was not held: %s", got)
+		held := r.heldRequests(t)
+		require.Len(t, held, 1)
+		require.NotEqual(t, r.requestID, held[0])
+	})
+
+	t.Run("should hold a new request when the device renews with another key after approval, signed by the certificate that was renewed", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		r.approve(t, tn)
+		again := r.p.csrRequest(t, scep.RenewalReq, r.signer, "held-renewal.example.com", "")
+
+		// Action
+		got := readCertRep(t, r.p.post(t, again.msg.Raw), again, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.PENDING, got.status, "the renewal for another key was not held: %s", got)
+		held := r.heldRequests(t)
+		require.Len(t, held, 1)
+		require.NotEqual(t, r.requestID, held[0])
+	})
+
+	t.Run("should hold a new request when the device sends a renewal again after a rejection", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		rejected, err := r.approver.API.RejectCertRequestApprovalRequestWithResponse(t.Context(), pki.ApprovalFor(t, r.p.app, r.requestID), api.RejectCertRequestApprovalRequestJSONRequestBody{})
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, rejected.StatusCode(), "rejecting: %s", apierr.Body(rejected.Body))
+		pki.WaitRequest(t, tn.Admin, r.requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{api.GetCertificateRequest200JSONResponseBodyStatusRejected})
+
+		// Action
+		got := readCertRep(t, r.p.post(t, r.req.msg.Raw), r.req, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.PENDING, got.status, "the renewal sent again was not held: %s", got)
+		held := r.heldRequests(t)
+		require.Len(t, held, 1)
+		require.NotEqual(t, r.requestID, held[0])
 	})
 }
 
@@ -100,8 +190,8 @@ func TestScepEnrollment_RenewalPolicy(t *testing.T) {
 		renewed, _ := p.renew(t, signer, "renewal-policy.example.com")
 
 		// Assert
-		require.Equalf(t, scep.SUCCESS, fresh.status, "the new enrollment was not issued: %s", fresh.failInfo)
-		require.Equalf(t, scep.PENDING, renewed.status, "the renewal was not held: %s", renewed.failInfo)
+		require.Equalf(t, scep.SUCCESS, fresh.status, "the new enrollment was not issued: %s", fresh)
+		require.Equalf(t, scep.PENDING, renewed.status, "the renewal was not held: %s", renewed)
 		require.Len(t, heldRenewal{p: p}.heldRequests(t), 1)
 	})
 }
@@ -124,13 +214,24 @@ func newHeldRenewal(t *testing.T, tn *harness.Tenant, msgType scep.MessageType) 
 	pki.NewApprovalPolicy(t, p.app, p.profile, pki.UserApprover(approver.ID))
 	req := p.csrRequest(t, msgType, signer, "held-renewal.example.com", "")
 	got := readCertRep(t, p.post(t, req.msg.Raw), req, signer)
-	require.Equalf(t, scep.PENDING, got.status, "the renewal was not held: %s", got.failInfo)
+	require.Equalf(t, scep.PENDING, got.status, "the renewal was not held: %s", got)
 
 	r := heldRenewal{p: p, approver: approver, signer: signer, req: req}
 	held := r.heldRequests(t)
 	require.Len(t, held, 1)
 	r.requestID = held[0]
 	return r
+}
+
+// approve approves the held renewal and returns the certificate issued for it.
+func (r heldRenewal) approve(t *testing.T, tn *harness.Tenant) *x509.Certificate {
+	t.Helper()
+	approved, err := r.approver.API.ApproveCertRequestApprovalRequestWithResponse(t.Context(), pki.ApprovalFor(t, r.p.app, r.requestID), api.ApproveCertRequestApprovalRequestJSONRequestBody{})
+	require.NoError(t, err)
+	require.Equalf(t, http.StatusOK, approved.StatusCode(), "approving: %s", apierr.Body(approved.Body))
+	issued := pki.WaitRequest(t, tn.Admin, r.requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{api.GetCertificateRequest200JSONResponseBodyStatusIssued})
+	require.NotNil(t, issued.JSON200.Certificate)
+	return pki.ParseLeaf(t, *issued.JSON200.Certificate)
 }
 
 // heldRequests lists the profile's certificate requests that wait for approval.
@@ -141,6 +242,16 @@ func (r heldRenewal) heldRequests(t *testing.T) []string {
 		if req.Status == api.SearchCertificateRequests200JSONResponseBodyCertificateRequestsStatusPendingApproval {
 			out = append(out, req.Id)
 		}
+	}
+	return out
+}
+
+// requests lists the IDs of all the profile's certificate requests.
+func (r heldRenewal) requests(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, req := range pki.ProfileRequests(t, r.p.project, r.p.profile).JSON200.CertificateRequests {
+		out = append(out, req.Id)
 	}
 	return out
 }

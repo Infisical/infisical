@@ -75,6 +75,7 @@ import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certi
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { getRenewedCertificateName } from "@app/services/certificate/certificate-fns";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TScepEnrollmentConfigDALFactory } from "@app/services/enrollment-config/scep-enrollment-config-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
@@ -815,19 +816,26 @@ export const pkiScepServiceFactory = ({
       });
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define
-    const result = await issueOrQueueCertificate({
-      profile,
-      project,
-      caType,
-      parsed,
-      csrPem,
-      applicationId,
-      isRenewal: true,
-      originalCertificateId: storedSignerCert?.id,
-      renewalCommonNameSanTypes: renewalAuth.isCsrSanMatch ? [] : getSubjectAltNameTypes(signerSanExt),
-      clientIp
-    });
+    const result =
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      (await $findCertificateRenewedForSameKey({
+        projectId: profile.projectId,
+        renewedByCertificateId: storedSignerCert?.renewedByCertificateId,
+        csrPem
+      })) ??
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define
+      (await issueOrQueueCertificate({
+        profile,
+        project,
+        caType,
+        parsed,
+        csrPem,
+        applicationId,
+        isRenewal: true,
+        originalCertificateId: storedSignerCert?.id,
+        renewalCommonNameSanTypes: renewalAuth.isCsrSanMatch ? [] : getSubjectAltNameTypes(signerSanExt),
+        clientIp
+      }));
 
     if (result.status === ScepIssuanceStatus.Pending) {
       void auditLogService.createAuditLog({
@@ -1169,6 +1177,51 @@ export const pkiScepServiceFactory = ({
     await $recordScepTransaction(profile.id, parsed, newCertRequest.id, applicationId);
 
     return { status: ScepIssuanceStatus.Pending };
+  };
+
+  // A device that sends a renewal again after it was issued, because the reply never reached it, is asking for the
+  // certificate it was already renewed to, so it gets that one instead of a second request and a second certificate.
+  // Read from the primary, since the device can send again before a replica shows the new certificate.
+  const $findCertificateRenewedForSameKey = async ({
+    projectId,
+    renewedByCertificateId,
+    csrPem
+  }: {
+    projectId: string;
+    renewedByCertificateId?: string | null;
+    csrPem: string;
+  }): Promise<TIssuanceResult | null> => {
+    if (!renewedByCertificateId) return null;
+
+    const primary = certificateDAL.primaryNode();
+    const renewedCertificate = await certificateDAL.findOne({ id: renewedByCertificateId, projectId }, primary);
+    if (
+      !renewedCertificate ||
+      renewedCertificate.deletedAt ||
+      renewedCertificate.status === CertStatus.REVOKED ||
+      new Date() > new Date(renewedCertificate.notAfter)
+    ) {
+      return null;
+    }
+
+    const certBody = await certificateBodyDAL.findOne({ certId: renewedCertificate.id }, primary);
+    if (!certBody?.encryptedCertificate) return null;
+
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
+    const renewedCertObj = new x509.X509Certificate(
+      await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
+    );
+
+    const requestedPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
+    if (!Buffer.from(renewedCertObj.publicKey.rawData).equals(requestedPublicKey)) return null;
+
+    return {
+      status: ScepIssuanceStatus.Success,
+      issuedCertDer: Buffer.from(renewedCertObj.rawData),
+      certificateId: renewedCertificate.id,
+      serialNumber: renewedCertificate.serialNumber
+    };
   };
 
   // A device that sends a renewal again while it waits for approval is still asking for the same certificate. It's

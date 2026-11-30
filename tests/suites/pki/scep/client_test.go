@@ -166,6 +166,21 @@ type enrollment struct {
 	cert     *x509.Certificate
 }
 
+// String describes a CertRep for a failed assertion. smallstep's FailInfo.String panics on a
+// reply without a failInfo, such as PENDING or SUCCESS, so it is read only on a FAILURE.
+func (e enrollment) String() string {
+	switch e.status {
+	case scep.SUCCESS:
+		return "SUCCESS"
+	case scep.PENDING:
+		return "PENDING"
+	case scep.FAILURE:
+		return "FAILURE " + e.failInfo.String()
+	default:
+		return "pkiStatus " + string(e.status)
+	}
+}
+
 // request is a PKCSReq: the message, the RA it is encrypted to, and the key its CSR
 // was made on.
 type request struct {
