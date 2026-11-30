@@ -19,7 +19,6 @@ import {
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
-import { Combobox, ComboboxFooterAction } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -55,7 +54,6 @@ import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 
-import { ExternalKmsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import {
   OrgPermissionActions,
   OrgPermissionAdminConsoleAction,
@@ -79,10 +77,10 @@ import { useDebounced } from "../../../access/org/use-debounced";
 import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
+import { KmsCombobox } from "../../../components/kms-combobox";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
-import { useUpgradeGate } from "../../../license";
 import { v4Path } from "../../../links";
 import { productHome, productOf } from "../../../shell/navigation";
 
@@ -954,60 +952,6 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
   );
 };
 
-const KMS_INTERNAL_OPTION = { value: INTERNAL_KMS_KEY_ID, label: "Default Infisical KMS" };
-
-const KmsCombobox = ({
-  orgId,
-  value,
-  onChange,
-  onAddKms
-}: {
-  orgId: string;
-  value: string;
-  onChange: (value: string) => void;
-  onAddKms: () => void;
-}) => {
-  const { permission } = useOrgPermission();
-  const canReadKms = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Kms);
-  const canCreateKms = permission.can(OrgPermissionActions.Create, OrgPermissionSubjects.Kms);
-  const orgSettings = useV4Adapter("orgSettings");
-  const { data: externalKms = [] } = orgSettings.useExternalKmsList(orgId, { enabled: canReadKms });
-  const { data: entitlements } = orgSettings.useEntitlements(orgId);
-  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
-  return (
-    <>
-      <Combobox
-        label="KMS"
-        options={[
-          KMS_INTERNAL_OPTION,
-          ...(canReadKms ? externalKms : []).map((kms) => ({ value: kms.id, label: kms.name }))
-        ]}
-        value={value}
-        onChange={(next) => next && onChange(next)}
-        footer={
-          <ComboboxFooterAction
-            icon="plus"
-            disabled={!canReadKms || !canCreateKms}
-            onClick={() => {
-              if (entitlements && !entitlements.externalKms) {
-                openUpgradeGate({
-                  paywallKey: "project.external-kms",
-                  intent: { ...ExternalKmsUpgradeIntent, isEnterpriseFeature: true }
-                });
-                return;
-              }
-              onAddKms();
-            }}
-          >
-            Add external KMS
-          </ComboboxFooterAction>
-        }
-      />
-      {upgradeGate}
-    </>
-  );
-};
-
 const TemplateField = ({
   orgId,
   projectType,
@@ -1167,16 +1111,9 @@ const NewProjectDialog = ({
                     <Field label="KMS" wide>
                       <KmsCombobox
                         orgId={orgId}
+                        label="KMS"
                         value={kmsKeyId}
                         onChange={setKmsKeyId}
-                        onAddKms={() => {
-                          close();
-                          navigate({
-                            to: "/v4/organizations/$orgId/settings",
-                            params: { orgId },
-                            search: { selectedTab: "tab-org-encryption" }
-                          });
-                        }}
                       />
                     </Field>
                   </Stack>

@@ -11,7 +11,6 @@ import {
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { SmallText } from "@infisical/cipher/ui/text";
 import FileSaver from "file-saver";
@@ -26,6 +25,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
+import { KmsCombobox } from "../../components/kms-combobox";
 import { useV4Adapter } from "../../data/adapters";
 
 const noop = () => {};
@@ -41,7 +41,6 @@ const KeyManagement = ({
 }) => {
   const { orgId } = useProjectScope();
   const adapter = useV4Adapter("projectIntegrations");
-  const { data: externalKms = [] } = adapter.useExternalKmsList(orgId);
   const updateKms = adapter.useUpdateProjectKms(projectId);
   const [draft, setDraft] = useState(activeKmsKeyId);
   return (
@@ -60,14 +59,10 @@ const KeyManagement = ({
       }}
     >
       <Field label="Key management system">
-        <Select
+        <KmsCombobox
+          orgId={orgId}
           label="Key management system"
-          placeholder="Select a KMS"
           value={draft}
-          options={[
-            { value: INTERNAL_KMS_KEY_ID, label: "Default Infisical KMS" },
-            ...externalKms.map((kms) => ({ value: kms.id, label: kms.name }))
-          ]}
           onChange={setDraft}
         />
       </Field>
