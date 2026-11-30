@@ -427,7 +427,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
             options: projects.map((entry) => ({ value: entry.id, label: entry.name }))
           }
         ]),
-    ...(hasSecrets
+    ...(hasSecrets && (projectId || !actorId)
       ? [
           {
             key: "environment",
