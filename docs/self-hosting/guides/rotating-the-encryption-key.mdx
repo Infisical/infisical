@@ -133,6 +133,12 @@ rotation.
 
 ### Rolling back to a version before v0.168.0
 
-Versions before v0.168.0 can't read the 256-bit key that rotation generates. To run one of those versions
-after a rotation, set `ENCRYPTION_KEY` back to the previous key before you remove it. After you remove the
-previous key, you can't move the instance back to a version before v0.168.0.
+Versions before v0.168.0 can't read the 256-bit key that rotation generates. Whether you can roll back after a
+rotation depends on the previous key and on the version you roll back to:
+
+- **The previous key is a 32-character key, and you roll back to v0.167.5 or later:** set `ENCRYPTION_KEY` back
+  to the previous key before you remove it
+- **The previous key is also a 256-bit key:** versions before v0.168.0 can't read it either, so you can't roll
+  back to them
+- **You roll back to a version before v0.167.5:** those versions predate key rotation and can't find the
+  previous key once the rotation applies, so restore a database backup taken before the rotation
