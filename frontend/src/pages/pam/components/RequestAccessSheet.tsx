@@ -214,6 +214,10 @@ export const RequestAccessSheet = ({
   const showsDeviceCheck = requireDevicePosture || offersDeviceAutoApproval;
 
   useEffect(() => {
+    setDeviceVerificationId(undefined);
+  }, [checksDeviceForAutoApproval]);
+
+  useEffect(() => {
     if (!showsDeviceCheck) setDeviceVerificationId(undefined);
   }, [showsDeviceCheck]);
 
@@ -578,9 +582,11 @@ export const RequestAccessSheet = ({
                       </FieldDescription>
                     </FieldContent>
                     <DeviceVerification
+                      key={String(checksDeviceForAutoApproval)}
                       accountId={account.id}
                       accessType={accessType}
                       forAutoApproval={checksDeviceForAutoApproval}
+                      forRequest
                       onVerified={setDeviceVerificationId}
                       onExpired={() => setDeviceVerificationId(undefined)}
                       isOptional={!requireDevicePosture}

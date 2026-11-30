@@ -19,6 +19,7 @@ import {
 import {
   fetchPamDeviceVerification,
   PamAccessType,
+  PamDevicePostureCheck,
   PamDeviceVerificationStatus,
   TPamDeviceVerification,
   TPamDeviceVerificationTicket,
@@ -39,6 +40,7 @@ type Props = {
   forAutoApproval?: boolean;
   skipHint?: string;
   accessType?: PamAccessType;
+  forRequest?: boolean;
 };
 
 const CheckList = ({ verification }: { verification: TPamDeviceVerification }) => (
@@ -86,7 +88,8 @@ export const DeviceVerification = ({
   isOptional,
   forAutoApproval,
   skipHint,
-  accessType
+  accessType,
+  forRequest
 }: Props) => {
   const startVerification = useStartPamDeviceVerification();
   const [ticket, setTicket] = useState<TPamDeviceVerificationTicket | null>(null);
@@ -134,13 +137,30 @@ export const DeviceVerification = ({
         if (attempt !== attemptRef.current) return;
         if (verification.status === PamDeviceVerificationStatus.Pending) return;
         stopPolling();
-        setResult(verification);
-        if (verification.status === PamDeviceVerificationStatus.Passed) {
+        // A request may come from another device than an earlier grant's, so only using that grant is bound
+        const isWrongDevice =
+          !forRequest &&
+          verification.checks?.some(
+            (check) => check.check === PamDevicePostureCheck.ApprovedDevice && !check.passed
+          );
+        const shown =
+          verification.status === PamDeviceVerificationStatus.Passed && isWrongDevice
+            ? { ...verification, status: PamDeviceVerificationStatus.Failed }
+            : verification;
+        setResult(shown);
+        if (shown.status === PamDeviceVerificationStatus.Passed) {
+          const validForMs = verification.validUntil
+            ? new Date(verification.validUntil).getTime() - Date.now()
+            : CHECK_VALIDITY_MS;
+          if (validForMs <= 0) {
+            setIsStale(true);
+            return;
+          }
           onVerifiedRef.current(verification.id);
           staleTimerRef.current = setTimeout(() => {
             setIsStale(true);
             onExpiredRef.current?.();
-          }, CHECK_VALIDITY_MS);
+          }, validForMs);
         }
       } catch {
         failures += 1;
@@ -150,7 +170,7 @@ export const DeviceVerification = ({
       }
     }, POLL_INTERVAL_MS);
     pollRef.current = handle;
-  }, [accountId, accessType, forAutoApproval]);
+  }, [accountId, accessType, forAutoApproval, forRequest]);
 
   useEffect(() => {
     if (autoStart) start();

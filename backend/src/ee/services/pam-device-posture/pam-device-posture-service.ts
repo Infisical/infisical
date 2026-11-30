@@ -78,9 +78,14 @@ export const toVerificationResponse = (
     row.status === PamDeviceVerificationStatus.Pending && new Date(row.expiresAt).getTime() < Date.now();
   if (isExpired) return { id: row.id, status: PamDeviceVerificationStatus.Expired };
   if (row.status === PamDeviceVerificationStatus.Pending) return { id: row.id, status: row.status };
+  const validUntil =
+    row.status === PamDeviceVerificationStatus.Passed && row.completedAt
+      ? new Date(new Date(row.completedAt).getTime() + PAM_DEVICE_VERIFICATION_VALIDITY_MS).toISOString()
+      : undefined;
   return {
     id: row.id,
     status: row.status as PamDeviceVerificationStatus,
+    validUntil,
     message: row.message ?? null,
     device: (row.device as TPamDeviceVerificationResponse["device"]) ?? null,
     checks: (row.checks as TPamDevicePostureCheckResult[]) ?? [],
@@ -363,7 +368,6 @@ export const pamDevicePostureServiceFactory = ({
           ? "This is the device the request was approved for."
           : "This isn't the device the request was approved for."
       });
-      if (!matches) status = PamDeviceVerificationStatus.Failed;
     }
 
     const appliesTo: PamDevicePostureScope[] = [];

@@ -172,7 +172,11 @@ export const SessionAccessGate = ({ account, children }: Props) => {
         return;
       }
 
-      if (policy.requireMfa) setStep("mfa");
+      if (policy.requireMfa) {
+        setMfaVerifying(false);
+        setMfaSessionId(undefined);
+        setStep("mfa");
+      }
 
       try {
         await apiRequest.post<{ ticket: string }>(
