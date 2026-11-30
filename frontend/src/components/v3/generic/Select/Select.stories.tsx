@@ -1,7 +1,15 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { CloudIcon, KeyIcon, LockIcon, ServerIcon, ShieldIcon } from "lucide-react";
+import {
+  CloudIcon,
+  KeyIcon,
+  LockIcon,
+  ServerIcon,
+  ShieldAlertIcon,
+  ShieldIcon
+} from "lucide-react";
 
+import { Badge } from "../Badge";
 import { Button } from "../Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../Dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "../Field";
@@ -303,6 +311,40 @@ export const WithDescription: Story = {
         New projects in this org will deploy here unless overridden at create time.
       </FieldDescription>
     </Field>
+  )
+};
+
+export const WithTrailingBadge: Story = {
+  name: "Example: With Trailing Badge",
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Pass `trailing` to show a badge beside an option's label in the menu. The closed select shows only the label."
+      }
+    }
+  },
+  render: () => (
+    <Select defaultValue="view">
+      <SelectTrigger className="w-56">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="none">No Access</SelectItem>
+        <SelectItem value="view">View</SelectItem>
+        <SelectItem
+          value="manage"
+          trailing={
+            <Badge variant="outline">
+              <ShieldAlertIcon />
+              Privileged
+            </Badge>
+          }
+        >
+          Manage
+        </SelectItem>
+      </SelectContent>
+    </Select>
   )
 };
 

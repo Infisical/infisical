@@ -233,11 +233,15 @@ function SelectItem({
   children,
   checkIconClassName,
   description,
+  trailing,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Item> & {
   checkIconClassName?: string;
   description?: React.ReactNode;
+  // Shown beside the label in the menu, such as a badge. The closed select shows only the label.
+  trailing?: React.ReactNode;
 }) {
+  const label = <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>;
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -258,7 +262,14 @@ function SelectItem({
         </SelectPrimitive.ItemIndicator>
       </span>
       <div className="flex flex-col">
-        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+        {trailing ? (
+          <div className="flex items-center gap-2">
+            {label}
+            {trailing}
+          </div>
+        ) : (
+          label
+        )}
         {description && <span className="text-xs font-normal text-accent">{description}</span>}
       </div>
     </SelectPrimitive.Item>
