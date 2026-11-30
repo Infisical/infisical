@@ -42,16 +42,21 @@ names what is missing. Support it in `runtime.go` and the template together.
 ## Adding an endpoint
 
 1. Add the `operationId` to `include-operation-ids` in `clients/api/oapi-codegen.yaml`.
-2. Regenerate against a non-production instance:
+2. Regenerate from this checkout's backend:
 
 ```bash
-INFISICAL_OPENAPI_URL=http://localhost:8080 make generate-client
+make generate-client
 ```
 
-The full spec is served only when `NODE_ENV` is not `production` and
-`OPENAPI_FULL_SPEC=true`. The harness container runs in production mode, so generating
-against it silently drops operations. Use the dev stack, or a throwaway container from
-the harness image with `NODE_ENV=development`.
+That builds the spec from the backend's route definitions (`npm run generate:openapi-spec`
+in `backend/`), so nothing has to be running; it needs only `backend/node_modules`
+(`npm ci` there). It is the same spec a development-mode server serves, with every route.
+
+To generate from a running instance or a spec file instead, set `INFISICAL_OPENAPI_SPEC`
+(`make generate-client INFISICAL_OPENAPI_SPEC=http://localhost:8080/api/docs/json`). The
+instance must not run in production mode: the full spec is served only when `NODE_ENV` is
+not `production` and `OPENAPI_FULL_SPEC=true`, and the harness container runs in production
+mode, so generating against it silently drops operations.
 
 Every listed operation is generated whether or not a test calls it, so
 `TestLayout_EveryGeneratedOperationIsUsed` (in `harness/`) fails on an id no test uses.
@@ -61,6 +66,17 @@ Enum constants always carry their type's name (`api.UpdateManySecretsV4JSONBodyM
 not `api.Upsert`). Without `always-prefix-enum-values` the generator prefixes a constant
 only when another collides with it, so adding an operation could rename constants it
 never touched.
+
+## Keeping the client current
+
+The `Generated client is up to date` check (in `run-blackbox-tests.yml`) runs
+`make generate-client` on the PR and fails when the result differs from the committed
+`api.gen.go`, so a change to a route the suites call ships with the regenerated client in
+the same PR. It runs no Infisical, Postgres or Redis.
+
+When it fails, run `make generate-client` and commit the result, or download the run's
+`blackbox-client-<run id>` artifact and commit the `api.gen.go` in it. The check prints the
+start of the diff. If it changes a type a test uses, fix the test in the same PR.
 
 ## Streaming responses
 
