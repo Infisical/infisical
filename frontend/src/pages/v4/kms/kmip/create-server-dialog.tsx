@@ -109,7 +109,7 @@ export const CreateKmipServerDialog = ({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form="create-kmip-server" loading={pending}>
+          <Button variant="accent" type="submit" form="create-kmip-server" loading={pending}>
             Create KMIP server
           </Button>
         </DialogFooter>

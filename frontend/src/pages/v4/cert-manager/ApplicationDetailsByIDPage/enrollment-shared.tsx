@@ -122,7 +122,7 @@ export const EnrollmentFooter = ({
       <Inline gap={8}>
         {formId && (
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form={formId}
             loading={pending}

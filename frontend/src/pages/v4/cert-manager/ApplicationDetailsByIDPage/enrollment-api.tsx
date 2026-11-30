@@ -67,7 +67,6 @@ const ApiFields = ({
         label="Auto-renew"
         description="Renew certificates issued through this profile before they expire."
         checked={value.autoRenew}
-        disabled={disabled}
         onCheckedChange={onToggle}
       />
       {value.autoRenew && (

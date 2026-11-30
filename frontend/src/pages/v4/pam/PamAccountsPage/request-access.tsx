@@ -977,7 +977,7 @@ export const CredentialsDialog = ({
           </Button>
           {!credentials && (
             <Button
-              variant="primary"
+              variant="accent"
               icon="eye"
               type="submit"
               form="pam-reveal-credentials"

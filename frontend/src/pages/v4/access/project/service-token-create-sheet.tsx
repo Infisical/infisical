@@ -267,7 +267,7 @@ export const ServiceTokenCreateSheet = ({
                   Cancel
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="accent"
                   type="submit"
                   form="add-service-token-form"
                   loading={pending}

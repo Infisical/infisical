@@ -105,7 +105,7 @@ export const MergeButtons = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               loading={merging}
               disabledReason={
                 reason.trim().length < MIN_REASON

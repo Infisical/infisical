@@ -162,7 +162,7 @@ export const CreateFolderDialog = ({
               <Button variant="outline" onClick={guard.requestDiscard}>
                 Cancel
               </Button>
-              <Button variant="primary" type="submit" form="pam-create-folder" loading={pending}>
+              <Button variant="accent" type="submit" form="pam-create-folder" loading={pending}>
                 Add folder
               </Button>
             </Inline>

@@ -301,7 +301,7 @@ const EditSigningSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="primary" type="submit" form={formId} loading={update.isPending}>
+            <Button variant="accent" type="submit" form={formId} loading={update.isPending}>
               Save
             </Button>
             <Button variant="outline" disabled={update.isPending} onClick={requestDiscard}>

@@ -227,7 +227,7 @@ const SyncsDialog = ({
             <Button variant="outline" disabled={isSubmitting} onClick={requestDiscard}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isSubmitting} onClick={save}>
+            <Button variant="accent" loading={isSubmitting} onClick={save}>
               Save changes
             </Button>
           </DialogFooter>

@@ -260,7 +260,7 @@ const AttachProfilesDialog = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="attach-application-profiles"
               loading={pending}

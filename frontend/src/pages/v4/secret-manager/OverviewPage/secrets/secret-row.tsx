@@ -57,7 +57,6 @@ import {
   EyeOffIcon,
   ForwardIcon,
   GitBranchIcon,
-  ImportIcon,
   MessageSquareIcon,
   PencilLineIcon,
   TagsIcon,
@@ -75,6 +74,7 @@ import {
 import { failed } from "../../../access/toast";
 import { copyText } from "../../../clipboard";
 import { useV4Adapter } from "../../../data/adapters";
+import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
 import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
 import { valueKey } from "../bridge/view-model";
@@ -99,7 +99,6 @@ import {
   ChildSelectHead,
   type EnvironmentStatus,
   ExpandCell,
-  type KindOverlay,
   PendingMenuItems,
   ROW_ACTION_SLOTS,
   type RowActionProps,
@@ -1921,20 +1920,23 @@ function SecretRowView({
                           {!secret && imported && (
                             <Tooltip content={`Imported from ${imported}`}>
                               <span className={styles.hint}>
-                                <Icon icon={ImportIcon} label={`Imported from ${imported}`} />
+                                <ResourceKindIcon
+                                  kind="import"
+                                  label={`Imported from ${imported}`}
+                                />
                               </span>
                             </Tooltip>
                           )}
                           {secret?.managedBy && (
-                            <Icon
-                              name="sync"
+                            <ResourceKindIcon
+                              kind="rotation"
                               size="var(--cipher-size-icon-caption)"
                               label="Rotated secret"
                             />
                           )}
                           {secret?.honeyToken && (
-                            <Icon
-                              name="honey"
+                            <ResourceKindIcon
+                              kind="honey"
                               size="var(--cipher-size-icon-caption)"
                               label="Honey token secret"
                             />

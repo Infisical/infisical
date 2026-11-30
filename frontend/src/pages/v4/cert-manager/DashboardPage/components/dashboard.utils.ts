@@ -34,6 +34,10 @@ export const formatShare = (count: number, total: number) => {
   return `${Math.round(share)}%`;
 };
 
+const compactCount = new Intl.NumberFormat(undefined, { notation: "compact" });
+
+export const formatAxisCount = (value: number) => compactCount.format(value);
+
 export const formatTickLabel = (value: string) => {
   if (value.length === 10) {
     const [year, month, date] = value.split("-").map(Number);

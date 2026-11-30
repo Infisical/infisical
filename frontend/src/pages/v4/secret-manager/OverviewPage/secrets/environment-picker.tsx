@@ -146,7 +146,7 @@ export function AddEnvironmentDialog({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="create-environment"
             loading={create.isPending}
