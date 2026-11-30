@@ -1,10 +1,12 @@
-import { useSearch } from "@tanstack/react-router";
+import { Button } from "@infisical/cipher/ui/button";
+import { Link, useSearch } from "@tanstack/react-router";
 
 import { ProjectVersion } from "@app/hooks/api/projects/types";
 
 import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
-import { orgHref } from "../../links";
+import { useV4Session } from "../../data/session/contract";
+import { orgHref, useGo } from "../../links";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout, type ProjectSettingsTab } from "../../project/SettingsPage/layout";
 import { EncryptionSettings } from "./encryption";
@@ -20,6 +22,8 @@ export const SettingsPage = () => {
   });
   const { orgId, projectId } = useProjectScope();
   const { data: project } = useV4Adapter("projectSettings").useProject(projectId);
+  const { organization } = useV4Session();
+  const go = useGo();
   const tabs: ProjectSettingsTab[] = [
     { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings },
     { key: "tab-secret-environments", name: "Environments", Body: EnvironmentsSettings },
@@ -45,6 +49,13 @@ export const SettingsPage = () => {
       tabs={tabs}
       selectedTab={selectedTab}
       generalHref={orgHref(orgId, `/projects/secret-management/${projectId}/settings`)}
+      actions={
+        <Button variant="ghost" iconRight="chev-right" asChild>
+          <Link {...go.link(orgHref(orgId, "/settings?selectedTab=tab-org-general"))}>
+            {organization.isSubOrganization ? "Sub-org settings" : "Org settings"}
+          </Link>
+        </Button>
+      }
     />
   );
 };

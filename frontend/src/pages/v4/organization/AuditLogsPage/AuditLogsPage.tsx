@@ -29,6 +29,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { endOfMinute, format } from "date-fns";
 
 import { AuditLogsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
@@ -57,21 +58,13 @@ import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { AUDIT_LOG_RANGE_PRESETS, DEFAULT_AUDIT_LOG_RANGE } from "./date-range-presets";
 import { EventClassesCard } from "./event-classes";
 import { AuditLogStreamsTab } from "./streams/streams";
 
 const PAGE_SIZE = 500;
 const EMBEDDED_PAGE_SIZE = 10;
 const rowHeight = 48;
-const hour = 3600 * 1000;
-const day = 24 * hour;
-
-const ranges = [
-  { value: "1h", label: "1h", ms: hour, title: "last hour" },
-  { value: "24h", label: "24h", ms: day, title: "last 24 hours" },
-  { value: "7d", label: "7d", ms: 7 * day, title: "last 7 days" },
-  { value: "30d", label: "30d", ms: 30 * day, title: "last 30 days" }
-] as const;
 
 const tabs = [
   { value: "audit-logs", label: "Audit logs" },
@@ -100,6 +93,7 @@ const formatTime = (at: string) => {
   return `${months[date.getMonth()]} ${date.getDate()}, ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
 };
 const formatDay = (date: Date) => `${months[date.getMonth()]} ${date.getDate()}`;
+const formatMoment = (date: Date) => `${formatDay(date)}, ${format(date, "HH:mm")}`;
 
 const actorName = (actor: Actor) => {
   switch (actor.type) {
@@ -283,27 +277,39 @@ const productsWithoutSecrets = new Set<ProjectType>([
   ProjectType.KMS
 ]);
 
-const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?: string }) => {
+const LogsTable = ({
+  project,
+  actorId,
+  onUpgrade
+}: {
+  project?: AuditLogsProject;
+  actorId?: string;
+  onUpgrade?: () => void;
+}) => {
   const { projects } = useV4Session();
   const org = useV4Adapter("org");
   const access = useV4Adapter("access");
   const { data: storage } = useV4Adapter("auditLogs").useStorage();
-  const [range, setRange] = useState<string>("30d");
+  const [range, setRange] = useState<string>(DEFAULT_AUDIT_LOG_RANGE.value);
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const columns = useMemo(() => makeColumns(setOpened, !project, !actorId), [project, actorId]);
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
-  const preset = ranges.find((item) => item.value === range);
+  const preset = AUDIT_LOG_RANGE_PRESETS.find((item) => item.value === range);
   const active =
     !preset && custom?.from && custom.to
       ? {
           from: custom.from.getTime(),
-          to: Math.min(custom.to.getTime() + day, anchor),
-          title: `${formatDay(custom.from)} to ${formatDay(custom.to)}`
+          to: Math.min(endOfMinute(custom.to).getTime(), anchor),
+          title: `${formatMoment(custom.from)} to ${formatMoment(custom.to)}`
         }
-      : { from: anchor - (preset ?? ranges[3]).ms, to: anchor, title: (preset ?? ranges[3]).title };
+      : {
+          from: anchor - (preset ?? DEFAULT_AUDIT_LOG_RANGE).ms,
+          to: anchor,
+          title: (preset ?? DEFAULT_AUDIT_LOG_RANGE).title
+        };
 
   const value = (field: string) => filters.find((filter) => filter.field === field)?.values ?? [];
   const projectId = project?.id ?? value("project")[0] ?? null;
@@ -349,8 +355,8 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
     projectId: projectId ?? undefined
   };
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
-    org.useAuditLogs(query, projectId);
-  const pages = error ? [] : (data?.pages ?? []);
+    org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
+  const pages = error || onUpgrade ? [] : (data?.pages ?? []);
   const rows = pages.flat();
   const canLoadMore = hasNextPage && pages[pages.length - 1]?.length === pageSize;
   const filtered = filters.some((filter) => filter.values.length > 0);
@@ -476,7 +482,22 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
       }
     />
   );
-  if (error)
+  if (onUpgrade)
+    empty = (
+      <EmptyState
+        ghost={false}
+        size="sm"
+        media="bare"
+        icon="lock"
+        title="Upgrade your plan to view audit logs"
+        actions={
+          <Button variant="outline" onClick={onUpgrade}>
+            View plans
+          </Button>
+        }
+      />
+    );
+  else if (error)
     empty = (
       <EmptyState
         ghost={false}
@@ -512,13 +533,13 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
             aria-label="Date range"
             value={range}
             onValueChange={(next) => {
-              const item = ranges.find((entry) => entry.value === next);
+              const item = AUDIT_LOG_RANGE_PRESETS.find((entry) => entry.value === next);
               if (!item) return;
               setRange(item.value);
               reset();
             }}
           >
-            {ranges.map((item) => (
+            {AUDIT_LOG_RANGE_PRESETS.map((item) => (
               <ToggleGroupItem key={item.value} value={item.value}>
                 {item.label}
               </ToggleGroupItem>
@@ -531,7 +552,8 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
             placeholder="Custom"
             disabled={{ after: new Date() }}
             value={preset ? undefined : custom}
-            formatRange={({ from, to }) => `${formatDay(from)} to ${formatDay(to)}`}
+            withTime
+            formatRange={({ from, to }) => `${formatMoment(from)} to ${formatMoment(to)}`}
             onValueChange={(next) => {
               if (!next?.from || !next.to) return;
               setCustom(next);
@@ -550,7 +572,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
       label={`Audit log, ${active.title}`}
       rows={rows}
       columns={columns}
-      loading={isPending}
+      loading={isPending && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       onRowActivate={setOpened}
@@ -608,7 +630,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
               <Heading level={2} size="subsection">
                 Audit log, {active.title}
               </Heading>
-              {!error && (
+              {!error && !onUpgrade && (
                 <Meta mono={false}>
                   {isPending
                     ? "Loading events"
@@ -643,22 +665,12 @@ export const AuditLogsTab = ({
   useEffect(() => {
     if (locked) openGate();
   }, [locked, openGate]);
-  if (locked)
-    return (
-      <>
-        <EmptyState
-          icon="lock"
-          title="Upgrade your plan to view audit logs"
-          actions={
-            <Button variant="outline" onClick={openGate}>
-              View plans
-            </Button>
-          }
-        />
-        {upgradeGate}
-      </>
-    );
-  return <LogsTable project={project} actorId={actorId} />;
+  return (
+    <>
+      <LogsTable project={project} actorId={actorId} onUpgrade={locked ? openGate : undefined} />
+      {upgradeGate}
+    </>
+  );
 };
 
 const OrgAuditLogSettings = () => {

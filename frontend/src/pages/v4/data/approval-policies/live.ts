@@ -17,7 +17,8 @@ import {
 } from "@app/hooks/api/secretApproval/mutation";
 import {
   fetchSecretApprovalPolicyImports,
-  useGetSecretApprovalPolicies
+  useGetSecretApprovalPolicies,
+  useGetSecretApprovalPolicyOfABoard
 } from "@app/hooks/api/secretApproval/queries";
 import { useGetSecretApprovalRequestCount } from "@app/hooks/api/secretApprovalRequest/queries";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
@@ -40,6 +41,15 @@ export const approvalPoliciesLive: ApprovalPoliciesAdapter = {
   },
   useChangePolicies: (projectId, { enabled }) =>
     useGetSecretApprovalPolicies({ projectId, options: { enabled } }),
+  useFolderChangePolicy: ({ projectId, environment, secretPath, enabled }) => {
+    const query = useGetSecretApprovalPolicyOfABoard({
+      projectId,
+      environment,
+      secretPath,
+      options: { enabled }
+    });
+    return { data: query.data || null, isPending: query.isLoading, error: query.error };
+  },
   useAccessPolicies: (projectSlug, { enabled }) =>
     useGetAccessApprovalPolicies({ projectSlug, options: { enabled } }),
   useApproverOptions: (projectId, { members: readMembers, groups: readGroups }) => {

@@ -2004,17 +2004,6 @@ export const OverviewPage = () => {
                 {gate(
                   writeBlock,
                   <Button
-                    variant="outline"
-                    icon="copy"
-                    disabled={Boolean(writeBlock)}
-                    onClick={() => setImportRequest({ step: "paste" })}
-                  >
-                    Paste secrets
-                  </Button>
-                )}
-                {gate(
-                  writeBlock,
-                  <Button
                     icon="plus"
                     disabled={Boolean(writeBlock)}
                     onClick={() => openFlow("secret")}

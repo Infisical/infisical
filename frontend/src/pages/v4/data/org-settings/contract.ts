@@ -42,7 +42,10 @@ export type TSubOrganizationPage = { organizations: TSubOrganization[]; totalCou
 export type OrgSettingsAdapter = {
   useEntitlements: (orgId: string) => V4QueryResult<OrgSettingsEntitlements>;
 
-  useExternalKmsList: (orgId: string) => V4QueryResult<KmsListEntry[]>;
+  useExternalKmsList: (
+    orgId: string,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<KmsListEntry[]>;
   useExternalKms: (ref: TExternalKmsRef) => V4QueryResult<Kms>;
   useAddExternalKms: V4Mutation<AddExternalKmsType>;
   useUpdateExternalKms: V4Mutation<TExternalKmsRef & UpdateExternalKmsType>;

@@ -1,17 +1,11 @@
 import { useMemo, useState } from "react";
-import { Button } from "@infisical/cipher/ui/button";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle
-} from "@infisical/cipher/ui/sheet";
+import { Stack } from "@infisical/cipher/ui/layout";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 
 import {
@@ -24,12 +18,13 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { RoleTemplates } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
+import { useFieldErrors } from "../../components/use-field-errors";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
 import { useProjectPermission } from "../permissions";
 import { roleOptions } from "../roles";
-import { failed, saved, toast } from "../toast";
+import { readableFailure, saved, toast } from "../toast";
 import { Muted } from "../ui";
 import { accessNoun, accessThis } from "./product";
 import { useProjectScope } from "./scope";
@@ -54,17 +49,7 @@ const templatePermissions = (projectType: ProjectType, templateIds: readonly str
   })) as TProjectPermission[];
 };
 
-const AddIdentityForm = ({
-  projectId,
-  pending,
-  setPending,
-  onClose
-}: {
-  projectId: string;
-  pending: boolean;
-  setPending: (pending: boolean) => void;
-  onClose: () => void;
-}) => {
+const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: () => void }) => {
   const scope = useProjectScope();
   const access = useV4Adapter("access");
   const agentVault = useV4Adapter("agentVault");
@@ -126,23 +111,25 @@ const AddIdentityForm = ({
   const currentMode = mode ?? (assignable.length > 0 ? "assign" : "create");
   const [name, setName] = useState("");
   const [identityId, setIdentityId] = useState("");
-  const [role, setRole] = useState<string>(
+  const initialRole =
     isAgentVault || scope.projectType === ProjectType.CertificateManager
       ? ProjectMembershipRole.Member
-      : ProjectMembershipRole.NoAccess
-  );
-  const [errors, setErrors] = useState<{ name?: string; identity?: string }>({});
+      : ProjectMembershipRole.NoAccess;
+  const [role, setRole] = useState<string>(initialRole);
+  const [completed, setCompleted] = useState(false);
+  const fields = useFieldErrors<"name" | "identity">();
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty:
+      !completed &&
+      Boolean(name.trim() || identityId || templateIds.length || role !== initialRole),
+    onDiscard: onClose
+  });
+  const finish = () => {
+    setCompleted(true);
+    onClose();
+  };
 
   const submit = async () => {
-    if (currentMode === "create" && !name.trim()) {
-      setErrors({ name: "Required" });
-      return;
-    }
-    if (currentMode === "assign" && !identityId) {
-      setErrors({ identity: "Required" });
-      return;
-    }
-    setPending(true);
     const grantTemplates = async (targetId: string) => {
       if (!templateIds.length || !canGrantPrivileges) return true;
       try {
@@ -168,7 +155,7 @@ const AddIdentityForm = ({
         if (currentMode === "assign") {
           await addAgentVaultMembers.mutateAsync({ machineIdentityIds: [identityId], role });
           saved("Successfully added machine identity");
-          onClose();
+          finish();
           return;
         }
         const created = await createAgentVaultIdentity.mutateAsync({ name: name.trim(), role });
@@ -179,7 +166,7 @@ const AddIdentityForm = ({
             description: "Add an auth method from the identity page."
           });
         else saved("Successfully created machine identity");
-        onClose();
+        finish();
         go(accessLinks.projectIdentity(scope, created.id));
         return;
       }
@@ -192,7 +179,7 @@ const AddIdentityForm = ({
         });
         if (await grantTemplates(identityId)) saved("Successfully added machine identity");
         else grantFailed("added");
-        onClose();
+        finish();
         return;
       }
       const created = await createIdentity.mutateAsync({
@@ -222,125 +209,119 @@ const AddIdentityForm = ({
       }
       if (await grantTemplates(created.id)) saved("Successfully created machine identity");
       else grantFailed("created");
-      onClose();
+      finish();
       go(accessLinks.projectIdentity(scope, created.id));
     } catch (error) {
-      failed(
+      readableFailure(
         currentMode === "assign"
-          ? "Failed to add machine identity"
-          : "Failed to create machine identity",
-        error
-      );
-    } finally {
-      setPending(false);
+          ? "Couldn't add machine identity"
+          : "Couldn't create machine identity"
+      )(error);
     }
   };
 
   return (
     <>
-      <SheetBody>
-        <form
-          id="add-project-identity"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <Stack gap={16}>
-            <Stack gap={8}>
-              <Tabs
-                variant="segmented"
-                label="Identity assignment mode"
-                value={currentMode}
-                onChange={(next) => {
-                  setMode(next as AddIdentityMode);
-                  setErrors({});
-                  if (next === "create") setIdentityId("");
-                  else setName("");
-                }}
-                tabs={[
-                  { value: "create", label: "Create new" },
-                  { value: "assign", label: "Assign existing" }
-                ]}
-              />
-              <Muted>
-                {currentMode === "assign"
-                  ? "Reuse an organization machine identity across projects."
-                  : `Creates a machine identity that belongs to ${accessThis(scope.projectType)} only.`}
-              </Muted>
-            </Stack>
-            {currentMode === "create" ? (
-              <Field label="Name" error={errors.name}>
-                <Input
-                  autoFocus
-                  placeholder="Machine 1"
-                  autoComplete="off"
-                  name="project-identity-name"
-                  value={name}
-                  invalid={Boolean(errors.name)}
-                  onChange={(event) => {
-                    setName(event.target.value);
-                    setErrors({});
-                  }}
-                />
-              </Field>
-            ) : (
-              <Field label="Machine identity" error={errors.identity}>
-                <Combobox
-                  label="Machine identity"
-                  placeholder="Select machine identity..."
-                  emptyText="No machine identities available"
-                  options={assignable.map((identity) => ({
-                    value: identity.id,
-                    label: identity.name
-                  }))}
-                  value={identityId}
-                  invalid={Boolean(errors.identity)}
-                  onChange={(value) => {
-                    setIdentityId(value);
-                    setErrors({});
-                  }}
-                />
-              </Field>
-            )}
-            <Field label="Role">
-              <Combobox
-                label="Role"
-                placeholder="Select role..."
-                options={roleOptions(roles ?? [])}
-                value={role}
-                onChange={(value) => value && setRole(value)}
-              />
-            </Field>
-            {canGrantPrivileges && templates.length > 0 && (
-              <Field label="Additional privileges" optional>
-                <Combobox
-                  multiple
-                  label="Additional privileges"
-                  placeholder="Select additional privileges..."
-                  options={templates.map((template) => ({
-                    value: template.id,
-                    label: template.name,
-                    description: template.description
-                  }))}
-                  value={templateIds}
-                  onChange={setTemplateIds}
-                />
-              </Field>
-            )}
-          </Stack>
-        </form>
-      </SheetBody>
-      <SheetFooter>
-        <Inline gap={8} justify="end">
-          <Button variant="ghost" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="accent" type="submit" form="add-project-identity" loading={pending}>
-            {currentMode === "assign" ? "Add" : "Create"}
-          </Button>
-        </Inline>
-      </SheetFooter>
+      <MultiStep
+        variant="sheet"
+        open
+        title={`Add machine identity to ${accessNoun(scope.projectType)}`}
+        completeLabel={currentMode === "assign" ? "Add" : "Create"}
+        onOpenChange={(next) => !next && requestDiscard()}
+        onComplete={submit}
+        steps={[
+          {
+            title: "Machine identity",
+            validate: () =>
+              fields.check({
+                name: currentMode === "create" && !name.trim() && "Name required",
+                identity: currentMode === "assign" && !identityId && "Select a machine identity"
+              }),
+            content: (
+              <Stack gap={16}>
+                <Stack gap={8}>
+                  <Tabs
+                    variant="segmented"
+                    label="Identity assignment mode"
+                    value={currentMode}
+                    onChange={(next) => {
+                      setMode(next as AddIdentityMode);
+                      fields.check({});
+                      if (next === "create") setIdentityId("");
+                      else setName("");
+                    }}
+                    tabs={[
+                      { value: "create", label: "Create new" },
+                      { value: "assign", label: "Assign existing" }
+                    ]}
+                  />
+                  <Muted>
+                    {currentMode === "assign"
+                      ? "Reuse an organization machine identity across projects."
+                      : `Creates a machine identity that belongs to ${accessThis(scope.projectType)} only.`}
+                  </Muted>
+                </Stack>
+                {currentMode === "create" ? (
+                  <Field label="Name" name="name" error={fields.errors.name}>
+                    <Input
+                      placeholder="Machine 1"
+                      autoComplete="off"
+                      value={name}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        fields.clear("name");
+                      }}
+                    />
+                  </Field>
+                ) : (
+                  <Field label="Machine identity" name="identity" error={fields.errors.identity}>
+                    <Combobox
+                      label="Machine identity"
+                      placeholder="Select machine identity..."
+                      emptyText="No machine identities available"
+                      options={assignable.map((identity) => ({
+                        value: identity.id,
+                        label: identity.name
+                      }))}
+                      value={identityId}
+                      onChange={(next) => {
+                        setIdentityId(next);
+                        fields.clear("identity");
+                      }}
+                    />
+                  </Field>
+                )}
+                <Field label="Role" name="role">
+                  <Combobox
+                    label="Role"
+                    placeholder="Select role..."
+                    options={roleOptions(roles ?? [])}
+                    value={role}
+                    onChange={(value) => value && setRole(value)}
+                  />
+                </Field>
+                {canGrantPrivileges && templates.length > 0 && (
+                  <Field label="Additional privileges" name="privileges" optional>
+                    <Combobox
+                      multiple
+                      label="Additional privileges"
+                      placeholder="Select additional privileges..."
+                      options={templates.map((template) => ({
+                        value: template.id,
+                        label: template.name,
+                        description: template.description
+                      }))}
+                      value={templateIds}
+                      onChange={setTemplateIds}
+                    />
+                  </Field>
+                )}
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
     </>
   );
 };
@@ -353,24 +334,4 @@ export const AddProjectIdentitySheet = ({
   projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) => {
-  const scope = useProjectScope();
-  const [pending, setPending] = useState(false);
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent pending={pending}>
-        <SheetHeader>
-          <SheetTitle>{`Add machine identity to ${accessNoun(scope.projectType)}`}</SheetTitle>
-        </SheetHeader>
-        {open && (
-          <AddIdentityForm
-            projectId={projectId}
-            pending={pending}
-            setPending={setPending}
-            onClose={() => onOpenChange(false)}
-          />
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-};
+}) => (open ? <AddIdentityFlow projectId={projectId} onClose={() => onOpenChange(false)} /> : null);

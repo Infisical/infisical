@@ -46,8 +46,9 @@ export const orgLive: OrgAdapter = {
   useIncidentContacts: useGetOrgIncidentContact,
   useAddIncidentContact,
   useDeleteIncidentContact,
-  useAuditLogs: (filters, projectId) =>
+  useAuditLogs: (filters, projectId, options) =>
     useInfiniteQuery({
+      enabled: options?.enabled ?? true,
       initialPageParam: 0,
       queryKey: [...auditLogKeys.getAuditLogs(projectId, filters), "v4"],
       queryFn: async ({ pageParam }) => {
