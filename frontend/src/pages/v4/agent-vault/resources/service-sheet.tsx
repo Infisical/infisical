@@ -11,6 +11,7 @@ import {
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
@@ -22,6 +23,7 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { TagsInput } from "@infisical/cipher/ui/tags-input";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import axios from "axios";
 
@@ -89,12 +91,14 @@ import { failed, readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { NATIVE_SERVICE_META } from "./agent-vault-utils";
+import { HookFormSheet } from "./hooks";
 import { serverMessage } from "./oauth";
 import {
   blankFormOf,
   formFromService,
   formFromRequest,
   formFromTemplate,
+  storedVariableKeys,
   type TServiceErrors,
   type TServiceFormApi
 } from "./service-form";
@@ -103,7 +107,7 @@ import { OAuthAuthorizeCard } from "./service-oauth";
 import { OAuthVariableField } from "./service-oauth-variable";
 import { ServiceTemplatePicker } from "./service-templates";
 import { McpToolsFields, type TLoadedMcpTools } from "./service-tools";
-import { VariableSecretInput } from "./variable-input";
+import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
 
 const STEP_FIELDS = {
   http: SERVICE_STEP_FIELDS,
@@ -144,7 +148,6 @@ const NATIVE_FIELD_OF_CONFIG_ERROR: [string, keyof TServiceForm][] = [
 // The server keeps a completed authorization for 10 minutes. Expiring it here a little early covers the poll that
 // delivered it, so the sheet never offers one the server has already dropped.
 const OAUTH_AUTHORIZATION_LIFETIME_MS = (10 * 60 - 30) * 1000;
-const NO_HOOK = "none";
 const HOOK_PICKER_LIMIT = 100;
 const OAUTH_AUTHORIZATION_EXPIRED_MESSAGE =
   "This authorization expired before the service was saved. Authorize again.";
@@ -221,11 +224,21 @@ export const ServiceSheet = ({
     ProjectPermissionAgentVaultHookActions.Read,
     ProjectPermissionSub.AgentVaultHooks
   );
+  const canCreateHooks = permission.can(
+    ProjectPermissionAgentVaultHookActions.Create,
+    ProjectPermissionSub.AgentVaultHooks
+  );
+  const [hookSearch, setHookSearch] = useState("");
+  const [debouncedHookSearch] = useDebounce(hookSearch);
   const savedHooks = resources.useHooks(
     projectId,
-    { limit: HOOK_PICKER_LIMIT },
+    { search: debouncedHookSearch.trim() || undefined, limit: HOOK_PICKER_LIMIT },
     { enabled: canReadHooks }
   );
+  const [creatingHook, setCreatingHook] = useState<{
+    query: string;
+    complete: (option: { value: string; label: string }) => void;
+  } | null>(null);
   const { data: subscription } = useV4Adapter("shell").useSubscription(useOrgId());
   const isHooksOnPlan = subscription?.agentVaultHooks !== false;
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -310,7 +323,14 @@ export const ServiceSheet = ({
     });
   }, []);
   const err = (key: string) => errors[key];
-  const api: TServiceFormApi = { form, set, patch, err, setErrors };
+  const api: TServiceFormApi = {
+    form,
+    set,
+    patch,
+    err,
+    setErrors,
+    storedKeys: (field, rowId) => storedVariableKeys(service, field, rowId)
+  };
 
   const formRef = useRef(form);
   useEffect(() => {
@@ -789,36 +809,58 @@ export const ServiceSheet = ({
     label: string,
     hasStored: boolean,
     allowsVariables = true
-  ) => (
-    <Field
-      label={label}
-      description={allowsVariables ? "Paste the value, or type {{ to use a variable." : undefined}
-      error={err(key)}
-      help={
-        form.credentialType === AgentVaultCredentialType.Basic && hasStored && form[key] !== "" ? (
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-label={`Clear ${label.toLowerCase()}`}
-            onClick={() => set(key, "")}
-          >
-            Clear
-          </Button>
-        ) : undefined
-      }
-      wide
-    >
-      <VariableSecretInput
-        projectId={projectId}
+  ) => {
+    const keptKeys =
+      hasStored && form[key] === UNCHANGED_SECRET
+        ? storedVariableKeys(
+            service,
+            key === "secret"
+              ? AgentVaultVariableReferenceField.CredentialValue
+              : AgentVaultVariableReferenceField.CredentialUsername
+          )
+        : [];
+    const defaultDescription = allowsVariables
+      ? "Paste the value, or type {{ to use a variable."
+      : undefined;
+    return (
+      <Field
         label={label}
-        value={form[key]}
-        hasStored={hasStored && form[key] !== ""}
-        allowsVariables={allowsVariables}
-        invalid={Boolean(err(key))}
-        onChange={(value) => set(key, value)}
-      />
-    </Field>
-  );
+        description={
+          keptKeys.length ? (
+            <StoredVariableKeys intro="Current value uses" keys={keptKeys} />
+          ) : (
+            defaultDescription
+          )
+        }
+        error={err(key)}
+        help={
+          form.credentialType === AgentVaultCredentialType.Basic &&
+          hasStored &&
+          form[key] !== "" ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label={`Clear ${label.toLowerCase()}`}
+              onClick={() => set(key, "")}
+            >
+              Clear
+            </Button>
+          ) : undefined
+        }
+        wide
+      >
+        <VariableSecretInput
+          projectId={projectId}
+          label={label}
+          value={form[key]}
+          hasStored={hasStored && form[key] !== ""}
+          allowsVariables={allowsVariables}
+          invalid={Boolean(err(key))}
+          onChange={(value) => set(key, value)}
+        />
+      </Field>
+    );
+  };
 
   const credentialContent = (
     <Stack gap={16}>
@@ -1008,33 +1050,122 @@ export const ServiceSheet = ({
         )
       }
     >
-      <Select
+      <Combobox
         label="Hook"
-        value={form.hook.hookId || NO_HOOK}
+        placeholder="No hook"
+        searchPlaceholder="Search hooks"
+        emptyText="No hooks yet"
+        noMatchText="No hooks match your search"
+        value={form.hook.hookId}
         disabled={!isHooksOnPlan && !form.hook.hookId}
+        loading={savedHooks.isFetching}
+        clearable
+        clearLabel="Remove hook"
         options={[
-          { value: NO_HOOK, label: "No hook" },
           ...(form.hook.hookId &&
           (!isHooksOnPlan || !savedHooks.data?.hooks.some((hook) => hook.id === form.hook.hookId))
             ? [{ value: form.hook.hookId, label: form.hook.hookName || "Current hook" }]
             : []),
           ...(isHooksOnPlan ? (savedHooks.data?.hooks ?? []) : []).map((hook) => ({
             value: hook.id,
-            label: hook.name
+            label: hook.name,
+            description: hook.url
           }))
         ]}
-        onChange={(next) => {
+        onSearch={setHookSearch}
+        creation={
+          isHooksOnPlan && canCreateHooks
+            ? {
+                mode: "action",
+                label: "Create hook",
+                onSelect: ({ query, complete }) => setCreatingHook({ query, complete })
+              }
+            : undefined
+        }
+        onValueChange={(next) => {
           if (next === form.hook.hookId) return;
           const hook = savedHooks.data?.hooks.find((entry) => entry.id === next);
           set(
             "hook",
-            hook ? { ...form.hook, hookId: hook.id, hookName: hook.name } : serviceHookDraftOf()
+            next
+              ? { ...form.hook, hookId: next, hookName: hook?.name ?? form.hook.hookName }
+              : serviceHookDraftOf()
           );
           setErrors({});
         }}
       />
     </Field>
   );
+
+  const hookNarrowingContent = (() => {
+    if (!form.hook.hookId) return null;
+    const setNarrowing = (values: Partial<TServiceForm["hook"]>) => {
+      patch({ hook: { ...form.hook, ...values } });
+      setErrors((current) =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("hook.")))
+      );
+    };
+    if (kind === "http")
+      return (
+        <>
+          <Field label="Methods" error={err("hook.methods")} wide>
+            <MultiSelect
+              label="Methods"
+              allLabel="All methods"
+              options={HTTP_METHODS.map((method) => ({ value: method, label: method }))}
+              value={form.hook.methods}
+              disabled={!isHooksOnPlan}
+              invalid={Boolean(err("hook.methods"))}
+              onChange={(methods) =>
+                setNarrowing({ methods: methods as TServiceForm["hook"]["methods"] })
+              }
+            />
+          </Field>
+          <Field
+            label="Paths"
+            optional
+            description="Path prefixes. Leave empty to match every path."
+            error={err("hook.paths")}
+            wide
+          >
+            <TagsInput
+              label="Paths"
+              mono
+              value={form.hook.paths}
+              draft={form.hook.pathDraft}
+              disabled={!isHooksOnPlan}
+              invalid={Boolean(err("hook.paths"))}
+              placeholder="/repos"
+              onDraftChange={(pathDraft) => setNarrowing({ pathDraft })}
+              onChange={(paths) => setNarrowing({ paths })}
+            />
+          </Field>
+        </>
+      );
+    if (isMcp)
+      return (
+        <Field
+          label="Tools"
+          optional
+          description="Exact tool names. Leave empty to match every tool."
+          error={err("hook.tools")}
+          wide
+        >
+          <TagsInput
+            label="Tools"
+            mono
+            value={form.hook.tools}
+            draft={form.hook.toolDraft}
+            disabled={!isHooksOnPlan}
+            invalid={Boolean(err("hook.tools"))}
+            placeholder="delete_issue"
+            onDraftChange={(toolDraft) => setNarrowing({ toolDraft })}
+            onChange={(tools) => setNarrowing({ tools })}
+          />
+        </Field>
+      );
+    return <SmallText muted>Every connection to this service goes to the hook.</SmallText>;
+  })();
 
   const reviewTarget = (() => {
     if (isMcp) return form.serverUrl;
@@ -1206,7 +1337,12 @@ export const ServiceSheet = ({
             title: "Hook",
             summary: form.hook.hookName || "Off",
             validate: () => validateStep(ServiceStep.Hook),
-            content: hookContent
+            content: (
+              <Stack gap={16}>
+                {hookContent}
+                {hookNarrowingContent}
+              </Stack>
+            )
           }
         ]
       : []),
@@ -1280,6 +1416,19 @@ export const ServiceSheet = ({
         }}
       />
       {upgradeGate}
+      {creatingHook && (
+        <HookFormSheet
+          projectId={projectId}
+          initialName={creatingHook.query}
+          onSaved={(hook) => {
+            creatingHook.complete({ value: hook.id, label: hook.name });
+            set("hook", { ...serviceHookDraftOf(), hookId: hook.id, hookName: hook.name });
+          }}
+          onOpenChange={(open) => {
+            if (!open) setCreatingHook(null);
+          }}
+        />
+      )}
       <DiscardChangesAlertDialog
         open={Boolean(switchingTo)}
         onOpenChange={(open) => !open && setSwitchingTo(null)}

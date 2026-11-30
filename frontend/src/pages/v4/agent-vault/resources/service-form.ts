@@ -44,7 +44,24 @@ export type TServiceFormApi = {
   patch: (values: Partial<TServiceForm>) => void;
   err: (key: string) => string | undefined;
   setErrors: Dispatch<SetStateAction<TServiceErrors>>;
+  storedKeys: (field: AgentVaultVariableReferenceField, rowId?: string) => string[];
 };
+
+export const storedVariableKeys = (
+  service: TAgentVaultService | undefined,
+  field: AgentVaultVariableReferenceField,
+  rowId?: string
+) =>
+  (service?.variableReferences ?? [])
+    .filter((reference) => {
+      if (reference.field !== field) return false;
+      if (reference.field === AgentVaultVariableReferenceField.CustomHeader)
+        return reference.customHeaderId === rowId;
+      if (reference.field === AgentVaultVariableReferenceField.Substitution)
+        return reference.substitutionId === rowId;
+      return true;
+    })
+    .map((reference) => reference.key);
 
 export const BLANK_SERVICE_FORM: TServiceForm = {
   serviceType: AgentVaultServiceType.Http,

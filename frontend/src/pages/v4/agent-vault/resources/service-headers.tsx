@@ -9,12 +9,16 @@ import {
   MAX_CUSTOM_HEADERS,
   MAX_SUBSTITUTIONS,
   SURFACE_LABELS,
-  type TServiceForm
+  type TServiceForm,
+  UNCHANGED_SECRET
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { AgentVaultSubstitutionSurface } from "@app/hooks/api/agentVault/enums";
+import {
+  AgentVaultSubstitutionSurface,
+  AgentVaultVariableReferenceField
+} from "@app/hooks/api/agentVault/enums";
 
 import type { TServiceFormApi } from "./service-form";
-import { VariableSecretInput } from "./variable-input";
+import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
 
 import css from "./resources.module.css";
 
@@ -87,7 +91,17 @@ export const CustomHeaderFields = ({
               <span className={css.miniLabel} data-repeat={index > 0 || undefined}>
                 Value
               </span>
-              <Field error={valueError}>
+              <Field
+                error={valueError}
+                description={
+                  row.id && row.value === UNCHANGED_SECRET ? (
+                    <StoredVariableKeys
+                      intro="Current value uses"
+                      keys={api.storedKeys(AgentVaultVariableReferenceField.CustomHeader, row.id)}
+                    />
+                  ) : undefined
+                }
+              >
                 <VariableSecretInput
                   projectId={projectId}
                   label={`Header ${index + 1} value`}
@@ -181,7 +195,17 @@ export const SubstitutionFields = ({
               </div>
               <div className={css.grow}>
                 <span className={css.miniLabel}>With</span>
-                <Field error={err(`${path}.value`)}>
+                <Field
+                  error={err(`${path}.value`)}
+                  description={
+                    row.id && row.value === UNCHANGED_SECRET ? (
+                      <StoredVariableKeys
+                        intro="Current value uses"
+                        keys={api.storedKeys(AgentVaultVariableReferenceField.Substitution, row.id)}
+                      />
+                    ) : undefined
+                  }
+                >
                   <VariableSecretInput
                     projectId={projectId}
                     label={`Substitution ${index + 1} value`}

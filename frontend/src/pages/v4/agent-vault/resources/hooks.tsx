@@ -117,16 +117,23 @@ const draftErrors = (draft: THookDraft, isCreate: boolean) => {
 export const HookFormSheet = ({
   projectId,
   hook,
-  onOpenChange
+  initialName,
+  onOpenChange,
+  onSaved
 }: {
   projectId: string;
   hook?: TAgentVaultHook;
+  initialName?: string;
   onOpenChange: (open: boolean) => void;
+  onSaved?: (hook: TAgentVaultHook) => void;
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const create = resources.useCreateHook(projectId);
   const update = resources.useUpdateHook(projectId);
-  const [draft, setDraft] = useState(() => draftOf(hook));
+  const [draft, setDraft] = useState(() => ({
+    ...draftOf(hook),
+    ...(initialName && { name: initialName })
+  }));
   const completed = useRef(false);
   const initial = draftOf(hook);
   const isDirty = (Object.keys(draft) as (keyof THookDraft)[]).some(
@@ -158,6 +165,7 @@ export const HookFormSheet = ({
     }
     saved(`Hook ${result.name} ${hook ? "updated" : "created"}`);
     completed.current = true;
+    onSaved?.(result);
     onOpenChange(false);
     return undefined;
   };
