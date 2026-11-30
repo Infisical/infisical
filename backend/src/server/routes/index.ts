@@ -324,6 +324,9 @@ import { certRequestApprovalResourceFactory } from "@app/services/approval-polic
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
+import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
+import { approvalSlackDmResolutionConsumerFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-resolution-consumer";
+import { approvalSlackInteractionServiceFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { tokenDALFactory } from "@app/services/auth-token/auth-token-dal";
 import { tokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { authDALFactory } from "@app/services/auth/auth-dal";
@@ -1048,6 +1051,7 @@ export const registerRoutes = async (
   const alertChannelMembershipDAL = alertChannelMembershipDALFactory(db);
   const alertHistoryDAL = alertHistoryDALFactory(db);
   const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
+  const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
@@ -1185,6 +1189,14 @@ export const registerRoutes = async (
     alertMessageResolutionConsumerFactory({
       alertProviderRegistry,
       alertMessageResolution
+    })
+  );
+  domains.events.registerConsumer(
+    approvalSlackDmResolutionConsumerFactory({
+      alertProviderRegistry,
+      approvalRequestSlackMessageDAL,
+      slackIntegrationDAL,
+      kmsDataKeyService
     })
   );
 
@@ -4234,8 +4246,22 @@ export const registerRoutes = async (
     groupDAL,
     slackIntegrationDAL,
     kmsDataKeyService,
+    slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL },
     eventEmitter,
     autoApprovalService,
+    resources: approvalResources
+  });
+  const approvalSlackInteractionService = approvalSlackInteractionServiceFactory({
+    instanceConfigService,
+    approvalRequestSlackMessageDAL,
+    approvalRequestDAL,
+    slackIntegrationDAL,
+    kmsDataKeyService,
+    userDAL,
+    orgDAL,
+    actorContextService,
+    approvalPolicyService,
+    auditLogService,
     resources: approvalResources
   });
 
@@ -4446,7 +4472,11 @@ export const registerRoutes = async (
     pamFolderNotificationConfigDAL,
     workflowIntegrationDAL,
     approvalPolicyService,
-    pamAccessApprovalResource
+    pamAccessApprovalResource,
+    slackIntegrationDAL,
+    kmsDataKeyService,
+    slackService,
+    userGroupMembershipDAL
   });
 
   const pamFolderService = pamFolderServiceFactory({
@@ -5316,6 +5346,7 @@ export const registerRoutes = async (
     cmek: cmekService,
     orgAdmin: orgAdminService,
     slack: slackService,
+    approvalSlackInteraction: approvalSlackInteractionService,
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,
     externalGroupOrgRoleMapping: externalGroupOrgRoleMappingService,

@@ -209,6 +209,7 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
           }),
         slackClientId: z.string().optional(),
         slackClientSecret: z.string().optional(),
+        slackSigningSecret: z.string().trim().max(256).optional(),
         microsoftTeamsAppId: z.string().optional(),
         microsoftTeamsClientSecret: z.string().optional(),
         microsoftTeamsBotId: z.string().optional(),
@@ -480,7 +481,8 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           slack: z.object({
             clientId: z.string(),
-            clientSecret: z.string()
+            clientSecret: z.string(),
+            signingSecret: z.string()
           }),
           microsoftTeams: z.object({
             appId: z.string(),

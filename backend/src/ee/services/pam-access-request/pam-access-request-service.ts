@@ -4,21 +4,35 @@ import { TApprovalRequestGrants } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType
+} from "@app/services/approval-policy/approval-policy-enums";
 import {
   TApprovalPolicyServiceFactory,
   toApprovalActorContext
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
+import { lookUpSlackUserByEmail } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
+import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
+import { hasSlackDirectMessageScopes, SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
+import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TWorkflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
-import { WorkflowIntegration } from "@app/services/workflow-integration/workflow-integration-types";
+import {
+  WorkflowIntegration,
+  WorkflowIntegrationStatus
+} from "@app/services/workflow-integration/workflow-integration-types";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
@@ -35,6 +49,7 @@ import {
   TGetAccessRequestCountDTO,
   TGetAccountApproversDTO,
   TGetApprovalConfigurationDTO,
+  TGetSlackApproverMatchesDTO,
   TListAccessRequestsDTO,
   TListPendingMyApprovalDTO,
   TPamAccessRequestData,
@@ -92,7 +107,13 @@ type TPamAccessRequestServiceFactoryDep = {
     | "setScopeConfiguration"
   >;
   pamAccessApprovalResource: TPamAccessApprovalResource;
+  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
+  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  slackService: Pick<TSlackServiceFactory, "isDirectMessagingConfigured">;
+  userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
 };
+
+const MAX_SLACK_MATCH_LOOKUPS = 50;
 
 export type TPamAccessRequestServiceFactory = ReturnType<typeof pamAccessRequestServiceFactory>;
 
@@ -119,7 +140,11 @@ export const pamAccessRequestServiceFactory = ({
   pamFolderNotificationConfigDAL,
   workflowIntegrationDAL,
   approvalPolicyService,
-  pamAccessApprovalResource
+  pamAccessApprovalResource,
+  slackIntegrationDAL,
+  kmsDataKeyService,
+  slackService,
+  userGroupMembershipDAL
 }: TPamAccessRequestServiceFactoryDep) => {
   const toSubjectActor = ({ actorId, actor }: TAccessRequestActor) => ({ id: actorId, type: actor });
 
@@ -187,7 +212,105 @@ export const pamAccessRequestServiceFactory = ({
       notificationConfigs: await getNotificationConfigs(folderId),
       breakGlassUsers: bypassers,
       autoApproval,
-      emailApproversOnRequest: folder.emailApproversOnRequest
+      emailApproversOnRequest: folder.emailApproversOnRequest,
+      slackApprovers: {
+        workflowIntegrationId: folder.slackApproversWorkflowIntegrationId ?? null,
+        allowDecisions: folder.slackApproversAllowDecisions
+      }
+    };
+  };
+
+  const $findSlackIntegrationInOrg = async (workflowIntegrationId: string, orgId: string) => {
+    const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(workflowIntegrationId);
+    if (
+      !slackIntegration ||
+      slackIntegration.orgId !== orgId ||
+      slackIntegration.integration !== WorkflowIntegration.SLACK ||
+      slackIntegration.status !== WorkflowIntegrationStatus.INSTALLED
+    ) {
+      throw new BadRequestError({ message: "Slack integration not found in your organization" });
+    }
+    return slackIntegration;
+  };
+
+  const getSlackApproverMatches = async ({
+    folderId,
+    projectId,
+    workflowIntegrationId,
+    approvers,
+    actor
+  }: TGetSlackApproverMatchesDTO) => {
+    await verifyProductMembership(projectPermissionService, projectId, actor);
+    await assertFolderPolicyManagement(folderId, projectId, actor);
+    // Only folder members can be approvers, which also keeps lookups inside this organization.
+    await pamAccessApprovalResource.verifyPolicyActors?.({ projectId, scopeId: folderId, approvers, bypassers: [] });
+
+    const slackIntegration = await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
+    const noMatches = (readiness: SlackDirectMessageReadiness) => ({
+      readiness,
+      approvers: approvers.map((approver) => ({
+        ...approver,
+        matched: 0,
+        total: 0,
+        checked: false,
+        slackHandle: null
+      }))
+    });
+    if (!hasSlackDirectMessageScopes(slackIntegration.botScopes)) {
+      return noMatches(
+        (await slackService.isDirectMessagingConfigured())
+          ? SlackDirectMessageReadiness.NeedsReconnect
+          : SlackDirectMessageReadiness.InstanceNotConfigured
+      );
+    }
+
+    const client = await createSlackAppClient(
+      { slackIntegrationDAL, kmsDataKeyService },
+      actor.org.id,
+      workflowIntegrationId
+    );
+    if (!client) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+
+    const userIdsByApprover = await Promise.all(
+      approvers.map(async (approver) =>
+        approver.type === ApproverType.User
+          ? [approver.id]
+          : (await userGroupMembershipDAL.find({ groupId: approver.id })).map((membership) => membership.userId)
+      )
+    );
+    const allUserIds = [...new Set(userIdsByApprover.flat())];
+    const users = allUserIds.length ? await userDAL.find({ $in: { id: allUserIds } }) : [];
+    const emailByUserId = new Map(users.map((user) => [user.id, user.email]));
+
+    // users.lookupByEmail is rate limited per workspace, so a large group is only partly checked.
+    const slackUserByUserId = new Map<string, { id: string; handle: string } | null>();
+    for (const userId of allUserIds.slice(0, MAX_SLACK_MATCH_LOOKUPS)) {
+      const email = emailByUserId.get(userId);
+      if (!email) {
+        slackUserByUserId.set(userId, null);
+        continue;
+      }
+      try {
+        // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
+        slackUserByUserId.set(userId, await lookUpSlackUserByEmail(client, email));
+      } catch {
+        break;
+      }
+    }
+
+    return {
+      readiness: SlackDirectMessageReadiness.Ready,
+      approvers: approvers.map((approver, index) => {
+        const userIds = userIdsByApprover[index];
+        const checkedIds = userIds.filter((userId) => slackUserByUserId.has(userId));
+        return {
+          ...approver,
+          matched: checkedIds.filter((userId) => slackUserByUserId.get(userId)).length,
+          total: userIds.length,
+          checked: checkedIds.length === userIds.length,
+          slackHandle: approver.type === ApproverType.User ? (slackUserByUserId.get(approver.id)?.handle ?? null) : null
+        };
+      })
     };
   };
 
@@ -199,6 +322,7 @@ export const pamAccessRequestServiceFactory = ({
     breakGlassUsers,
     autoApproval,
     emailApproversOnRequest,
+    slackApprovers,
     actor
   }: TSetApprovalConfigurationDTO) => {
     await verifyProductMembership(projectPermissionService, projectId, actor);
@@ -231,6 +355,10 @@ export const pamAccessRequestServiceFactory = ({
           message: "Break-glass users can only be configured on a folder that has approvers or auto-approval rules"
         });
       }
+    }
+
+    if (slackApprovers?.workflowIntegrationId) {
+      await $findSlackIntegrationInOrg(slackApprovers.workflowIntegrationId, actor.org.id);
     }
 
     await pamAccessApprovalResource.verifyPolicyActors?.({
@@ -305,8 +433,18 @@ export const pamAccessRequestServiceFactory = ({
       await pamFolderNotificationConfigDAL.delete({ $in: { id: removedNotificationConfigIds } });
     }
 
-    if (emailApproversOnRequest !== undefined) {
-      await pamFolderDAL.updateById(folderId, { emailApproversOnRequest });
+    if (emailApproversOnRequest !== undefined || slackApprovers !== undefined) {
+      await pamFolderDAL.updateById(folderId, {
+        ...(emailApproversOnRequest !== undefined ? { emailApproversOnRequest } : {}),
+        ...(slackApprovers !== undefined
+          ? {
+              slackApproversWorkflowIntegrationId: slackApprovers.workflowIntegrationId,
+              slackApproversAllowDecisions: Boolean(
+                slackApprovers.workflowIntegrationId && slackApprovers.allowDecisions
+              )
+            }
+          : {})
+      });
     }
 
     return {
@@ -316,7 +454,8 @@ export const pamAccessRequestServiceFactory = ({
       notificationConfigCount: notificationConfigs?.length,
       breakGlassUserCount: managesBreakGlass ? dedupedBreakGlassUsers.length : undefined,
       autoApprovalRuleCount: autoApproval?.rules.length,
-      emailApproversOnRequest
+      emailApproversOnRequest,
+      slackApprovers
     };
   };
 
@@ -666,6 +805,7 @@ export const pamAccessRequestServiceFactory = ({
 
   return {
     getApprovalConfiguration,
+    getSlackApproverMatches,
     getAccountApprovers,
     setApprovalConfiguration,
     createRequest,

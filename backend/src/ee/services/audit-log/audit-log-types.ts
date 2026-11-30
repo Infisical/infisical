@@ -243,7 +243,8 @@ export enum UserAgentType {
   OTHER = "other",
   PYTHON_SDK = "InfisicalPythonSDK",
   NODE_SDK = "InfisicalNodeSDK",
-  REMOTE_MCP = "remote-mcp"
+  REMOTE_MCP = "remote-mcp",
+  SLACK = "slack"
 }
 
 export enum EventType {
@@ -7740,6 +7741,8 @@ interface PamApprovalConfigUpdateEvent {
     breakGlassUserCount?: number;
     autoApprovalRuleCount?: number;
     emailApproversOnRequest?: boolean;
+    slackApproversWorkflowIntegrationId?: string | null;
+    slackApproversAllowDecisions?: boolean;
   };
 }
 

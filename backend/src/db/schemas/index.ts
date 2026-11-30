@@ -47,6 +47,7 @@ export * from "./approval-policy-step-approvers";
 export * from "./approval-policy-steps";
 export * from "./approval-request-approvals";
 export * from "./approval-request-grants";
+export * from "./approval-request-slack-messages";
 export * from "./approval-request-step-eligible-approvers";
 export * from "./approval-request-steps";
 export * from "./approval-requests";

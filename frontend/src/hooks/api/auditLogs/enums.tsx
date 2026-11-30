@@ -20,6 +20,7 @@ export enum UserAgentType {
   NODE_SDK = "InfisicalNodeSDK",
   PYTHON_SDK = "InfisicalPythonSDK",
   REMOTE_MCP = "remote-mcp",
+  SLACK = "slack",
   OTHER = "other"
 }
 

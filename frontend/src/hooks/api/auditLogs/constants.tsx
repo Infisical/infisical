@@ -563,6 +563,7 @@ export const userAgentTypeToNameMap: { [K in UserAgentType]: string } = {
   [UserAgentType.NODE_SDK]: "InfisicalNodeSDK",
   [UserAgentType.PYTHON_SDK]: "InfisicalPythonSDK",
   [UserAgentType.REMOTE_MCP]: "Remote MCP",
+  [UserAgentType.SLACK]: "Slack",
   [UserAgentType.OTHER]: "Other"
 };
 

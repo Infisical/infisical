@@ -68,13 +68,18 @@ import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   useGetPamApprovalConfig,
+  useGetPamSlackApproverMatches,
   useListFolderMembers,
   useListPamAccessRequests,
   usePamFolderPermission,
   useRevokePamAccessRequest,
   useSetPamApprovalConfig
 } from "@app/hooks/api/pam";
-import { TPamAccessRequest, TPamNotificationConfig } from "@app/hooks/api/pam/types";
+import {
+  SlackDirectMessageReadiness,
+  TPamAccessRequest,
+  TPamNotificationConfig
+} from "@app/hooks/api/pam/types";
 import { AlertAction } from "@app/views/Alerts";
 
 import { AccessTypeBadge } from "../../components/AccessTypeBadge";
@@ -95,8 +100,15 @@ import { getRequesterSubtitle } from "../../components/requesterDisplay";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
 import { ApprovalRequestDetailSheet } from "../../PamApprovalRequestsPage/components/ApprovalRequestDetailSheet";
 import { FolderNotificationsSection } from "./FolderNotificationsSection";
+import {
+  SlackApproverSettings,
+  SlackMatchCell,
+  TSlackApproverDraft
+} from "./SlackApproverSettings";
 
 type ApproverEntry = { type: PamApproverType; id: string };
+
+const MAX_SLACK_MATCH_APPROVERS = 50;
 
 type ApproverOption = {
   value: string;
@@ -180,6 +192,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
   const savedEmailApprovers = config?.emailApproversOnRequest ?? true;
   const [emailApprovers, setEmailApprovers] = useState(savedEmailApprovers);
+  const savedSlackApprovers = useMemo<TSlackApproverDraft>(
+    () => ({
+      enabled: Boolean(config?.slackApprovers?.workflowIntegrationId),
+      workflowIntegrationId: config?.slackApprovers?.workflowIntegrationId ?? null,
+      allowDecisions: config?.slackApprovers?.allowDecisions ?? false
+    }),
+    [config]
+  );
+  const [slackApprovers, setSlackApprovers] = useState<TSlackApproverDraft>(savedSlackApprovers);
 
   const autoApprovalScope = {
     policyType: ApprovalPolicyType.PamAccess,
@@ -239,6 +260,10 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   }, [savedEmailApprovers]);
 
   useEffect(() => {
+    setSlackApprovers(savedSlackApprovers);
+  }, [savedSlackApprovers]);
+
+  useEffect(() => {
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
   }, [savedAutoApprovalDraft]);
@@ -258,8 +283,25 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     [autoApprovalDraft, savedAutoApprovalDraft]
   );
   const isEmailApproversDirty = emailApprovers !== savedEmailApprovers;
+  const isSlackApproversDirty =
+    JSON.stringify(slackApprovers) !== JSON.stringify(savedSlackApprovers);
   const isAnyDirty =
-    isDirty || isNotifDirty || isBreakGlassDirty || isAutoApprovalDirty || isEmailApproversDirty;
+    isDirty ||
+    isNotifDirty ||
+    isBreakGlassDirty ||
+    isAutoApprovalDirty ||
+    isEmailApproversDirty ||
+    isSlackApproversDirty;
+
+  const isSlackIntegrationSelected =
+    slackApprovers.enabled && Boolean(slackApprovers.workflowIntegrationId);
+  const { data: slackMatches } = useGetPamSlackApproverMatches({
+    folderId,
+    workflowIntegrationId: isSlackIntegrationSelected ? slackApprovers.workflowIntegrationId : null,
+    approvers: approvers.slice(0, MAX_SLACK_MATCH_APPROVERS)
+  });
+  const isSlackColumnShown =
+    isSlackIntegrationSelected && slackMatches?.readiness === SlackDirectMessageReadiness.Ready;
 
   useEffect(() => {
     onDirtyChange?.(isAnyDirty);
@@ -373,6 +415,11 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       return;
     }
 
+    if (slackApprovers.enabled && !slackApprovers.workflowIntegrationId) {
+      createNotification({ type: "error", text: "Select a Slack integration for Slack Approvers" });
+      return;
+    }
+
     if (autoApprovalDraft.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog))) {
       setShowAutoApprovalErrors(true);
       createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
@@ -387,7 +434,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         // Legacy Slack configs can only be removed, so they're sent only when one was.
         notificationConfigs: isNotifDirty ? notificationConfigs : undefined,
         autoApproval: isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined,
-        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined
+        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined,
+        slackApprovers: isSlackApproversDirty
+          ? {
+              workflowIntegrationId: slackApprovers.enabled
+                ? slackApprovers.workflowIntegrationId
+                : null,
+              allowDecisions: slackApprovers.allowDecisions
+            }
+          : undefined
       },
       {
         onSuccess: () => {
@@ -405,6 +460,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     setAutoApprovalDraft(savedAutoApprovalDraft);
     setShowAutoApprovalErrors(false);
     setEmailApprovers(savedEmailApprovers);
+    setSlackApprovers(savedSlackApprovers);
     setIsDirty(false);
   };
 
@@ -456,6 +512,13 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
               onCheckedChange={setEmailApprovers}
             />
           </Field>
+          <SlackApproverSettings
+            draft={slackApprovers}
+            onChange={setSlackApprovers}
+            matches={slackMatches}
+            isEmailOn={emailApprovers}
+            hasUnsavedChanges={isAnyDirty}
+          />
           <Combobox
             isClearable={false}
             value={null}
@@ -478,6 +541,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                 <TableRow>
                   <TableHead>Approver</TableHead>
                   <TableHead>Type</TableHead>
+                  {isSlackColumnShown && <TableHead>Slack</TableHead>}
                   <TableHead variant="action" />
                 </TableRow>
               </TableHeader>
@@ -509,6 +573,16 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                           {approver.type === PamApproverType.User ? "User" : "Group"}
                         </Badge>
                       </TableCell>
+                      {isSlackColumnShown && (
+                        <TableCell>
+                          <SlackMatchCell
+                            email={subtitle}
+                            match={slackMatches?.approvers.find(
+                              (match) => match.type === approver.type && match.id === approver.id
+                            )}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell variant="action">
                         <IconButton
                           variant="ghost"
