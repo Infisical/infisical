@@ -8,8 +8,8 @@ export const GITLAB_GROUP_ACCESS_TOKEN_ROTATION_LIST_OPTION: TSecretRotationV2Li
   connection: AppConnection.GitLab,
   template: {
     secretsMapping: {
-      tokenId: "GITLAB_TOKEN_ID",
-      token: "GITLAB_TOKEN"
+      tokenId: "GITLAB_GROUP_ACCESS_TOKEN_ID",
+      token: "GITLAB_GROUP_ACCESS_TOKEN"
     }
   }
 };
