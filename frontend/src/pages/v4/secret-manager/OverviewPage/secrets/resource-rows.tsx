@@ -50,6 +50,7 @@ import { providerMedia } from "@app/pages/v4/components/provider-label";
 import type { ScopeState } from "../../../data/secrets/contract";
 import { v4Path } from "../../../links";
 import { nameLabel } from "../../../shell/resource-name";
+import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
 import {
   environments,
@@ -63,7 +64,6 @@ import {
   ChildSelectCell,
   ChildSelectHead,
   ExpandCell,
-  KindIcon,
   RowStateBadges,
   PendingMenuItems,
   presenceOf,
@@ -1117,7 +1117,7 @@ export function ImportRow({
           >
             <div className={`${styles.nameLine} ${styles.importLine}`}>
               <span className={styles.nameKind}>
-                <KindIcon kind="import" />
+                <ResourceKindIcon kind="import" />
               </span>
               {label}
               <RowStateBadges rowKey={rowKey} ctx={ctx} />

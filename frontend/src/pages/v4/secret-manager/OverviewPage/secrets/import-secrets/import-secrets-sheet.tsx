@@ -65,6 +65,7 @@ import {
 } from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/parseNestedJson";
 import type { TParsedEnv } from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/types";
 
+import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";
 import { environmentLabel, folderExists, Gate, secretsAt } from "../flows/shared";
 import type { FlowFeedback } from "../flows/types";
@@ -904,13 +905,18 @@ function ImportSecretsContent({
                             >
                               <span className={styles.glyph}>
                                 {isExpanded ? (
-                                  <Icon name="folder-open" size="var(--cipher-size-icon-small)" />
+                                  <Icon
+                                    name="folder-open"
+                                    size="var(--cipher-size-icon-small)"
+                                    {...kindTone("folder")}
+                                  />
                                 ) : (
                                   <>
                                     <Icon
                                       name="folder"
                                       size="var(--cipher-size-icon-small)"
-                                      className={styles.closedFolder}
+                                      data-kind="folder"
+                                      className={`${kindTone("folder").className} ${styles.closedFolder}`}
                                     />
                                     <Icon
                                       name="chev-right"

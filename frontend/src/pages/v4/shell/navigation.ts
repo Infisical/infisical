@@ -557,7 +557,8 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         icon: "braces",
         path: `${base}/variables`
       },
-      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` }
+      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
+      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` }
     ]
   },
   {

@@ -214,7 +214,7 @@ const ApplicationForm = ({
             <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form={formId} loading={pending}>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
               {application ? "Save changes" : "Create application"}
             </Button>
           </DialogFooter>
@@ -339,7 +339,7 @@ const ProfilesForm = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="configure-application-profiles"
               loading={pending}

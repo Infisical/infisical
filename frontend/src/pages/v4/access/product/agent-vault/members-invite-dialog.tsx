@@ -179,7 +179,7 @@ export const InviteMembersDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="add-agent-vault-users"
             loading={pending}

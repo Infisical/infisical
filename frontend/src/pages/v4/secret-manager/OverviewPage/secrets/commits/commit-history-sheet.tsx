@@ -54,6 +54,7 @@ import { errorMessage } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
 import { ShowMoreFooter } from "../../../../components/show-more-footer";
 import { useV4Adapter } from "../../../../data/adapters";
+import { kindTone } from "../../../resource-kind";
 import type { Scope } from "../../secrets-model";
 import { environmentLabel, Gate } from "../flows/shared";
 import { ActionButton } from "../overview-cells";
@@ -515,7 +516,7 @@ function RestoreFolderList({
       onClick={() => onSelect(item.path)}
     >
       <span className={styles.folderName}>
-        <Icon name="folder" size="var(--cipher-size-icon-label)" />
+        <Icon name="folder" size="var(--cipher-size-icon-label)" {...kindTone("folder")} />
         <span className={styles.truncate}>{item.path}</span>
       </span>
       {item.changes.length > 0 && <Badge tone="soft">{item.changes.length}</Badge>}

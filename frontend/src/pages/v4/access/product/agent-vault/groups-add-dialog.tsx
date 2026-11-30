@@ -135,7 +135,7 @@ const Content = ({ projectId, onClose }: { projectId: string; onClose: () => voi
           <DialogFooter>
             {cancel}
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="add-agent-vault-group"
               loading={pending}

@@ -22,6 +22,7 @@ import {
   Sheet,
   SheetBody,
   SheetContent,
+  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle
@@ -571,6 +572,33 @@ const Details = ({
   );
 };
 
+const SessionSummary = ({ session }: { session: TAgentVaultSession }) => {
+  const { label, tone, icon } = SESSION_STATUS[session.status];
+  let expiry: string | null = null;
+  if (session.status === AgentVaultSessionStatus.Active)
+    expiry = session.expiresAt
+      ? `Expires ${formatSessionExpiry(session.expiresAt)}`
+      : "Doesn't expire";
+  else if (session.status === AgentVaultSessionStatus.Expired && session.expiresAt)
+    expiry = `Expired ${formatSessionExpiry(session.expiresAt)}`;
+  return (
+    <SheetDescription asChild>
+      <Inline gap={16} align="center">
+        <StatusText tone={tone} icon={icon} size="sm">
+          {label}
+        </StatusText>
+        {[actorName(session.actor), session.accessBundle?.name, expiry]
+          .filter(Boolean)
+          .map((part) => (
+            <span key={part} className="truncate" style={{ minWidth: 0 }}>
+              {part}
+            </span>
+          ))}
+      </Inline>
+    </SheetDescription>
+  );
+};
+
 const TabPanels = ({
   orgId,
   projectId,
@@ -678,6 +706,7 @@ export const SessionDetailsSheet = ({
           }
         >
           <SheetTitle>{session?.label ?? "Session"}</SheetTitle>
+          {session && <SessionSummary session={session} />}
         </SheetHeader>
         <SheetBody
           {...(session && {

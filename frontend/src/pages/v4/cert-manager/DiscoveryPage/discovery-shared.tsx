@@ -444,7 +444,7 @@ const RenameInstallationForm = ({
             <Button variant="ghost" onClick={requestDiscard} disabled={pending}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="edit-pki-installation" loading={pending}>
+            <Button variant="accent" type="submit" form="edit-pki-installation" loading={pending}>
               Save
             </Button>
           </DialogFooter>
@@ -552,7 +552,7 @@ const KeystorePasswordForm = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="pki-keystore-password"
               loading={pending}

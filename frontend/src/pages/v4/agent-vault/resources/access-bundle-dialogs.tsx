@@ -140,7 +140,7 @@ export const AccessBundleDialog = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="agent-vault-access-bundle"
               loading={pending}

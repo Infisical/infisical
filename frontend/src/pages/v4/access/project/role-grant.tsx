@@ -96,7 +96,7 @@ export const AddRoleSheet = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form={formId}
               loading={pending}

@@ -28,6 +28,7 @@ import { AxiosError } from "axios";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { useV4Adapter } from "../../../data/adapters";
+import { ResourceKindIcon } from "../../resource-kind-icon";
 import { readableValue, type Resource, type Scope, type Secret } from "../secrets-model";
 
 import styles from "./references.module.css";
@@ -392,7 +393,7 @@ function buildWizard(input: string, base: Scope, source: ReferenceSource): Wizar
 
 const glyphs = {
   environment: <Icon name="layers" size={16} />,
-  folder: <Icon name="folder" size={16} />,
+  folder: <ResourceKindIcon kind="folder" size={16} />,
   secret: <Icon name="key" size={16} />
 };
 

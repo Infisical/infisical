@@ -191,7 +191,7 @@ export const VariableDialog = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="agent-vault-variable"
               loading={pending}

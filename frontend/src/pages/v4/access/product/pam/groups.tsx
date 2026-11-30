@@ -115,7 +115,7 @@ const AddGroupDialog = ({
         Cancel
       </Button>
       <Button
-        variant="primary"
+        variant="accent"
         type="submit"
         form="add-pam-group"
         loading={pending}

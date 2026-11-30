@@ -55,14 +55,15 @@ import {
   getFilterName,
   isSignerEventType,
   LAST_RUN_BADGES,
-  pluralize,
   toConditionNames,
   toMemberEmails
 } from "./alert-model";
-import { AlertDetailsSheet, AlertWizard } from "./alert-sheet";
+import { AlertDetailsSheet, AlertWizard, FilterValue } from "./alert-sheet";
 import { RESTRICTED, useCertManagerSettingsScope, useSettingsPermission } from "./shared";
 
 const CREATE_RESTRICTED = "Only Certificate Manager admins can create these alerts";
+
+const FILTER_VALUES_SHOWN = 2;
 
 const FiltersSummary = ({ alert }: { alert: TAlert }) => {
   const eventType = alert.eventType as TCertificateAlertEventType;
@@ -81,14 +82,19 @@ const FiltersSummary = ({ alert }: { alert: TAlert }) => {
         `${FILTER_DEFINITIONS[kind].label}: ${ids.map((id) => getFilterName(kind, id, conditionNames)).join(", ")}`
     )
     .join(". ");
+  const values = active.flatMap(({ kind, ids }) => ids.map((id) => ({ kind, id })));
+  const hidden = values.length - FILTER_VALUES_SHOWN;
   return (
-    <Tooltip content={detail}>
-      <span>
-        {active
-          .map(({ kind, ids }) => pluralize(ids.length, FILTER_DEFINITIONS[kind].noun))
-          .join(", ")}
-      </span>
-    </Tooltip>
+    <Inline gap={4} align="center" wrap={false}>
+      {values.slice(0, FILTER_VALUES_SHOWN).map(({ kind, id }) => (
+        <FilterValue key={id} kind={kind} id={id} name={conditionNames[id]} linked />
+      ))}
+      {hidden > 0 && (
+        <Tooltip content={detail}>
+          <Meta tabIndex={0}>{`+${hidden}`}</Meta>
+        </Tooltip>
+      )}
+    </Inline>
   );
 };
 

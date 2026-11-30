@@ -114,7 +114,7 @@ export const RenewCaDialog = ({
           )}
         </form>
         <DialogFooter>
-          <Button variant="primary" type="submit" form={formId} loading={pending}>
+          <Button variant="accent" type="submit" form={formId} loading={pending}>
             {provider ? `Renew via ${provider}` : "Renew"}
           </Button>
           <Button variant="outline" disabled={pending} onClick={close}>
@@ -216,7 +216,7 @@ export const GenerateRootCertificateDialog = ({
           </Stack>
         </form>
         <DialogFooter>
-          <Button variant="primary" type="submit" form={formId} loading={generate.isPending}>
+          <Button variant="accent" type="submit" form={formId} loading={generate.isPending}>
             Generate certificate
           </Button>
           <Button variant="outline" disabled={generate.isPending} onClick={close}>

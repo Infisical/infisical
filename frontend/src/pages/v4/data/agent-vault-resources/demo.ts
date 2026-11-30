@@ -15,6 +15,7 @@ import {
 import type {
   TAgentVaultActorIdsDTO,
   TAgentVaultBundleSkill,
+  TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultMemberProvidedField,
   TAgentVaultOauthCredentialSummary,
@@ -28,8 +29,10 @@ import type {
   TAgentVaultSkillFile,
   TAgentVaultVariable,
   TAgentVaultVariableReference,
+  TCreateAgentVaultHookDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
+  TUpdateAgentVaultHookDTO,
   TUpdateAgentVaultServiceDTO
 } from "@app/hooks/api/agentVault/types";
 
@@ -40,6 +43,7 @@ import {
   demoProject,
   seedDemoProject,
   type TDemoBundle,
+  type TDemoHook,
   type TDemoProject,
   type TDemoSkill
 } from "../agent-vault-demo-store";
@@ -133,13 +137,35 @@ const base = (index: number, name: string, description: string | null, createdDa
   updatedAt: at(-Math.floor(createdDaysAgo / 2) * DAY)
 });
 
-const demoHooks = [
-  { id: uuid("c9", 1), name: "linear-writes", url: "https://hooks.acme.dev/agent-vault/linear" },
-  { id: uuid("c9", 2), name: "datadog-queries", url: "https://hooks.acme.dev/agent-vault/datadog" }
+const seedHooks: TDemoHook[] = [
+  {
+    id: uuid("c9", 1),
+    name: "linear-writes",
+    description: "Asks the on-call engineer before an agent edits Linear issues",
+    url: "https://hooks.acme.dev/agent-vault/linear",
+    createdAt: at(-30 * DAY),
+    updatedAt: at(-4 * DAY)
+  },
+  {
+    id: uuid("c9", 2),
+    name: "datadog-queries",
+    description: null,
+    url: "https://hooks.acme.dev/agent-vault/datadog",
+    createdAt: at(-21 * DAY),
+    updatedAt: at(-21 * DAY)
+  },
+  {
+    id: uuid("c9", 3),
+    name: "payments-guard",
+    description: "Refuses refunds over the daily limit",
+    url: "https://hooks.acme.dev/agent-vault/payments",
+    createdAt: at(-2 * DAY),
+    updatedAt: at(-2 * DAY)
+  }
 ];
 
-const demoServiceHook = (hook?: TAgentVaultServiceHookInput | null) => {
-  const saved = hook && demoHooks.find((entry) => entry.name === hook.name);
+const demoServiceHook = (state: State, hook?: TAgentVaultServiceHookInput | null) => {
+  const saved = hook && state.hooks.find((entry) => entry.name === hook.name);
   return saved && hook ? { ...hook, id: saved.id, name: saved.name } : null;
 };
 
@@ -639,6 +665,7 @@ type State = TDemoProject & { counter: number };
 seedDemoProject("agent-platform", {
   bundles: seedBundles,
   services: seedServices,
+  hooks: seedHooks,
   variables: seedVariables,
   skills: seedSkills,
   proxies: seedProxies
@@ -672,16 +699,20 @@ const query =
 
 const mutation =
   <TVariables, TData>(
-    run: (variables: TVariables, state: State) => { state: State; result: TData }
+    run: (variables: TVariables, state: State, projectId: string) => { state: State; result: TData }
   ) =>
   (projectId: string) => ({
     isPending: false,
     mutateAsync: async (variables: TVariables) => {
       const root = agentVaultDemoStore.get();
-      const { state, result } = run(variables, {
-        ...demoProject(root, projectId),
-        counter: root.counter
-      });
+      const { state, result } = run(
+        variables,
+        {
+          ...demoProject(root, projectId),
+          counter: root.counter
+        },
+        projectId
+      );
       const { counter, ...project } = state;
       agentVaultDemoStore.update((current) => ({
         counter,
@@ -715,6 +746,19 @@ const hostPatternsOf = (service: TAgentVaultService) =>
   service.type === AgentVaultServiceType.Http || service.type === AgentVaultServiceType.Mcp
     ? service.hostPattern.split(",").map((host) => host.trim())
     : [];
+
+const hookOf = (state: State, projectId: string, hook: TDemoHook): TAgentVaultHook => ({
+  ...hook,
+  projectId,
+  usedBy: state.services
+    .filter((service) => service.hook?.id === hook.id)
+    .map((service) => ({
+      id: service.id,
+      name: service.name,
+      type: service.type,
+      hostPattern: "hostPattern" in service ? service.hostPattern : null
+    }))
+});
 
 const bundlesOf = (state: State, id: string) =>
   state.bundles
@@ -837,7 +881,7 @@ const createdService = (
     createdAt: now,
     updatedAt: now,
     variableReferences: [],
-    hook: demoServiceHook(hook)
+    hook: demoServiceHook(state, hook)
   };
   if (dto.type === AgentVaultServiceType.Http) {
     const { credential } = dto;
@@ -1025,7 +1069,7 @@ const updatedService = (
       surfaces: substitution.surfaces
     }));
   }
-  if (hook !== undefined) next.hook = demoServiceHook(hook);
+  if (hook !== undefined) next.hook = demoServiceHook(state, hook);
   if (credential) next.credential = updatedCredential(state, service.credential, credential);
   next.updatedAt = new Date().toISOString();
   return next as TAgentVaultService;
@@ -1732,25 +1776,80 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     }
   ),
 
-  useHooks: query("hooks", (state, projectId: string, params: { search?: string } = {}) => {
-    const hooks = demoHooks
-      .filter((hook) => matches(params.search, hook.name, hook.url))
-      .map((hook) => ({
-        ...hook,
-        projectId,
-        description: null,
-        usedBy: state.services
-          .filter((service) => service.hook?.id === hook.id)
-          .map((service) => ({
-            id: service.id,
-            name: service.name,
-            type: service.type,
-            hostPattern: "hostPattern" in service ? service.hostPattern : null
-          })),
-        createdAt: new Date(0).toISOString(),
-        updatedAt: new Date(0).toISOString()
-      }));
-    return { hooks, totalCount: hooks.length };
+  useHooks: query(
+    "hooks",
+    (
+      state,
+      projectId: string,
+      params: { search?: string; limit?: number; offset?: number } = {}
+    ) => {
+      const rows = sortBy(
+        state.hooks.filter((hook) => matches(params.search, hook.name, hook.description, hook.url)),
+        (a, b) => a.name.localeCompare(b.name)
+      ).map((hook) => hookOf(state, projectId, hook));
+      return { hooks: page(rows, params.limit, params.offset), totalCount: rows.length };
+    }
+  ),
+  useHook: query("hook", (state, projectId: string, id: string) => {
+    const hook = state.hooks.find((entry) => entry.id === id);
+    return (hook ? hookOf(state, projectId, hook) : undefined) as NonNullable<
+      ReturnType<typeof hookOf>
+    >;
+  }),
+  useCreateHook: mutation(
+    ({ secret: _secret, ...dto }: TCreateAgentVaultHookDTO, state, projectId) => {
+      if (state.hooks.some((hook) => hook.name === dto.name))
+        throw new Error(`A hook named "${dto.name}" already exists in this project.`);
+      const now = new Date().toISOString();
+      const hook: TDemoHook = {
+        id: nextId(state, "c9"),
+        name: dto.name,
+        description: dto.description ?? null,
+        url: dto.url,
+        createdAt: now,
+        updatedAt: now
+      };
+      const next = bump({ ...state, hooks: [...state.hooks, hook] });
+      return { state: next, result: hookOf(next, projectId, hook) };
+    }
+  ),
+  useUpdateHook: mutation(
+    ({ hookId, secret: _secret, ...dto }: TUpdateAgentVaultHookDTO, state, projectId) => {
+      const current = state.hooks.find((hook) => hook.id === hookId) ?? notFound("Hook");
+      if (dto.name && state.hooks.some((hook) => hook.id !== hookId && hook.name === dto.name))
+        throw new Error(`A hook named "${dto.name}" already exists in this project.`);
+      const updated: TDemoHook = {
+        ...current,
+        name: dto.name ?? current.name,
+        description: dto.description === undefined ? current.description : dto.description,
+        url: dto.url ?? current.url,
+        updatedAt: new Date().toISOString()
+      };
+      const next = {
+        ...state,
+        hooks: state.hooks.map((hook) => (hook.id === hookId ? updated : hook)),
+        services: state.services.map((service) =>
+          service.hook?.id === hookId
+            ? { ...service, hook: { ...service.hook, name: updated.name } }
+            : service
+        )
+      };
+      return { state: next, result: hookOf(next, projectId, updated) };
+    }
+  ),
+  useDeleteHook: mutation((hookId: string, state, projectId) => {
+    const hook = state.hooks.find((entry) => entry.id === hookId) ?? notFound("Hook");
+    const result = hookOf(state, projectId, hook);
+    return {
+      state: {
+        ...state,
+        hooks: state.hooks.filter((entry) => entry.id !== hookId),
+        services: state.services.map((service) =>
+          service.hook?.id === hookId ? { ...service, hook: null } : service
+        )
+      },
+      result
+    };
   }),
 
   useProxies: query("proxies", (state, _projectId: string, params = {}) => {

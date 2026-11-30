@@ -280,7 +280,7 @@ const AddWebhookSheet = ({
             </Stack>
           </SheetBody>
           <SheetFooter>
-            <Button type="submit" variant="primary" loading={pending}>
+            <Button type="submit" variant="accent" loading={pending}>
               Create webhook
             </Button>
             <SheetClose asChild>
@@ -327,7 +327,7 @@ const EditEventsDialog = ({ webhook, onClose }: { webhook: TWebhook; onClose: ()
               <Button variant="outline" disabled={pending} onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" loading={pending}>
+              <Button type="submit" variant="accent" loading={pending}>
                 Save
               </Button>
             </DialogFooter>

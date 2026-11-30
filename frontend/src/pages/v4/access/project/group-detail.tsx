@@ -125,7 +125,7 @@ const AssumeMemberDialog = ({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="primary"
+            variant="accent"
             onClick={(event) => {
               event.preventDefault();
               confirm();

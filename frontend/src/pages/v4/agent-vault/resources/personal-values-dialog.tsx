@@ -259,7 +259,7 @@ const PersonalValuesForm = ({
               </Button>
               {!isOAuth && (
                 <Button
-                  variant="primary"
+                  variant="accent"
                   type="submit"
                   form="agent-vault-personal-values"
                   loading={pending}

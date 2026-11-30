@@ -336,7 +336,7 @@ const AddIdentityForm = ({
           <Button variant="ghost" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form="add-project-identity" loading={pending}>
+          <Button variant="accent" type="submit" form="add-project-identity" loading={pending}>
             {currentMode === "assign" ? "Add" : "Create"}
           </Button>
         </Inline>

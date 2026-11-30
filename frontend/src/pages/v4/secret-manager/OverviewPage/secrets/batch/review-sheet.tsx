@@ -15,6 +15,7 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { ClipboardCheckIcon } from "lucide-react";
 
+import { ResourceKindIcon } from "../../../resource-kind-icon";
 import { readableValue } from "../../secrets-model";
 import { type DiffViewItem, SecretVersionDiffView } from "../commits/diff-view";
 import { type PendingChange, type PendingResource, pendingTarget } from "./pending";
@@ -77,7 +78,7 @@ export function ReviewSheet({
   const shown = groups ?? [
     {
       label: "Folders",
-      icon: <Icon name="folder" />,
+      icon: <ResourceKindIcon kind="folder" />,
       changes: pending.filter((change) => pendingTarget(change).kind === "folder")
     },
     {
