@@ -72,6 +72,7 @@ import { TCertificateBodyDALFactory } from "@app/services/certificate/certificat
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
   assertCertificateNotDeleted,
+  assertCertificateNotRevoked,
   getRenewedCertificateName,
   linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
@@ -1763,7 +1764,10 @@ export const certificateV3ServiceFactory = ({
           if (isRenewal && originalCertificateId) {
             // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
             const original = await certificateDAL.findByIdForUpdate(originalCertificateId, tx);
-            if (original) assertCertificateNotDeleted(original);
+            if (original) {
+              assertCertificateNotDeleted(original);
+              assertCertificateNotRevoked(original);
+            }
             await linkRenewedCertificate(certificateDAL, originalCertificateId, newCert.id, tx);
           }
 

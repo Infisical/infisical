@@ -596,6 +596,17 @@ export const assertCertificateNotDeleted = (
   });
 };
 
+export const assertCertificateNotRevoked = (
+  certificate: Omit<TDeletableCertificate, "deletedAt"> & { status: string; revokedAt?: Date | null }
+) => {
+  if (certificate.status !== CertStatus.REVOKED) return;
+
+  const revokedOn = certificate.revokedAt ? ` on ${new Date(certificate.revokedAt).toISOString()}` : "";
+  throw new BadRequestError({
+    message: `Certificate '${getCertificateDisplayName(certificate)}' was revoked${revokedOn}. It can no longer be renewed.`
+  });
+};
+
 export const assertCertificateMaterialAvailable = (certificate: TDeletableCertificate) =>
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 

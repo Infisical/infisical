@@ -1974,6 +1974,55 @@ describe("CertificateV3Service", () => {
       expect(linkWrites).toEqual([["cert-old", { renewedByCertificateId: "cert-new" }, expect.anything()]]);
     });
 
+    it("doesn't link an EST re-enrollment to a certificate revoked while it was being signed", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "web-servers",
+        enrollmentType: EnrollmentType.EST,
+        apiConfigId: "api-config-123"
+      } as any);
+      mockCertificateRequestService.createCertificateRequest.mockResolvedValue({
+        id: "sign-req-1",
+        createdAt: new Date()
+      });
+      vi.mocked(mockCertificateDAL.findByIdForUpdate).mockResolvedValue({
+        id: "cert-old",
+        commonName: "device.example.com",
+        serialNumber: "01",
+        deletedAt: null,
+        status: CertStatus.REVOKED,
+        revokedAt: new Date("2026-11-28T09:15:00.000Z")
+      } as any);
+      vi.mocked(mockInternalCaService.signCertFromCa).mockImplementation((async (dto: any) => {
+        await dto.onPersisted?.({ id: "cert-new", notAfter: new Date(Date.now() + 86400000) }, {});
+        return {
+          certificate: "cert",
+          certificateChain: "chain",
+          issuingCaCertificate: "ca",
+          certificateId: "cert-new"
+        };
+      }) as any);
+
+      await expect(
+        service.signCertificateFromProfile({
+          profileId: "profile-123",
+          csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
+          validity: { ttl: "30d" },
+          enrollmentType: EnrollmentType.EST,
+          issuanceOperation: CertificateIssuanceOperation.RENEW,
+          originalCertificateId: "cert-old",
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        "Certificate 'device.example.com' was revoked on 2026-11-28T09:15:00.000Z. It can no longer be renewed."
+      );
+
+      expect(mockCertificateDAL.updateById).not.toHaveBeenCalledWith("cert-old", expect.anything(), expect.anything());
+    });
+
     it("records the request number hook inside the issuance transaction", async () => {
       const issuanceTx = { isTransaction: true };
       const onCertificateRequestPersisted = vi.fn().mockResolvedValue(undefined);

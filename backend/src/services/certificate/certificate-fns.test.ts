@@ -8,6 +8,7 @@ import { BadRequestError } from "@app/lib/errors";
 import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
+  assertCertificateNotRevoked,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
   extractCertificateFields,
@@ -392,6 +393,29 @@ describe("deleted certificate guards", () => {
   it("falls back to the common name and then the serial number when the name is empty", () => {
     expect(getCertificateDisplayName({ ...certificate, friendlyName: "" })).toBe("web.example.com");
     expect(getCertificateDisplayName({ ...certificate, friendlyName: "", commonName: "" })).toBe("0a1b2c");
+  });
+});
+
+describe("revoked certificate guard", () => {
+  const revokedAt = new Date("2026-11-28T09:15:00.000Z");
+  const certificate = { friendlyName: "", commonName: "", serialNumber: "0a1b2c" };
+
+  it.each([CertStatus.ACTIVE, CertStatus.EXPIRED])("lets a certificate with the status %s through", (status) => {
+    expect(() => assertCertificateNotRevoked({ ...certificate, status, revokedAt: null })).not.toThrow();
+  });
+
+  it("refuses a revoked certificate, naming it and the date", () => {
+    expect(() => assertCertificateNotRevoked({ ...certificate, status: CertStatus.REVOKED, revokedAt })).toThrow(
+      new BadRequestError({
+        message: "Certificate '0a1b2c' was revoked on 2026-11-28T09:15:00.000Z. It can no longer be renewed."
+      })
+    );
+  });
+
+  it("refuses a revoked certificate that has no revocation date", () => {
+    expect(() =>
+      assertCertificateNotRevoked({ ...certificate, commonName: "web.example.com", status: CertStatus.REVOKED })
+    ).toThrow("Certificate 'web.example.com' was revoked. It can no longer be renewed.");
   });
 });
 
