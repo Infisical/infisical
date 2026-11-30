@@ -144,7 +144,6 @@ export const tokenDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Conditional so a busy client writes at most once per window instead of on every call.
   const updateTokenSessionLastUsed = async (sessionId: string, staleBefore: Date) => {
     try {
       await db(TableName.AuthTokenSession)

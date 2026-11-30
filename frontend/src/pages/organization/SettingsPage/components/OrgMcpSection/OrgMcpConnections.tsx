@@ -51,34 +51,28 @@ import {
   useOrganization,
   useOrgPermission
 } from "@app/context";
+import { formatDateTime } from "@app/helpers/datetime";
+import { getSecretsManagementAccessLevel } from "@app/helpers/oauthAccessLevels";
 import { usePagination, useResetPageHelper } from "@app/hooks";
 import { TMcpConnection, useListMcpConnections, useRevokeMcpConnection } from "@app/hooks/api";
 import { timeAgo } from "@app/lib/fn/date";
 
-// The same levels, names and colors as the consent page, worked out from the scopes the member granted.
-const getAccessLevel = (scopes: string[]) => {
-  if (scopes.includes("secrets:write"))
-    return { label: "Full Access", variant: "warning" } as const;
-  if (scopes.includes("secrets:read")) return { label: "Read Only", variant: "info" } as const;
-  return { label: "Describe Only", variant: "neutral" } as const;
-};
-
 const getMemberName = ({ firstName, lastName, username, email }: TMcpConnection["user"]) =>
   [firstName, lastName].filter(Boolean).join(" ") || username || email || "Unknown member";
 
-const RelativeTime = ({ date }: { date: string }) => {
-  const value = new Date(date);
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <time dateTime={value.toISOString()} className="cursor-help">
-          {timeAgo(value, new Date())}
-        </time>
-      </TooltipTrigger>
-      <TooltipContent>{value.toLocaleString()}</TooltipContent>
-    </Tooltip>
-  );
-};
+const RelativeTime = ({ date }: { date: string }) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <button
+        type="button"
+        className="w-fit cursor-help rounded-sm bg-transparent p-0 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <time dateTime={date}>{timeAgo(new Date(date), new Date())}</time>
+      </button>
+    </TooltipTrigger>
+    <TooltipContent>{formatDateTime({ timestamp: date })}</TooltipContent>
+  </Tooltip>
+);
 
 export const OrgMcpConnections = () => {
   const { currentOrg } = useOrganization();
@@ -104,6 +98,8 @@ export const OrgMcpConnections = () => {
   // connections.
   const isLoading = isPending || (connections.length === 0 && (offset > 0 || isPlaceholderData));
   const hasNoConnections = !isLoading && totalCount === 0 && !debouncedSearch;
+
+  const revokeMemberName = connectionToRevoke ? getMemberName(connectionToRevoke.user) : "";
 
   const openRevokeDialog = (connection: TMcpConnection) => {
     setConnectionToRevoke(connection);
@@ -206,7 +202,7 @@ export const OrgMcpConnections = () => {
                 {!isLoading &&
                   connections.map((connection) => {
                     const memberName = getMemberName(connection.user);
-                    const accessLevel = getAccessLevel(connection.scopes);
+                    const accessLevel = getSecretsManagementAccessLevel(connection.scopes);
                     return (
                       <TableRow key={connection.id}>
                         <TableCell className="h-auto py-2">
@@ -247,7 +243,7 @@ export const OrgMcpConnections = () => {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={accessLevel.variant}>{accessLevel.label}</Badge>
+                          <Badge variant={accessLevel.badge.variant}>{accessLevel.title}</Badge>
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
                           <RelativeTime date={connection.createdAt} />
@@ -329,14 +325,12 @@ export const OrgMcpConnections = () => {
               <UnplugIcon />
             </AlertDialogMedia>
             <AlertDialogTitle>
-              Revoke {connectionToRevoke?.clientName} for{" "}
-              {connectionToRevoke && getMemberName(connectionToRevoke.user)}?
+              Revoke {connectionToRevoke?.clientName} for {revokeMemberName}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {connectionToRevoke?.clientName} stops working for{" "}
-              {connectionToRevoke && getMemberName(connectionToRevoke.user)} right away. Its next
-              tool call and its next token refresh fail. They can connect it again while MCP access
-              is on.
+              {connectionToRevoke?.clientName} stops working for {revokeMemberName} right away. Its
+              next tool call and its next token refresh fail. They can connect it again while MCP
+              access is on.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

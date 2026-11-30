@@ -39,7 +39,6 @@ export enum OauthDelegationMode {
 // What a session's tokens were issued for. Stored as a word rather than the MCP server's URL, which changes with the
 // instance's address.
 export enum OauthAuthorizationResource {
-  Api = "api",
   Mcp = "mcp"
 }
 

@@ -813,3 +813,34 @@ describe("tokenServiceFactory — refresh token rotation", () => {
     expect(await refresh(original)).toBeDefined();
   });
 });
+
+describe("tokenServiceFactory — marking a session used", () => {
+  const build = () => {
+    const tokenDAL = { updateTokenSessionLastUsed: vi.fn().mockResolvedValue(undefined) };
+    const service = tokenServiceFactory({
+      tokenDAL: tokenDAL as never,
+      userDAL: {} as never,
+      orgDAL: {} as never,
+      actorContextService: {} as never,
+      membershipUserDAL: {} as never,
+      keyStore: {} as never
+    });
+    return { service, tokenDAL };
+  };
+
+  test("a session used in the last 5 minutes isn't written again", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).not.toHaveBeenCalled();
+  });
+
+  test("a session last used more than 5 minutes ago is written", async () => {
+    const { service, tokenDAL } = build();
+
+    await service.markSessionUsed("session-id", new Date(Date.now() - 10 * 60 * 1000));
+
+    expect(tokenDAL.updateTokenSessionLastUsed).toHaveBeenCalledWith("session-id", expect.any(Date));
+  });
+});

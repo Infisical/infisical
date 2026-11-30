@@ -2,8 +2,6 @@ import { Knex } from "knex";
 
 import { TableName } from "../schemas";
 
-const ORG_RESOURCE_INDEX = "idx_oauth_authorizations_org_id_resource";
-
 export async function up(knex: Knex): Promise<void> {
   if (await knex.schema.hasTable(TableName.OauthAuthorization)) return;
 
@@ -22,12 +20,8 @@ export async function up(knex: Knex): Promise<void> {
     // delegation) are recorded too.
     t.specificType("scopes", "text[]");
     t.string("resource", 32).notNullable();
-  });
-
-  // Every listing filters on the org and the resource the tokens were issued for. orgId leads so the index also
-  // covers the organizations foreign key.
-  await knex.schema.alterTable(TableName.OauthAuthorization, (t) => {
-    t.index(["orgId", "resource"], ORG_RESOURCE_INDEX);
+    // Every listing filters on both. orgId leads so the index also covers the organizations foreign key.
+    t.index(["orgId", "resource"]);
   });
 }
 

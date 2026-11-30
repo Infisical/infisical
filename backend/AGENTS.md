@@ -462,8 +462,9 @@ product's scopes, so a connection only lists the tools of products it was grante
 organization's MCP connections list reads only this table. The code exchange writes it, and a refresh of an MCP token
 fills it in for sessions issued before the table existed, so a new way to issue MCP tokens must write it too or its
 connections can't be listed or revoked. REST API grants and token exchange aren't recorded yet. Every MCP consent gets its own session (`authorizeConsent`),
-so a later consent to the same application can't overwrite an MCP connection's row. Revoke a connection by deleting its session, scoped by the row's
-`orgId` (`deleteSessionInOrg`); the row cascades with it, while deleting the row alone leaves the tokens working.
+so a later consent to the same application can't overwrite an MCP connection's row. Revoke a connection by deleting its session through `tokenService` once
+`findOneInOrg` has found it in the caller's org; the row cascades with it, while deleting the row alone leaves the
+tokens working.
 
 **Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
 `tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and

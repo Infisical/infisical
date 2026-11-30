@@ -53,7 +53,6 @@ export type TAuthTokenServiceFactory = ReturnType<typeof tokenServiceFactory>;
 // of this size stays well under Postgres's ~65k bind-parameter limit for a single statement.
 const CREATE_TOKENS_CHUNK_SIZE = 1000;
 
-// How far behind a session's lastUsed may fall before markSessionUsed writes it again.
 const SESSION_LAST_USED_RESOLUTION_MS = 5 * 60 * 1000;
 
 const generateSixDigitToken = (): string => String(crypto.randomInt(10 ** 5, 10 ** 6 - 1));
@@ -287,9 +286,12 @@ export const tokenServiceFactory = ({
     tokenDAL.deleteTokenSession({ userAgent }, tx);
 
   // A session's lastUsed otherwise moves only when its refresh token rotates, which an MCP client does about once an
-  // access token lifetime.
-  const markSessionUsed = async (sessionId: string) =>
-    tokenDAL.updateTokenSessionLastUsed(sessionId, new Date(Date.now() - SESSION_LAST_USED_RESOLUTION_MS));
+  // access token lifetime. `lastUsed` is what request auth already read, so a fresh session costs no query.
+  const markSessionUsed = async (sessionId: string, lastUsed: Date) => {
+    const staleBefore = new Date(Date.now() - SESSION_LAST_USED_RESOLUTION_MS);
+    if (lastUsed >= staleBefore) return;
+    await tokenDAL.updateTokenSessionLastUsed(sessionId, staleBefore);
+  };
 
   const sessionNoLongerValid = () =>
     new UnauthorizedError({
@@ -474,7 +476,7 @@ export const tokenServiceFactory = ({
       throw new UnauthorizedError({ message: "Account is locked" });
     }
 
-    return { user };
+    return { user, session };
   };
 
   const assertActiveOrgMembership = async (userId: string, orgId: string, { acceptAnyStatus = false } = {}) => {
@@ -552,7 +554,7 @@ export const tokenServiceFactory = ({
   };
 
   const fnValidateJwtIdentity = async (token: AuthModeJwtTokenPayload) => {
-    const { user } = await validateUserSessionFreshness({
+    const { user, session } = await validateUserSessionFreshness({
       userId: token.userId,
       tokenVersionId: token.tokenVersionId,
       accessVersion: token.accessVersion
@@ -564,7 +566,16 @@ export const tokenServiceFactory = ({
       subOrganizationId: token.subOrganizationId
     });
 
-    return { user, tokenVersionId: token.tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org };
+    return {
+      user,
+      tokenVersionId: token.tokenVersionId,
+      sessionLastUsed: session.lastUsed,
+      orgId,
+      orgName,
+      rootOrgId,
+      parentOrgId,
+      org
+    };
   };
 
   const validateRefreshTokenAccess = async (decodedToken: AuthModeRefreshJwtTokenPayload) => {

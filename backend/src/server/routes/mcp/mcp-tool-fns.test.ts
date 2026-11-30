@@ -13,6 +13,8 @@ vi.mock("@app/lib/logger", () => ({ logger: { error: vi.fn() } }));
 
 type TToolResult = { isError?: boolean; content: { text: string }[] };
 
+const SESSION_LAST_USED = new Date("2026-11-30T09:00:00Z");
+
 const callTool = async ({
   run,
   getOrgPermission = vi.fn().mockResolvedValue({}),
@@ -22,7 +24,7 @@ const callTool = async ({
   run: () => Promise<unknown>;
   getOrgPermission?: () => Promise<unknown>;
   assertOrgMcpAccess?: () => Promise<unknown>;
-  markSessionUsed?: (sessionId: string) => Promise<unknown>;
+  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<unknown>;
 }) => {
   const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
   let handler: ((args: Record<string, unknown>) => Promise<TToolResult>) | undefined;
@@ -43,7 +45,7 @@ const callTool = async ({
     method: "POST",
     auditLogInfo: { ipAddress: "203.0.113.1" },
     actor: { type: "user", id: "user-id", orgId: "org-id", authMethod: null },
-    auth: { authMode: AuthMode.OAUTH, tokenVersionId: "session-id" }
+    auth: { authMode: AuthMode.OAUTH, tokenVersionId: "session-id", sessionLastUsed: SESSION_LAST_USED }
   };
 
   const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, []);
@@ -142,7 +144,7 @@ describe("MCP connection last used", () => {
     const markSessionUsed = vi.fn().mockResolvedValue(undefined);
     await callTool({ run: async () => ({}), markSessionUsed });
 
-    expect(markSessionUsed).toHaveBeenCalledWith("session-id");
+    expect(markSessionUsed).toHaveBeenCalledWith("session-id", SESSION_LAST_USED);
   });
 
   test("a call refused because MCP access is off doesn't count as use", async () => {

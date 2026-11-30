@@ -11,11 +11,6 @@ import { OauthTokenError, OauthTokenErrorCode } from "./oauth-token-error";
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-// A public client's metadata document can't be fetched in tests, which is the failure the name fallback handles.
-vi.mock("@app/lib/validator", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/lib/validator")>()),
-  safeRequest: { get: vi.fn().mockRejectedValue(new Error("network unavailable")) }
-}));
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({
     SITE_URL: "https://app.example.com",
@@ -52,15 +47,13 @@ const createService = ({ mcpEnabled }: { mcpEnabled: boolean }) => {
     validateRefreshToken: vi.fn(),
     validateRefreshTokenAccess: vi.fn(),
     rotateRefreshToken: vi.fn(),
-    markSessionUsed: vi.fn()
+    revokeMySessionById: vi.fn()
   };
   const permission = { assert: vi.fn() };
   const oauthAuthorizationDAL = {
     insertIfMissing: vi.fn().mockResolvedValue(true),
-    existsForSession: vi.fn(),
     findByOrg: vi.fn(),
-    findOneInOrg: vi.fn(),
-    deleteSessionInOrg: vi.fn()
+    findOneInOrg: vi.fn()
   };
 
   const service = oauthClientServiceFactory({
@@ -299,10 +292,9 @@ describe("Recording MCP connections", () => {
     tokenService.rotateRefreshToken.mockResolvedValue({ isGraceHit: false, updatedSession: { refreshVersion: 2 } });
   };
 
-  test("a connection made before connections were recorded gets its row at its next refresh", async () => {
+  test("a connection made before connections were recorded gets its row, named after its host, at its next refresh", async () => {
     const { service, tokenService, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
     mockValidRefreshToken(tokenService);
-    oauthAuthorizationDAL.existsForSession.mockResolvedValue(false);
 
     await refresh(service);
 
@@ -315,20 +307,9 @@ describe("Recording MCP connections", () => {
     });
   });
 
-  test("refreshing a REST API token neither reads nor writes connections", async () => {
+  test("refreshing a REST API token records nothing", async () => {
     const { service, tokenService, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
     mockValidRefreshToken(tokenService, { aud: undefined });
-
-    await refresh(service);
-
-    expect(oauthAuthorizationDAL.existsForSession).not.toHaveBeenCalled();
-    expect(oauthAuthorizationDAL.insertIfMissing).not.toHaveBeenCalled();
-  });
-
-  test("a refresh of a recorded connection writes nothing", async () => {
-    const { service, tokenService, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
-    mockValidRefreshToken(tokenService);
-    oauthAuthorizationDAL.existsForSession.mockResolvedValue(true);
 
     await refresh(service);
 
@@ -339,11 +320,11 @@ describe("Recording MCP connections", () => {
 const actor = { org: { id: "org-id" } } as never;
 
 const connectionRow = {
-  sessionId: "11111111-1111-4111-8111-111111111111",
+  id: "11111111-1111-4111-8111-111111111111",
   clientName: "Claude Code",
   scopes: ["secrets:describe"],
   sessionUserAgent: `Infisical OAuth - ${PUBLIC_CLIENT_ID}`,
-  authorizedAt: new Date("2026-11-27T14:12:00Z"),
+  createdAt: new Date("2026-11-27T14:12:00Z"),
   lastUsedAt: new Date("2026-11-30T09:58:00Z"),
   userId: "user-id",
   email: "ava@example.com",
@@ -375,11 +356,11 @@ describe("Organization MCP connections", () => {
       totalCount: 1,
       connections: [
         {
-          id: connectionRow.sessionId,
+          id: connectionRow.id,
           clientId: PUBLIC_CLIENT_ID,
           clientName: "Claude Code",
           scopes: ["secrets:describe"],
-          createdAt: connectionRow.authorizedAt,
+          createdAt: connectionRow.createdAt,
           lastUsedAt: connectionRow.lastUsedAt,
           isOrgMember: false,
           user: {
@@ -394,42 +375,36 @@ describe("Organization MCP connections", () => {
     });
   });
 
-  test("revoking needs permission to edit organization settings and deletes the session within this organization", async () => {
-    const { service, permission, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
+  test("revoking needs permission to edit organization settings and deletes the connection's session", async () => {
+    const { service, permission, oauthAuthorizationDAL, tokenService } = createService({ mcpEnabled: true });
     oauthAuthorizationDAL.findOneInOrg.mockResolvedValue(connectionRow);
-    oauthAuthorizationDAL.deleteSessionInOrg.mockResolvedValue({ id: connectionRow.sessionId });
+    tokenService.revokeMySessionById.mockResolvedValue([{ id: connectionRow.id }]);
 
-    const connection = await service.revokeMcpConnection({ actor, connectionId: connectionRow.sessionId });
+    const connection = await service.revokeMcpConnection({ actor, connectionId: connectionRow.id });
 
     expect(permission.assert).toHaveBeenCalledWith({
       action: OrgPermissionActions.Edit,
       subject: OrgPermissionSubjects.Settings
     });
-    expect(oauthAuthorizationDAL.deleteSessionInOrg).toHaveBeenCalledWith({
+    expect(oauthAuthorizationDAL.findOneInOrg).toHaveBeenCalledWith({
       orgId: "org-id",
-      sessionId: connectionRow.sessionId,
+      sessionId: connectionRow.id,
       resource: OauthAuthorizationResource.Mcp
     });
-    expect(connection).toMatchObject({ id: connectionRow.sessionId, clientName: "Claude Code" });
+    expect(tokenService.revokeMySessionById).toHaveBeenCalledWith("user-id", connectionRow.id);
+    expect(connection).toMatchObject({ id: connectionRow.id, clientName: "Claude Code" });
   });
 
-  test("a connection outside this organization is not found, and nothing is deleted", async () => {
-    const { service, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
-    oauthAuthorizationDAL.findOneInOrg.mockResolvedValue(undefined);
+  test.each([
+    { case: "isn't in this organization", row: undefined, deleted: [] },
+    { case: "was revoked a moment ago", row: connectionRow, deleted: [] }
+  ])("a connection that $case is not found", async ({ row, deleted }) => {
+    const { service, oauthAuthorizationDAL, tokenService } = createService({ mcpEnabled: true });
+    oauthAuthorizationDAL.findOneInOrg.mockResolvedValue(row);
+    tokenService.revokeMySessionById.mockResolvedValue(deleted);
 
-    await expect(service.revokeMcpConnection({ actor, connectionId: connectionRow.sessionId })).rejects.toThrow(
-      new NotFoundError({ message: `MCP connection with ID '${connectionRow.sessionId}' not found` })
-    );
-    expect(oauthAuthorizationDAL.deleteSessionInOrg).not.toHaveBeenCalled();
-  });
-
-  test("a connection someone else revoked a moment ago is not found", async () => {
-    const { service, oauthAuthorizationDAL } = createService({ mcpEnabled: true });
-    oauthAuthorizationDAL.findOneInOrg.mockResolvedValue(connectionRow);
-    oauthAuthorizationDAL.deleteSessionInOrg.mockResolvedValue(undefined);
-
-    await expect(service.revokeMcpConnection({ actor, connectionId: connectionRow.sessionId })).rejects.toBeInstanceOf(
-      NotFoundError
+    await expect(service.revokeMcpConnection({ actor, connectionId: connectionRow.id })).rejects.toThrow(
+      new NotFoundError({ message: `MCP connection with ID '${connectionRow.id}' not found` })
     );
   });
 });

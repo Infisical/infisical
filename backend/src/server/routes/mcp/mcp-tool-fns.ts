@@ -76,7 +76,9 @@ export const createMcpToolContext = (
   // Feeds Last Used on the organization's MCP connections list. Bookkeeping must never fail or slow a tool call.
   const markConnectionUsed = () => {
     if (req.auth.authMode !== AuthMode.OAUTH) return;
-    void server.services.authToken.markSessionUsed(req.auth.tokenVersionId).catch((error) => {
+    const { tokenVersionId, sessionLastUsed } = req.auth;
+    if (!sessionLastUsed) return;
+    void server.services.authToken.markSessionUsed(tokenVersionId, sessionLastUsed).catch((error) => {
       logger.error(error, `Failed to record MCP connection use [actorId=${req.actor.id}]`);
     });
   };

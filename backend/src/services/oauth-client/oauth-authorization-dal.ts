@@ -7,14 +7,16 @@ import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 
+import { getOauthClientSessionUserAgent } from "./oauth-client-fns";
+
 export type TOauthAuthorizationDALFactory = ReturnType<typeof oauthAuthorizationDALFactory>;
 
 export type TOauthAuthorizationRow = {
-  sessionId: string;
+  id: string;
   clientName: string;
   scopes: string[] | null;
   sessionUserAgent: string | null;
-  authorizedAt: Date;
+  createdAt: Date;
   lastUsedAt: Date;
   userId: string;
   email: string | null;
@@ -30,11 +32,11 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
       .join(TableName.AuthTokenSession, `${TableName.AuthTokenSession}.id`, `${TableName.OauthAuthorization}.sessionId`)
       .join(TableName.Users, `${TableName.Users}.id`, `${TableName.AuthTokenSession}.userId`)
       .select(
-        knex.ref("sessionId").withSchema(TableName.OauthAuthorization),
+        knex.ref("sessionId").withSchema(TableName.OauthAuthorization).as("id"),
         knex.ref("clientName").withSchema(TableName.OauthAuthorization),
         knex.ref("scopes").withSchema(TableName.OauthAuthorization),
         knex.ref("userAgent").withSchema(TableName.AuthTokenSession).as("sessionUserAgent"),
-        knex.ref("createdAt").withSchema(TableName.AuthTokenSession).as("authorizedAt"),
+        knex.ref("createdAt").withSchema(TableName.AuthTokenSession),
         knex.ref("lastUsed").withSchema(TableName.AuthTokenSession).as("lastUsedAt"),
         knex.ref("id").withSchema(TableName.Users).as("userId"),
         knex.ref("email").withSchema(TableName.Users),
@@ -63,17 +65,6 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
     } catch (error) {
       if (hasPostgresErrorCode(error, DatabaseErrorCode.ForeignKeyViolation)) return false;
       throw new DatabaseError({ error, name: "InsertOauthAuthorizationIfMissing" });
-    }
-  };
-
-  // Read from the primary: a refresh right after the code exchange would otherwise miss the row on a lagging replica
-  // and fetch the client's metadata document for nothing.
-  const existsForSession = async (sessionId: string, tx?: Knex) => {
-    try {
-      const row = await (tx || db)(TableName.OauthAuthorization).where({ sessionId }).select("sessionId").first();
-      return Boolean(row);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindOauthAuthorizationBySession" });
     }
   };
 
@@ -113,7 +104,11 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
               pattern
             ])
             .orWhereILike(`${TableName.OauthAuthorization}.clientName`, pattern)
-            .orWhereILike(`${TableName.AuthTokenSession}.userAgent`, pattern);
+            // Anchored after the label's prefix, so only the client ID is searched.
+            .orWhereILike(
+              `${TableName.AuthTokenSession}.userAgent`,
+              `${sanitizeSqlLikeString(getOauthClientSessionUserAgent(""))}${pattern}`
+            );
         });
       }
 
@@ -147,24 +142,5 @@ export const oauthAuthorizationDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Deleting the session is what revokes the connection: every request and refresh checks it still exists. The
-  // authorization row goes with it through the foreign key.
-  const deleteSessionInOrg = async (
-    { orgId, sessionId, resource }: { orgId: string; sessionId: string; resource: string },
-    tx?: Knex
-  ) => {
-    try {
-      const knex = tx || db;
-      const [deleted] = await knex(TableName.AuthTokenSession)
-        .where("id", sessionId)
-        .whereIn("id", knex(TableName.OauthAuthorization).select("sessionId").where({ sessionId, orgId, resource }))
-        .del()
-        .returning("id");
-      return deleted as { id: string } | undefined;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "DeleteOauthAuthorizationSession" });
-    }
-  };
-
-  return { insertIfMissing, existsForSession, findByOrg, findOneInOrg, deleteSessionInOrg };
+  return { insertIfMissing, findByOrg, findOneInOrg };
 };

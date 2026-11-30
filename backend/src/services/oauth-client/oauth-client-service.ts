@@ -70,10 +70,7 @@ import { verifySubjectToken } from "./oauth-token-exchange-fns";
 
 type TOauthClientServiceFactoryDep = {
   oauthClientDAL: TOauthClientDALFactory;
-  oauthAuthorizationDAL: Pick<
-    TOauthAuthorizationDALFactory,
-    "insertIfMissing" | "existsForSession" | "findByOrg" | "findOneInOrg" | "deleteSessionInOrg"
-  >;
+  oauthAuthorizationDAL: Pick<TOauthAuthorizationDALFactory, "insertIfMissing" | "findByOrg" | "findOneInOrg">;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
@@ -87,6 +84,7 @@ type TOauthClientServiceFactoryDep = {
     | "validateRefreshTokenAccess"
     | "rotateRefreshToken"
     | "revokeSessionsByUserAgent"
+    | "revokeMySessionById"
   >;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findEffectiveOrgMembership">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -1015,19 +1013,29 @@ export const oauthClientServiceFactory = ({
     };
   };
 
-  // A public client's name is only in its metadata document. Reading it can fail, and that must not fail the refresh.
-  const $resolveClientName = async (client: { clientId: string; name?: string }) => {
-    if (client.name) return client.name;
-    const { hostname } = new URL(client.clientId);
-    try {
-      return (await getMetadataDocumentClient(client.clientId)).name;
-    } catch (error) {
-      logger.warn(
-        error,
-        `Failed to read the OAuth client metadata document while recording a connection [host=${hostname}]`
-      );
-      return hostname;
-    }
+  // A public client's name only reaches here through the consent, so a connection made before names were recorded is
+  // named after its client's host.
+  const $recordMcpConnection = async ({
+    sessionId,
+    orgId,
+    scopes,
+    client,
+    clientName
+  }: {
+    sessionId: string;
+    orgId: string;
+    scopes: string[];
+    client: { clientId: string; name?: string };
+    clientName?: string;
+  }) => {
+    const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
+      sessionId,
+      orgId,
+      clientName: clientName ?? client.name ?? new URL(client.clientId).hostname,
+      scopes,
+      resource: OauthAuthorizationResource.Mcp
+    });
+    if (!isRecorded) throw $sessionEnded();
   };
 
   const exchangeToken = async (dto: TOauthTokenExchangeDTO) => {
@@ -1133,16 +1141,14 @@ export const oauthClientServiceFactory = ({
           )
         : undefined;
 
-      // Only MCP connections are recorded, for the organization's MCP connections list.
       if (codePayload.resource) {
-        const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
+        await $recordMcpConnection({
           sessionId: tokenSession.id,
           orgId: codePayload.orgId,
-          clientName: codePayload.clientName ?? ("name" in client ? client.name : new URL(client.clientId).hostname),
           scopes: grantedScopes,
-          resource: OauthAuthorizationResource.Mcp
+          client,
+          clientName: codePayload.clientName
         });
-        if (!isRecorded) throw $sessionEnded();
       }
 
       return {
@@ -1179,16 +1185,14 @@ export const oauthClientServiceFactory = ({
     // Carry the originally-granted scopes forward; a refresh must never broaden delegation.
     const grantedScopes = oauthDecodedToken.scopes ?? [];
 
-    // MCP connections made before oauth_authorizations existed get their row from the claims their token carries.
-    if (oauthDecodedToken.aud && !(await oauthAuthorizationDAL.existsForSession(tokenVersion.id))) {
-      const isRecorded = await oauthAuthorizationDAL.insertIfMissing({
+    // An MCP connection made before oauth_authorizations existed gets its row from its token's claims.
+    if (oauthDecodedToken.aud) {
+      await $recordMcpConnection({
         sessionId: tokenVersion.id,
         orgId: decodedToken.organizationId,
-        clientName: await $resolveClientName(client),
         scopes: grantedScopes,
-        resource: OauthAuthorizationResource.Mcp
+        client
       });
-      if (!isRecorded) throw $sessionEnded();
     }
 
     const sharedClaims = {
@@ -1238,21 +1242,20 @@ export const oauthClientServiceFactory = ({
     };
   };
 
-  const $toMcpConnection = (row: TOauthAuthorizationRow) => ({
-    id: row.sessionId,
-    clientId: getOauthClientIdFromSessionUserAgent(row.sessionUserAgent),
-    clientName: row.clientName,
-    scopes: row.scopes ?? [],
-    createdAt: row.authorizedAt,
-    lastUsedAt: row.lastUsedAt,
-    isOrgMember: row.isOrgMember,
-    user: {
-      id: row.userId,
-      email: row.email,
-      username: row.username,
-      firstName: row.firstName,
-      lastName: row.lastName
-    }
+  const $toMcpConnection = ({
+    sessionUserAgent,
+    scopes,
+    userId,
+    email,
+    username,
+    firstName,
+    lastName,
+    ...connection
+  }: TOauthAuthorizationRow) => ({
+    ...connection,
+    clientId: getOauthClientIdFromSessionUserAgent(sessionUserAgent),
+    scopes: scopes ?? [],
+    user: { id: userId, email, username, firstName, lastName }
   });
 
   const $assertMcpConnectionPermission = async (actor: TActorContext, action: OrgPermissionActions) => {
@@ -1280,10 +1283,14 @@ export const oauthClientServiceFactory = ({
   const revokeMcpConnection = async ({ actor, connectionId }: TRevokeMcpConnectionDTO) => {
     await $assertMcpConnectionPermission(actor, OrgPermissionActions.Edit);
 
-    const scope = { orgId: actor.org.id, sessionId: connectionId, resource: OauthAuthorizationResource.Mcp };
-    const connection = await oauthAuthorizationDAL.findOneInOrg(scope);
-    // Missing and revoked a moment ago look the same, so a repeated revoke is a 404 rather than a second audit entry.
-    if (!connection || !(await oauthAuthorizationDAL.deleteSessionInOrg(scope))) {
+    const connection = await oauthAuthorizationDAL.findOneInOrg({
+      orgId: actor.org.id,
+      sessionId: connectionId,
+      resource: OauthAuthorizationResource.Mcp
+    });
+    // Deleting the session revokes the connection, and its row goes with it. Missing and revoked a moment ago look the
+    // same, so a repeated revoke is a 404 rather than a second audit entry.
+    if (!connection || !(await tokenService.revokeMySessionById(connection.userId, connection.id)).length) {
       throw new NotFoundError({ message: `MCP connection with ID '${connectionId}' not found` });
     }
 
