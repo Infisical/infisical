@@ -30,14 +30,7 @@ describe("KmsRootKeyService on Postgres", () => {
     const env = rootKeyTestEnv(overrides);
     const rootKeyWrappings = rootKeyWrappingsFor(env, { isFipsEnabled: () => isFips });
     const rootKey = await loadRootKeyWith({ ...access, env, rootKeyWrappings });
-    const service = new KmsRootKeyService(
-      access.transactionRunner,
-      access.stores,
-      rootKey,
-      env,
-      () => isFips,
-      rootKeyWrappings
-    );
+    const service = new KmsRootKeyService(access.transactionRunner, access.stores, rootKey, env, rootKeyWrappings);
     return { service, rootKey };
   };
 

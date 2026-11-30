@@ -72,7 +72,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 		s := newKempSync(t, tn, g, cert, nil, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetKempLoadmasterPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, nil)
 		state := s.lm.State(t)
 		bundle := state.Certificates[applianceObjectName(cert)]
 		require.True(t, strings.HasPrefix(bundle, strings.TrimSpace(cert.Certificate)))
@@ -91,7 +91,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newKempSync(t, tn, g, cert, nil, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetKempLoadmasterPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, nil)
 		name := applianceObjectName(cert)
 
 		// Action
@@ -100,7 +100,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetKempLoadmasterPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.lm.ExpectEvent[kemp.CertificateAdded](t, func(e kemp.CertificateAdded) bool { return e.Name == name && e.Replaced })
 		certs := s.lm.State(t).Certificates
 		require.Len(t, certs, 1)
@@ -119,7 +119,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 				kemp.VirtualServiceAt("1", "web"))
 		}
 		s := newKempSync(t, tn, g, cert, seed, new("1"))
-		cloudSyncSucceeded(t, tn.Admin.API.GetKempLoadmasterPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, nil)
 		name := applianceObjectName(cert)
 		require.Equal(t, []string{"web", name}, s.lm.State(t).VirtualServices["1"].CertFiles)
 
@@ -154,7 +154,7 @@ func TestKempLoadMasterPkiSync_Sync(t *testing.T) {
 		s := newKempSync(t, tn, g, cert, refuse, nil)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetKempLoadmasterPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetKempLoadmasterPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync certificate: Request failed with status code 422", failureMessage(t, tn, s.id))
 		require.Empty(t, s.lm.State(t).Certificates)
 	})

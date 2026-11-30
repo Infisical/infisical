@@ -1,3 +1,12 @@
+## 1.12.7
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.
+
+Upgrade notes:
+* SSO enforcement settings moved (`v0.167.17`): `PATCH /api/v1/organization/:organizationId` no longer applies `authEnforced`, `googleSsoAuthEnforced`, `bypassOrgAuthEnabled`, or `ssoMfaTrust`. It still returns 200, so automation that sets them leaves SSO unenforced without an error. Move it to `PATCH /api/v1/organization/sso-settings` with an organization-scoped token, and check each organization's settings with `GET /api/v1/organization/sso-settings` after upgrading.
+* SSO configs require a verified email domain (`v0.167.17`): creating a SAML, OIDC, or LDAP config returns 400 until the organization has a verified email domain. Verify the domain first in setup automation.
+* Email domain verification record (`v0.167.17`): email domain responses replace `verificationRecordName` and `verificationCode` with `verificationRecord` (`type`, `name`, `value`). `value` already includes the `infisical-domain-verification=` prefix, so publish it as returned.
+
 ## 1.12.6
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.15` to `v0.167.16`.

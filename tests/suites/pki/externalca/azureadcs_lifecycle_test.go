@@ -69,7 +69,7 @@ func TestAzureADCSCA_Lifecycle(t *testing.T) {
 		adcs.Seed(t, azureadcs.WithTemplates("HarnessWebServer", "HarnessClient"))
 
 		// Action
-		res, err := tn.Admin.API.GetAzureAdcsTemplatesWithResponse(t.Context(), ca.ID.String(), &api.GetAzureAdcsTemplatesParams{ProjectId: new(proj.ID.String())})
+		res, err := tn.Admin.API.GetAzureAdcsTemplatesWithResponse(t.Context(), ca.ID, &api.GetAzureAdcsTemplatesParams{ProjectId: new(proj.ID.String())})
 
 		// Assert
 		require.NoError(t, err)
