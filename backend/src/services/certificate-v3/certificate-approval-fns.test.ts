@@ -309,6 +309,45 @@ describe("certificateApprovalService issuing an approved request", () => {
       expect(deps.certificateDAL.updateById).not.toHaveBeenCalledWith("cert-old", expect.anything(), expect.anything());
     });
 
+    test("links an approved re-enrollment to a certificate that expired while it waited", async () => {
+      const expiredCertificate = {
+        id: "cert-old",
+        orderId: null,
+        deletedAt: null,
+        status: CertStatus.ACTIVE,
+        notAfter: new Date(Date.now() - 86400000)
+      };
+      deps.certificateDAL = {
+        primaryNode: vi.fn(),
+        updateById: vi.fn(),
+        findById: vi.fn().mockResolvedValue(expiredCertificate),
+        findByIdForUpdate: vi.fn().mockResolvedValue(expiredCertificate)
+      };
+      deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
+      deps.certificateAlertEventEmitter = { emit: vi.fn() };
+      deps.internalCaService.signCertFromCa.mockImplementation(
+        async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {
+          await onPersisted({ id: "cert-new", notAfter: new Date(Date.now() + 86400000) }, issuanceTx);
+          throw SIGNING_STOPPED;
+        }
+      );
+
+      await issue(
+        storedRequest({
+          enrollmentType: EnrollmentType.SCEP,
+          csr: await buildCsrPem("device.example.com"),
+          renewedFromCertificateId: null
+        }),
+        "cert-old"
+      );
+
+      expect(deps.certificateDAL.updateById).toHaveBeenCalledWith(
+        "cert-old",
+        { renewedByCertificateId: "cert-new" },
+        issuanceTx
+      );
+    });
+
     test("leaves an approved request that is not a linked renewal unlinked", async () => {
       await persistApproved(
         storedRequest({
