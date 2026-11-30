@@ -142,6 +142,7 @@ export const ServiceTokensTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Service token filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

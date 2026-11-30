@@ -209,6 +209,7 @@ export const ProjectRolesTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "role")} filters`}
         fields={[]}
         value={[]}

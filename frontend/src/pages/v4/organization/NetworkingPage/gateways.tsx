@@ -219,6 +219,7 @@ export const GatewaysPanel = ({
     <Stack gap={24}>
       <FilterBar
         label={isPools ? "Gateway pool filters" : "Gateway filters"}
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

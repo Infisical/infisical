@@ -253,6 +253,7 @@ export const ProjectIdentitiesTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "machine identity")} filters`}
         fields={[
           {
