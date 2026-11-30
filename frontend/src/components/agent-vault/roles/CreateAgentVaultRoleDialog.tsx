@@ -155,8 +155,9 @@ export const CreateAgentVaultRoleDialog = ({
           <DialogHeader>
             <DialogTitle>{isDuplicate ? "Duplicate Role" : "Create Role"}</DialogTitle>
             <DialogDescription>
-              A role grants exactly what it lists, and nothing else. Pick its access bundles,
-              services, skills and capabilities after you create it.
+              {copyFrom
+                ? `Starts with everything ${copyFrom.name} grants. Change it after you create it.`
+                : "A role grants exactly what it lists, and nothing else. Pick its access bundles, services, skills and capabilities after you create it."}
             </DialogDescription>
           </DialogHeader>
 
