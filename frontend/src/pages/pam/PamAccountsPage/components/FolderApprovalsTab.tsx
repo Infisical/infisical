@@ -518,6 +518,14 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
             matches={slackMatches}
             isEmailOn={emailApprovers}
             hasUnsavedChanges={isAnyDirty}
+            savedIntegration={
+              config?.slackApprovers?.workflowIntegrationId && config.slackApprovers.integrationSlug
+                ? {
+                    value: config.slackApprovers.workflowIntegrationId,
+                    label: config.slackApprovers.integrationSlug
+                  }
+                : undefined
+            }
           />
           <Combobox
             isClearable={false}

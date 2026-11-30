@@ -13,6 +13,7 @@ import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integrati
 import { hasSlackDirectMessageScopes } from "@app/services/slack/slack-scopes";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
+import { ApprovalRequestStatus } from "../approval-policy-enums";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 
 export const SLACK_DECISION_BLOCK_ID = "approval_decision";
@@ -29,7 +30,10 @@ export type TApprovalSlackDirectMessage = {
 };
 
 export type TApprovalSlackDmStores = {
-  approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "create">;
+  approvalRequestSlackMessageDAL: Pick<
+    TApprovalRequestSlackMessageDALFactory,
+    "create" | "deleteById" | "findRequestStatus"
+  >;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
 };
 
@@ -155,7 +159,12 @@ export const sendApprovalSlackDirectMessages = async (
   const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.Organization, orgId });
   const users = await userDAL.find({ $in: { id: [...recipientUserIds] } });
 
+  const isStillPending = async () =>
+    (await approvalRequestSlackMessageDAL.findRequestStatus(request.id)) === ApprovalRequestStatus.Pending;
+
   for (const user of users) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await isStillPending())) return;
     // Slack is trusted to say who owns an email, so only an address Infisical has verified may receive decision buttons.
     if (!user.email || !user.isEmailVerified) continue;
     try {
@@ -197,6 +206,29 @@ export const sendApprovalSlackDirectMessages = async (
         messageTs: posted.ts,
         encryptedMessage: encryptor({ plainText: Buffer.from(JSON.stringify(message)) }).cipherTextBlob
       });
+
+      // A close handled while this DM was in flight never saw its row, so this DM is rewritten here instead.
+      // eslint-disable-next-line no-await-in-loop
+      if (!(await isStillPending())) {
+        const closed = withoutDecisionButtons(message);
+        // eslint-disable-next-line no-await-in-loop
+        await client.chat.update({
+          channel: posted.channel ?? slackChannelId,
+          ts: posted.ts,
+          text: closed.text,
+          blocks: [
+            ...closed.blocks,
+            {
+              type: "context",
+              elements: [{ type: "mrkdwn", text: "This request is closed. Open it in Infisical to see the outcome." }]
+            }
+          ],
+          attachments: closed.attachments
+        });
+        // eslint-disable-next-line no-await-in-loop
+        await approvalRequestSlackMessageDAL.deleteById(messageId);
+        return;
+      }
     } catch (err) {
       logger.error(
         err,

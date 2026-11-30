@@ -215,6 +215,13 @@ export const pamAccessRequestServiceFactory = ({
       emailApproversOnRequest: folder.emailApproversOnRequest,
       slackApprovers: {
         workflowIntegrationId: folder.slackApproversWorkflowIntegrationId ?? null,
+        integrationSlug: folder.slackApproversWorkflowIntegrationId
+          ? ((
+              await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
+                folder.slackApproversWorkflowIntegrationId
+              )
+            )?.slug ?? null)
+          : null,
         allowDecisions: folder.slackApproversAllowDecisions
       }
     };
@@ -357,9 +364,9 @@ export const pamAccessRequestServiceFactory = ({
       }
     }
 
-    if (slackApprovers?.workflowIntegrationId) {
-      await $findSlackIntegrationInOrg(slackApprovers.workflowIntegrationId, actor.org.id);
-    }
+    const slackApproversIntegration = slackApprovers?.workflowIntegrationId
+      ? await $findSlackIntegrationInOrg(slackApprovers.workflowIntegrationId, actor.org.id)
+      : null;
 
     await pamAccessApprovalResource.verifyPolicyActors?.({
       projectId,
@@ -455,7 +462,8 @@ export const pamAccessRequestServiceFactory = ({
       breakGlassUserCount: managesBreakGlass ? dedupedBreakGlassUsers.length : undefined,
       autoApprovalRuleCount: autoApproval?.rules.length,
       emailApproversOnRequest,
-      slackApprovers
+      slackApprovers,
+      slackApproversIntegrationSlug: slackApproversIntegration?.slug ?? null
     };
   };
 

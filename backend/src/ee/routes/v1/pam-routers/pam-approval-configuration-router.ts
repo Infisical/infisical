@@ -80,7 +80,9 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
             .describe(
               "Whether approvers are emailed when access is requested. In-app notifications, alerts, and break-glass and auto-approval emails are unaffected."
             ),
-          slackApprovers: SlackApproversSchema
+          slackApprovers: SlackApproversSchema.extend({
+            integrationSlug: z.string().nullable().describe("The Slack integration's slug, for display.")
+          })
         })
       }
     },
@@ -159,6 +161,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
             autoApprovalRuleCount: result.autoApprovalRuleCount,
             emailApproversOnRequest: result.emailApproversOnRequest,
             slackApproversWorkflowIntegrationId: result.slackApprovers?.workflowIntegrationId,
+            slackApproversIntegrationSlug: result.slackApprovers ? result.slackApproversIntegrationSlug : undefined,
             slackApproversAllowDecisions: result.slackApprovers?.allowDecisions
           }
         }

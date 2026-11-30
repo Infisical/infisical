@@ -58,6 +58,7 @@ type Props = {
   matches?: TPamSlackApproverMatches;
   isEmailOn: boolean;
   hasUnsavedChanges: boolean;
+  savedIntegration?: IntegrationOption;
 };
 
 export const SlackApproverSettings = ({
@@ -65,7 +66,8 @@ export const SlackApproverSettings = ({
   onChange,
   matches,
   isEmailOn,
-  hasUnsavedChanges
+  hasUnsavedChanges,
+  savedIntegration
 }: Props) => {
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
@@ -80,6 +82,10 @@ export const SlackApproverSettings = ({
         integration.status === WorkflowIntegrationStatus.Installed
     )
     .map((integration) => ({ value: integration.id, label: integration.slug }));
+  // A folder admin who can't read org settings can't list integrations, so the saved one comes from the folder.
+  if (savedIntegration && !options.some((opt) => opt.value === savedIntegration.value)) {
+    options.push(savedIntegration);
+  }
   const selected = options.find((opt) => opt.value === draft.workflowIntegrationId) ?? null;
 
   const totals = (matches?.approvers ?? []).reduce(

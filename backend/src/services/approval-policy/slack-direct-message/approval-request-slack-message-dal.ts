@@ -10,8 +10,8 @@ export const approvalRequestSlackMessageDALFactory = (db: TDbClient) => {
 
   const findByRequestIds = async (orgId: string, approvalRequestIds: string[]) => {
     try {
-      return await db
-        .replicaNode()(TableName.ApprovalRequestSlackMessage)
+      // The primary, since a close can be handled moments after a DM is stored.
+      return await db(TableName.ApprovalRequestSlackMessage)
         .where({ orgId })
         .whereIn("approvalRequestId", approvalRequestIds)
         .orderBy("createdAt", "asc");
@@ -20,5 +20,14 @@ export const approvalRequestSlackMessageDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findByRequestIds };
+  const findRequestStatus = async (approvalRequestId: string) => {
+    try {
+      const request = await db(TableName.ApprovalRequests).where({ id: approvalRequestId }).first("status");
+      return request?.status ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindApprovalRequestStatusForSlackMessage" });
+    }
+  };
+
+  return { ...orm, findByRequestIds, findRequestStatus };
 };

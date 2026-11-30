@@ -7742,6 +7742,7 @@ interface PamApprovalConfigUpdateEvent {
     autoApprovalRuleCount?: number;
     emailApproversOnRequest?: boolean;
     slackApproversWorkflowIntegrationId?: string | null;
+    slackApproversIntegrationSlug?: string | null;
     slackApproversAllowDecisions?: boolean;
   };
 }

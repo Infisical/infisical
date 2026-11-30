@@ -785,7 +785,7 @@ export type TPamApprovalConfig = {
   breakGlassUsers: { type: PamApproverType; id: string }[];
   autoApproval: TAutoApprovalConfigResponse;
   emailApproversOnRequest: boolean;
-  slackApprovers: TPamSlackApproversConfig;
+  slackApprovers: TPamSlackApproversConfig & { integrationSlug: string | null };
 };
 
 export type TPamSlackApproversConfig = {
