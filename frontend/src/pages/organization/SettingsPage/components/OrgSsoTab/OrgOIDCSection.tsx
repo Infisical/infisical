@@ -158,10 +158,14 @@ export const OrgOIDCSection = ({ onSwitchProvider }: Props): JSX.Element => {
                     )}
                   </OrgPermissionCan>
                   {onSwitchProvider && (
-                    <DropdownMenuItem onClick={onSwitchProvider}>
-                      <ArrowLeftRight />
-                      Switch Method
-                    </DropdownMenuItem>
+                    <OrgPermissionCan I={OrgPermissionActions.Delete} a={OrgPermissionSubjects.Sso}>
+                      {(isAllowed) => (
+                        <DropdownMenuItem isDisabled={!isAllowed} onClick={onSwitchProvider}>
+                          <ArrowLeftRight />
+                          Switch Method
+                        </DropdownMenuItem>
+                      )}
+                    </OrgPermissionCan>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>

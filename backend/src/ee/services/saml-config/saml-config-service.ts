@@ -536,7 +536,8 @@ export const samlConfigServiceFactory = ({
     ];
     const isConnectionChanged = samlConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
 
-    const shouldDisableEnforcement = isConnectionChanged && Boolean(org.authEnforced || org.scimEnabled);
+    const shouldDisableEnforcement =
+      isConnectionChanged && existingCfg.isActive && Boolean(org.authEnforced || org.scimEnabled);
 
     const updateQuery: TSamlConfigsUpdate = {
       authProvider,
@@ -596,10 +597,15 @@ export const samlConfigServiceFactory = ({
       throw new NotFoundError({ message: `SAML configuration for organization with ID '${orgId}' not found` });
     }
 
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
     const deletedCfg = await samlConfigDAL.transaction(async (tx) => {
       const deleted = await samlConfigDAL.deleteById(samlConfig.id, tx);
-      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out
-      const org = await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
+      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out.
+      // An inactive config may sit beside another method's active one, whose enforcement must stay.
+      if (samlConfig.isActive) {
+        await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
+      }
       return { ...deleted, organizationName: org.name };
     });
 

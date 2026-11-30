@@ -6307,6 +6307,7 @@ interface CreateLdapGroupMapEvent {
   type: EventType.CREATE_LDAP_GROUP_MAP;
   metadata: {
     ldapConfigId: string;
+    organizationName: string;
     ldapGroupMapId: string;
     ldapGroupCN: string;
     groupSlug: string;
@@ -6317,6 +6318,7 @@ interface DeleteLdapGroupMapEvent {
   type: EventType.DELETE_LDAP_GROUP_MAP;
   metadata: {
     ldapConfigId: string;
+    organizationName: string;
     ldapGroupMapId: string;
     ldapGroupCN: string;
     groupSlug: string;

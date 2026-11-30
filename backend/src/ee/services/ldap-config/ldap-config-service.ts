@@ -1050,7 +1050,9 @@ export const ldapConfigServiceFactory = ({
         throw err;
       });
 
-    return { ...groupMap, groupSlug: group.slug };
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    return { ...groupMap, groupSlug: group.slug, organizationName: org.name };
   };
 
   const deleteLdapGroupMap = async ({ ldapConfigId, ldapGroupMapId, actor }: TDeleteLdapGroupMapDTO) => {
@@ -1085,8 +1087,9 @@ export const ldapConfigServiceFactory = ({
     }
 
     const group = await groupDAL.findOne({ id: deletedGroupMap.groupId, orgId });
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
 
-    return { ...deletedGroupMap, groupSlug: group?.slug ?? "" };
+    return { ...deletedGroupMap, groupSlug: group?.slug ?? "", organizationName: org.name };
   };
 
   const testLDAPConnection = async ({

@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { OrgPermissionCan } from "@app/components/permissions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,7 +43,7 @@ import {
   TagsInput,
   TextArea
 } from "@app/components/v3";
-import { useOrganization } from "@app/context";
+import { OrgPermissionSsoActions, OrgPermissionSubjects, useOrganization } from "@app/context";
 import { useToggle } from "@app/hooks";
 import {
   useCreateSSOConfig,
@@ -568,9 +569,18 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                 </Button>
               </div>
               {!hideDelete && (
-                <Button type="button" variant="danger" onClick={() => setIsDeletePopupOpen.on()}>
-                  Delete
-                </Button>
+                <OrgPermissionCan I={OrgPermissionSsoActions.Delete} a={OrgPermissionSubjects.Sso}>
+                  {(isAllowed) => (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      isDisabled={!isAllowed}
+                      onClick={() => setIsDeletePopupOpen.on()}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </OrgPermissionCan>
               )}
             </SheetFooter>
           </form>

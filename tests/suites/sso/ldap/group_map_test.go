@@ -210,6 +210,7 @@ func TestLDAPGroupMap_AuditLog(t *testing.T) {
 		for _, eventType := range []string{"create-ldap-group-map", "delete-ldap-group-map"} {
 			event := fixture.RequireAuditedBy(t, tn, tn.Admin, eventType, "ldapGroupMapId", mapID)
 			require.Equal(t, configID.String(), event["ldapConfigId"])
+			require.NotEmpty(t, event["organizationName"])
 			require.Equal(t, cn, event["ldapGroupCN"])
 			require.Equal(t, group.Slug, event["groupSlug"])
 		}

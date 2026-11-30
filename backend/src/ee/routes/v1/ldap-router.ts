@@ -496,6 +496,7 @@ export const registerLdapRouter = async (
           type: EventType.CREATE_LDAP_GROUP_MAP,
           metadata: {
             ldapConfigId: ldapGroupMap.ldapConfigId,
+            organizationName: ldapGroupMap.organizationName,
             ldapGroupMapId: ldapGroupMap.id,
             ldapGroupCN: ldapGroupMap.ldapGroupCN,
             groupSlug: ldapGroupMap.groupSlug
@@ -546,6 +547,7 @@ export const registerLdapRouter = async (
           type: EventType.DELETE_LDAP_GROUP_MAP,
           metadata: {
             ldapConfigId: ldapGroupMap.ldapConfigId,
+            organizationName: ldapGroupMap.organizationName,
             ldapGroupMapId: ldapGroupMap.id,
             ldapGroupCN: ldapGroupMap.ldapGroupCN,
             groupSlug: ldapGroupMap.groupSlug
