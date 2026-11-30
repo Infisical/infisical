@@ -211,8 +211,11 @@ describe("certificateApprovalService issuing an approved request", () => {
   describe("persisting the issued certificate", () => {
     const issuanceTx = { isTransaction: true };
 
-    const persistApproved = async (request: Record<string, unknown>, renewalOfCertificateId?: string) => {
-      const oldCertificate = { id: "cert-old", orderId: null, deletedAt: null };
+    const persistApproved = async (
+      request: Record<string, unknown>,
+      renewalOfCertificateId?: string,
+      oldCertificate: Record<string, unknown> = { id: "cert-old", orderId: null, deletedAt: null }
+    ) => {
       deps.certificateDAL = {
         primaryNode: vi.fn(),
         updateById: vi.fn(),
@@ -310,35 +313,20 @@ describe("certificateApprovalService issuing an approved request", () => {
     });
 
     test("links an approved re-enrollment to a certificate that expired while it waited", async () => {
-      const expiredCertificate = {
-        id: "cert-old",
-        orderId: null,
-        deletedAt: null,
-        status: CertStatus.ACTIVE,
-        notAfter: new Date(Date.now() - 86400000)
-      };
-      deps.certificateDAL = {
-        primaryNode: vi.fn(),
-        updateById: vi.fn(),
-        findById: vi.fn().mockResolvedValue(expiredCertificate),
-        findByIdForUpdate: vi.fn().mockResolvedValue(expiredCertificate)
-      };
-      deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
-      deps.certificateAlertEventEmitter = { emit: vi.fn() };
-      deps.internalCaService.signCertFromCa.mockImplementation(
-        async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {
-          await onPersisted({ id: "cert-new", notAfter: new Date(Date.now() + 86400000) }, issuanceTx);
-          throw SIGNING_STOPPED;
-        }
-      );
-
-      await issue(
+      await persistApproved(
         storedRequest({
           enrollmentType: EnrollmentType.SCEP,
           csr: await buildCsrPem("device.example.com"),
           renewedFromCertificateId: null
         }),
-        "cert-old"
+        "cert-old",
+        {
+          id: "cert-old",
+          orderId: null,
+          deletedAt: null,
+          status: CertStatus.ACTIVE,
+          notAfter: new Date(Date.now() - 86400000)
+        }
       );
 
       expect(deps.certificateDAL.updateById).toHaveBeenCalledWith(
