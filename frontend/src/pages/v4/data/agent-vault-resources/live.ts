@@ -27,6 +27,7 @@ import type {
   TAgentVaultActorRef,
   TAgentVaultBundleSkill,
   TAgentVaultGrantedMember,
+  TAgentVaultHook,
   TAgentVaultHookPage,
   TAgentVaultMcpTool,
   TAgentVaultMember,
@@ -46,6 +47,7 @@ import type {
   TAgentVaultSkippedBundleItem,
   TAgentVaultVariable,
   TCreateAgentVaultAccessBundleDTO,
+  TCreateAgentVaultHookDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSkillDTO,
@@ -61,6 +63,7 @@ import type {
   TListAgentVaultVariablesDTO,
   TSetAgentVaultPersonalValuesDTO,
   TUpdateAgentVaultAccessBundleDTO,
+  TUpdateAgentVaultHookDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSkillDTO,
@@ -191,6 +194,84 @@ const useListAgentVaultHooks = (projectId: string, params: TListAgentVaultHooksD
         params: { ...params, projectId }
       });
       return data;
+    }
+  });
+};
+
+const useGetAgentVaultHook = (projectId: string, hookId: string) => {
+  const orgId = useOrgId();
+
+  return useQuery({
+    queryKey: agentVaultKeys.hook(orgId, projectId, hookId),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{ hook: TAgentVaultHook }>(
+        `/api/v1/agent-vault/hooks/${hookId}`
+      );
+      return data.hook;
+    },
+    enabled: Boolean(hookId)
+  });
+};
+
+// Services are refetched too, and the bundles that list them, since a service's read names its hook.
+const invalidateHookChange = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  projectId: string
+) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.hooks(orgId, projectId) }),
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) }),
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) })
+  ]);
+
+const useCreateAgentVaultHook = (projectId: string) => {
+  const orgId = useOrgId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: TCreateAgentVaultHookDTO) => {
+      const { data } = await apiRequest.post<{ hook: TAgentVaultHook }>(
+        "/api/v1/agent-vault/hooks",
+        { ...params, projectId }
+      );
+      return data.hook;
+    },
+    onSuccess: () => invalidateHookChange(queryClient, orgId, projectId)
+  });
+};
+
+const useUpdateAgentVaultHook = (projectId: string) => {
+  const orgId = useOrgId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ hookId, ...params }: TUpdateAgentVaultHookDTO) => {
+      const { data } = await apiRequest.patch<{ hook: TAgentVaultHook }>(
+        `/api/v1/agent-vault/hooks/${hookId}`,
+        params
+      );
+      return data.hook;
+    },
+    onSuccess: () => invalidateHookChange(queryClient, orgId, projectId)
+  });
+};
+
+const useDeleteAgentVaultHook = (projectId: string) => {
+  const orgId = useOrgId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (hookId: string) => {
+      const { data } = await apiRequest.delete<{ hook: TAgentVaultHook }>(
+        `/api/v1/agent-vault/hooks/${hookId}`
+      );
+      return data.hook;
+    },
+    // Dropped rather than invalidated, which would refetch it only to get a 404.
+    onSuccess: (_, hookId) => {
+      queryClient.removeQueries({
+        queryKey: agentVaultKeys.hook(orgId, projectId, hookId),
+        type: "inactive"
+      });
+      return invalidateHookChange(queryClient, orgId, projectId);
     }
   });
 };
@@ -1212,6 +1293,10 @@ export const agentVaultResourcesLive: AgentVaultResourcesAdapter = {
   useRemoveAccessBundleSkill: useRemoveAgentVaultAccessBundleSkill,
 
   useHooks: useListAgentVaultHooks,
+  useHook: useGetAgentVaultHook,
+  useCreateHook: useCreateAgentVaultHook,
+  useUpdateHook: useUpdateAgentVaultHook,
+  useDeleteHook: useDeleteAgentVaultHook,
   useProxies: useListAgentVaultProxies,
   useCreateProxy: useCreateAgentVaultProxy,
   useUpdateProxy: useUpdateAgentVaultProxy,
