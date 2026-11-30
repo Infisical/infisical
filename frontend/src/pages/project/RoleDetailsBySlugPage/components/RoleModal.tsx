@@ -21,7 +21,7 @@ import {
   SheetTitle
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
-import { getProjectBaseURL } from "@app/helpers/project";
+import { getProjectAccessBaseURL } from "@app/helpers/project";
 import { useScopeVariant } from "@app/hooks";
 import { useCreateProjectRole } from "@app/hooks/api";
 import { UsePopUpState } from "@app/hooks/usePopUp";
@@ -77,7 +77,7 @@ export const RoleModal = ({ popUp, handlePopUpToggle }: Props) => {
     });
 
     navigate({
-      to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug` as const,
+      to: `${getProjectAccessBaseURL(currentProject.type)}/roles/$roleSlug` as const,
       params: {
         orgId: currentOrg?.id || "",
         roleSlug: newRole.slug,
