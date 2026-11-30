@@ -18,6 +18,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { RoleTemplates } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
+import { useFieldErrors } from "../../components/use-field-errors";
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
@@ -116,6 +117,7 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
       : ProjectMembershipRole.NoAccess;
   const [role, setRole] = useState<string>(initialRole);
   const [completed, setCompleted] = useState(false);
+  const fields = useFieldErrors<"name" | "identity">();
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty:
       !completed &&
@@ -230,13 +232,11 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
         steps={[
           {
             title: "Machine identity",
-            validate: () => {
-              if (currentMode === "create" && !name.trim())
-                return { fields: { name: "Name required" } };
-              if (currentMode === "assign" && !identityId)
-                return { fields: { identity: "Select a machine identity" } };
-              return true;
-            },
+            validate: () =>
+              fields.check({
+                name: currentMode === "create" && !name.trim() && "Name required",
+                identity: currentMode === "assign" && !identityId && "Select a machine identity"
+              }),
             content: (
               <Stack gap={16}>
                 <Stack gap={8}>
@@ -246,6 +246,7 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
                     value={currentMode}
                     onChange={(next) => {
                       setMode(next as AddIdentityMode);
+                      fields.check({});
                       if (next === "create") setIdentityId("");
                       else setName("");
                     }}
@@ -261,16 +262,19 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
                   </Muted>
                 </Stack>
                 {currentMode === "create" ? (
-                  <Field label="Name" name="name">
+                  <Field label="Name" name="name" error={fields.errors.name}>
                     <Input
                       placeholder="Machine 1"
                       autoComplete="off"
                       value={name}
-                      onChange={(event) => setName(event.target.value)}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        fields.clear("name");
+                      }}
                     />
                   </Field>
                 ) : (
-                  <Field label="Machine identity" name="identity">
+                  <Field label="Machine identity" name="identity" error={fields.errors.identity}>
                     <Combobox
                       label="Machine identity"
                       placeholder="Select machine identity..."
@@ -280,7 +284,10 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
                         label: identity.name
                       }))}
                       value={identityId}
-                      onChange={setIdentityId}
+                      onChange={(next) => {
+                        setIdentityId(next);
+                        fields.clear("identity");
+                      }}
                     />
                   </Field>
                 )}

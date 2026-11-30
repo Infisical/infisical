@@ -28,6 +28,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../../access/permissions";
 import { failed } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
+import { useFieldErrors } from "../../../components/use-field-errors";
 import { useV4Adapter } from "../../../data/adapters";
 
 const PREDEFINED_ROLES = [
@@ -174,13 +175,6 @@ const AssignmentsCard = ({
   );
 };
 
-const fieldErrors = (errors: Record<string, string | false>): MultiStepResult => {
-  const fields = Object.fromEntries(
-    Object.entries(errors).filter((entry): entry is [string, string] => Boolean(entry[1]))
-  );
-  return Object.keys(fields).length ? { fields } : true;
-};
-
 const AddDialog = ({
   title,
   submitLabel,
@@ -226,13 +220,15 @@ const AddDialog = ({
 const RolesField = ({
   options,
   value,
+  error,
   onChange
 }: {
   options: MultiSelectOption[];
   value: string[];
+  error?: string;
   onChange: (roles: string[]) => void;
 }) => (
-  <Field label="Roles" name="roles">
+  <Field label="Roles" name="roles" error={error}>
     <MultiSelect
       label="Roles"
       placeholder="Select roles..."
@@ -261,6 +257,7 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"selected" | "roles">();
   const added = new Set(value.map((user) => user.username.toLowerCase()));
   const available = orgUsers
     .filter(({ user }) => user.username && !added.has(user.username.toLowerCase()))
@@ -300,6 +297,7 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
         onAdd={() => {
           setSelected([]);
           setRoles([]);
+          fields.check({});
           setAdding(true);
         }}
         onRolesChange={(key, next) =>
@@ -313,24 +311,35 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
           submitLabel="Add users"
           dirty={selected.length > 0 || roles.length > 0}
           validate={() =>
-            fieldErrors({
-              users: !selected.length && "Select at least one user",
+            fields.check({
+              selected: !selected.length && "Select at least one user",
               roles: !roles.length && "Select at least one role"
             })
           }
           onOpenChange={setAdding}
           onSubmit={() => save([...value, ...selected.map((username) => ({ username, roles }))])}
         >
-          <Field label="Users" name="users">
+          <Field label="Users" name="users" error={fields.errors.selected}>
             <MultiSelect
               label="Users"
               placeholder="Select one or more users..."
               options={available}
               value={selected}
-              onChange={setSelected}
+              onChange={(next) => {
+                setSelected(next);
+                fields.clear("selected");
+              }}
             />
           </Field>
-          <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+          <RolesField
+            options={roleOptions}
+            value={roles}
+            error={fields.errors.roles}
+            onChange={(next) => {
+              setRoles(next);
+              fields.clear("roles");
+            }}
+          />
         </AddDialog>
       )}
     </>
@@ -353,6 +362,7 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"selected" | "roles">();
   const added = new Set(value.map((group) => group.groupSlug));
   const available = orgGroups
     .filter((group) => !added.has(group.slug))
@@ -380,6 +390,7 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
         onAdd={() => {
           setSelected([]);
           setRoles([]);
+          fields.check({});
           setAdding(true);
         }}
         onRolesChange={(key, next) =>
@@ -393,24 +404,35 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
           submitLabel="Add groups"
           dirty={selected.length > 0 || roles.length > 0}
           validate={() =>
-            fieldErrors({
-              groups: !selected.length && "Select at least one group",
+            fields.check({
+              selected: !selected.length && "Select at least one group",
               roles: !roles.length && "Select at least one role"
             })
           }
           onOpenChange={setAdding}
           onSubmit={() => save([...value, ...selected.map((groupSlug) => ({ groupSlug, roles }))])}
         >
-          <Field label="Groups" name="groups">
+          <Field label="Groups" name="groups" error={fields.errors.selected}>
             <MultiSelect
               label="Groups"
               placeholder="Select one or more groups..."
               options={available}
               value={selected}
-              onChange={setSelected}
+              onChange={(next) => {
+                setSelected(next);
+                fields.clear("selected");
+              }}
             />
           </Field>
-          <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+          <RolesField
+            options={roleOptions}
+            value={roles}
+            error={fields.errors.roles}
+            onChange={(next) => {
+              setRoles(next);
+              fields.clear("roles");
+            }}
+          />
         </AddDialog>
       )}
     </>
@@ -442,6 +464,7 @@ const AddIdentityDialog = ({
   const [identityId, setIdentityId] = useState("");
   const [query, setQuery] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"name" | "identity" | "roles">();
   const [debounced] = useDebounce(query, 300);
   const { data, isPending } = useV4Adapter("productSettings").useSearchOrgIdentities({
     orgId,
@@ -458,7 +481,7 @@ const AddIdentityDialog = ({
       submitLabel="Add machine identity"
       dirty={Boolean(name.trim() || identityId || roles.length)}
       validate={() =>
-        fieldErrors({
+        fields.check({
           name: kind === "project" && !name.trim() && "Enter a name",
           identity: kind === "org" && !picked && "Select a machine identity",
           roles: !roles.length && "Select at least one role"
@@ -493,16 +516,19 @@ const AddIdentityDialog = ({
         </ToggleGroup>
       </Field>
       {kind === "project" ? (
-        <Field label="Name" name="name">
+        <Field label="Name" name="name" error={fields.errors.name}>
           <Input
             placeholder="service-runtime"
             data-1p-ignore
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              fields.clear("name");
+            }}
           />
         </Field>
       ) : (
-        <Field label="Machine identity" name="identity">
+        <Field label="Machine identity" name="identity" error={fields.errors.identity}>
           <Combobox
             label="Machine identity"
             placeholder="Select a machine identity..."
@@ -511,11 +537,22 @@ const AddIdentityDialog = ({
             options={options}
             value={identityId}
             onSearch={setQuery}
-            onChange={setIdentityId}
+            onChange={(next) => {
+              setIdentityId(next);
+              fields.clear("identity");
+            }}
           />
         </Field>
       )}
-      <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+      <RolesField
+        options={roleOptions}
+        value={roles}
+        error={fields.errors.roles}
+        onChange={(next) => {
+          setRoles(next);
+          fields.clear("roles");
+        }}
+      />
     </AddDialog>
   );
 };

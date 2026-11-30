@@ -23,6 +23,7 @@ import { isValidEmail, normalizeEmail } from "@app/helpers/email";
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
+import { useFieldErrors } from "../../components/use-field-errors";
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { useBillingSubscription } from "../../license/product-icon";
@@ -67,6 +68,7 @@ const AddMemberFlow = ({
   const [roles, setRoles] = useState<string[]>([]);
   const [invited, setInvited] = useState<string[]>([]);
   const [completed, setCompleted] = useState(false);
+  const fields = useFieldErrors<"users" | "roles">();
 
   const canAdd = projectPermission.can(
     ProjectPermissionMemberActions.Create,
@@ -166,13 +168,11 @@ const AddMemberFlow = ({
                 `You don't have permission to add users to ${accessThis(scope.projectType)}.`) ||
               (loadFailed && "Couldn't load member options") ||
               undefined,
-            validate: () => {
-              const fields = {
-                ...(!users.length && { users: "Select at least one user" }),
-                ...(!roles.length && { roles: "Select at least one role" })
-              };
-              return Object.keys(fields).length ? { fields } : true;
-            },
+            validate: () =>
+              fields.check({
+                users: !users.length && "Select at least one user",
+                roles: !roles.length && "Select at least one role"
+              }),
             content: (
               <Stack gap={16}>
                 {!canAdd && (
@@ -198,7 +198,11 @@ const AddMemberFlow = ({
                     title={`Assign a role to give ${personName(requester) ?? requester.email ?? requester.username} access`}
                   />
                 )}
-                <Field label={`Invite users to ${accessNoun(scope.projectType)}`} name="users">
+                <Field
+                  label={`Invite users to ${accessNoun(scope.projectType)}`}
+                  name="users"
+                  error={fields.errors.users}
+                >
                   <Combobox
                     multiple
                     label={`Invite users to ${accessNoun(scope.projectType)}`}
@@ -208,7 +212,10 @@ const AddMemberFlow = ({
                     noMatchText={noMatchText}
                     options={options}
                     value={users}
-                    onChange={setUsers}
+                    onChange={(next) => {
+                      setUsers(next);
+                      fields.clear("users");
+                    }}
                     createLabel={(query) => `Invite ${query}`}
                     onCreate={
                       canInvite
@@ -220,19 +227,23 @@ const AddMemberFlow = ({
                               );
                             setInvited((current) => [...new Set([...current, email])]);
                             setUsers((current) => [...new Set([...current, email])]);
+                            fields.clear("users");
                           }
                         : undefined
                     }
                   />
                 </Field>
-                <Field label="Roles" name="roles">
+                <Field label="Roles" name="roles" error={fields.errors.roles}>
                   <MultiSelect
                     label="Roles"
                     placeholder="Select roles..."
                     searchable
                     options={roleOptions(assignable)}
                     value={roles}
-                    onChange={setRoles}
+                    onChange={(next) => {
+                      setRoles(next);
+                      fields.clear("roles");
+                    }}
                     onOpenChange={(isOpen) => {
                       if (isOpen) refetchRoles?.();
                     }}
