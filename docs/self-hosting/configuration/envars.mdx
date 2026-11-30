@@ -12,16 +12,13 @@ However, you can configure additional settings to activate more features as need
 Used to configure platform-specific security and operational settings.
 
 <ParamField query="ENCRYPTION_KEY" type="string" default="none" required>
-  Must be a random base64-encoded 256-bit key. Generate one with `openssl rand
-  -base64 32`. FIPS-enabled deployments accept only this format.
+  Must be a random 16-byte hex string. Can be generated with `openssl rand -hex
+  16`.
 
-  <Note>
-    Infisical v0.168.0 and later accept the 256-bit format. On earlier versions,
-    `ENCRYPTION_KEY` is a 32-character hex key generated with `openssl rand -hex
-    16`. If your instance uses a 32-character key, it keeps working. To move your
-    instance to a 256-bit key, [rotate the encryption
-    key](/self-hosting/guides/rotating-the-encryption-key).
-  </Note>
+  <Warning>
+    For FIPS-enabled deployments, `ENCRYPTION_KEY` must be a 256-bit
+    base64-encoded key instead. Generate it with `openssl rand -base64 32`.
+  </Warning>
 </ParamField>
 
 <ParamField query="AUTH_SECRET" type="string" default="none" required>
