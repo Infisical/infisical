@@ -1,4 +1,4 @@
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -73,7 +73,7 @@ type TAgentVaultVariableServiceFactoryDep = {
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
   >;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "prepareVariableSignIn" | "saveVariableSignIn">;
 };
@@ -126,7 +126,7 @@ export const agentVaultVariableServiceFactory = ({
   agentVaultPersonalValueDAL,
   agentVaultServiceDAL,
   agentVaultReachDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   kmsDataKeyService,
   agentVaultOauthService
 }: TAgentVaultVariableServiceFactoryDep) => {
@@ -150,7 +150,7 @@ export const agentVaultVariableServiceFactory = ({
     scope: AgentVaultVariableScope,
     action: ProjectPermissionAgentVaultVariableActions
   ): Promise<TAgentVaultVariableOwnerScope> => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     if (scope === AgentVaultVariableScope.Global) {
       permission.assert({ action, subject: ProjectPermissionSub.AgentVaultVariables });
       return { projectId, owner: null };
@@ -167,7 +167,7 @@ export const agentVaultVariableServiceFactory = ({
       return [(await resolveScope({ projectId, ctx }, scope, ProjectPermissionAgentVaultVariableActions.Read)).owner];
     }
 
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const owners: (TAgentVaultOwner | null)[] = [];
     if (
       permission.can({
@@ -197,7 +197,7 @@ export const agentVaultVariableServiceFactory = ({
     action: ProjectPermissionAgentVaultVariableActions
   ) => {
     const variable = await agentVaultVariableDAL.findByIdInProject({ id: variableId, projectId });
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
     if (!variable) throw notFound(variableId);
     if (isPersonal(variable)) {
@@ -225,7 +225,7 @@ export const agentVaultVariableServiceFactory = ({
   }): Promise<{ serviceIds: string[] | null; accessBundleIds: string[] | null }> => {
     if (!owner) return NO_LIMIT;
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     return {
@@ -244,7 +244,7 @@ export const agentVaultVariableServiceFactory = ({
     if (args.owner) return reachOfOwner(args);
     const { projectId } = args;
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx: args.ctx }
     );
     const [readable, usable, accessBundleIds] = await Promise.all([
@@ -397,7 +397,7 @@ export const agentVaultVariableServiceFactory = ({
 
   // Saving the sign-in edits the variable and the response shows it, so creating alone isn't enough to start one.
   const assertCanStartSignIn = async ({ projectId, ctx }: TAgentVaultVariableScoped) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const missing = [
       ProjectPermissionAgentVaultVariableActions.Edit,
       ProjectPermissionAgentVaultVariableActions.Read

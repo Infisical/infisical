@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionAgentVaultHookActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
@@ -32,7 +32,7 @@ import {
 
 type TAgentVaultHookServiceFactoryDep = {
   agentVaultHookDAL: TAgentVaultHookDALFactory;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultReachDAL: TAgentVaultReachDep & Pick<TAgentVaultReachDALFactory, "findServiceIdsInAnyBundle">;
@@ -54,14 +54,14 @@ export const toAgentVaultHook = (row: TAgentVaultHookRow, usedBy: THookServiceRe
 
 export const agentVaultHookServiceFactory = ({
   agentVaultHookDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   kmsDataKeyService,
   licenseService,
   agentVaultReachDAL,
   agentVaultServiceDAL
 }: TAgentVaultHookServiceFactoryDep) => {
   const $authorize = async (scoped: TAgentVaultHookScoped, action: ProjectPermissionAgentVaultHookActions) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({
       actor: scoped.ctx,
       projectId: scoped.projectId
     });
@@ -84,7 +84,7 @@ export const agentVaultHookServiceFactory = ({
     reachability?: Awaited<ReturnType<typeof getAgentVaultReachability>>
   ) => {
     const reach =
-      reachability ?? (await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped));
+      reachability ?? (await getAgentVaultReachability({ agentVaultPermissionService, agentVaultReachDAL }, scoped));
     return unionWithin(
       await visibleIdsWithin(reach.permission, {
         subjectType: ProjectPermissionSub.AgentVaultServices,
@@ -96,7 +96,7 @@ export const agentVaultHookServiceFactory = ({
   };
 
   const $authorizeRead = async (scoped: TAgentVaultHookScoped) => {
-    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped);
+    const reachability = await getAgentVaultReachability({ agentVaultPermissionService, agentVaultReachDAL }, scoped);
     reachability.permission.assert({
       action: ProjectPermissionAgentVaultHookActions.Read,
       subject: ProjectPermissionSub.AgentVaultHooks
@@ -122,7 +122,7 @@ export const agentVaultHookServiceFactory = ({
     hookId: string,
     action: ProjectPermissionAgentVaultHookActions
   ) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, scoped);
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, scoped);
     if (permission.can({ action, subject: ProjectPermissionSub.AgentVaultHooks })) return;
     if (
       permission.cannot({

@@ -13,13 +13,13 @@ import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/p
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { AgentVaultProjectRoles } from "../../models/agent-vault-project-roles";
-import { AccessBundlePermissionService } from "./service";
+import { AgentVaultPermissionService } from "./service";
 
 const BUNDLE_ID = "4c3b6f0e-8f5c-4a0b-9a51-0d2b1c7e5f21";
 const OTHER_BUNDLE_ID = "9686cd1a-659d-48ad-b53c-ec27a39b0830";
 const OTHER_ACTOR_ID = "6f1c3a9e-2d4b-4c7a-8e1f-9b3d5a7c0e24";
 
-describe("AccessBundlePermissionService.getAgentVaultPermission", () => {
+describe("AgentVaultPermissionService.getAgentVaultPermission", () => {
   const h = setupIntegration();
 
   const setup = async () => {
@@ -45,7 +45,7 @@ describe("AccessBundlePermissionService.getAgentVaultPermission", () => {
       return addProjectRole(ProjectMembershipRole.Custom, role.id);
     };
     const { projectPermissionService } = buildProjectsModule(h.db, { projectRoles: [new AgentVaultProjectRoles()] });
-    const service = new AccessBundlePermissionService(projectPermissionService);
+    const service = new AgentVaultPermissionService(projectPermissionService);
     const actor: TActorContext = {
       principal: {
         type: ActorType.USER,

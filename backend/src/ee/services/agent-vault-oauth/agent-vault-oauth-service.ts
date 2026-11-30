@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -141,7 +141,7 @@ type TAgentVaultOauthServiceFactoryDep = {
     TAgentVaultPersonalValueDALFactory,
     "findOauthForOwner" | "compareAndSwapOauth" | "addRequiredScopes"
   >;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   agentVaultReachDAL: Pick<
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
@@ -366,7 +366,7 @@ export const agentVaultOauthServiceFactory = ({
   kmsDataKeyService,
   agentVaultServiceDAL,
   agentVaultPersonalValueDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   agentVaultReachDAL,
   agentVaultVariableDAL,
   projectDAL,
@@ -440,7 +440,7 @@ export const agentVaultOauthServiceFactory = ({
     personal
   }: TCreateAuthorizationDTO) => {
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     const { permission } = reachability;
@@ -850,7 +850,7 @@ export const agentVaultOauthServiceFactory = ({
     ctx: TCompleteAuthorizationDTO["ctx"]
   ): Promise<TOauthVariableConnected> => {
     const variableId = record.variableId!;
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({
       actor: ctx,
       projectId: record.projectId
     });
@@ -1382,7 +1382,7 @@ export const agentVaultOauthServiceFactory = ({
     variableId,
     clientSecret
   }: TStartVariableAuthorizationDTO) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const canEditVariables = permission.can({
       action: ProjectPermissionAgentVaultVariableActions.Edit,
       subject: ProjectPermissionSub.AgentVaultVariables

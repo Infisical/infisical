@@ -53,7 +53,7 @@ export type TAgentVaultUsageService = {
   releaseNotice(crossing: TAgentVaultFreeUsageCrossing): Promise<void>;
 };
 
-export type TGetAccessBundlePermissionInput = {
+export type TGetAgentVaultPermissionInput = {
   actor: TActorContext;
   projectId: string;
 };
@@ -65,7 +65,7 @@ export type TAgentVaultPermission = {
 // What an actor can reach (bundles, services, skills) comes from the id conditions on its roles' rules, worked out by
 // the Agent Vault services against the project's ids (`src/ee/services/agent-vault/agent-vault-permission.ts`), since
 // that needs the project's tables and this domain reads none.
-export type TAccessBundlePermissionService = {
+export type TAgentVaultPermissionService = {
   // Refuses a project of another type and a non-member.
-  getAgentVaultPermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultPermission>;
+  getAgentVaultPermission(input: TGetAgentVaultPermissionInput): Promise<TAgentVaultPermission>;
 };

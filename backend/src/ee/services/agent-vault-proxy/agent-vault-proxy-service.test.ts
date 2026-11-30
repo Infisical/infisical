@@ -202,7 +202,7 @@ const setup = (
     userDAL: { findById: async () => undefined as never },
     identityDAL: { findById: async () => undefined as never },
     projectPermissionService: { getProjectPermission: async () => undefined as never },
-    accessBundlePermissionService: {
+    agentVaultPermissionService: {
       getAgentVaultPermission: async ({ actor: actorCtx }) => ({
         permission: Permission.fromRules({
           rules: isOwnerAdmin ? agentVaultAdminTestRules : agentVaultMemberTestRules([], actorCtx.principal.id)
@@ -657,7 +657,7 @@ describe("resolve for a session on a user's behalf", () => {
       actorContextService: {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
       },
-      accessBundlePermissionService: {
+      agentVaultPermissionService: {
         getAgentVaultPermission: async ({ actor: actorCtx }) => {
           const subject = actor(actorCtx.principal.id);
           if (subject.isMember === false) {

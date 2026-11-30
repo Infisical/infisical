@@ -1,5 +1,5 @@
 import { TAgentVaultSkillVersions } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -70,7 +70,7 @@ type TAgentVaultSkillServiceFactoryDep = {
     "findByIdInProject" | "lockByIdInProject" | "countRoleHolders"
   >;
   roleDAL: Pick<TRoleDALFactory, "find">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   agentVaultReachDAL: Pick<
     TAgentVaultReachDALFactory,
@@ -89,7 +89,7 @@ export const agentVaultSkillServiceFactory = ({
   agentVaultSkillVersionDAL,
   agentVaultSkillBundleDAL,
   agentVaultAccessBundleDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   actorContextService,
   agentVaultReachDAL,
   kmsDataKeyService,
@@ -102,7 +102,7 @@ export const agentVaultSkillServiceFactory = ({
     kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const $getPermission = async (scoped: TAgentVaultSkillScoped) =>
-    (await getAgentVaultPermission({ accessBundlePermissionService }, scoped)).permission;
+    (await getAgentVaultPermission({ agentVaultPermissionService }, scoped)).permission;
 
   const $authorize = async (scoped: TAgentVaultSkillScoped, action: ProjectPermissionAgentVaultSkillActions) => {
     const permission = await $getPermission(scoped);
@@ -118,7 +118,7 @@ export const agentVaultSkillServiceFactory = ({
   // them). A read by id uses it as is, so a skill the caller can't see is a 404 whatever their roles, never a 403 that
   // would confirm the id exists.
   const $readScope = async (scoped: TAgentVaultSkillScoped) => {
-    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped);
+    const reachability = await getAgentVaultReachability({ agentVaultPermissionService, agentVaultReachDAL }, scoped);
     const { permission } = reachability;
     const visibleSkillIds = unionWithin(
       await visibleIdsWithin(permission, {
@@ -499,7 +499,7 @@ export const agentVaultSkillServiceFactory = ({
           agentVaultDelegationDAL,
           userDAL,
           orgDAL,
-          accessBundlePermissionService,
+          agentVaultPermissionService,
           actorContextService,
           agentVaultReachDAL
         },

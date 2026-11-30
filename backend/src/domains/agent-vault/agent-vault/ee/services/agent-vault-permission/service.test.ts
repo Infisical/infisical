@@ -19,7 +19,7 @@ import {
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { AgentVaultProjectRoles } from "../../models/agent-vault-project-roles";
-import { AccessBundlePermissionService } from "./service";
+import { AgentVaultPermissionService } from "./service";
 
 const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
@@ -81,7 +81,7 @@ const setup = () => {
   const seed = new InMemoryGrantSeeder(grantStore);
   const actorGrantsService = new FakeActorGrantsService(grantStore);
   const projectPermissionService = projectPermissionsOver(actorGrantsService);
-  const service = new AccessBundlePermissionService(projectPermissionService);
+  const service = new AgentVaultPermissionService(projectPermissionService);
   const userId = randomUUID();
   const actor = userActor(userId);
   const addProjectRole = (role: string) =>
@@ -100,7 +100,7 @@ const useBundle = {
   subject: ProjectPermissionSub.AgentVaultAccessBundles
 };
 
-describe("AccessBundlePermissionService.getAgentVaultPermission", () => {
+describe("AgentVaultPermissionService.getAgentVaultPermission", () => {
   test("should check the project as an Agent Vault project", async () => {
     // Setup
     const { service, actor, addProjectRole, projectPermissionService } = setup();

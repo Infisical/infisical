@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -133,7 +133,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   agentVaultReachDAL: TAgentVaultReachDALFactory;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  accessBundlePermissionService: TAccessBundlePermissionService;
+  agentVaultPermissionService: TAgentVaultPermissionService;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -166,7 +166,7 @@ export const agentVaultSessionServiceFactory = ({
   agentVaultReachDAL,
   userDAL,
   orgDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   actorContextService,
   kmsDataKeyService,
   licenseService
@@ -372,7 +372,7 @@ export const agentVaultSessionServiceFactory = ({
     const accessBundles = accessBundle ? [accessBundle] : [];
     const ttl = resolveSessionTtl(requestedTtl, Boolean(onBehalfOf));
 
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     permission.assert({
       action: ProjectPermissionAgentVaultSessionActions.Create,
       subject: ProjectPermissionSub.AgentVaultSessions
@@ -528,7 +528,7 @@ export const agentVaultSessionServiceFactory = ({
       // admin has delegated it and given it a role that can use what it asks for.
       const delegation = await findCallerDelegation({ agentVaultDelegationDAL }, { projectId, ctx });
       const identityReachability = await getAgentVaultReachability(
-        { accessBundlePermissionService, agentVaultReachDAL },
+        { agentVaultPermissionService, agentVaultReachDAL },
         { projectId, ctx }
       );
       const notUsableByIdentity = firstUnreachable(identityReachability);
@@ -573,7 +573,7 @@ export const agentVaultSessionServiceFactory = ({
           agentVaultDelegationDAL,
           userDAL,
           orgDAL,
-          accessBundlePermissionService,
+          agentVaultPermissionService,
           actorContextService,
           agentVaultReachDAL
         },
@@ -581,7 +581,7 @@ export const agentVaultSessionServiceFactory = ({
       );
       // getProjectPermission leaves the last actor it ran for in the request context, where the audit log reads the
       // caller's permission metadata. Running the caller's check again, memoized so it costs no query, puts it back.
-      await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+      await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
       const userReach = onBehalfOfUser.reach;
       const notUsableByUser = firstUnreachable(userReach);
@@ -624,7 +624,7 @@ export const agentVaultSessionServiceFactory = ({
       }
     } else {
       const ownerReachability = await getAgentVaultReachability(
-        { accessBundlePermissionService, agentVaultReachDAL },
+        { agentVaultPermissionService, agentVaultReachDAL },
         { projectId, ctx }
       );
       ownerReach = ownerReachability;
@@ -987,7 +987,7 @@ export const agentVaultSessionServiceFactory = ({
     offset
   }: TListSessionsDTO) => {
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     const { permission } = reachability;
@@ -1037,7 +1037,7 @@ export const agentVaultSessionServiceFactory = ({
 
   const getSessionById = async ({ projectId, ctx, sessionId }: TGetSessionByIdDTO) => {
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     const { permission } = reachability;
@@ -1052,7 +1052,7 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   const revokeSession = async ({ projectId, ctx, sessionId }: TRevokeSessionDTO) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
     const session = await findSessionFor(permission, ProjectPermissionAgentVaultSessionActions.Revoke, {
       projectId,
       sessionId
@@ -1105,7 +1105,7 @@ export const agentVaultSessionServiceFactory = ({
 
   const updateSession = async ({ projectId, ctx, sessionId, label, metadata }: TUpdateSessionDTO) => {
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     const { permission } = reachability;

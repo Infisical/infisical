@@ -490,7 +490,7 @@ builds its own permission; read `src/domains/platform/access-control/AGENTS.md` 
   `projectResourcePermissionService`; project actions and subjects in
   `domains/platform/projects/ce/models/permissions/project-permission-set.ts`.
 - Products: `secretsPermissionService.getSecretsPermission` (every Secret Manager check),
-  `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`,
+  `pamPermissionService`, `agentVaultPermissionService`, `applicationPermissionService`,
   `signerPermissionService`, `kmsPermissionService`. A product whose roles mean something else passes Projects a
   `TProjectRoles` (PAM, Agent Vault, KMS); resource roles are a product's `TResourceRoles`.
 - Services take `actor: TActorContext` (`req.actor` in a router) and check with

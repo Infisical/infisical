@@ -1,7 +1,7 @@
 import { MongoAbility, subject as caslSubject } from "@casl/ability";
 import { Knex } from "knex";
 
-import type { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -61,7 +61,7 @@ export type TAgentVaultReachDep = Pick<
   "findAccessBundleIds" | "findServiceIds" | "findSkillIds"
 >;
 
-type TPermissionDep = Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+type TPermissionDep = Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
 
 export const REACHES_NOTHING: TAgentVaultReach = { accessBundleIds: [], serviceIds: [], skillIds: [] };
 
@@ -439,21 +439,21 @@ export const visibleIdsWithin = async (
 };
 
 export const getAgentVaultPermission = (
-  { accessBundlePermissionService }: { accessBundlePermissionService: TPermissionDep },
+  { agentVaultPermissionService }: { agentVaultPermissionService: TPermissionDep },
   { projectId, ctx }: { projectId: string; ctx: TActorContext }
-): Promise<TAgentVaultPermission> => accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+): Promise<TAgentVaultPermission> => agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
 // A service-layer filter rather than a CASL condition on each query: SQL can't evaluate a role's rules, so the ids a
 // role covers are worked out here and the queries filter on them.
 export const getAgentVaultReachability = async (
   {
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     agentVaultReachDAL
-  }: { accessBundlePermissionService: TPermissionDep; agentVaultReachDAL: TAgentVaultReachDep },
+  }: { agentVaultPermissionService: TPermissionDep; agentVaultReachDAL: TAgentVaultReachDep },
   { projectId, ctx }: { projectId: string; ctx: TActorContext },
   tx?: Knex
 ): Promise<TAgentVaultReachability> => {
-  const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+  const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
   // Only a user or machine identity can hold a session.
   const { type } = ctx.principal;
   if (type !== ActorType.USER && type !== ActorType.IDENTITY) {

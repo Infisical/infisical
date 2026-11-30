@@ -2,7 +2,7 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
 import { TAgentVaultServices } from "@app/db/schemas";
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
@@ -207,7 +207,7 @@ const buildService = ({
     agentVaultVariableDAL,
     agentVaultOauthService,
     agentVaultPersonalValueDAL,
-    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+    agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
       rules: (rules ??
@@ -1130,7 +1130,7 @@ describe("createAccessBundle, a write that loses a race", () => {
         findOne: vi.fn().mockResolvedValue(undefined),
         transaction: vi.fn().mockRejectedValue(error)
       },
-      accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+      agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
         actorId: ctx.principal.id,
         projectId: PROJECT_ID,
         rules: [{ action: "manage", subject: "all" }] as unknown as TProjectRule[]
@@ -1390,12 +1390,12 @@ const buildBundleService = ({
   };
   // The caller's org decides which privilege system bounds the change, as the request's actor context carries it.
   const callerCtx = { ...ctx, org: { ...ctx.org, shouldUseNewPrivilegeSystem } } as TActorContext;
-  const fakePermissions = new FakeAccessBundlePermissionService().allow({
+  const fakePermissions = new FakeAgentVaultPermissionService().allow({
     actorId: ctx.principal.id,
     projectId: PROJECT_ID,
     rules: rules as unknown as TProjectRule[]
   });
-  const accessBundlePermissionService = {
+  const agentVaultPermissionService = {
     getAgentVaultPermission: vi.fn(async (input: Parameters<typeof fakePermissions.getAgentVaultPermission>[0]) => {
       const result = await fakePermissions.getAgentVaultPermission(input);
       vi.spyOn(result.permission, "hasRole").mockReturnValue(isAdmin);
@@ -1432,7 +1432,7 @@ const buildBundleService = ({
     },
     membershipRoleDAL,
     roleDAL,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     projectPermissionService,
     userDAL: { find: vi.fn().mockResolvedValue([{ id: TARGET_USER_ID, username: "dana", email: "dana@example.com" }]) },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },

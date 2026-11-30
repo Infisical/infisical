@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Plan } from "@app/domains/platform/license/ce/module";
@@ -89,7 +89,7 @@ const buildService = ({
     agentVaultHookDAL,
     licenseService,
     kmsDataKeyService,
-    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+    agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
       rules: rules as unknown as TProjectRule[]

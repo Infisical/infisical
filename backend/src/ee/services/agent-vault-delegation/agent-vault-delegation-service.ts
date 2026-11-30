@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectType, TMemberships } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Grant, Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
@@ -78,7 +78,7 @@ type TAgentVaultDelegationServiceFactoryDep = {
   roleDAL: Pick<TRoleDALFactory, "find">;
   agentVaultReachDAL: Pick<TAgentVaultReachDALFactory, "findAccessBundleIds" | "findServiceIds" | "findSkillIds">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectRoles">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
@@ -146,7 +146,7 @@ export const agentVaultDelegationServiceFactory = ({
   roleDAL,
   agentVaultReachDAL,
   userGroupMembershipDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   projectPermissionService,
   actorContextService,
   identityDAL,
@@ -159,7 +159,7 @@ export const agentVaultDelegationServiceFactory = ({
     { projectId, ctx, machineIdentityId }: { projectId: string; ctx: TActorContext; machineIdentityId?: string },
     action: ProjectPermissionIdentityActions
   ) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
     permission.assert(
       machineIdentityId
         ? { action, subject: ProjectPermissionSub.Identity, fields: { identityId: machineIdentityId.toLowerCase() } }
@@ -278,7 +278,7 @@ export const agentVaultDelegationServiceFactory = ({
         { actor, orgId: requester.org.id, requester }
       );
       const { accessBundleIds } = await getAgentVaultReachability(
-        { accessBundlePermissionService, agentVaultReachDAL },
+        { agentVaultPermissionService, agentVaultReachDAL },
         { projectId, ctx: actorCtx }
       );
       return accessBundleIds;
@@ -347,7 +347,7 @@ export const agentVaultDelegationServiceFactory = ({
     permission?: Awaited<ReturnType<typeof getAgentVaultPermission>>["permission"];
   }) => {
     const callerPermission =
-      permission ?? (await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx })).permission;
+      permission ?? (await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx })).permission;
     const identityReach = await reachOf({
       projectId,
       requester: ctx,
@@ -386,7 +386,7 @@ export const agentVaultDelegationServiceFactory = ({
 
     // Each reach ran getProjectPermission for someone else, and the audit log reads the caller's permission metadata
     // from the request context. Running the caller's check again, memoized so it costs no query, puts it back.
-    await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
 
     const users = delegation.users.map((user, index) => ({
       ...user,
@@ -421,7 +421,7 @@ export const agentVaultDelegationServiceFactory = ({
     ctx: TActorContext;
     delegation: ReturnType<typeof toDelegation>;
   }) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
     return withReadableSubjects(permission, ctx, delegation);
   };
 
@@ -446,7 +446,7 @@ export const agentVaultDelegationServiceFactory = ({
 
   // An identity may read its own, so an orchestrator can check what it was allowed before it acts.
   const getDelegation = async ({ projectId, ctx, machineIdentityId }: TGetDelegationDTO) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
     const isSelf = ctx.principal.type === ActorType.IDENTITY && ctx.principal.id === machineIdentityId;
     if (!isSelf) {
       permission.assert({

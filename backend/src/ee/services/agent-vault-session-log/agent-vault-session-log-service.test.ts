@@ -181,7 +181,7 @@ const build = (overrides: TOverrides = {}) => {
     } as never,
     appConnectionDAL: { findById: vi.fn(async () => ({ name: "prod-logs" })) } as never,
     appConnectionService: { validateAppConnectionUsageById: validateConnection } as never,
-    accessBundlePermissionService: {
+    agentVaultPermissionService: {
       getAgentVaultPermission: vi.fn(async () => ({
         permission: Permission.fromRules({
           rules: (overrides.isAdmin ?? true) ? agentVaultAdminTestRules : agentVaultMemberTestRules([], "user-1")

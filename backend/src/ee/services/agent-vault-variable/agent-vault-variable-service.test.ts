@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionAgentVaultVariableActions,
@@ -151,7 +151,7 @@ const buildService = ({
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
-    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+    agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
       rules: rules as unknown as TProjectRule[]

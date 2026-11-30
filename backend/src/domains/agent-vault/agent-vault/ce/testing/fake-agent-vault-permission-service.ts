@@ -4,13 +4,13 @@ import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access
 import { Project, ProjectPermission, TProjectRule } from "@app/domains/platform/projects/ce/module";
 
 import {
-  TAccessBundlePermissionService,
+  TAgentVaultPermissionService,
   TAgentVaultPermission,
-  TGetAccessBundlePermissionInput
+  TGetAgentVaultPermissionInput
 } from "../services/dependencies";
 
 // An actor with nothing set is refused as a non-member.
-export class FakeAccessBundlePermissionService implements TAccessBundlePermissionService {
+export class FakeAgentVaultPermissionService implements TAgentVaultPermissionService {
   private readonly access = new Map<string, TProjectRule[]>();
 
   allow({ actorId, projectId, rules }: { actorId: string; projectId: string; rules: TProjectRule[] }): this {
@@ -18,7 +18,7 @@ export class FakeAccessBundlePermissionService implements TAccessBundlePermissio
     return this;
   }
 
-  async getAgentVaultPermission({ actor, projectId }: TGetAccessBundlePermissionInput): Promise<TAgentVaultPermission> {
+  async getAgentVaultPermission({ actor, projectId }: TGetAgentVaultPermissionInput): Promise<TAgentVaultPermission> {
     const rules = this.access.get(`${actor.principal.id}:${projectId}`);
     if (!rules) {
       throw new PermissionDeniedError({

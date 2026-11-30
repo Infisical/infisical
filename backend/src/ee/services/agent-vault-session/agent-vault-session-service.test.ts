@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Plan } from "@app/domains/platform/license/ce/module";
@@ -44,7 +44,7 @@ const ctx = {
 
 // The caller's permission from these rules, with {{identity.id}} filled in as the caller's id.
 const permissionServiceFor = (rules: { action: string | string[]; subject: string; conditions?: unknown }[]) =>
-  new FakeAccessBundlePermissionService().allow({
+  new FakeAgentVaultPermissionService().allow({
     actorId: ctx.principal.id,
     projectId: PROJECT_ID,
     rules: rules as unknown as TProjectRule[]
@@ -107,7 +107,7 @@ const buildService = ({
     agentVaultServiceDAL: { findByAccessBundleId: vi.fn().mockResolvedValue([]) },
     agentVaultReachDAL: agentVaultTestReachDAL(),
     agentVaultVariableDAL: { findKeys, findOauthForResolve },
-    accessBundlePermissionService: permissionServiceFor(rules),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService,
     licenseService: {
       getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), agentVaultHooks: hooksOnPlan }))
@@ -347,7 +347,7 @@ const buildMintWithServices = ({
     agentVaultReachDAL: agentVaultTestReachDAL({
       accessBundleIds: [...new Set([...grantedBundleIds, ...Object.values(bundlesOf).flat()])]
     }),
-    accessBundlePermissionService: permissionServiceFor(rules),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
   return { service, insertListedServices, findServiceOverrides };
@@ -581,7 +581,7 @@ describe("updateSession", () => {
       },
       agentVaultSessionInlineSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
       agentVaultSessionSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
-      accessBundlePermissionService: permissionServiceFor(rules)
+      agentVaultPermissionService: permissionServiceFor(rules)
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
     return { service, agentVaultSessionDAL, resourceMetadataDAL, tx, findNamesByIds };
   };
@@ -860,7 +860,7 @@ const buildSkillService = ({
     agentVaultReachDAL: agentVaultTestReachDAL({
       accessBundleIds: [...new Set([...grantedBundleIds, ...Object.values(bundlesOf).flat()])]
     }),
-    accessBundlePermissionService: permissionServiceFor(rules),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService: {
       wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")),
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({

@@ -535,7 +535,7 @@ const setup = ({
       addOauthRequiredScopes: async () => undefined
     },
     projectDAL: { findById: async () => ({ name: "Acme Support" }) as never },
-    accessBundlePermissionService: {
+    agentVaultPermissionService: {
       getAgentVaultPermission: async () => {
         if (!permissions.isProjectMember) {
           throw new PermissionDeniedError({

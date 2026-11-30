@@ -1,8 +1,5 @@
 import { OrgMembershipStatus, ProjectType, TAgentVaultProxies, TAgentVaultSessions } from "@app/db/schemas";
-import {
-  TAccessBundlePermissionService,
-  TAgentVaultAccessService
-} from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService, TAgentVaultAccessService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -165,7 +162,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
@@ -229,7 +226,7 @@ export const agentVaultProxyServiceFactory = ({
   userDAL,
   identityDAL,
   projectPermissionService,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   actorContextService,
   kmsDataKeyService,
   licenseService,
@@ -892,7 +889,7 @@ export const agentVaultProxyServiceFactory = ({
         { actorContextService, userDAL, identityDAL },
         { actor: { type: ActorType.USER, id: userId }, orgId }
       );
-      ({ permission: userPermission } = await accessBundlePermissionService.getAgentVaultPermission({
+      ({ permission: userPermission } = await agentVaultPermissionService.getAgentVaultPermission({
         actor: userCtx,
         projectId
       }));
@@ -971,7 +968,7 @@ export const agentVaultProxyServiceFactory = ({
     let canUseInlineSkills: boolean;
     try {
       const actorCtx = await agentVaultActorContext({ actorContextService, userDAL, identityDAL }, { actor, orgId });
-      const { permission } = await accessBundlePermissionService.getAgentVaultPermission({
+      const { permission } = await agentVaultPermissionService.getAgentVaultPermission({
         actor: actorCtx,
         projectId: session.projectId
       });

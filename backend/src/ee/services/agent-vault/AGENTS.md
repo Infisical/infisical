@@ -223,7 +223,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   item on its own at mint is refused (`deniesUseOnItsOwn`), for both sides of an on-behalf-of session. A session
   that lists such an item on its own stops getting it at resolve once a role denies it (`isServiceDeniedOnItsOwn`,
   `isSkillDeniedOnItsOwn` on the reach); items its bundle holds stay. `getAgentVaultReachability` (`agent-vault-permission.ts`) turns the permission
-  (`accessBundlePermissionService.getAgentVaultPermission`, in the Agent Vault domain) into a `TAgentVaultReach`: a list
+  (`agentVaultPermissionService.getAgentVaultPermission`, in the Agent Vault domain) into a `TAgentVaultReach`: a list
   of ids per kind, null when the rules cover every one, ones created later included. Mint, resolve, the skills fetch,
   member-facing reads and delegations all go through it, so they can't disagree. To check an actor other than the
   request's (a session's owner, an on-behalf-of user, a member a delegation covers), build its context with

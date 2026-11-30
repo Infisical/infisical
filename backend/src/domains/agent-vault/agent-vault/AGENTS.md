@@ -9,7 +9,7 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
   `projectRoles`): the built-in `admin` gets the written-out admin set (never the generic project admin: no CMEKs,
   service tokens or secret syncs); a custom role is exactly its own rules; any other slug grants nothing, a `member`
   row the role migration hasn't converted included. A new action goes into the admin set and nowhere else built in.
-- **Every Agent Vault check** loads the permission through `accessBundlePermissionService.getAgentVaultPermission`,
+- **Every Agent Vault check** loads the permission through `agentVaultPermissionService.getAgentVaultPermission`,
   which refuses a project of another type and a non-member. What an actor can reach (bundles, services, skills) comes
   from the id conditions on its roles' rules and is worked out by the Agent Vault services
   (`src/ee/services/agent-vault/agent-vault-permission.ts`), because that needs the project's ids and this domain reads

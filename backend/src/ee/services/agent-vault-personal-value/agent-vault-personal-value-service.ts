@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TAgentVaultPersonalValueReferencesInsert } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -62,7 +62,7 @@ type TAgentVaultPersonalValueServiceFactoryDep = {
     TAgentVaultOauthServiceFactory,
     "claimAuthorization" | "buildCredentialFromAuthorization"
   >;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   agentVaultReachDAL: Pick<
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
@@ -103,7 +103,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   agentVaultVariableDAL,
   agentVaultServiceDAL,
   agentVaultOauthService,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   agentVaultReachDAL,
   kmsDataKeyService
 }: TAgentVaultPersonalValueServiceFactoryDep) => {
@@ -113,7 +113,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   // Personal values are the caller's own, so what decides is whether they can use the service, not any permission.
   const resolveCaller = async ({ projectId, ctx }: TAgentVaultProjectScoped) => {
     const reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
     return { ...reachability, owner: ownerOf(ctx) };

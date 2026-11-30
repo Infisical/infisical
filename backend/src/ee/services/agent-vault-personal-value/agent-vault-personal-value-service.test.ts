@@ -121,7 +121,7 @@ const setup = ({
         encryptedCredential: Buffer.from("sealed-tokens")
       }))
     } as never,
-    accessBundlePermissionService: {} as never,
+    agentVaultPermissionService: {} as never,
     agentVaultReachDAL: {} as never,
     kmsDataKeyService: {
       createCipherPairWithDataKey: async () => ({ encryptor: () => ({ cipherTextBlob: Buffer.from("sealed") }) })
@@ -320,7 +320,7 @@ describe("findStatusesForOwner", () => {
       agentVaultVariableDAL: {} as never,
       agentVaultServiceDAL: {} as never,
       agentVaultOauthService: {} as never,
-      accessBundlePermissionService: {} as never,
+      agentVaultPermissionService: {} as never,
       agentVaultReachDAL: {} as never,
       kmsDataKeyService: {} as never
     }).findStatusesForOwner({

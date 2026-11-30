@@ -1,4 +1,4 @@
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -94,7 +94,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "streamAdd" | "streamRange">;
@@ -131,7 +131,7 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultProxyDAL,
   appConnectionDAL,
   appConnectionService,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   kmsDataKeyService,
   licenseService,
   keyStore,
@@ -141,7 +141,7 @@ export const agentVaultSessionLogServiceFactory = ({
     { projectId, ctx }: TAgentVaultSessionLogScoped,
     action: ProjectPermissionActions.Read | ProjectPermissionActions.Edit
   ) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     permission.assert({ action, subject: ProjectPermissionSub.Settings });
   };
 
@@ -302,7 +302,7 @@ export const agentVaultSessionLogServiceFactory = ({
   };
 
   const $loadSessionLogs = async ({ projectId, ctx, sessionId }: TAgentVaultSessionScoped) => {
-    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
 
     // Without session read the logs read like a missing session's, so a 403 never confirms that an id exists.
     const session = await agentVaultSessionDAL.findOne({ id: sessionId, projectId });

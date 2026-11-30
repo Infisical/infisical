@@ -1,5 +1,5 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -26,7 +26,7 @@ export type TOnBehalfOfDeps = {
   agentVaultDelegationDAL: Pick<TAgentVaultDelegationDALFactory, "findForIdentity" | "coversUser">;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   agentVaultReachDAL: TAgentVaultReachDep;
 };
@@ -59,7 +59,7 @@ export const resolveOnBehalfOfUser = async (
     agentVaultDelegationDAL,
     userDAL,
     orgDAL,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     actorContextService,
     agentVaultReachDAL
   }: TOnBehalfOfDeps,
@@ -105,7 +105,7 @@ export const resolveOnBehalfOfUser = async (
       orgId: ctx.org.id
     });
     reachability = await getAgentVaultReachability(
-      { accessBundlePermissionService, agentVaultReachDAL },
+      { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx: userCtx }
     );
   } catch (error) {

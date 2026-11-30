@@ -4,13 +4,13 @@ import { TOrganizationsService } from "@app/domains/platform/organizations/ce/mo
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
 import {
-  TAccessBundlePermissionService,
+  TAgentVaultPermissionService,
   TAgentVaultAccessService,
   TAgentVaultUsageService
 } from "../ce/services/dependencies";
 import { FreeUsageCache } from "./data-access/free-usage-cache";
-import { AccessBundlePermissionService } from "./services/access-bundle-permission/service";
 import { AgentVaultAccessService } from "./services/access/service";
+import { AgentVaultPermissionService } from "./services/agent-vault-permission/service";
 import { AgentVaultUsageService } from "./services/usage/service";
 
 export * from "./models/access-bundle-roles";
@@ -30,7 +30,7 @@ export class AgentVaultEeModule {
 
   readonly agentVaultUsageService: TAgentVaultUsageService;
 
-  readonly accessBundlePermissionService: TAccessBundlePermissionService;
+  readonly agentVaultPermissionService: TAgentVaultPermissionService;
 
   constructor({
     keyStore,
@@ -47,6 +47,6 @@ export class AgentVaultEeModule {
       organizationsService,
       freeUsageCache
     );
-    this.accessBundlePermissionService = new AccessBundlePermissionService(projectPermissionService);
+    this.agentVaultPermissionService = new AgentVaultPermissionService(projectPermissionService);
   }
 }
