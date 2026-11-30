@@ -1,3 +1,4 @@
+import { TAutoApprovalConfigResponse } from "../approvalPolicies/types";
 import { DelegatedApprovalPolicyType } from "../delegatedApprovals/enums";
 import {
   TDelegatedApprovalPolicyInput,
@@ -26,6 +27,7 @@ export type TAccessApprovalPolicy = {
   allowedSelfApprovals: boolean;
   bypassForMachineIdentities?: boolean;
   enforceOnSecretImports?: boolean;
+  autoApproval?: TAutoApprovalConfigResponse;
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
   delegatedApproval?: TDelegatedApprovalPolicyInput | null;

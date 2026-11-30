@@ -26,8 +26,6 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
   ApproverType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
@@ -60,6 +58,7 @@ import {
   UNUSED_CONSTRAINT
 } from "./autoApprovalDraft";
 import { ConnectionIcon, DisabledReason, SectionLabel } from "./AutoApprovalLabels";
+import { TAutoApprovalSource } from "./autoApprovalSource";
 import { AutoApprovalValuePicker } from "./AutoApprovalValuePicker";
 
 type TSubjectChoice = {
@@ -76,9 +75,7 @@ type Props = {
   catalog: TAutoApprovalCatalogConnection[];
   ai: TAutoApprovalCatalog["ai"];
   requesterOptions: TRequesterCheckOptions;
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   showErrors: boolean;
   onChange: (rule: TDraftRule) => void;
   onRemove: () => void;
@@ -155,9 +152,7 @@ const ConditionRow = ({
   catalog,
   ai,
   requesterOptions,
-  policyType,
-  scope,
-  scopeId,
+  source,
   showErrors,
   onChange,
   onRemove
@@ -169,9 +164,7 @@ const ConditionRow = ({
   catalog: TAutoApprovalCatalogConnection[];
   ai: TAutoApprovalCatalog["ai"];
   requesterOptions: TRequesterCheckOptions;
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   showErrors: boolean;
   onChange: (condition: TDraftCondition) => void;
   onRemove: () => void;
@@ -215,6 +208,7 @@ const ConditionRow = ({
         </span>
       </>,
       <AutoApprovalAiCondition
+        source={source}
         condition={condition}
         ai={ai}
         isError={Boolean(error)}
@@ -310,9 +304,7 @@ const ConditionRow = ({
     constraint && constraint.value !== AutoApprovalConstraintValue.None && (
       <div className="pb-1">
         <AutoApprovalValuePicker
-          policyType={policyType}
-          scope={scope}
-          scopeId={scopeId}
+          source={source}
           connectionId={condition.connectionId}
           subject={condition.subject}
           constraint={constraint}
@@ -332,9 +324,7 @@ export const AutoApprovalRuleCard = ({
   catalog,
   ai,
   requesterOptions,
-  policyType,
-  scope,
-  scopeId,
+  source,
   showErrors,
   onChange,
   onRemove,
@@ -474,9 +464,7 @@ export const AutoApprovalRuleCard = ({
                   catalog={catalog}
                   ai={ai}
                   requesterOptions={requesterOptions}
-                  policyType={policyType}
-                  scope={scope}
-                  scopeId={scopeId}
+                  source={source}
                   showErrors={showErrors}
                   onChange={updateCondition}
                   onRemove={() =>

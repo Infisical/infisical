@@ -1,11 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { TReactQueryOptions } from "@app/types/reactQuery";
 
+import { TAutoApprovalCatalog, TAutoApprovalOption } from "../approvalPolicies/types";
 import {
   TGetSecretApprovalPoliciesDTO,
   TGetSecretApprovalPolicyOfBoardDTO,
+  TListSecretApprovalAutoApprovalOptionsDTO,
   TListSecretApprovalPolicyImportsDTO,
   TSecretApprovalPolicy,
   TSecretApprovalPolicyImport
@@ -17,6 +19,49 @@ export const secretApprovalKeys = {
     { projectId, environment, secretPath },
     "Secret-approval-policy"
   ]
+};
+
+export const secretApprovalAutoApprovalQuery = {
+  allKey: () => ["secret-approval-auto-approval"] as const,
+  catalogKey: (projectId: string) =>
+    [...secretApprovalAutoApprovalQuery.allKey(), "catalog", projectId] as const,
+  optionsKey: (params: TListSecretApprovalAutoApprovalOptionsDTO) =>
+    [...secretApprovalAutoApprovalQuery.allKey(), "options", params] as const,
+  catalog: (projectId: string) =>
+    queryOptions({
+      queryKey: secretApprovalAutoApprovalQuery.catalogKey(projectId),
+      queryFn: async () => {
+        const { data } = await apiRequest.get<TAutoApprovalCatalog>(
+          "/api/v2/secret-approvals/auto-approval/catalog",
+          { params: { projectId } }
+        );
+        return data;
+      }
+    }),
+  options: (params: TListSecretApprovalAutoApprovalOptionsDTO) =>
+    queryOptions({
+      queryKey: secretApprovalAutoApprovalQuery.optionsKey(params),
+      queryFn: async () => {
+        const { data } = await apiRequest.get<{ options: TAutoApprovalOption[] }>(
+          "/api/v2/secret-approvals/auto-approval/options",
+          {
+            params: {
+              projectId: params.projectId,
+              connectionId: params.connectionId,
+              subject: params.subject,
+              constraint: params.constraint,
+              search: params.search || undefined,
+              siblings:
+                params.siblings && Object.keys(params.siblings).length
+                  ? JSON.stringify(params.siblings)
+                  : undefined,
+              selected: params.selected?.length ? JSON.stringify(params.selected) : undefined
+            }
+          }
+        );
+        return data.options;
+      }
+    })
 };
 
 const fetchApprovalPolicies = async (projectId: string) => {

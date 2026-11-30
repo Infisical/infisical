@@ -75,6 +75,7 @@ import {
   TAccessApprovalPolicy,
   TApprovalPolicyApproverInput
 } from "@app/hooks/api/accessApproval/types";
+import { ApproverType as AutoApprovalApproverType } from "@app/hooks/api/approvalPolicies";
 import { TDelegatedApprovalPolicyInput } from "@app/hooks/api/delegatedApprovals";
 import { TGroupMembership } from "@app/hooks/api/groups/types";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
@@ -86,6 +87,20 @@ import {
 } from "@app/hooks/api/secretApproval/types";
 import { ApiErrorTypes } from "@app/hooks/api/types";
 import { TWorkspaceUser } from "@app/hooks/api/users/types";
+import { AutoApprovalBuilder } from "@app/pages/pam/components/auto-approval/AutoApprovalBuilder";
+import {
+  isRuleComplete,
+  serializeAutoApprovalDraft,
+  TAutoApprovalDraft,
+  toAutoApprovalConfig,
+  toAutoApprovalDraft,
+  toRequesterCheckValue,
+  TRequesterCheckOptions
+} from "@app/pages/pam/components/auto-approval/autoApprovalDraft";
+import {
+  TAutoApprovalSource,
+  useAutoApprovalCatalog
+} from "@app/pages/pam/components/auto-approval/autoApprovalSource";
 
 import {
   approvalPolicyFormSchema,
@@ -143,6 +158,9 @@ const getEmptyApprovalStep = () => ({ approvals: 1, user: [], group: [] });
 
 const withFallbackApprovalStep = <T,>(steps: T[]) =>
   steps.length ? steps : [getEmptyApprovalStep()];
+
+const hasAutoApproval = (draft: TAutoApprovalDraft) =>
+  draft.inputs.length > 0 || draft.rules.length > 0;
 
 const toDelegatedApprovalInput = (
   delegatedApproval: TApprovalPolicyFormSchema["delegatedApproval"]
@@ -257,7 +275,31 @@ const Form = ({
       : undefined
   });
 
-  useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
+  const savedAutoApprovalDraft = useMemo(
+    () => toAutoApprovalDraft(editValues?.autoApproval),
+    [editValues]
+  );
+  const isAutoApprovalSaved = hasAutoApproval(savedAutoApprovalDraft);
+  const [autoApprovalDraft, setAutoApprovalDraft] = useState(savedAutoApprovalDraft);
+  const [isAutoApprovalOn, setIsAutoApprovalOn] = useState(isAutoApprovalSaved);
+  const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
+
+  useEffect(() => {
+    setAutoApprovalDraft(savedAutoApprovalDraft);
+    setIsAutoApprovalOn(hasAutoApproval(savedAutoApprovalDraft));
+    setShowAutoApprovalErrors(false);
+  }, [savedAutoApprovalDraft]);
+
+  const isAutoApprovalDirty =
+    isAutoApprovalOn !== isAutoApprovalSaved ||
+    (isAutoApprovalOn &&
+      serializeAutoApprovalDraft(autoApprovalDraft) !==
+        serializeAutoApprovalDraft(savedAutoApprovalDraft));
+
+  useEffect(
+    () => onDirtyChange(isDirty || isAutoApprovalDirty),
+    [isDirty, isAutoApprovalDirty, onDirtyChange]
+  );
   useEffect(() => onSubmittingChange(isSubmitting), [isSubmitting, onSubmittingChange]);
 
   const sequenceApproversFieldArray = useFieldArray({
@@ -269,6 +311,26 @@ const Form = ({
 
   const availableEnvironments = currentProject?.environments || [];
   const isAccessPolicyType = watch("policyType") === PolicyType.AccessPolicy;
+
+  const autoApprovalSource = useMemo<TAutoApprovalSource>(
+    () => ({ kind: "secret-change", projectId }),
+    [projectId]
+  );
+  const { data: autoApprovalCatalog } = useAutoApprovalCatalog(
+    autoApprovalSource,
+    !isAccessPolicyType && isAutoApprovalOn
+  );
+
+  // An update that leaves autoApproval out keeps the stored rules, and empty lists clear them
+  const getAutoApprovalInput = () => {
+    if (!isEditMode) {
+      return isAutoApprovalOn && hasAutoApproval(autoApprovalDraft)
+        ? toAutoApprovalConfig(autoApprovalDraft)
+        : undefined;
+    }
+    if (!isAutoApprovalOn) return isAutoApprovalSaved ? { inputs: [], rules: [] } : undefined;
+    return isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined;
+  };
 
   const { mutateAsync: createAccessApprovalPolicy } = useCreateAccessApprovalPolicy();
   const { mutateAsync: updateAccessApprovalPolicy } = useUpdateAccessApprovalPolicy();
@@ -344,7 +406,8 @@ const Form = ({
         approvers: [...userApprovers, ...groupApprovers],
         bypassers: bypassers.length > 0 ? bypassers : undefined,
         environments: environments.map((env) => env.slug),
-        projectId: currentProject?.id || ""
+        projectId: currentProject?.id || "",
+        autoApproval: getAutoApprovalInput()
       }));
     } else if (isDelegated) {
       await createAccessApprovalPolicy({
@@ -405,7 +468,8 @@ const Form = ({
         approvers: [...userApprovers, ...groupApprovers],
         bypassers: bypassers.length > 0 ? bypassers : undefined,
         projectId: currentProject?.id || "",
-        environments: environments.map((env) => env.slug)
+        environments: environments.map((env) => env.slug),
+        autoApproval: getAutoApprovalInput()
       }));
     } else if (isDelegated) {
       await updateAccessApprovalPolicy({
@@ -465,6 +529,18 @@ const Form = ({
   };
 
   const handleFormSubmit = async (data: TApprovalPolicyFormSchema) => {
+    if (
+      data.policyType === PolicyType.ChangePolicy &&
+      isAutoApprovalOn &&
+      autoApprovalDraft.rules.some(
+        (rule) => !isRuleComplete(rule, autoApprovalCatalog?.connections)
+      )
+    ) {
+      setShowAutoApprovalErrors(true);
+      createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
+      return;
+    }
+
     let saved: Awaited<ReturnType<typeof handleCreatePolicy>>;
     try {
       saved = isEditMode ? await handleUpdatePolicy(data) : await handleCreatePolicy(data);
@@ -516,6 +592,24 @@ const Form = ({
   const approverOptions = useMemo<ApproverOptionData[]>(
     () => [...memberOptions, ...(groupOptions ?? [])],
     [memberOptions, groupOptions]
+  );
+
+  const requesterOptions = useMemo<TRequesterCheckOptions>(
+    () => [
+      ...groups.map(({ group }) => ({
+        value: toRequesterCheckValue(AutoApprovalApproverType.Group, group.id),
+        label: group.name,
+        subtitle: "Group",
+        kind: AutoApprovalApproverType.Group
+      })),
+      ...members.map((member) => ({
+        value: toRequesterCheckValue(AutoApprovalApproverType.User, member.user.id),
+        label: getMemberLabel(member),
+        subtitle: member.user.username,
+        kind: AutoApprovalApproverType.User
+      }))
+    ],
+    [members, groups]
   );
 
   const memberById = useMemo(
@@ -1318,6 +1412,49 @@ const Form = ({
                         : "Not selecting specific users or groups will allow anyone to bypass this policy."}
                     </AlertDescription>
                   </Alert>
+                )}
+              </>
+            )}
+            {!isAccessPolicyType && (
+              <>
+                <Separator />
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>Auto-Approval</FieldTitle>
+                    <FieldDescription>
+                      Approve requests automatically when they pass every condition of a rule. Rules
+                      are checked first, as soon as a change request is created. Requests that
+                      don&apos;t pass go to the approvers above, and the bypass settings still apply
+                      to them.
+                    </FieldDescription>
+                  </FieldContent>
+                  <Toggle
+                    id="auto-approval"
+                    aria-label="Auto-approval"
+                    variant="project"
+                    checked={isAutoApprovalOn}
+                    onCheckedChange={setIsAutoApprovalOn}
+                  />
+                </Field>
+                {isAutoApprovalOn && (
+                  <>
+                    <AutoApprovalBuilder
+                      source={autoApprovalSource}
+                      draft={autoApprovalDraft}
+                      onChange={setAutoApprovalDraft}
+                      showErrors={showAutoApprovalErrors}
+                      requesterOptions={requesterOptions}
+                      fieldsDescription="Fields on the change request form, such as a Jira ticket. Rules check what requesters enter."
+                      emptyRulesText="No rules added. Every request waits for the approvers above."
+                    />
+                    <Alert>
+                      <InfoIcon />
+                      <AlertDescription>
+                        Auto-approval approves the change request but never merges it. The requester
+                        merges it themselves when ready.
+                      </AlertDescription>
+                    </Alert>
+                  </>
                 )}
               </>
             )}

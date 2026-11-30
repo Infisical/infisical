@@ -5,6 +5,7 @@ export {
 } from "./mutation";
 export {
   fetchSecretApprovalPolicyImports,
+  secretApprovalAutoApprovalQuery,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalPolicyOfABoard
 } from "./queries";
