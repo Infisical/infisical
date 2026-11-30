@@ -84,13 +84,6 @@ export const bootRootKeyService = async ({
     env,
     rootKeyWrappings
   });
-  const service = new KmsRootKeyService(
-    memory.transactionRunner,
-    memory.stores,
-    rootKey,
-    env,
-    isFipsEnabled,
-    rootKeyWrappings
-  );
+  const service = new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, rootKeyWrappings);
   return { memory, service, rootKey };
 };

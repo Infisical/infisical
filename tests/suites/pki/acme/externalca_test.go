@@ -253,8 +253,8 @@ func TestAcmeExternalCA_Issue(t *testing.T) {
 
 				// Setup
 				body := pki.AllowAll(t)
-				body.Algorithms.Signature = &[]string{row.allowedSignature}
-				body.Algorithms.KeyAlgorithm = &[]string{row.allowedKey}
+				body.Algorithms.Signature = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsSignature{api.CreateCertificatePolicyJSONBodyAlgorithmsSignature(row.allowedSignature)}
+				body.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm(row.allowedKey)}
 				p := newAcmeProfileFrom(t, tn, proj, ca, pki.NewPolicy(t, proj, body), api.SetPkiApplicationAcmeEnrollmentJSONRequestBody{})
 				site := siteName{newSite(t, tn)}
 				c, o := readyOrder(t, p, site, site.Name("www"))
