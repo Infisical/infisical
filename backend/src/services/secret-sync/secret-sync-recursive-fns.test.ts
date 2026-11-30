@@ -326,7 +326,8 @@ describe("buildSyncPayload expansion failures", () => {
   });
 
   const build = (
-    expandSecretReferences: (input: { value?: string; secretKey: string }) => Promise<string | undefined>
+    expandSecretReferences: (input: { value?: string; secretKey: string }) => Promise<string | undefined>,
+    keepUnexpandableSecretsByName = false
   ) =>
     buildSyncPayload(
       {
@@ -336,7 +337,8 @@ describe("buildSyncPayload expansion failures", () => {
         sourceFolderId: "root",
         syncOptions: { includeAllSubFolders: false },
         includeAllSubFolders: false,
-        includeImports: false
+        includeImports: false,
+        keepUnexpandableSecretsByName
       },
       {
         folderDAL: {
@@ -374,5 +376,14 @@ describe("buildSyncPayload expansion failures", () => {
 
     await expect(payload).rejects.toThrow("(and 1 more)");
     await expect(payload).rejects.toMatchObject({ shouldRetry: true });
+  });
+
+  test("keeps a secret that cannot be expanded by name when building a removal payload", async () => {
+    const payload = await build(async ({ value, secretKey }) => {
+      if (secretKey === "HUGE") throw new BadRequestError({ message: "over the limit" });
+      return value;
+    }, true);
+
+    expect(payload.secrets.map(({ key, value }) => `${key}=${value}`).sort()).toEqual(["HUGE=", "PLAIN=ok"]);
   });
 });

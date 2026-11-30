@@ -114,6 +114,7 @@ export const buildSyncPayload = async (
     syncOptions: Pick<TSecretSync["syncOptions"], "includeAllSubFolders" | "keySchema"> | undefined;
     includeAllSubFolders: boolean;
     includeImports: boolean;
+    keepUnexpandableSecretsByName?: boolean;
   },
   deps: {
     folderDAL: Pick<TSecretFolderDALFactory, "find" | "findByManySecretPath">;
@@ -178,10 +179,25 @@ export const buildSyncPayload = async (
   // payload instead, so a secret that cannot be expanded (for example one over the reference limits) is never
   // dropped or deleted from the destination.
   const failedExpansions = expansions.flatMap((result, index) =>
-    result.status === "rejected" ? [{ secretKey: secrets[index].key, reason: result.reason as unknown }] : []
+    result.status === "rejected" ? [{ secret: secrets[index], reason: result.reason as unknown }] : []
   );
-  if (failedExpansions.length) {
-    const [{ secretKey, reason }] = failedExpansions;
+  if (failedExpansions.length && args.keepUnexpandableSecretsByName) {
+    failedExpansions.forEach(({ secret }) => {
+      entries.push({
+        key: secret.key,
+        path: pathByFolderId.get(secret.folderId) ?? sourcePath,
+        value: "",
+        id: secret.id,
+        secretMetadata: []
+      });
+    });
+  } else if (failedExpansions.length) {
+    const [
+      {
+        secret: { key: secretKey },
+        reason
+      }
+    ] = failedExpansions;
     const others = failedExpansions.length > 1 ? ` (and ${failedExpansions.length - 1} more)` : "";
     throw new SecretSyncError({
       secretKey,

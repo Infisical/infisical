@@ -1733,12 +1733,14 @@ export const secretServiceFactory = ({
     projectId,
     environment,
     shouldUseSecretV2Bridge,
+    actor,
     secrets
   }: {
     projectId: string;
     environment: string;
     shouldUseSecretV2Bridge: boolean;
-    secrets: { secretKey: string; secretPath: string; secretValue?: string; type?: SecretType; userId?: string }[];
+    actor: TActorContext;
+    secrets: { secretKey: string; secretPath: string; secretValue?: string; type?: SecretType }[];
   }) => {
     const overLimit = secrets.filter(
       ({ secretValue }) =>
@@ -1751,6 +1753,7 @@ export const secretServiceFactory = ({
       return;
     }
 
+    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.SecretManager,
       projectId
@@ -1758,6 +1761,7 @@ export const secretServiceFactory = ({
     for (const secret of overLimit) {
       // eslint-disable-next-line no-await-in-loop
       const folder = await folderDAL.findBySecretPath(projectId, environment, secret.secretPath);
+      // A personal override is the caller's own row, so it needs no secret check.
       const isPersonal = secret.type === SecretType.Personal;
       const stored = folder
         ? // eslint-disable-next-line no-await-in-loop
@@ -1765,11 +1769,23 @@ export const secretServiceFactory = ({
             folderId: folder.id,
             key: secret.secretKey,
             type: isPersonal ? SecretType.Personal : SecretType.Shared,
-            ...(isPersonal ? { userId: secret.userId } : {})
+            ...(isPersonal ? { userId: actor.principal.id } : {})
           })
         : undefined;
+      if (stored && !isPersonal) {
+        permission.assert({
+          action: ProjectPermissionSecretActions.Edit,
+          subject: ProjectPermissionSub.Secrets,
+          fields: {
+            environment,
+            secretPath: secret.secretPath,
+            secretName: secret.secretKey,
+            secretTags: stored.tags?.map((tag) => tag.slug) ?? []
+          }
+        });
+      }
       const storedValue = stored?.encryptedValue ? decryptor({ cipherTextBlob: stored.encryptedValue }).toString() : "";
-      // The stored value is counted first so the new one, which the caller controls, is only scanned one match past it
+      // The stored value is counted first so the new one, which the caller controls, is only scanned one match past it.
       const storedCount = countSecretReferences(storedValue);
       if (countSecretReferences(secret.secretValue as string, storedCount) > storedCount) {
         assertSecretReferencesWithinLimit([secret]);
@@ -1800,7 +1816,8 @@ export const secretServiceFactory = ({
       projectId,
       environment,
       shouldUseSecretV2Bridge,
-      secrets: [{ secretKey: secretName, secretPath, secretValue, type, userId: actorId }]
+      actor,
+      secrets: [{ secretKey: secretName, secretPath, secretValue, type }]
     });
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
@@ -2182,6 +2199,7 @@ export const secretServiceFactory = ({
       projectId,
       environment,
       shouldUseSecretV2Bridge,
+      actor,
       secrets: inputSecrets.map((secret) => ({
         secretKey: secret.secretKey,
         secretPath: secret.secretPath ?? secretPath,
