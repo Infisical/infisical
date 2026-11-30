@@ -12,7 +12,7 @@ A route that returns a list of secret values to API callers must charge the orga
 passes to the service (before `readSlot(work, opts)`), and call `orgBudget.charge(countReturnedSecrets({ secrets, imports }))`
 after the service returns. The service takes the slot only after its ETag check, so a 304 is never refused for a spent
 budget; a route whose service takes no slot calls `check()` before the read. A read costs one credit per
-`SECRETS_PER_BUDGET_CREDIT` secrets, rounded up, against `SECRET_READ_ORG_BUDGET` credits per root organization per minute, so
+`SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT` secrets (100 by default), rounded up, against `SECRET_READ_ORG_BUDGET` credits per root organization per minute, so
 the limit follows how much an organization reads rather than how often it asks. The check runs before the read and the
 charge after it, because the cost is unknown until the secrets are loaded: one read may overshoot the budget and it is the
 next one that is refused. Do not move the charge ahead of the read or skip it for a 304, which already costs nothing.

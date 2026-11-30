@@ -370,7 +370,15 @@ const envSchema = z
       .min(1)
       .default(1000)
       .describe(
-        "Credits an organization may spend on reading secrets per minute. A read costs one credit per 100 secrets it returns, rounded up; a read of a single secret that has to search the folder's imports costs one credit per 100 imported secrets it loads"
+        "Credits an organization may spend on reading secrets per minute. A read costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT secrets it returns, rounded up; a read of a single secret that has to search the folder's imports costs one credit per SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT imported secrets it loads"
+      ),
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(100)
+      .describe(
+        "Secrets one credit of the per-organization secret read budget covers; a read costs its secret count divided by this, rounded up"
       ),
     DB_ROOT_CERT: zpStr(z.string().describe("Postgres database base64-encoded CA cert").optional()),
     DB_HOST: zpStr(z.string().describe("Postgres database host").optional()),

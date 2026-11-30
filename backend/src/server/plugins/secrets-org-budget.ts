@@ -14,8 +14,6 @@ import {
   SecretRateLimitOutcome
 } from "@app/lib/telemetry/metrics";
 
-export const SECRETS_PER_BUDGET_CREDIT = 100;
-
 const BUDGET_WINDOW_IN_SECONDS = 60;
 const FAILURE_LOG_INTERVAL_MS = 10_000;
 
@@ -38,7 +36,8 @@ export const countReturnedSecrets = ({
   imports?: { secrets: unknown[] }[];
 }) => imports.reduce((count, { secrets: importedSecrets }) => count + importedSecrets.length, secrets.length);
 
-export const secretsOrgBudgetCost = (secretCount: number) => Math.ceil(secretCount / SECRETS_PER_BUDGET_CREDIT);
+export const secretsOrgBudgetCost = (secretCount: number, secretsPerCredit: number) =>
+  Math.ceil(secretCount / secretsPerCredit);
 
 const noBudget: TSecretsOrgBudget = { check: async () => {}, charge: () => {} };
 
@@ -62,7 +61,11 @@ export const secretImportSearchSlot =
   };
 
 export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { keyStore }) => {
-  const { SECRET_READ_ORG_BUDGET_MODE: mode, SECRET_READ_ORG_BUDGET: budget } = getConfig();
+  const {
+    SECRET_READ_ORG_BUDGET_MODE: mode,
+    SECRET_READ_ORG_BUDGET: budget,
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: secretsPerCredit
+  } = getConfig();
   if (mode === "off" || !server.hasDecorator("createRateLimit")) {
     server.decorate("secretsOrgBudget", () => noBudget);
     return;
@@ -114,7 +117,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
     };
 
     const charge: TChargeSecretsOrgBudget = (secretCount) => {
-      const cost = secretsOrgBudgetCost(secretCount);
+      const cost = secretsOrgBudgetCost(secretCount, secretsPerCredit);
       if (cost <= 0) return;
       void keyStore
         .incrementByWithFixedExpiry(key, cost, BUDGET_WINDOW_IN_SECONDS)

@@ -266,7 +266,7 @@ Example values:
   Controls a per-organization limit on the number of secrets that API requests to list secrets can return each minute, across all Infisical instances.
 
   <Note>
-    This limit applies only on Infisical Cloud. If you self-host Infisical, Infisical ignores this variable and `SECRET_READ_ORG_BUDGET`.
+    This limit applies only on Infisical Cloud. If you self-host Infisical, Infisical ignores this variable, `SECRET_READ_ORG_BUDGET`, and `SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT`.
   </Note>
 
   Set it to one of these values:
@@ -277,7 +277,11 @@ Example values:
 </ParamField>
 
 <ParamField query="SECRET_READ_ORG_BUDGET" type="int" default="1000" optional>
-  Number of credits each organization can spend on requests to list secrets each minute. A request costs one credit for every 100 secrets it returns, rounded up, including imported secrets. If a request for a single secret has to search the folder's [imports](/documentation/platform/secret-reference#secret-imports), it costs one credit for every 100 imported secrets Infisical loads. Only used when `SECRET_READ_ORG_BUDGET_MODE` is `observe` or `enforce`.
+  Number of credits each organization can spend on requests to list secrets each minute. A request costs one credit for every `SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT` secrets it returns, rounded up, including imported secrets. If a request for a single secret has to search the folder's [imports](/documentation/platform/secret-reference#secret-imports), it costs one credit for every `SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT` imported secrets Infisical loads. Only used when `SECRET_READ_ORG_BUDGET_MODE` is `observe` or `enforce`.
+</ParamField>
+
+<ParamField query="SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT" type="int" default="100" optional>
+  Number of secrets that one credit of `SECRET_READ_ORG_BUDGET` covers. With the default of 100, a request that returns 250 secrets costs 3 credits. Only used when `SECRET_READ_ORG_BUDGET_MODE` is `observe` or `enforce`.
 </ParamField>
 
 ## CORS
