@@ -23,8 +23,8 @@ import {
 
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
+import { ResourceKindIcon } from "../../../resource-kind-icon";
 import type { Secret } from "../../secrets-model";
-import { KindIcon } from "../overview-cells";
 import type { OverlayHostProps } from "../row-actions/types";
 
 import styles from "./bulk-dialogs.module.css";
@@ -138,7 +138,7 @@ function BulkTagDialogContent({
                     <TableRow key={name}>
                       <TableCell>
                         <span className={styles.kind}>
-                          <KindIcon kind="secret" />
+                          <ResourceKindIcon kind="secret" />
                         </span>
                       </TableCell>
                       <TableCell className={styles.nameCell} title={name}>

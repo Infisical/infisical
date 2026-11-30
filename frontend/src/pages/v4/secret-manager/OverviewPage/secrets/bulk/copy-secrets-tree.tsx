@@ -23,6 +23,8 @@ import {
   normalizeCopyPath
 } from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.utils";
 
+import { ResourceKindIcon } from "../../../resource-kind-icon";
+
 import styles from "./copy-secrets.module.css";
 
 type FolderNode = {
@@ -441,7 +443,7 @@ export function CopySecretsTree({
               {selectedIds.length}
             </span>
             <span className={styles.countItem} aria-hidden>
-              <Icon name="folder" size="var(--cipher-size-icon-small)" />
+              <ResourceKindIcon kind="folder" size="var(--cipher-size-icon-small)" />
               {selectedFolderPaths.length}
             </span>
           </span>

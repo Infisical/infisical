@@ -21,13 +21,14 @@ import { TableCell, TableRow } from "@infisical/cipher/ui/table";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import type { LinkOptions } from "@tanstack/react-router";
-import { ClipboardPasteIcon, FingerprintIcon, ImportIcon, ListPlusIcon } from "lucide-react";
+import { ClipboardPasteIcon, ListPlusIcon } from "lucide-react";
 
 import { parsePastedEnv } from "@app/components/utilities/parseSecrets";
 
 import { copyText } from "../../../clipboard";
 import { ProviderIcon } from "../../../components/provider-icon";
 import { v4Path } from "../../../links";
+import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
 import { useRequestBreadth } from "../bridge/scopes";
 import type { ResourceKind, Scope, Secret } from "../secrets-model";
@@ -36,7 +37,6 @@ import {
   type ExternalImportSource,
   externalImportSources
 } from "./external-import/external-import";
-import { KindIcon } from "./overview-cells";
 import { CommentForm, MetadataForm, TagForm } from "./row-actions/annotations";
 import { ReferenceEditor } from "./secret-references";
 import { AnnotateMenu, Annotations } from "./secret-row";
@@ -87,7 +87,7 @@ export function ResourceFilterMenu({
             checked={types.includes(kind.value)}
             onCheckedChange={() => onToggleType(kind.value)}
           >
-            <KindIcon kind={kind.value} />
+            <ResourceKindIcon kind={kind.value} />
             {kind.label}
           </DropdownMenuCheckboxItem>
         ))}
@@ -229,8 +229,8 @@ export function AddNewMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align={trigger ? "start" : "end"}>
         <DropdownMenuLabel>Basic</DropdownMenuLabel>
-        {item("secret", "New secret", <KindIcon kind="secret" />)}
-        {item("folder", "New folder", <KindIcon kind="folder" />)}
+        {item("secret", "New secret", <ResourceKindIcon kind="secret" />)}
+        {item("folder", "New folder", <ResourceKindIcon kind="folder" />)}
         <DropdownMenuItem
           disabled={Boolean(writeBlock ?? accessBlocks.upload)}
           description={writeBlock ?? accessBlocks.upload}
@@ -244,16 +244,16 @@ export function AddNewMenu({
         {item(
           "import",
           "Import secrets",
-          <Icon icon={ImportIcon} />,
+          <ResourceKindIcon kind="import" />,
           "Select a single environment to import secrets"
         )}
-        {item("dynamic", "Add dynamic secret", <Icon icon={FingerprintIcon} />)}
-        {item("rotation", "Add secret rotation", <Icon name="sync" />)}
+        {item("dynamic", "Add dynamic secret", <ResourceKindIcon kind="dynamic" />)}
+        {item("rotation", "Add secret rotation", <ResourceKindIcon kind="rotation" />)}
         <DropdownMenuItem onSelect={onAddProxiedService}>
-          <KindIcon kind="proxy" />
+          <ResourceKindIcon kind="proxy" />
           Add proxied service
         </DropdownMenuItem>
-        {item("honey", "Add honey token", <Icon name="honey" />)}
+        {item("honey", "Add honey token", <ResourceKindIcon kind="honey" />)}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Icon icon={ListPlusIcon} />
@@ -854,7 +854,7 @@ export function ResourceCount({ counts }: { counts: Partial<Record<ResourceKind,
               .replace(/s$/, "")} count matching filters`}
           >
             <span className={styles.countItem}>
-              <KindIcon kind={kind} />
+              <ResourceKindIcon kind={kind} />
               {counts[kind]}
             </span>
           </Tooltip>

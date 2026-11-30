@@ -40,8 +40,8 @@ import { copyText } from "../../../../clipboard";
 import { usePageSize } from "../../../../components/use-page-size";
 import { useV4Adapter } from "../../../../data/adapters";
 import { v4Path } from "../../../../links";
+import { ResourceKindIcon } from "../../../resource-kind-icon";
 import type { ResourceKind } from "../../secrets-model";
-import { KindIcon } from "../overview-cells";
 
 import styles from "./search-all-folders.module.css";
 
@@ -453,7 +453,7 @@ function SearchFilters({
               <Checkbox
                 key={entry.kind}
                 label={entry.label}
-                media={<KindIcon kind={entry.kind} />}
+                media={<ResourceKindIcon kind={entry.kind} />}
                 checked={shown(entry.kind)}
                 onChange={(checked) => toggleKind(entry.kind, checked)}
               />
@@ -565,7 +565,7 @@ function ResultsTable({
       text: (hit) => hit.name,
       render: (hit) => (
         <span className={styles.name} data-mono={hit.kind === "secret" || undefined}>
-          <KindIcon kind={hit.kind} />
+          <ResourceKindIcon kind={hit.kind} />
           <RowLink
             title={hit.name}
             link={{
