@@ -41,6 +41,7 @@ export type OrgAdapter = {
   useDeleteIncidentContact: V4Mutation<DeleteIncidentContactDTO, object>;
   useAuditLogs: (
     filters: TGetAuditLogsFilter,
-    projectId: string | null
+    projectId: string | null,
+    options?: { enabled?: boolean }
   ) => V4InfiniteQueryResult<AuditLog[]>;
 };

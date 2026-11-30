@@ -38,7 +38,7 @@ import type { OrgSettingsAdapter } from "./contract";
 export const orgSettingsLive: OrgSettingsAdapter = {
   useEntitlements: (orgId) => useGetOrgSubscription({ orgID: orgId }),
 
-  useExternalKmsList: (orgId) => useGetExternalKmsList(orgId),
+  useExternalKmsList: (orgId, options) => useGetExternalKmsList(orgId, options),
   useExternalKms: useGetExternalKmsById,
   useAddExternalKms: () => useAddExternalKms(useOrgId()),
   useUpdateExternalKms: () => {

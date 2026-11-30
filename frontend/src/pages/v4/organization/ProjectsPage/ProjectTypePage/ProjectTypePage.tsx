@@ -77,6 +77,7 @@ import { useDebounced } from "../../../access/org/use-debounced";
 import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
+import { KmsCombobox } from "../../../components/kms-combobox";
 import { usePageSize } from "../../../components/use-page-size";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSearchedProject } from "../../../data/projects/contract";
@@ -951,31 +952,6 @@ const DeletedProjects = ({ projectType }: { projectType: ProjectType }) => {
   );
 };
 
-const KMS_INTERNAL_OPTION = { value: INTERNAL_KMS_KEY_ID, label: "Default Infisical KMS" };
-
-const ExternalKmsSelect = ({
-  orgId,
-  value,
-  onChange
-}: {
-  orgId: string;
-  value: string;
-  onChange: (value: string) => void;
-}) => {
-  const { data: externalKms = [] } = useV4Adapter("orgSettings").useExternalKmsList(orgId);
-  return (
-    <Select
-      label="KMS"
-      options={[
-        KMS_INTERNAL_OPTION,
-        ...externalKms.map((kms) => ({ value: kms.id, label: kms.name }))
-      ]}
-      value={value}
-      onChange={onChange}
-    />
-  );
-};
-
 const TemplateField = ({
   orgId,
   projectType,
@@ -1035,8 +1011,6 @@ const NewProjectDialog = ({
 }) => {
   const navigate = useNavigate();
   const createProject = useV4Adapter("projects").useCreateProject();
-  const { permission } = useOrgPermission();
-  const canReadKms = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Kms);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [template, setTemplate] = useState<string>(InfisicalProjectTemplate.Default);
@@ -1135,16 +1109,12 @@ const NewProjectDialog = ({
                       />
                     )}
                     <Field label="KMS" wide>
-                      {canReadKms ? (
-                        <ExternalKmsSelect orgId={orgId} value={kmsKeyId} onChange={setKmsKeyId} />
-                      ) : (
-                        <Select
-                          label="KMS"
-                          options={[KMS_INTERNAL_OPTION]}
-                          value={kmsKeyId}
-                          onChange={setKmsKeyId}
-                        />
-                      )}
+                      <KmsCombobox
+                        orgId={orgId}
+                        label="KMS"
+                        value={kmsKeyId}
+                        onChange={setKmsKeyId}
+                      />
                     </Field>
                   </Stack>
                 </AccordionContent>

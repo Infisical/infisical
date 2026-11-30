@@ -40,6 +40,12 @@ export type ApprovalPoliciesAdapter = {
     projectId: string,
     options: { enabled: boolean }
   ) => RefetchableQuery<TSecretApprovalPolicy[]>;
+  useFolderChangePolicy: (dto: {
+    projectId: string;
+    environment: string;
+    secretPath: string;
+    enabled: boolean;
+  }) => V4QueryResult<TSecretApprovalPolicy | null>;
   useAccessPolicies: (
     projectSlug: string,
     options: { enabled: boolean }

@@ -86,7 +86,7 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       options?: { refetchInterval?: number }
     ) => V4QueryResult<TSecretSync[]>;
     useSecretSync: (destination: SecretSync, syncId: string) => V4QueryResult<TSecretSync>;
-    useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]>;
+    useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]> & { refetch: () => unknown };
     useSecretSyncDuplicate: (
       dto: {
         destination: SecretSync;
