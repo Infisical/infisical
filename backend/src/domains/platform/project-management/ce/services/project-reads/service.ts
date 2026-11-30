@@ -126,18 +126,16 @@ export class ProjectReadsService implements TProjectReadsService {
     // includeRoles is for org admins inviting users, so they get every project's roles in one call.
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
-    const withRoles = await Promise.all(
-      projects.map(async (project) => {
-        const custom = await this.roleService.listRoles({ projectId: project.id });
-        return {
-          ...project,
-          roles: [
-            ...custom.map((role): TProjectListingRole => ({ ...role.toJSON(), projectId: project.id })),
-            ...getPredefinedProjectRoles({ projectId: project.id, projectType: project.type as ProjectType })
-          ]
-        };
-      })
-    );
+    const customRoles = await this.roleService.listProjectRoles(projects.map(({ id }) => id));
+    const withRoles = projects.map((project) => ({
+      ...project,
+      roles: [
+        ...customRoles
+          .filter((role) => role.toJSON().projectId === project.id)
+          .map((role): TProjectListingRole => ({ ...role.toJSON(), projectId: project.id })),
+        ...getPredefinedProjectRoles({ projectId: project.id, projectType: project.type as ProjectType })
+      ]
+    }));
     return { projects: withRoles, totalCount };
   }
 

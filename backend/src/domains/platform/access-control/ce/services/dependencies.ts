@@ -68,6 +68,8 @@ export type TRoleStore = {
   findProjectRole(id: string, options?: TReadOptions): Promise<Role | null>;
   // By slug.
   listByOwner(owner: TRoleOwner, options?: TReadOptions): Promise<Role[]>;
+  // Every custom role of these projects, in one query.
+  listByProjects(projectIds: string[], options?: TReadOptions): Promise<Role[]>;
   // Membership role assignments using it, in any scope.
   countAssignments(roleId: string, options?: TReadOptions): Promise<number>;
   // Each returns the stored row. insert and save refuse a slug the owner already uses; delete refuses a role still

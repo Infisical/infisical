@@ -37,6 +37,7 @@ export type TRoleService = {
   // Refuses a role still assigned to a membership. Returns the role as it was.
   deleteRole(input: { owner: TRoleOwner; roleId: string }): Promise<Role>;
   listRoles(owner: TRoleOwner): Promise<Role[]>;
+  listProjectRoles(projectIds: string[]): Promise<Role[]>;
   findRoleById(owner: TRoleOwner, roleId: string): Promise<Role | null>;
   findRoleBySlug(owner: TRoleOwner, slug: string): Promise<Role | null>;
   // A project's custom role by id alone; the caller checks the project is one the actor may read.
@@ -110,6 +111,10 @@ export class RoleService implements TRoleService {
 
   listRoles(owner: TRoleOwner): Promise<Role[]> {
     return this.roleStore.listByOwner(owner);
+  }
+
+  listProjectRoles(projectIds: string[]): Promise<Role[]> {
+    return this.roleStore.listByProjects(projectIds);
   }
 
   findRoleById(owner: TRoleOwner, roleId: string): Promise<Role | null> {

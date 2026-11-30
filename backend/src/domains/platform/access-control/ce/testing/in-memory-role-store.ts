@@ -38,6 +38,14 @@ export class InMemoryRoleStore implements TRoleStore {
     return this.owned(owner).sort((a, b) => a.slug.localeCompare(b.slug));
   }
 
+  async listByProjects(projectIds: string[]) {
+    const ids = new Set(projectIds);
+    return [...this.rows.values()]
+      .filter((row) => row.projectId && ids.has(row.projectId))
+      .map((row) => Role.restore(structuredClone(row)))
+      .sort((a, b) => a.slug.localeCompare(b.slug));
+  }
+
   async countAssignments(roleId: string) {
     return [...this.grantStore.rows.membershipRoles.values()].filter((row) => row.customRoleId === roleId).length;
   }

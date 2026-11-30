@@ -70,6 +70,19 @@ export class RoleStore implements TRoleStore {
     }
   }
 
+  async listByProjects(projectIds: string[], options?: TReadOptions): Promise<Role[]> {
+    if (!projectIds.length) return [];
+    try {
+      const rows = await this.connection
+        .reader(options)<TRoles>(TableName.Role)
+        .whereIn(`${TableName.Role}.projectId`, projectIds)
+        .orderBy(`${TableName.Role}.slug`, "asc");
+      return rows.map((row) => Role.restore(row));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "ListProjectRoles" });
+    }
+  }
+
   async countAssignments(roleId: string, options?: TReadOptions): Promise<number> {
     try {
       const result = (await this.connection

@@ -35,6 +35,24 @@ describe("RoleStore on Postgres", () => {
     expect(resolved.grant.isCustom()).toBe(true);
   });
 
+  test("should list the custom roles of the given projects only, in one read", async () => {
+    // Setup
+    const org = await h.factories.organization();
+    const { project: first } = await h.factories.project({ orgId: org.id });
+    const { project: second } = await h.factories.project({ orgId: org.id });
+    const { project: other } = await h.factories.project({ orgId: org.id });
+    await store().insert(Role.create({ owner: { projectId: first.id }, name: "B", slug: "b-role", rules: [] }));
+    await store().insert(Role.create({ owner: { projectId: second.id }, name: "A", slug: "a-role", rules: [] }));
+    await store().insert(Role.create({ owner: { projectId: other.id }, name: "C", slug: "c-role", rules: [] }));
+
+    // Action
+    const roles = await store().listByProjects([first.id, second.id]);
+
+    // Assert
+    expect(roles.map((role) => role.slug)).toEqual(["a-role", "b-role"]);
+    expect(await store().listByProjects([])).toEqual([]);
+  });
+
   test("should refuse a second role taking the slug in the same org, through the unique index", async () => {
     // Setup
     const org = await h.factories.organization();
