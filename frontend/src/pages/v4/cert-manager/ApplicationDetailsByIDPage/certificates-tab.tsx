@@ -2,9 +2,7 @@ import { useState } from "react";
 import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -16,7 +14,6 @@ import {
   PkiApplicationResourceSub,
   type TPkiApplication
 } from "@app/hooks/api/pkiApplications/types";
-import { getApplicationCertificateAccess } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
@@ -24,16 +21,18 @@ import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
 import { certificateHref, useGo } from "../../links";
 import {
-  certificateBlocks,
   certificateName,
   CertificateStatusBadge,
-  DeleteCertificateDialog,
   ExpiryBadge,
-  RevokeCertificateDialog,
   shortDate,
   useRevocationApprovals
 } from "../components/certificate";
 import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
+import {
+  type CertificateRowAction,
+  CertificateRowDialogs,
+  CertificateRowMenu
+} from "../components/certificate-row-menu";
 import { filterParams, inventoryFields } from "../InventoryPage/inventory-filters";
 import { type InventoryView, InventoryViewsMenu } from "../InventoryPage/inventory-views";
 import { ExportCsvButton } from "../InventoryPage/InventoryPage";
@@ -70,8 +69,7 @@ export const CertificatesTab = ({
     "pkiApplicationCertificatesTable",
     25
   );
-  const [revoking, setRevoking] = useState<TCertificate>();
-  const [deleting, setDeleting] = useState<TCertificate>();
+  const [action, setAction] = useState<CertificateRowAction>();
   const [importing, setImporting] = useState(false);
   const canImport = appCan(
     access,
@@ -93,10 +91,6 @@ export const CertificatesTab = ({
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
-  const certificateAccess = getApplicationCertificateAccess({
-    applicationName: application.name,
-    permission: access.permission
-  });
   const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
   const open = (cert: TCertificate) =>
     go(certificateHref(orgId, cert.id, { applicationName: application.name }));
@@ -243,51 +237,15 @@ export const CertificatesTab = ({
           setPage(1);
         }}
         rowActions={{
-          renderMenu: (cert) => {
-            const revocation = revocationOf(cert);
-            const blocks = certificateBlocks(cert, {
-              isInventoryView: false,
-              caType: caType(cert),
-              revocation
-            });
-            const revokeBlocked =
-              blocks.revoke ??
-              getApplicationCertificateAccess({
-                applicationName: application.name,
-                permission: access.permission,
-                isRevocationApprovalRequired: revocation.isRevocationApprovalRequired
-              }).revokeBlockedReason;
-            const deleteBlocked = blocks.delete ?? certificateAccess.deleteBlockedReason;
-            return (
-              <>
-                <DropdownMenuItem onSelect={() => open(cert)}>
-                  <Icon name="eye" />
-                  View details
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={Boolean(revokeBlocked)}
-                  description={revokeBlocked ?? revocation.revokeReplacesRequestReason}
-                  onSelect={() => setRevoking(cert)}
-                >
-                  <Icon name="x" />
-                  {revocation.isRevocationApprovalRequired
-                    ? "Request revocation"
-                    : "Revoke certificate"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={Boolean(deleteBlocked)}
-                  description={deleteBlocked}
-                  onSelect={() => setDeleting(cert)}
-                >
-                  <Icon name="trash" />
-                  Delete certificate
-                </DropdownMenuItem>
-              </>
-            );
-          }
+          renderMenu: (cert) => (
+            <CertificateRowMenu
+              cert={cert}
+              caType={caType(cert)}
+              projectId={projectId}
+              onView={() => open(cert)}
+              onAction={(kind) => setAction({ kind, cert })}
+            />
+          )
         }}
         empty={
           filtered ? (
@@ -331,19 +289,14 @@ export const CertificatesTab = ({
           ) : undefined
         }
       />
-      <RevokeCertificateDialog
-        cert={revoking}
-        isRevocationApprovalRequired={Boolean(
-          revoking && revocationOf(revoking).isRevocationApprovalRequired
-        )}
-        onClose={() => setRevoking(undefined)}
-      />
-      <DeleteCertificateDialog
-        cert={deleting}
-        caType={deleting ? caType(deleting) : undefined}
-        projectId={projectId}
-        onClose={() => setDeleting(undefined)}
-      />
+      {action && (
+        <CertificateRowDialogs
+          action={action}
+          caType={caType(action.cert)}
+          projectId={projectId}
+          onClose={() => setAction(undefined)}
+        />
+      )}
     </Stack>
   );
 };
