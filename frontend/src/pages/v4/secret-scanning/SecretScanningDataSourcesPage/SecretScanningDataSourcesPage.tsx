@@ -535,6 +535,7 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
         />
         <FilterBar
           label="Data source filters"
+          editor="batched"
           fields={[
             {
               key: "type",

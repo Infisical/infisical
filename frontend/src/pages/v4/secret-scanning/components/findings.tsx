@@ -671,6 +671,7 @@ export const FindingsTable = ({
     <>
       <FilterBar
         label="Finding filters"
+        editor="batched"
         fields={[
           ...(scope
             ? []

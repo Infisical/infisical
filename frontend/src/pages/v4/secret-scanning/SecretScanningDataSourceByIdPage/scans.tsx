@@ -172,6 +172,7 @@ export const ScanHistoryTab = ({ dataSource }: { dataSource: TSecretScanningData
     <Stack gap="toolbar">
       <FilterBar
         label="Scan filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}
