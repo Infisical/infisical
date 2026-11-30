@@ -26,7 +26,7 @@ import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { duplicateNameMessage, readableFailure, saved } from "../../access/toast";
-import { useConnectionCreation } from "../../components/connection-creation";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { RegionCombobox } from "../../components/region-combobox";
 import { useV4Adapter } from "../../data/adapters";
@@ -205,14 +205,13 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
   const { data: connections = [], isPending } = useV4Adapter(
     "certificateAuthorities"
   ).useAvailableConnections(AppConnection.AWS, projectId);
-  const [created, setCreated] = useState<{ id: string; name: string }>();
-  const creation = useConnectionCreation(AppConnection.AWS, projectId, (connection) => {
-    setCreated(connection);
-    set("appConnectionId", connection.id);
+  const create = useConnectionCreateAction(projectId, {
+    app: AppConnection.AWS,
+    onCreated: (connection) => set("appConnectionId", connection.id)
   });
   const options = [
     ...connections,
-    ...(created && !connections.some((entry) => entry.id === created.id) ? [created] : [])
+    ...create.created.filter((entry) => !connections.some(({ id }) => id === entry.id))
   ].map((connection) => ({
     value: connection.id,
     label: connection.name,
@@ -234,10 +233,11 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
           placeholder="Select an AWS connection"
           emptyText="No AWS connections yet."
           options={options}
-          creation={creation}
+          footer={create.footer}
           onValueChange={(next) => set("appConnectionId", next)}
         />
       </Field>
+      {create.sheet}
       <Field
         label="Region"
         description="The AWS region where the CA signing key is created."

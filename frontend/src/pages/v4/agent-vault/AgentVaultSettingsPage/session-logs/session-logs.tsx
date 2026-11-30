@@ -48,22 +48,20 @@ import {
   toStorage,
   type TSessionLogFormValues
 } from "@app/pages/agent-vault/AgentVaultSettingsPage/components/SessionLogModal.utils";
-import { connectionCreation } from "@app/pages/v4/components/app-connection-form";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { useProjectScope } from "../../../access/project/scope";
 import { saved } from "../../../access/toast";
 import { ConnectionCombobox } from "../../../components/connection-combobox";
+import { useConnectionCreateAction } from "../../../components/connection-create-action";
 import { RegionCombobox } from "../../../components/region-combobox";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TSessionLogPlan } from "../../../data/agent-vault-settings/contract";
-import { CONNECTION_PRESETS } from "../../../data/integrations/connection-presets";
 import { AwsSetupDialog, HostBlockedMessage } from "./aws-setup-dialog";
 import {
   EditCredentialsDialog,
   SessionLogConnections,
-  useConnectionPermissions,
-  useCreateAwsConnection
+  useConnectionPermissions
 } from "./connections";
 import { UpgradeDialog } from "./upgrade-dialog";
 
@@ -250,8 +248,7 @@ const SessionLogSettingsCard = ({
       ProjectPermissionSub.AppConnections
     )
   });
-  const { canCreate, canEdit } = useConnectionPermissions();
-  const createAwsConnection = useCreateAwsConnection();
+  const { canEdit } = useConnectionPermissions();
 
   const { settings } = state;
   const isDefaultStorageConfigured = state.defaultStorage.configured;
@@ -307,15 +304,14 @@ const SessionLogSettingsCard = ({
   );
   const canEditConnection = editableConnection ? canEdit(editableConnection.id) : false;
 
-  const awsPreset = CONNECTION_PRESETS[AppConnection.AWS];
-  const creation =
-    awsPreset && !isExternalReadOnly
-      ? connectionCreation({
-          preset: awsPreset,
-          disabledReason: canCreate ? undefined : "Your role doesn't allow creating connections",
-          create: createAwsConnection
-        })
-      : undefined;
+  const create = useConnectionCreateAction(projectId, {
+    app: isExternalReadOnly ? undefined : AppConnection.AWS,
+    onCreated: (connection) => set({ appConnectionId: connection.id })
+  });
+  const pickable = [
+    ...(connections ?? []),
+    ...create.created.filter((entry) => !connections?.some(({ id }) => id === entry.id))
+  ];
 
   const storageOptions = [
     {
@@ -443,20 +439,21 @@ const SessionLogSettingsCard = ({
                     <ConnectionCombobox
                       label="AWS connection"
                       placeholder="Select a connection"
-                      connections={connections ?? []}
+                      connections={pickable}
                       app={AppConnection.AWS}
                       value={
-                        (connections ?? []).some(({ id }) => id === draft.appConnectionId)
+                        pickable.some(({ id }) => id === draft.appConnectionId)
                           ? draft.appConnectionId
                           : ""
                       }
                       loading={canConnectAppConnections && isLoadingConnections}
                       invalid={Boolean(shown?.appConnectionId)}
                       disabled={isExternalReadOnly}
-                      creation={creation}
+                      footer={create.footer}
                       onChange={(value) => set({ appConnectionId: value })}
                     />
                   </Field>
+                  {create.sheet}
                   <Field label="Region" error={shown?.region?.[0]}>
                     <RegionCombobox
                       label="Region"

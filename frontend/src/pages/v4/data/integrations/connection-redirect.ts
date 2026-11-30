@@ -76,10 +76,15 @@ export const takeConnectionRedirect = (rawState: string): TakenConnectionRedirec
 
 export const connectionRedirect = ({
   extras,
+  beforeRedirect,
   ...target
 }: Omit<AppConnectionRedirect, "start"> & {
   extras?: ConnectionRedirectExtras;
+  beforeRedirect?: () => void;
 }): AppConnectionRedirect => ({
   ...target,
-  start: (href, pending) => startConnectionRedirect(href, { ...pending, ...extras })
+  start: (href, pending) => {
+    beforeRedirect?.();
+    startConnectionRedirect(href, { ...pending, ...extras });
+  }
 });

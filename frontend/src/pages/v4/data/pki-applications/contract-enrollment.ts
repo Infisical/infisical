@@ -1,9 +1,5 @@
 import type { TLdapDirectoryGroupSearch } from "@app/hooks/api/appConnections/ldap/queries";
-import type {
-  TAppConnection,
-  TAvailableAppConnection,
-  TCreateAppConnectionDTO
-} from "@app/hooks/api/appConnections/types";
+import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import type {
   TClearEnrollmentMethodDTO,
   TMicrosoftAutoenrollmentServicePrincipal,
@@ -40,7 +36,6 @@ export type PkiApplicationsEnrollmentAdapter = {
     projectId: string,
     options?: { enabled?: boolean }
   ) => V4QueryResult<TAvailableAppConnection[]>;
-  useCreateIntuneConnection: V4Mutation<TCreateAppConnectionDTO, TAppConnection>;
   useSetMicrosoftAutoenrollmentEnrollment: V4Mutation<TSetMicrosoftAutoenrollmentEnrollmentDTO>;
   useClearMicrosoftAutoenrollmentEnrollment: V4Mutation<TClearEnrollmentMethodDTO>;
   useReenrollMicrosoftAutoenrollmentComputers: V4Mutation<TClearEnrollmentMethodDTO>;
@@ -49,7 +44,6 @@ export type PkiApplicationsEnrollmentAdapter = {
     profileId: string
   ) => V4QueryResult<TMicrosoftAutoenrollmentServicePrincipal>;
   useLdapConnections: (projectId: string) => V4QueryResult<TAvailableAppConnection[]>;
-  useCreateLdapConnection: V4Mutation<TCreateAppConnectionDTO, TAppConnection>;
   useLdapGroups: (
     connectionId?: string,
     search?: string

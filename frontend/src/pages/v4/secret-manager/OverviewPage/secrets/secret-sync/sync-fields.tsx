@@ -6,9 +6,11 @@ import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { SECRET_SYNC_CONNECTION_MAP } from "@app/helpers/secretSyncs";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
-import type { AppConnectionRedirect } from "@app/pages/v4/components/app-connection-form";
 
-import { useConnectionCreation } from "../../../../components/connection-creation";
+import {
+  type ConnectionCreateRedirect,
+  useConnectionCreateAction
+} from "../../../../components/connection-create-action";
 import {
   RotationField as SyncField,
   SelectField,
@@ -34,7 +36,7 @@ export type SyncConnectionsContext = {
   projectId: string;
   connections: LocalSyncConnection[];
   addConnection: (connection: LocalSyncConnection) => void;
-  redirect?: AppConnectionRedirect;
+  redirect?: ConnectionCreateRedirect;
 };
 
 export const SyncConnections = createContext<SyncConnectionsContext>({
@@ -77,42 +79,45 @@ export function ConnectionField({ onChange }: { onChange?: () => void }) {
       connection.app === app &&
       connections.findIndex((entry) => entry.id === connection.id) === index
   );
-  const creation = useConnectionCreation(
+  const create = useConnectionCreateAction(projectId, {
     app,
-    projectId,
-    (connection) => {
+    redirect,
+    onCreated: ({ id, name }) => {
+      const connection = { id, name, app };
       addConnection(connection);
       setValue("connection", connection, { shouldValidate: true, shouldDirty: true });
       onChange?.();
-    },
-    redirect
-  );
+    }
+  });
   return (
-    <Controller
-      control={control}
-      name="connection"
-      render={({ field, fieldState: { error } }) => (
-        <SyncField label={label} error={error?.message ?? error?.root?.message}>
-          <Combobox
-            label={label}
-            value={field.value?.id ?? ""}
-            onValueChange={(id) => {
-              if (id === getValues("connection")?.id) return;
-              field.onChange(available.find((connection) => connection.id === id) ?? null);
-              onChange?.();
-            }}
-            options={available.map((connection) => ({
-              value: connection.id,
-              label: connection.name
-            }))}
-            placeholder="Select connection..."
-            emptyText={`No ${appNameOf(destination)} connections yet.`}
-            invalid={Boolean(error)}
-            creation={creation}
-          />
-        </SyncField>
-      )}
-    />
+    <>
+      <Controller
+        control={control}
+        name="connection"
+        render={({ field, fieldState: { error } }) => (
+          <SyncField label={label} error={error?.message ?? error?.root?.message}>
+            <Combobox
+              label={label}
+              value={field.value?.id ?? ""}
+              onValueChange={(id) => {
+                if (id === getValues("connection")?.id) return;
+                field.onChange(available.find((connection) => connection.id === id) ?? null);
+                onChange?.();
+              }}
+              options={available.map((connection) => ({
+                value: connection.id,
+                label: connection.name
+              }))}
+              placeholder="Select connection..."
+              emptyText={`No ${appNameOf(destination)} connections yet.`}
+              invalid={Boolean(error)}
+              footer={create.footer}
+            />
+          </SyncField>
+        )}
+      />
+      {create.sheet}
+    </>
   );
 }
 

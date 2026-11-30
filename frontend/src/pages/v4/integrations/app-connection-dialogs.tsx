@@ -249,12 +249,14 @@ const VerifyConnectionStep = ({
   connection,
   pending,
   onPendingChange,
-  onClose
+  onClose,
+  onVerified = onClose
 }: {
   connection: TAppConnection;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
   onClose: () => void;
+  onVerified?: () => void;
 }) => {
   const updateConnection = useV4Adapter("integrations").useUpdateConnection();
   const [failure, setFailure] = useState("");
@@ -268,7 +270,7 @@ const VerifyConnectionStep = ({
         credentials: verifyCredentials(connection) as TAppConnection["credentials"]
       });
       saved(`${connection.name} verified`);
-      onClose();
+      onVerified();
     } catch (error) {
       setFailure(errorMessage(error) ?? "Couldn't verify this connection. Try again.");
     } finally {
@@ -418,6 +420,7 @@ const PresetStep = ({
   preset,
   formId,
   returnTo,
+  beforeRedirect,
   projectId,
   option,
   resumeApp,
@@ -431,7 +434,8 @@ const PresetStep = ({
 }: {
   preset: AppConnectionPreset;
   formId: string;
-  returnTo: string;
+  returnTo?: string;
+  beforeRedirect?: () => void;
   projectId?: string;
   option?: Record<string, unknown>;
   resumeApp?: AppConnection;
@@ -441,7 +445,7 @@ const PresetStep = ({
   onPendingChange: (pending: boolean) => void;
   onSubmitLabelChange: (label: string) => void;
   onCreated: (connection: TAppConnection) => void;
-  onDone: () => void;
+  onDone: (connection: TAppConnection) => void;
 }) => {
   const app = preset.app as AppConnection;
   const formHandle = useRef<AppConnectionFormHandle>(null);
@@ -460,7 +464,7 @@ const PresetStep = ({
     formHandle,
     gateway: gatewaySupport ? gateway : undefined,
     projectId,
-    returnTo
+    returnTo: returnTo ?? ""
   });
   return (
     <>
@@ -469,12 +473,17 @@ const PresetStep = ({
         preset={preset}
         handleRef={formHandle}
         initialValues={resumed?.values}
-        redirect={connectionRedirect({
-          returnTo,
-          projectId,
-          option,
-          extras: gatewaySupport ? gateway : {}
-        })}
+        redirect={
+          returnTo
+            ? connectionRedirect({
+                returnTo,
+                projectId,
+                option,
+                extras: gatewaySupport ? gateway : {},
+                beforeRedirect
+              })
+            : undefined
+        }
         onDirtyChange={onDirtyChange}
         onPendingChange={onPendingChange}
         onSubmitLabelChange={onSubmitLabelChange}
@@ -493,7 +502,7 @@ const PresetStep = ({
             return;
           }
           saved(`${preset.name} connection added`);
-          onDone();
+          onDone(connection);
         }}
       />
       <ConnectionExtras
@@ -516,7 +525,7 @@ const PresetStep = ({
           }
         }
         gitHubApps={
-          method === GitHubConnectionMethod.App
+          method === GitHubConnectionMethod.App && returnTo
             ? {
                 projectId,
                 onCreate: createGitHubApp,
@@ -534,22 +543,28 @@ const PresetStep = ({
 
 /**
  * Picks an app, then creates the connection from its preset. Redirect methods (GitHub App install,
- * OAuth) come back to returnTo through the v4 callback route.
+ * OAuth) come back to returnTo through the v4 callback route, and are left out without it.
  */
 export const AddConnectionSheet = ({
   open,
   onOpenChange,
   returnTo,
+  beforeRedirect,
   projectId,
   projectType,
-  app
+  app,
+  onCreated
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  returnTo: string;
+  returnTo?: string;
+  /** Runs before a redirect method leaves the page, so the calling flow can save its draft. */
+  beforeRedirect?: () => void;
   projectId?: string;
   projectType?: ProjectType;
   app?: AppConnection;
+  /** Called with a new connection once it is usable: on create, or after a federated one verifies. */
+  onCreated?: (connection: TAppConnection) => void;
 }) => {
   const { data: options = [] } = useV4Adapter("integrations").useConnectionOptions(projectType);
   const formId = useId();
@@ -569,7 +584,7 @@ export const AddConnectionSheet = ({
     setSelected(next);
   };
   const close = () => {
-    pick(undefined);
+    pick(app);
     setCreated(undefined);
     onOpenChange(false);
   };
@@ -584,7 +599,7 @@ export const AddConnectionSheet = ({
   const showForm = !created && preset && !loading;
 
   return (
-    <>
+    <div className="contents" onSubmit={(event) => event.stopPropagation()}>
       <Sheet open={open} onOpenChange={(next) => (next ? onOpenChange(true) : request(close))}>
         <SheetContent size={!created && !preset ? "lg" : "md"} pending={pending}>
           <SheetHeader>
@@ -596,6 +611,10 @@ export const AddConnectionSheet = ({
               pending={pending}
               onPendingChange={setPending}
               onClose={close}
+              onVerified={() => {
+                onCreated?.(created);
+                close();
+              }}
             />
           )}
           {!created && !preset && (
@@ -629,6 +648,7 @@ export const AddConnectionSheet = ({
                     preset={preset}
                     formId={formId}
                     returnTo={returnTo}
+                    beforeRedirect={beforeRedirect}
                     projectId={projectId}
                     option={option as Record<string, unknown> | undefined}
                     resumeApp={app}
@@ -642,7 +662,10 @@ export const AddConnectionSheet = ({
                       setPending(false);
                       setCreated(connection);
                     }}
-                    onDone={close}
+                    onDone={(connection) => {
+                      onCreated?.(connection);
+                      close();
+                    }}
                   />
                 </Stack>
               </SheetBody>
@@ -663,7 +686,7 @@ export const AddConnectionSheet = ({
         title="Discard connection setup?"
         description="Your progress configuring this connection will be lost."
       />
-    </>
+    </div>
   );
 };
 

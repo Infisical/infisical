@@ -23,7 +23,7 @@ import type { AppConnection as ApiAppConnection } from "@app/hooks/api/appConnec
 import { useProjectPermission } from "../../../../access/permissions";
 import { failed } from "../../../../access/toast";
 import { useAlertMembers } from "../../../../cert-manager/SettingsPage/alert-members";
-import { useConnectionCreation } from "../../../../components/connection-creation";
+import { useConnectionCreateAction } from "../../../../components/connection-create-action";
 import { ProviderIcon } from "../../../../components/provider-icon";
 import { providerMedia } from "../../../../components/provider-label";
 import { useV4Adapter } from "../../../../data/adapters";
@@ -217,10 +217,17 @@ function ConfigurationFields({
       apps.includes(connection.app) &&
       all.findIndex((entry) => entry.id === connection.id) === index
   );
-  const creation = useConnectionCreation(app as string as ApiAppConnection, project, (created) => {
-    const connection = { ...created, app: created.app as string as AppConnection };
-    onCreateConnection(connection);
-    setValue("connection", connection, { shouldValidate: true, shouldDirty: true });
+  const create = useConnectionCreateAction(project, {
+    app: isUpdate ? undefined : (app as string as ApiAppConnection),
+    onCreated: (created) => {
+      const connection = {
+        id: created.id,
+        name: created.name,
+        app: created.app as string as AppConnection
+      };
+      onCreateConnection(connection);
+      setValue("connection", connection, { shouldValidate: true, shouldDirty: true });
+    }
   });
   const connectionLabel = apps.length > 1 ? "Connection" : `${appConnectionName(app)} Connection`;
   return (
@@ -285,11 +292,12 @@ function ConfigurationFields({
               invalid={Boolean(error)}
               disabled={isUpdate}
               loading={loaded.isPending}
-              creation={isUpdate ? undefined : creation}
+              footer={create.footer}
             />
           </RotationField>
         )}
       />
+      {create.sheet}
       <TextField
         name="rotationInterval"
         label="Rotation Interval (In Days)"

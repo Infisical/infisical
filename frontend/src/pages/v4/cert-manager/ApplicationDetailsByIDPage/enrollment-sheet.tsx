@@ -205,7 +205,6 @@ const MethodPanel = ({
       {...shared}
       draft={drafts["microsoft-autoenrollment"]}
       onDraft={(draft) => setDraft("microsoft-autoenrollment", draft)}
-      canCreateConnection={canCreateConnection}
       onUpgradeRequired={onUpgradeRequired}
     />
   );

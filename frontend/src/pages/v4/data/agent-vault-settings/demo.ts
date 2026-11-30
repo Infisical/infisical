@@ -210,18 +210,6 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
       error: null
     };
   },
-  useCreateConnection: fixtureMutation((input) => {
-    const created = connection(
-      crypto.randomUUID(),
-      input.name,
-      input.method as AwsConnectionMethod,
-      new Date().toISOString(),
-      input.projectId ?? null,
-      input.description ?? null
-    );
-    connections.update((entries) => [...entries, created]);
-    return created;
-  }),
   useUpdateConnection: fixtureMutation(({ connectionId, name, description }) => {
     connections.update((entries) =>
       entries.map((entry) =>

@@ -1,6 +1,4 @@
-import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
-import { MicrosoftIntuneConnectionMethod } from "@app/hooks/api/appConnections/types/microsoft-intune-connection";
+import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import { CaType } from "@app/hooks/api/ca/enums";
 import {
   MicrosoftAutoenrollmentChannelBindingStatus,
@@ -10,7 +8,6 @@ import {
   type TSetMicrosoftAutoenrollmentEnrollmentDTO
 } from "@app/hooks/api/pkiApplications/types";
 
-import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import type { PkiApplicationsEnrollmentAdapter } from "./contract-enrollment";
 import {
@@ -369,27 +366,6 @@ export const enrollmentDemo: PkiApplicationsEnrollmentAdapter = {
     ready(
       intuneConnections.use().filter((entry) => !entry.projectId || entry.projectId === projectId)
     ),
-  useCreateIntuneConnection: fixtureMutation((input) => {
-    const now = new Date().toISOString();
-    const created = {
-      id: crypto.randomUUID(),
-      name: input.name,
-      description: input.description ?? null,
-      version: 1,
-      orgId: V4_DEMO_ORG_ID,
-      projectId: input.projectId ?? DEMO_PROJECT_ID,
-      createdAt: now,
-      updatedAt: now,
-      app: AppConnection.MicrosoftIntune,
-      method: MicrosoftIntuneConnectionMethod.ClientSecret,
-      credentials: { tenantId: "", clientId: "", clientSecret: "" }
-    } as TAppConnection;
-    intuneConnections.update((current) => [
-      ...current,
-      { id: created.id, name: created.name, projectId: created.projectId }
-    ]);
-    return created;
-  }),
   useSetMicrosoftAutoenrollmentEnrollment: fixtureMutation(
     ({ applicationId, profileId, ...input }) =>
       patch(applicationId, profileId, "microsoft-autoenrollment", (current) => ({
@@ -419,27 +395,6 @@ export const enrollmentDemo: PkiApplicationsEnrollmentAdapter = {
     ready(
       ldapConnections.use().filter((entry) => !entry.projectId || entry.projectId === projectId)
     ),
-  useCreateLdapConnection: fixtureMutation((input) => {
-    const now = new Date().toISOString();
-    const created = {
-      id: crypto.randomUUID(),
-      name: input.name,
-      description: input.description ?? null,
-      version: 1,
-      orgId: V4_DEMO_ORG_ID,
-      projectId: input.projectId ?? DEMO_PROJECT_ID,
-      createdAt: now,
-      updatedAt: now,
-      app: AppConnection.LDAP,
-      method: input.method,
-      credentials: input.credentials
-    } as TAppConnection;
-    ldapConnections.update((current) => [
-      ...current,
-      { id: created.id, name: created.name, projectId: created.projectId }
-    ]);
-    return created;
-  }),
   useLdapGroups: (connectionId, search) => {
     const query = search?.toLowerCase() ?? "";
     return {

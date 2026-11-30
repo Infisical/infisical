@@ -9,7 +9,6 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
-import type { ComboboxCreation } from "@infisical/cipher/ui/combobox";
 import { Field, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
@@ -384,47 +383,3 @@ export function AppConnectionForm({
   );
 }
 AppConnectionForm.displayName = "AppConnectionForm";
-
-/**
- * Combobox creation for an app connection picker. It is not a hook: the Combobox owns the dialog,
- * dirty and pending state, so this only describes the dialog and maps the new connection to an option.
- */
-export function connectionCreation({
-  preset,
-  disabledReason,
-  redirect,
-  create
-}: {
-  preset: AppConnectionPreset | undefined;
-  disabledReason?: string;
-  redirect?: AppConnectionRedirect;
-  create: (values: AppConnectionFormValues) => Promise<{ id: string; name: string }>;
-}): ComboboxCreation | undefined {
-  const methods = preset ? usableMethods(preset, redirect) : [];
-  if (!preset || !methods.length) return undefined;
-  const redirectOnly = methods.every((entry) => entry.redirect);
-  return {
-    mode: "dialog",
-    label: "Create connection",
-    title: `Create ${preset.name} connection`,
-    description: "The new connection is selected once it is created.",
-    submitLabel: (redirectOnly && methods[0].redirect?.submitLabel) || "Create connection",
-    disabledReason,
-    discardTitle: "Discard connection setup?",
-    discardDescription: "Your progress configuring this connection will be lost.",
-    renderForm: ({ formId, complete, onDirtyChange, onPendingChange, onSubmitLabelChange }) => (
-      <AppConnectionForm
-        id={formId}
-        preset={preset}
-        redirect={redirect}
-        onDirtyChange={onDirtyChange}
-        onPendingChange={onPendingChange}
-        onSubmitLabelChange={onSubmitLabelChange}
-        onSubmit={async (values) => {
-          const connection = await create(values);
-          complete({ value: connection.id, label: connection.name });
-        }}
-      />
-    )
-  };
-}

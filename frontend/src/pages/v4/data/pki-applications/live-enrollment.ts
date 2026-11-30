@@ -1,6 +1,5 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { useLdapConnectionListGroups } from "@app/hooks/api/appConnections/ldap/queries";
-import { useCreateAppConnection } from "@app/hooks/api/appConnections/mutations";
 import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import {
   useClearPkiApplicationAcmeEnrollment,
@@ -53,7 +52,6 @@ export const enrollmentLive: PkiApplicationsEnrollmentAdapter = {
   useClearScepEnrollment: useClearPkiApplicationScepEnrollment,
   useIntuneConnections: (projectId, options) =>
     useListAvailableAppConnections(AppConnection.MicrosoftIntune, projectId, options),
-  useCreateIntuneConnection: useCreateAppConnection,
   useSetMicrosoftAutoenrollmentEnrollment: useSetPkiApplicationMicrosoftAutoenrollmentEnrollment,
   useClearMicrosoftAutoenrollmentEnrollment:
     useClearPkiApplicationMicrosoftAutoenrollmentEnrollment,
@@ -61,6 +59,5 @@ export const enrollmentLive: PkiApplicationsEnrollmentAdapter = {
     useReenrollPkiApplicationMicrosoftAutoenrollmentComputers,
   useMicrosoftAutoenrollmentServicePrincipal: useGetMicrosoftAutoenrollmentServicePrincipal,
   useLdapConnections: (projectId) => useListAvailableAppConnections(AppConnection.LDAP, projectId),
-  useCreateLdapConnection: useCreateAppConnection,
   useLdapGroups: useLdapConnectionListGroups
 };
