@@ -493,7 +493,8 @@ export const registerSecretImportRouter = async (server: FastifyZodProvider) => 
               secrets: secretRawSchema.array()
             })
             .array()
-        })
+        }),
+        304: z.void()
       }
     },
     onRequest: verifyAuth([
@@ -506,16 +507,27 @@ export const registerSecretImportRouter = async (server: FastifyZodProvider) => 
     handler: async (req, reply) => {
       const orgBudget = server.secretsOrgBudget(req, reply);
       const readSlot = server.secretReadSlot(req, reply);
-      const importedSecrets = await server.services.secretImport.getRawSecretsFromImports({
+      const { secrets, etag, notModified } = await server.services.secretImport.getRawSecretsFromImports({
         actor: req.actor,
         ...req.query,
+        ifNoneMatch: req.headers["if-none-match"],
         secretReadSlot: async (work, opts) => {
           await orgBudget.check();
           return readSlot(work, opts);
         }
       });
-      orgBudget.charge(countReturnedSecrets({ secrets: [], imports: importedSecrets }));
-      return { secrets: importedSecrets };
+
+      if (etag) {
+        void reply.header("ETag", etag);
+      }
+
+      if (notModified) {
+        void reply.code(304).send();
+        return;
+      }
+
+      orgBudget.charge(countReturnedSecrets({ secrets: [], imports: secrets }));
+      return { secrets };
     }
   });
 };
