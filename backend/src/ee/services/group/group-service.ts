@@ -256,10 +256,7 @@ export const groupServiceFactory = ({
     if (isLinkedGroup) {
       const unlinkedGroup = await groupDAL.findById(id);
       const { identityIdsLosingOrgAccess, sendPamCancellations } = await groupDAL.transaction((tx) =>
-        membershipGroupService.detachGroupFromOrg(
-          { groupId: id, orgId: actor.org.id, actorId: actor.principal.id },
-          tx
-        )
+        membershipGroupService.detachGroupFromOrg({ groupId: id, orgId: actor.org.id, actorId: actor.principal.id }, tx)
       );
       sendPamCancellations();
       await membershipGroupService.bumpIdentityRevocationVersions(identityIdsLosingOrgAccess);
