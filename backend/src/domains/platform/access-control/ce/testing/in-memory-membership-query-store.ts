@@ -1,6 +1,8 @@
-import { AccessScope } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TAdminCountScope, TMembershipQueryStore } from "../services/dependencies";
+import { activeOrgsOf } from "../models/active-org-memberships";
+import { TAdminCountScope, TGrantActor, TMembershipQueryStore, TReachableProject } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
 // Same rules as MembershipQueryStore; the contract suite runs both.
@@ -102,5 +104,56 @@ export class InMemoryMembershipQueryStore implements TMembershipQueryStore {
         [...identityGroupMembers.values()].filter((member) => member.identityId === id).map((member) => member.groupId)
       )
     };
+  }
+
+  private groupIdsOf(actor: TGrantActor): string[] {
+    const { userGroupMembers, identityGroupMembers } = this.grantStore.rows;
+    return actor.type === ActorType.USER
+      ? [...userGroupMembers.values()].filter((member) => member.userId === actor.id).map((member) => member.groupId)
+      : [...identityGroupMembers.values()]
+          .filter((member) => member.identityId === actor.id)
+          .map((member) => member.groupId);
+  }
+
+  private static directColumn(actor: TGrantActor): "actorUserId" | "actorIdentityId" {
+    return actor.type === ActorType.USER ? "actorUserId" : "actorIdentityId";
+  }
+
+  async findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]> {
+    const groupIds = this.groupIdsOf(actor);
+    const column = InMemoryMembershipQueryStore.directColumn(actor);
+    const reachable = new Map<string, boolean>();
+    [...this.grantStore.rows.memberships.values()].forEach((membership) => {
+      if (membership.scope !== AccessScope.Project || !membership.scopeProjectId) return;
+      const isDirect = membership[column] === actor.id;
+      if (!isDirect && !(membership.actorGroupId && groupIds.includes(membership.actorGroupId))) return;
+      reachable.set(membership.scopeProjectId, Boolean(reachable.get(membership.scopeProjectId)) || isDirect);
+    });
+    return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
+  }
+
+  async findOrgsWithActiveMembership({
+    actor,
+    orgIds
+  }: {
+    actor: TGrantActor;
+    orgIds: string[];
+  }): Promise<Set<string>> {
+    const groupIds = this.groupIdsOf(actor);
+    const column = InMemoryMembershipQueryStore.directColumn(actor);
+    const rows = [...this.grantStore.rows.memberships.values()]
+      .filter(
+        (membership) =>
+          membership.scope === AccessScope.Organization &&
+          orgIds.includes(membership.scopeOrgId) &&
+          (!membership.status || membership.status === OrgMembershipStatus.Accepted) &&
+          (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
+      )
+      .map((membership) => ({
+        orgId: membership.scopeOrgId,
+        isActive: Boolean(membership.isActive),
+        directActorId: membership[column] ?? null
+      }));
+    return activeOrgsOf(rows, actor.id);
   }
 }

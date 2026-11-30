@@ -47,7 +47,9 @@ export type {
   TDeletedProjectView,
   TOrgProjectPage,
   TProjectAccessListener,
-  TProjectName
+  TProjectName,
+  TProjectSearch,
+  TProjectSearchSort
 } from "./services/dependencies";
 
 export type TProjectsDeps = {

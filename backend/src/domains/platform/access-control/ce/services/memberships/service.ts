@@ -6,7 +6,15 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { ActorRef } from "../../models/actor-ref";
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
-import { TAccessControlStores, TGrantStore, TMembershipStore, TRoleOwner } from "../dependencies";
+import {
+  TAccessControlStores,
+  TGrantActor,
+  TGrantStore,
+  TMembershipQueryStore,
+  TMembershipStore,
+  TReachableProject,
+  TRoleOwner
+} from "../dependencies";
 import {
   addMembers,
   changeMembership,
@@ -55,6 +63,10 @@ export type TMembershipService = {
   // Whether the actor itself holds any membership carrying the project: project or resource scope, active or not.
   hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: ActorRef }): Promise<boolean>;
   listMembers(scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }): Promise<Membership[]>;
+  // Every project the actor is a member of, directly or through a group. Read from the replica.
+  findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]>;
+  // Of these orgs, those where the actor's effective org membership is accepted and active.
+  findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -68,8 +80,17 @@ export class MembershipService implements TMembershipService {
     private readonly membershipStore: TMembershipStore,
     private readonly grantStore: TGrantStore,
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
-    private readonly eventEmitterService: TEventEmitterService
+    private readonly eventEmitterService: TEventEmitterService,
+    private readonly membershipQueryStore: TMembershipQueryStore
   ) {}
+
+  findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]> {
+    return this.membershipQueryStore.findReachableProjects(actor);
+  }
+
+  findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>> {
+    return this.membershipQueryStore.findOrgsWithActiveMembership(input);
+  }
 
   async resolveRoles({
     scope,

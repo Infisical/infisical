@@ -24,6 +24,36 @@ export type TMemberNameStore = {
   findNames(input: { userIds: string[]; identityIds: string[] }, options?: TReadOptions): Promise<TMemberNames>;
 };
 
+export type TLiveEnvironment = { projectId: string; id: string; slug: string; name: string };
+
+export type TEnvironmentDeletedBy =
+  | {
+      type: "user";
+      id: string;
+      email: string | null;
+      username: string | null;
+      firstName: string | null;
+      lastName: string | null;
+    }
+  | { type: "identity"; id: string; name: string }
+  | null;
+
+export type TDeletedEnvironment = {
+  id: string;
+  slug: string;
+  name: string;
+  deleteAfter: Date;
+  softDeletedAt: Date;
+  deletedBy: TEnvironmentDeletedBy;
+};
+
+export type TEnvironmentStore = {
+  // Environments not being deleted, of these projects, in each project's position order.
+  findLive(projectIds: string[], options?: TReadOptions): Promise<TLiveEnvironment[]>;
+  // Environments waiting out their deletion grace period, in position order, with who deleted them.
+  findDeleted(projectId: string, options?: TReadOptions): Promise<TDeletedEnvironment[]>;
+};
+
 export type TFolderGrantCache = {
   // Includes inactive grants. Served from cache while the fingerprint is unchanged.
   getOrLoad(input: {

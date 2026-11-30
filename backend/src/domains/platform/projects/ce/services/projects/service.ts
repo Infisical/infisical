@@ -12,8 +12,9 @@ import {
   TProjectIdentityStore,
   TProjectLifecycleStore,
   TProjectName,
-  TProjectsStores,
-  TProjectStore
+  TProjectSearch,
+  TProjectStore,
+  TProjectsStores
 } from "../dependencies";
 import { ProjectsTransaction, TProjectsTransaction } from "./projects-transaction";
 
@@ -34,6 +35,16 @@ export type TProjectsService = {
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
   // Live projects of the org by name, any type, whether or not anyone is a member.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
+  // Full rows for the project listings. No access check: the caller picks the ids the actor may see.
+  listProjectsByIds(input: {
+    projectIds: string[];
+    orgIds: string[];
+    type?: ProjectType;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ projects: TProjects[]; totalCount: number }>;
+  findProjectRow(filter: { projectId: string } | { orgId: string; slug: string }): Promise<TProjects | null>;
+  searchProjects(input: TProjectSearch): Promise<{ projects: TProjects[]; totalCount: number }>;
   // The row's deletion state. Each write changes nothing and returns null when the project isn't in the state it
   // starts from, so concurrent writers can't both succeed. Rules are the caller's (Project Management).
   findIncludingDeleted(projectId: string): Promise<TProjects | null>;
@@ -85,6 +96,24 @@ export class ProjectsService implements TProjectsService {
 
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }) {
     return this.projectStore.listOrgProjects(orgId, page);
+  }
+
+  listProjectsByIds(input: {
+    projectIds: string[];
+    orgIds: string[];
+    type?: ProjectType;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ projects: TProjects[]; totalCount: number }> {
+    return this.projectStore.listByIds(input);
+  }
+
+  findProjectRow(filter: { projectId: string } | { orgId: string; slug: string }): Promise<TProjects | null> {
+    return this.projectStore.findRow(filter);
+  }
+
+  searchProjects(input: TProjectSearch): Promise<{ projects: TProjects[]; totalCount: number }> {
+    return this.projectStore.search(input);
   }
 
   findIncludingDeleted(projectId: string) {

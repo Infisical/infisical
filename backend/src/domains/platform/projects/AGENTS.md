@@ -23,7 +23,9 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
 - **Caching:** the project row in `ProjectCache` (fingerprint: its deletion state) and the actor's grants in Access
   Control's cache, both read per request through `ActorContextMemo`.
 - **Reads:** `findProject` reads a project for a caller that need not be a member; `getProjectBySlug`,
-  `findProjectNames`, `listOrgProjects`; the workspace count (`countWorkspaces`) and the per-project-type user and
+  `findProjectNames`, `listOrgProjects`; the full rows behind Project Management's project listings
+  (`listProjectsByIds`, `findProjectRow`, `searchProjects`), which never check access: the caller picks the ids or
+  checks the actor first; the workspace count (`countWorkspaces`) and the per-project-type user and
   identity counts the product meters bill.
 - **Row writes, no rules:** `projectsService` holds the project row's deletion state (`softDeleteProject`,
   `expireDeletedProject`, `findIncludingDeleted`, `listDeletedProjects`) and `within(tx)` the row writes that join a

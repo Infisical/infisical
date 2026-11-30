@@ -17,6 +17,19 @@ export type TProjectName = { id: string; name: string; orgId: string };
 
 export type TOrgProjectPage = { projects: TProjects[]; count: number };
 
+export type TProjectSearchSort = "name" | "description" | "createdAt";
+
+export type TProjectSearch = {
+  orgId: string;
+  name?: string;
+  type?: ProjectType;
+  projectIds?: string[];
+  sortBy: TProjectSearchSort;
+  sortDir: "asc" | "desc";
+  limit: number;
+  offset: number;
+};
+
 export type TProjectStore = {
   // Live projects of the org by name, any type, whether or not anyone is a member.
   listOrgProjects(
@@ -37,6 +50,19 @@ export type TProjectStore = {
   findSlugHolder(orgId: string, slug: string, options?: TReadOptions): Promise<{ deleteAfter: Date | null } | null>;
   // Refuses a slug the org already uses and fields longer than their columns. Returns the stored row.
   insert(project: NewProject): Promise<TProjects>;
+  // Live projects among these ids and orgs, by name (case-insensitive) then id. The page is cut over projects and
+  // totalCount counts every match. No limit and no offset returns them all.
+  listByIds(
+    input: { projectIds: string[]; orgIds: string[]; type?: ProjectType; limit?: number; offset?: number },
+    options?: TReadOptions
+  ): Promise<{ projects: TProjects[]; totalCount: number }>;
+  // The full row of a live project, by id or by org and slug.
+  findRow(
+    filter: { projectId: string } | { orgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TProjects | null>;
+  // Live projects of the org, whether or not the caller is a member, filtered and sorted.
+  search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: TProjects[]; totalCount: number }>;
 };
 
 export type TDeletedProjectView = {

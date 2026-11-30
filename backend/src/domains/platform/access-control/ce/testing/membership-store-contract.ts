@@ -7,6 +7,7 @@ import {
   ProjectMembershipRole,
   RESOURCE_SCOPE
 } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
@@ -456,6 +457,100 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
 
       // Assert
       expect([...userIds].sort()).toEqual([deactivated, viaInactiveGroup].sort());
+    });
+  });
+
+  describe(`MembershipQueryStore.findReachableProjects contract (${name})`, () => {
+    test("should list the projects reached directly or through a group, direct winning, and nothing else", async () => {
+      // Setup
+      const { seed, membershipQueryStore, orgId, projectId, newProject, newUser } = await arrange();
+      const [user, someoneElse] = [await newUser(), await newUser()];
+      const [viaGroup, both, theirs] = [await newProject(orgId), await newProject(orgId), await newProject(orgId)];
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, userId: user });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { userId: user } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: viaGroup, actor: { groupId: group.id } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: both, actor: { groupId: group.id } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: both, actor: { userId: user } });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId: theirs, actor: { userId: someoneElse } });
+      await seed.membership({ scope: AccessScope.Organization, orgId, actor: { userId: user } });
+
+      // Action
+      const reachable = await membershipQueryStore.findReachableProjects({ type: ActorType.USER, id: user });
+
+      // Assert
+      expect(reachable.sort((a, b) => a.projectId.localeCompare(b.projectId))).toEqual(
+        [
+          { projectId, isDirect: true },
+          { projectId: viaGroup, isDirect: false },
+          { projectId: both, isDirect: true }
+        ].sort((a, b) => a.projectId.localeCompare(b.projectId))
+      );
+    });
+
+    test("should follow an identity's own groups, not a user's", async () => {
+      // Setup
+      const { seed, membershipQueryStore, orgId, projectId, newIdentity } = await arrange();
+      const identity = await newIdentity(orgId);
+      const group = await seed.group({ orgId });
+      await seed.groupMember({ groupId: group.id, identityId: identity });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId: group.id } });
+
+      // Action
+      const reachable = await membershipQueryStore.findReachableProjects({ type: ActorType.IDENTITY, id: identity });
+
+      // Assert
+      expect(reachable).toEqual([{ projectId, isDirect: false }]);
+    });
+  });
+
+  describe(`MembershipQueryStore.findOrgsWithActiveMembership contract (${name})`, () => {
+    test("should let a direct row decide, and a group row only where there is none", async () => {
+      // Setup
+      const { seed, membershipQueryStore, newOrg, newUser } = await arrange();
+      const user = await newUser();
+      const [active, deactivated, viaGroup, inactiveGroup, unlisted] = await Promise.all([
+        newOrg(),
+        newOrg(),
+        newOrg(),
+        newOrg(),
+        newOrg()
+      ]);
+      await seed.membership({ scope: AccessScope.Organization, orgId: active, actor: { userId: user } });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: deactivated,
+        actor: { userId: user },
+        isActive: false
+      });
+      const groupInDeactivated = await seed.group({ orgId: deactivated });
+      await seed.groupMember({ groupId: groupInDeactivated.id, userId: user });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: deactivated,
+        actor: { groupId: groupInDeactivated.id }
+      });
+      const group = await seed.group({ orgId: viaGroup });
+      await seed.groupMember({ groupId: group.id, userId: user });
+      await seed.membership({ scope: AccessScope.Organization, orgId: viaGroup, actor: { groupId: group.id } });
+      const idleGroup = await seed.group({ orgId: inactiveGroup });
+      await seed.groupMember({ groupId: idleGroup.id, userId: user });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId: inactiveGroup,
+        actor: { groupId: idleGroup.id },
+        isActive: false
+      });
+      await seed.membership({ scope: AccessScope.Organization, orgId: unlisted, actor: { userId: user } });
+
+      // Action
+      const orgs = await membershipQueryStore.findOrgsWithActiveMembership({
+        actor: { type: ActorType.USER, id: user },
+        orgIds: [active, deactivated, viaGroup, inactiveGroup]
+      });
+
+      // Assert
+      expect([...orgs].sort()).toEqual([active, viaGroup].sort());
     });
   });
 

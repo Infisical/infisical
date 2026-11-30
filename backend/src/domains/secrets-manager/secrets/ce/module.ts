@@ -6,10 +6,12 @@ import { TActorGrantsService, TGroupService } from "@app/domains/platform/access
 import { Meter, TUsageCounters } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
+import { EnvironmentStore } from "./data-access/environment-store";
 import { FolderGrantCache } from "./data-access/folder-grant-cache";
 import { FolderLocationStore } from "./data-access/folder-location-store";
 import { MemberNameStore } from "./data-access/member-name-store";
 import { ServiceTokenStore } from "./data-access/service-token-store";
+import { SecretsEnvironmentService, TSecretsEnvironmentService } from "./services/environments/service";
 import { SecretsPermissionService, TSecretsPermissionService } from "./services/secrets-permission/service";
 
 export * from "./models/folder-grant";
@@ -24,6 +26,8 @@ export type {
   TProjectMemberPermissions
 } from "./services/secrets-permission/project-member-permissions";
 export type { TSecretsPermissionTransaction } from "./services/secrets-permission/secrets-permission-transaction";
+export type { TDeletedEnvironment, TEnvironmentDeletedBy } from "./services/dependencies";
+export type { TEnvironmentSummary, TSecretsEnvironmentService } from "./services/environments/service";
 export type {
   TFolderGrantTargetInput,
   TSecretsPermission,
@@ -47,6 +51,8 @@ export class SecretsModule {
 
   readonly secretsPermissionService: TSecretsPermissionService;
 
+  readonly secretsEnvironmentService: TSecretsEnvironmentService;
+
   constructor({
     db,
     keyStore,
@@ -67,6 +73,7 @@ export class SecretsModule {
       new MemberNameStore(connection),
       new FolderGrantCache(keyStore, cacheMarkerTtlSeconds)
     );
+    this.secretsEnvironmentService = new SecretsEnvironmentService(new EnvironmentStore(connection));
     this.usageCounters = {
       secret_identities: {
         meter: Meter.SecretIdentities,

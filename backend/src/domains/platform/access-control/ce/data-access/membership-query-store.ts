@@ -1,10 +1,21 @@
 import { Knex } from "knex";
 
-import { AccessScope, TableName } from "@app/db/schemas";
+import { AccessScope, OrgMembershipStatus, TableName } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
-import { TAdminCountScope, TMembershipQueryStore } from "../services/dependencies";
+import { activeOrgsOf } from "../models/active-org-memberships";
+import { TAdminCountScope, TGrantActor, TMembershipQueryStore, TReachableProject } from "../services/dependencies";
+
+const actorColumns = (actor: TGrantActor) =>
+  actor.type === ActorType.USER
+    ? ({ actorColumn: "actorUserId", groupTable: TableName.UserGroupMembership, groupActorColumn: "userId" } as const)
+    : ({
+        actorColumn: "actorIdentityId",
+        groupTable: TableName.IdentityGroupMembership,
+        groupActorColumn: "identityId"
+      } as const);
 
 // Scope-generic reads over memberships for the checks writes depend on. Every caller runs them inside its `run`, so
 // they read the transaction (primary), never a lagging replica.
@@ -85,6 +96,70 @@ export class MembershipQueryStore implements TMembershipQueryStore {
       };
     } catch (error) {
       throw new DatabaseError({ error, name: "Find actors with org access" });
+    }
+  }
+
+  async findReachableProjects(actor: TGrantActor, options?: TReadOptions): Promise<TReachableProject[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const rows = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .whereNotNull(`${TableName.Membership}.scopeProjectId`)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        })
+        .select(
+          knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
+        )) as { projectId: string; directActorId: string | null }[];
+      const reachable = new Map<string, boolean>();
+      rows.forEach(({ projectId, directActorId }) => {
+        reachable.set(projectId, Boolean(reachable.get(projectId)) || directActorId === actor.id);
+      });
+      return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find reachable projects" });
+    }
+  }
+
+  async findOrgsWithActiveMembership(
+    { actor, orgIds }: { actor: TGrantActor; orgIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!orgIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const rows = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereIn(`${TableName.Membership}.scopeOrgId`, orgIds)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .orWhereNull(`${TableName.Membership}.status`);
+        })
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        })
+        .select(
+          knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+          knex.ref("isActive").withSchema(TableName.Membership),
+          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
+        )) as { orgId: string; isActive: boolean; directActorId: string | null }[];
+      return activeOrgsOf(rows, actor.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find orgs with active membership" });
     }
   }
 

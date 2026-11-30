@@ -5,7 +5,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { NewProject } from "../models/new-project";
 import { Project, TProjectRecord } from "../models/project";
-import { TOrgProjectPage, TProjectName, TProjectStore } from "../services/dependencies";
+import { TOrgProjectPage, TProjectName, TProjectSearch, TProjectStore } from "../services/dependencies";
 
 const UNCOUNTED_WORKSPACE_TYPES: string[] = [
   ProjectType.CertificateManager,
@@ -125,6 +125,78 @@ export class InMemoryProjectStore implements TProjectStore {
       { rootOrgId: record.orgId }
     );
     return ProjectsSchema.parse(record);
+  }
+
+  private static toRow({ deleteAfter: _d, rootOrgId: _r, ...record }: TStoredProject): TProjects {
+    const epoch = new Date(0);
+    return ProjectsSchema.parse({ ...record, createdAt: epoch, updatedAt: epoch });
+  }
+
+  private static byName(a: TStoredProject, b: TStoredProject): number {
+    const byLowerName = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    return byLowerName || a.id.localeCompare(b.id);
+  }
+
+  async listByIds({
+    projectIds,
+    orgIds,
+    type,
+    limit,
+    offset = 0
+  }: {
+    projectIds: string[];
+    orgIds: string[];
+    type?: ProjectType;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ projects: TProjects[]; totalCount: number }> {
+    const matching = [...this.projects.values()]
+      .filter(
+        (project) =>
+          projectIds.includes(project.id) &&
+          orgIds.includes(project.orgId) &&
+          !project.deleteAfter &&
+          (!type || project.type === type)
+      )
+      .sort((a, b) => InMemoryProjectStore.byName(a, b));
+    const page = matching.slice(offset, limit !== undefined ? offset + limit : undefined);
+    return { projects: page.map((project) => InMemoryProjectStore.toRow(project)), totalCount: matching.length };
+  }
+
+  async findRow(filter: { projectId: string } | { orgId: string; slug: string }): Promise<TProjects | null> {
+    const stored = [...this.projects.values()].find(
+      (project) =>
+        !project.deleteAfter &&
+        ("projectId" in filter
+          ? project.id === filter.projectId
+          : project.orgId === filter.orgId && project.slug === filter.slug)
+    );
+    return stored ? InMemoryProjectStore.toRow(stored) : null;
+  }
+
+  async search({
+    orgId,
+    name,
+    type,
+    projectIds,
+    limit,
+    offset
+  }: TProjectSearch): Promise<{ projects: TProjects[]; totalCount: number }> {
+    const matching = [...this.projects.values()]
+      .filter(
+        (project) =>
+          project.orgId === orgId &&
+          !project.deleteAfter &&
+          (!type || project.type === type) &&
+          (!name || project.name.toLowerCase().includes(name.toLowerCase())) &&
+          (!projectIds?.length || projectIds.includes(project.id))
+      )
+      .sort((a, b) => InMemoryProjectStore.byName(a, b));
+    const page = matching.slice(offset, offset + limit);
+    return {
+      projects: page.map((project) => InMemoryProjectStore.toRow(project)),
+      totalCount: page.length ? matching.length : 0
+    };
   }
 
   private static toProject({ deleteAfter: _deleteAfter, rootOrgId: _rootOrgId, ...record }: TStoredProject): Project {

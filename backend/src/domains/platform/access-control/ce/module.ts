@@ -36,7 +36,14 @@ export * from "./models/rule-identity";
 export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
-export type { TActorMembership, TGrantActor, TGrantScope, TGroup, TRoleOwner } from "./services/dependencies";
+export type {
+  TActorMembership,
+  TGrantActor,
+  TGrantScope,
+  TGroup,
+  TReachableProject,
+  TRoleOwner
+} from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";
 export type {
   TGroupMembershipFilter,
@@ -131,7 +138,8 @@ export class AccessControlModule {
           locks
         };
       }),
-      eventEmitterService
+      eventEmitterService,
+      new MembershipQueryStore(connection)
     );
   }
 }

@@ -2,6 +2,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
+import { TGrantActor } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -35,6 +36,11 @@ export class FakeMembershipService implements TMembershipService {
 
   listMembers = (scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }) =>
     this.access.membershipService.listMembers(scope, filter);
+
+  findReachableProjects = (actor: TGrantActor) => this.access.membershipService.findReachableProjects(actor);
+
+  findOrgsWithActiveMembership = (input: { actor: TGrantActor; orgIds: string[] }) =>
+    this.access.membershipService.findOrgsWithActiveMembership(input);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);
 }

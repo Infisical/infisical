@@ -55,6 +55,10 @@ permission from what Access Control returns.
   (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a
   membership and the plan (passed in as `plan` flags, never read here) belong to the scope owner, which calls in after
   its own checks. Messages are the legacy ones callers already see.
+- **Reads for project listings:** `membershipService.findReachableProjects(actor)` (every project the actor holds a
+  project membership in, directly or through one of its groups, whatever the row's state, with `isDirect`) and
+  `findOrgsWithActiveMembership({ actor, orgIds })` (an actor's direct org row decides on its own; without one, any
+  active group row does; status accepted or unset). Both read the replica through a pool-bound `MembershipQueryStore`.
 - **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
   `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.
   Last-admin: the guard lock, then the count, then the write. Org access: the tenant lock (shared, or exclusive above

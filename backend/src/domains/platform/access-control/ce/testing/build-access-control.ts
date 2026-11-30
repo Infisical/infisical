@@ -77,7 +77,8 @@ export const buildAccessControl = () => {
       new InMemoryMembershipStore(grantStore),
       grantStore,
       transactionRunner,
-      eventEmitterService
+      eventEmitterService,
+      new InMemoryMembershipQueryStore(grantStore)
     ),
     privilegeService: new PrivilegeService(
       privilegeStore,
