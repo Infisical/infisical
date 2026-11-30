@@ -395,6 +395,35 @@ describe("updateService, a save that moves the service", () => {
   });
 });
 
+describe("updateService, a save whose service moved while it was in progress", () => {
+  const sealedKey = `sealed:${JSON.stringify({ username: "agent", privateKey: "old-key" })}`;
+  const newKey = { type: AgentVaultCredentialType.SshKey, username: "agent", privateKey: "new-key" };
+
+  test("refuses to seal a key entered for the destination it read on the one another save moved it to", async () => {
+    const firstRead = sshService({ hasCertificate: false, secret: sealedKey });
+    const moved = {
+      ...sshService({ hasCertificate: false, secret: sealedKey }),
+      config: { host: "other.internal", port: 22 }
+    };
+    const { service, agentVaultServiceDAL } = buildService({ firstRead, locked: moved });
+
+    await expect(updateSsh(service, { credential: newKey })).rejects.toThrow(
+      "Another save changed where this service connects while this one was in progress"
+    );
+    await expect(updateSsh(service, { credential: newKey })).rejects.toBeInstanceOf(ConflictError);
+    expect(agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("seals the key when the service is still where it was read", async () => {
+    const stored = sshService({ hasCertificate: false, secret: sealedKey });
+    const { service, agentVaultServiceDAL } = buildService({ firstRead: stored, locked: stored });
+
+    await updateSsh(service, { credential: newKey });
+
+    expect(writtenColumns(agentVaultServiceDAL)).toHaveProperty("encryptedCredential");
+  });
+});
+
 describe("updateService, the service it returns", () => {
   test("an SSH service carries only its own type's fields", async () => {
     const stored = sshService({ hasCertificate: false, secret: "key" });

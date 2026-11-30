@@ -950,6 +950,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   const CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE =
     "This service's credential was changed by another save while this one was in progress. Reload the service and save again.";
 
+  const DESTINATION_CHANGED_DURING_SAVE_MESSAGE =
+    "Another save changed where this service connects while this one was in progress, so the values sent here weren't entered for its new destination. Reload the service and save again.";
+
   // An authorization only comes from a browser sign-in in the UI, so a machine identity could never hold one.
   const assertOauthConnectedByUser = (ctx: TGetAccessBundleDTO["ctx"], credential?: TAgentVaultCredentialUpdate) => {
     if (
@@ -2392,6 +2395,16 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
         const locked = await agentVaultServiceDAL.lockByIdInProject({ id: service.id, projectId: rest.projectId }, tx);
         if (!locked) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
+        // The secret, header and substitution values this save seals were entered for the destination it first read.
+        // A save that has since pointed the service elsewhere, or relaxed its TLS, would hand them to a destination their
+        // sender never saw.
+        const sealsNewValues =
+          Boolean(writtenSecret) ||
+          Boolean(customHeaders?.some((header) => header.value !== undefined)) ||
+          Boolean(substitutions?.some((substitution) => substitution.value !== undefined));
+        if (sealsNewValues && moveOfUpdate(service, { hostPattern: locked.hostPattern, config: locked.config })) {
+          throw new ConflictError({ message: DESTINATION_CHANGED_DURING_SAVE_MESSAGE });
+        }
         const reconciled = reconcileWithLockedRow(locked);
         const tlsCaChanged = reconciled.serviceConfig
           ? describeNativeTlsCaChange(locked.config, reconciled.serviceConfig)
