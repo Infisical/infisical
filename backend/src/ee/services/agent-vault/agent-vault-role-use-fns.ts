@@ -1,5 +1,5 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
-import { Grant, Permission } from "@app/domains/platform/access-control/ce/module";
+import { Grant, Permission, RuleSet, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionSet,
@@ -24,8 +24,8 @@ export const bundleUseTargets = (accessBundleIds: string[]): TAgentVaultUseTarge
 /**
  * Who can use something: Admin, and every custom role whose rules allow `use` on any of the targets, with how many
  * members hold each. A service or skill passes itself and every bundle that holds it, since using a bundle covers
- * everything it holds, whatever a role says on the item. Only roles count, because Agent Vault leaves additional
- * privileges out of its permissions.
+ * everything it holds, whatever a role says on the item. Only roles count, since no Agent Vault project holds an
+ * additional privilege.
  */
 export const findRolesThatCanUse = async (
   {
@@ -43,8 +43,9 @@ export const findRolesThatCanUse = async (
   ]);
   // Bundles, services and skills all name the action `use`.
   const canUseAny = (permissions: unknown) => {
+    // Denies go last, as in a member's permission, so a deny holds whatever order it was saved in.
     const permission = Permission.fromRules<ProjectPermissionSet>({
-      rules: Grant.custom(permissions ?? []).customRules()
+      rules: RuleSet.merge([Grant.custom(permissions ?? []).customRules<TPermissionRule<ProjectPermissionSet>>()])
     });
     return targets.some((target) =>
       permission.can({

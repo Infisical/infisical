@@ -7,6 +7,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Grant, Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
+  ProjectAccess,
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionGroupActions,
@@ -314,14 +315,16 @@ export const agentVaultDelegationServiceFactory = ({
         const liveRoles = roles.filter(
           (role) => membershipIds.has(role.membershipId) && TemporaryAccess.restore(role).isActive()
         );
+        // Built the way a member's permission is (ProjectAccess.rulesOf), so a deny holds whatever order it was saved in.
         const permission = Permission.fromRules<ProjectPermissionSet>({
-          rules: liveRoles.flatMap((role) =>
-            agentVaultRoles.rulesFor(
+          rules: ProjectAccess.rulesOf(
+            liveRoles.map((role) =>
               Grant.restore({
                 slug: role.role,
                 packedRules: customRoles.find((custom) => custom.id === role.customRoleId)?.permissions ?? []
               })
-            )
+            ),
+            agentVaultRoles
           )
         });
         const { accessBundleIds } = await reachOfPermission(permission, { agentVaultReachDAL }, projectId);

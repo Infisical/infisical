@@ -29,7 +29,12 @@ const roles = [
   role("uses-service", [
     { subject: ProjectPermissionSub.AgentVaultServices, action: ["use"], conditions: { serviceId: "s1" } }
   ]),
-  role("reads-only", [{ subject: ProjectPermissionSub.AgentVaultServices, action: ["read"] }])
+  role("reads-only", [{ subject: ProjectPermissionSub.AgentVaultServices, action: ["read"] }]),
+  // Saved with the deny first: a member's permission puts denies last, so the deny still holds.
+  role("deny-first", [
+    { ...useBundle1, inverted: true },
+    { subject: ProjectPermissionSub.AgentVaultAccessBundles, action: ["use"] }
+  ])
 ];
 
 const find = (targets: Parameters<typeof findRolesThatCanUse>[1]["targets"]) =>
@@ -64,6 +69,11 @@ describe("findRolesThatCanUse", () => {
   test("leaves out that role when the service is in none of its bundles", async () => {
     const found = await find([service]);
     expect(found.map((entry) => entry.slug)).toEqual(["admin", "uses-service"]);
+  });
+
+  test("leaves out a role that denies the bundle, whatever order its rules were saved in", async () => {
+    expect((await find(bundleUseTargets(["b1"]))).map((entry) => entry.slug)).not.toContain("deny-first");
+    expect((await find(bundleUseTargets(["b2"]))).map((entry) => entry.slug)).toContain("deny-first");
   });
 
   test("a deny on a service doesn't take the bundle itself away", async () => {
