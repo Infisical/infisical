@@ -44,6 +44,14 @@ type Props = {
 
 const REVOCATION_PICKER_VALUE = "revocation";
 
+const POLICY_TYPE_DESCRIPTION = {
+  [CertRequestPolicyOperation.Issuance]:
+    "Issuance covers new certificates, and renewals that change the certificate, come with a new CSR, or renew an imported or discovered certificate",
+  [CertRequestPolicyOperation.Renewal]:
+    "Renewal covers every renewal, including automatic renewals",
+  [REVOCATION_PICKER_VALUE]: "Revocation covers revoking certificates"
+};
+
 const BYPASS_ACTION = {
   [CertRequestPolicyOperation.Issuance]: "issue or renew",
   [CertRequestPolicyOperation.Renewal]: "renew"
@@ -237,11 +245,11 @@ export const PolicyDetailsStep = ({ applicationId, isEditing }: Props) => {
                     )}
                   </SelectContent>
                 </Select>
-                {isEditing && (
-                  <FieldDescription>
-                    A policy&apos;s type can&apos;t be changed after it&apos;s created.
-                  </FieldDescription>
-                )}
+                <FieldDescription>
+                  {isEditing
+                    ? "A policy's type can't be changed after it's created."
+                    : POLICY_TYPE_DESCRIPTION[pickerValue]}
+                </FieldDescription>
               </FieldContent>
             </Field>
           );
