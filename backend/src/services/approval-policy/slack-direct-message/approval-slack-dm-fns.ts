@@ -104,14 +104,11 @@ const slackErrorOf = (err: unknown) => {
   return code === ErrorCode.PlatformError ? data?.error : undefined;
 };
 
-export const lookUpSlackUserByEmail = async (
-  client: WebClient,
-  email: string
-): Promise<{ id: string; handle: string } | null> => {
+export const lookUpSlackUserIdByEmail = async (client: WebClient, email: string): Promise<string | null> => {
   try {
     const { user } = await client.users.lookupByEmail({ email });
     if (!user?.id || user.deleted || user.is_bot) return null;
-    return { id: user.id, handle: user.name ?? "" };
+    return user.id;
   } catch (err) {
     if (slackErrorOf(err) === "users_not_found") return null;
     throw err;
@@ -174,7 +171,7 @@ export const sendApprovalSlackDirectMessages = async (
       // eslint-disable-next-line no-await-in-loop
       if (!(await isActiveOrgMember(orgDAL, user.id, orgId))) continue;
       // eslint-disable-next-line no-await-in-loop -- one approver at a time keeps us under Slack's per-workspace rate limit
-      const slackUserId = (await lookUpSlackUserByEmail(client, user.email))?.id;
+      const slackUserId = await lookUpSlackUserIdByEmail(client, user.email);
       if (!slackUserId) continue;
 
       // eslint-disable-next-line no-await-in-loop

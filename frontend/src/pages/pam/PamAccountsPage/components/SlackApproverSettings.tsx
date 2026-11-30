@@ -8,7 +8,6 @@ import {
   AlertAction,
   AlertDescription,
   AlertTitle,
-  Badge,
   Button,
   Combobox,
   Field,
@@ -26,7 +25,6 @@ import {
   useOrganization,
   useOrgPermission
 } from "@app/context";
-import { PamApproverType } from "@app/hooks/api/pam";
 import { SlackDirectMessageReadiness, TPamSlackApproverMatches } from "@app/hooks/api/pam/types";
 import {
   fetchSlackReinstallUrl,
@@ -45,6 +43,8 @@ export type TSlackApproverDraft = {
 
 type IntegrationOption = { value: string; label: string };
 
+const MAX_NAMED_UNMATCHED = 2;
+
 const renderWorkspace = (option: IntegrationOption) => (
   <span className="flex min-w-0 items-center gap-2">
     <img src="/images/integrations/Slack.svg" alt="" className="size-4 shrink-0" />
@@ -56,6 +56,8 @@ type Props = {
   draft: TSlackApproverDraft;
   onChange: (draft: TSlackApproverDraft) => void;
   matches?: TPamSlackApproverMatches;
+  // Approvers, or groups with members, that have no Slack account for their email.
+  unmatchedApprovers: string[];
   isEmailOn: boolean;
   hasUnsavedChanges: boolean;
   savedIntegration?: IntegrationOption;
@@ -65,6 +67,7 @@ export const SlackApproverSettings = ({
   draft,
   onChange,
   matches,
+  unmatchedApprovers,
   isEmailOn,
   hasUnsavedChanges,
   savedIntegration
@@ -88,13 +91,10 @@ export const SlackApproverSettings = ({
   }
   const selected = options.find((opt) => opt.value === draft.workflowIntegrationId) ?? null;
 
-  const totals = (matches?.approvers ?? []).reduce(
-    (acc, approver) => ({
-      matched: acc.matched + approver.matched,
-      total: acc.total + approver.total
-    }),
-    { matched: 0, total: 0 }
-  );
+  const unmatchedLabel =
+    unmatchedApprovers.length > MAX_NAMED_UNMATCHED
+      ? `${unmatchedApprovers.slice(0, MAX_NAMED_UNMATCHED).join(", ")} and ${unmatchedApprovers.length - MAX_NAMED_UNMATCHED} others`
+      : unmatchedApprovers.join(" and ");
 
   const reconnect = async () => {
     if (!selected) return;
@@ -214,16 +214,15 @@ export const SlackApproverSettings = ({
 
           {selected &&
             matches?.readiness === SlackDirectMessageReadiness.Ready &&
-            totals.matched < totals.total && (
+            unmatchedApprovers.length > 0 && (
               <Alert variant="info">
                 <Info />
                 <AlertTitle>
-                  {totals.matched} of {totals.total} people found in Slack
+                  {unmatchedLabel} {unmatchedApprovers.length === 1 ? "isn't" : "aren't"} in Slack
                 </AlertTitle>
                 <AlertDescription>
-                  The rest get{" "}
-                  {isEmailOn ? "email and in-app notifications" : "in-app notifications"}. See the
-                  Slack column below.
+                  No Slack account has their Infisical email, so they get{" "}
+                  {isEmailOn ? "email and in-app notifications" : "in-app notifications"} only.
                 </AlertDescription>
               </Alert>
             )}
@@ -247,59 +246,5 @@ export const SlackApproverSettings = ({
         </>
       )}
     </>
-  );
-};
-
-export const SlackMatchCell = ({
-  match,
-  email
-}: {
-  match?: TPamSlackApproverMatches["approvers"][number];
-  email?: string;
-}) => {
-  if (!match || (match.type === PamApproverType.User && !match.checked)) {
-    return <span className="text-sm text-muted">-</span>;
-  }
-
-  if (match.type === PamApproverType.Group) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span>
-            <Badge variant={match.matched === match.total ? "neutral" : "warning"}>
-              {match.matched} of {match.total} on Slack
-            </Badge>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">
-          {match.checked
-            ? "Members are DM'd individually. Members without a Slack account for their email get the folder's other notifications."
-            : "Only the first members were checked. Members are DM'd individually."}
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
-
-  if (match.matched > 0) {
-    return (
-      <span className="flex items-center gap-1.5 text-sm">
-        <img src="/images/integrations/Slack.svg" alt="" className="size-3.5" />
-        {match.slackHandle ? `@${match.slackHandle}` : "Found"}
-      </span>
-    );
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span>
-          <Badge variant="warning">Not Found in Slack</Badge>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">
-        No Slack user has the email {email ?? "on this account"}. This approver still gets the
-        folder&apos;s other notifications.
-      </TooltipContent>
-    </Tooltip>
   );
 };

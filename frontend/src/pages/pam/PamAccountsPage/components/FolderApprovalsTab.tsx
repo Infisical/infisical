@@ -75,11 +75,7 @@ import {
   useRevokePamAccessRequest,
   useSetPamApprovalConfig
 } from "@app/hooks/api/pam";
-import {
-  SlackDirectMessageReadiness,
-  TPamAccessRequest,
-  TPamNotificationConfig
-} from "@app/hooks/api/pam/types";
+import { TPamAccessRequest, TPamNotificationConfig } from "@app/hooks/api/pam/types";
 import { AlertAction } from "@app/views/Alerts";
 
 import { AccessTypeBadge } from "../../components/AccessTypeBadge";
@@ -100,11 +96,7 @@ import { getRequesterSubtitle } from "../../components/requesterDisplay";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
 import { ApprovalRequestDetailSheet } from "../../PamApprovalRequestsPage/components/ApprovalRequestDetailSheet";
 import { FolderNotificationsSection } from "./FolderNotificationsSection";
-import {
-  SlackApproverSettings,
-  SlackMatchCell,
-  TSlackApproverDraft
-} from "./SlackApproverSettings";
+import { SlackApproverSettings, TSlackApproverDraft } from "./SlackApproverSettings";
 
 type ApproverEntry = { type: PamApproverType; id: string };
 
@@ -300,8 +292,6 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     workflowIntegrationId: isSlackIntegrationSelected ? slackApprovers.workflowIntegrationId : null,
     approvers: approvers.slice(0, MAX_SLACK_MATCH_APPROVERS)
   });
-  const isSlackColumnShown =
-    isSlackIntegrationSelected && slackMatches?.readiness === SlackDirectMessageReadiness.Ready;
 
   useEffect(() => {
     onDirtyChange?.(isAnyDirty);
@@ -327,6 +317,14 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     () => new Map((orgGroups ?? []).map((g) => [g.id, g.name])),
     [orgGroups]
   );
+
+  const unmatchedSlackApprovers = (slackMatches?.approvers ?? [])
+    .filter((match) => match.checked && match.matched < match.total)
+    .map((match) =>
+      match.type === PamApproverType.User
+        ? (userMap.get(match.id)?.label ?? match.id)
+        : `${groupMap.get(match.id) ?? match.id} (${match.total - match.matched} of ${match.total} members)`
+    );
 
   // Approvers must be members of the folder, so the picker only offers folder members.
   const memberUserIds = useMemo(
@@ -516,6 +514,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
             draft={slackApprovers}
             onChange={setSlackApprovers}
             matches={slackMatches}
+            unmatchedApprovers={unmatchedSlackApprovers}
             isEmailOn={emailApprovers}
             hasUnsavedChanges={isAnyDirty}
             savedIntegration={
@@ -549,7 +548,6 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                 <TableRow>
                   <TableHead>Approver</TableHead>
                   <TableHead>Type</TableHead>
-                  {isSlackColumnShown && <TableHead>Slack</TableHead>}
                   <TableHead variant="action" />
                 </TableRow>
               </TableHeader>
@@ -581,16 +579,6 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                           {approver.type === PamApproverType.User ? "User" : "Group"}
                         </Badge>
                       </TableCell>
-                      {isSlackColumnShown && (
-                        <TableCell>
-                          <SlackMatchCell
-                            email={subtitle}
-                            match={slackMatches?.approvers.find(
-                              (match) => match.type === approver.type && match.id === approver.id
-                            )}
-                          />
-                        </TableCell>
-                      )}
                       <TableCell variant="action">
                         <IconButton
                           variant="ghost"

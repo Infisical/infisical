@@ -218,8 +218,7 @@ export const registerPamApprovalConfigurationRouter = async (server: FastifyZodP
               total: z.number().describe("Users behind this approver: 1 for a user, the member count for a group."),
               checked: z
                 .boolean()
-                .describe("False when Slack was not asked about every user, so matched is a lower bound."),
-              slackHandle: z.string().nullable().describe("The matched Slack username, for a user approver.")
+                .describe("False when Slack was not asked about every user, so matched is a lower bound.")
             })
           )
         })

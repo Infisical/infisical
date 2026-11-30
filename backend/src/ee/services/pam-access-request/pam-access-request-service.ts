@@ -22,7 +22,7 @@ import {
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import { lookUpSlackUserByEmail } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
+import { lookUpSlackUserIdByEmail } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { hasSlackDirectMessageScopes, SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
@@ -259,8 +259,7 @@ export const pamAccessRequestServiceFactory = ({
         ...approver,
         matched: 0,
         total: 0,
-        checked: false,
-        slackHandle: null
+        checked: false
       }))
     });
     if (!hasSlackDirectMessageScopes(slackIntegration.botScopes)) {
@@ -290,16 +289,16 @@ export const pamAccessRequestServiceFactory = ({
     const emailByUserId = new Map(users.map((user) => [user.id, user.email]));
 
     // users.lookupByEmail is rate limited per workspace, so a large group is only partly checked.
-    const slackUserByUserId = new Map<string, { id: string; handle: string } | null>();
+    const slackUserIdByUserId = new Map<string, string | null>();
     for (const userId of allUserIds.slice(0, MAX_SLACK_MATCH_LOOKUPS)) {
       const email = emailByUserId.get(userId);
       if (!email) {
-        slackUserByUserId.set(userId, null);
+        slackUserIdByUserId.set(userId, null);
         continue;
       }
       try {
         // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
-        slackUserByUserId.set(userId, await lookUpSlackUserByEmail(client, email));
+        slackUserIdByUserId.set(userId, await lookUpSlackUserIdByEmail(client, email));
       } catch {
         break;
       }
@@ -309,13 +308,12 @@ export const pamAccessRequestServiceFactory = ({
       readiness: SlackDirectMessageReadiness.Ready,
       approvers: approvers.map((approver, index) => {
         const userIds = userIdsByApprover[index];
-        const checkedIds = userIds.filter((userId) => slackUserByUserId.has(userId));
+        const checkedIds = userIds.filter((userId) => slackUserIdByUserId.has(userId));
         return {
           ...approver,
-          matched: checkedIds.filter((userId) => slackUserByUserId.get(userId)).length,
+          matched: checkedIds.filter((userId) => slackUserIdByUserId.get(userId)).length,
           total: userIds.length,
-          checked: checkedIds.length === userIds.length,
-          slackHandle: approver.type === ApproverType.User ? (slackUserByUserId.get(approver.id)?.handle ?? null) : null
+          checked: checkedIds.length === userIds.length
         };
       })
     };
