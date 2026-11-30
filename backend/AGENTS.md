@@ -1223,7 +1223,7 @@ Rules for the route check:
 - **Only validate a value the caller is setting.** A schema check on an editable field blocks every edit
   of a row that already holds a legacy value, because clients resend the whole body. For updates, check
   in the service with `containsLogUnsafeCharacters` and `LOG_UNSAFE_TEXT_MESSAGE`, and only when the
-  value differs from the stored one, as `identity-service.ts` and the `ProjectTemplate` model (`domains/platform/projects/ee/models/project-template.ts`) do.
+  value differs from the stored one, as `identity-service.ts` and the `ProjectTemplate` model (`domains/platform/project-management/ee/models/project-template.ts`) do.
   Write-once fields (approval comments, justifications, break-glass reasons) can use the schema directly.
 - **Never put it on a response schema.** Stored rows predate the check and would fail serialization.
 

@@ -1,0 +1,75 @@
+# Project Management domain
+
+The project admin plane: what only routes, workers and legacy orchestrators call, never a product. Creating,
+deleting and restoring projects, project memberships, project roles, additional privileges, project templates and the
+project's own KMS key. It sits above the products in `createDomains`, so it may depend on them; Projects Core
+(`platform/projects/AGENTS.md`) is the container below the products. Something a product needs goes to Projects Core.
+
+- **Products never import it, nor does any other domain.** Lint (`.oxlintrc.json`) refuses
+  `@app/domains/platform/project-management/**` anywhere under `src/domains` except `domains.ts`; only legacy code,
+  routes and `domains.ts` reach it. Its own files import each other relatively.
+- **It owns no tables in CE.** Every write goes through Projects Core's `projectsService.within(tx)`, Access
+  Control's `membershipService.within(tx)` and the event emitter. Its own `TransactionRunner` only opens the
+  transactions those join (`grantAdminAccessAsOrgAdmin`); keep every joined surface to bound stores, with plan,
+  template and permission reads before the transaction. EE owns the four project template tables.
+- **Creating a project:** legacy `projectService.createProject` keeps its transaction because template environments,
+  folders and project-managed identities are still written there. It takes `PgSqlLock.CreateProject`, checks the
+  plan's limit with Projects Core's `within(tx).lockAndCountWorkspaces`, resolves the template's members (users by
+  username among the org's members, groups by slug, identities by id), then calls
+  `projectLifecycleService.within(tx).createProject`: the row through Projects Core, the template's roles copied as
+  stored, its members and the creator's admin membership through Access Control. Keep those locks in that order: the
+  race test in `services/project-lifecycle/create-project.integration-test.ts` fails without them.
+- **Deleting a project:** `projectLifecycleService` decides; Projects Core writes the row. Legacy
+  `projectService.deleteProject`, `restoreProject` and `permanentlyDeleteProject` keep the cross-pod
+  `ProjectDeleteLock` and what a delete or restore does to other domains' rows (Cert Manager checks, cross-project
+  sharing, honey tokens, secret caches, dynamic secret leases, sync and honey token limits), and call `authorizeDelete`
+  before anything else, then `softDelete`, `findDeletedProject`, `within(tx).restoreProject` (inside the transaction
+  that checks the workspace limit) or `expireDeletedProject`. The cleanup worker calls `within(tx).hardDeleteProject`
+  for its last step, which removes the project's memberships and row and emits `ProjectDeletedEventV1` in that
+  transaction; consume that event rather than adding a step to the worker. A legacy project's ghost user is deleted
+  after that transaction commits.
+- **Org admins and projects:** `projectMembershipService` lists an org's projects for an org admin and makes an org
+  admin a project's admin (`grantAdminAccessAsOrgAdmin`, checked under the org-access locks). Telling the project's
+  other admins is `TProjectAccessNotifier`, a router dependency called after the grant commits, only for a new
+  membership. `PendingProjectAccessNotifier` (legacy `services/org-admin/`) stands in until In-app Notifications
+  provides one; replace it before this work ships.
+- **Project user, identity and group memberships:** decided by `projectMembershipService` and written through Access
+  Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
+  `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)
+  call `assertRolesAllowed` before resolving who they add, then `authorizeAdd`, `authorizeUpdate` or
+  `authorizeRemoval`, and apply the result with `within(tx)`. The service resolves the actor's permission itself
+  through Projects Core's folder-grant registration. Pass the checks only the actor's owner can make as callbacks
+  (`beforeRoleRules`, `checkTargets`, `checkTarget`), which run where legacy ran them so refusals keep their order and
+  return the fields the privilege boundary matches on (`userEmail`, `identityId`, `groupName`). Product role rules
+  (PAM and Agent Vault: one role, admin or member) and the must-keep-an-admin rule live on `ProjectMemberRules`; a
+  removal that skips authorization asks `within(tx).retainAdminFor(projectId)` for the rule.
+- **Project roles (`projectRoleService`):** who may manage a project's custom roles (`ProjectPermissionSub.Role`),
+  the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
+  The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
+  (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
+  take the service from their mount site. `GET /api/v1/projects/:projectId/permissions` stays in the legacy role
+  service for now.
+- **Routers:** `ce/router/` serves `/api/v1/organization-admin/projects*` and `GET /api/v1/projects/deleted`, with deps
+  typed in `router/types.ts` and audit events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
+- **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
+  own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
+  its members are written in one domain transaction. Project create applies a template through
+  `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
+  project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
+  `server/routes/v1/projects-ee-routers.ts`, which maps `ProjectsEeAuditEvent` and `ProjectsEeTelemetryEvent` onto the
+  catalogs. The template store also reads `users`, `groups` and `identities` to resolve the members a template names.
+- **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
+  identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
+  `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's folder-grant registration. The
+  grant bounds (`privilege-bounds.ts`) are the legacy ones, new and old privilege systems. The user and v2 identity
+  routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
+  identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
+  dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
+  `projects`, `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them.
+- **Still legacy:** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `/search` and `/accessible-with-sub-orgs`
+  stay in `projectService`; the project group membership routes stay legacy because `membership-group` runs
+  approval-policy checks, resource and folder-grant cleanup, alert recipients and PAM termination inside their
+  transaction.
+- Tests: service tests on in-memory stores (`ce/testing/build-project-management.ts`, on top of Projects Core's
+  `buildProjects`); `ce/testing/project-management-module.ts` builds Projects Core and this module on Postgres;
+  `ee/testing/*-contract.ts` run on the in-memory stores and on Postgres.
