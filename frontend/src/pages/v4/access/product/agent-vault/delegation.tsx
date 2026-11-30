@@ -145,8 +145,7 @@ export const AgentVaultIdentityDelegationSection = ({
           canEditDelegation &&
           !isPending &&
           !loadFailed && (
-            <Button variant="outline" onClick={() => setManaging(true)}>
-              <Icon icon={UserCogIcon} />
+            <Button variant="outline" icon={UserCogIcon} onClick={() => setManaging(true)}>
               Manage delegation
             </Button>
           )

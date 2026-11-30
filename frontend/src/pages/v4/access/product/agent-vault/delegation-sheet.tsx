@@ -325,7 +325,7 @@ const Content = ({ identity }: { identity: Identity }) => {
                         size="sm"
                         icon="user"
                         title="No users or groups yet"
-                        description="Add users and groups from Not in delegation to let this machine identity start sessions on their behalf."
+                        description="Add users or groups below to let this machine identity start sessions on their behalf."
                       />
                     )
                   }
