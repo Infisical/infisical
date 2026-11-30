@@ -459,17 +459,26 @@ export const AwsKmsForm = ({
               onChange={(awsRegion) => edit({ awsRegion })}
             />
           </Field>
-          <Field
-            label="AWS KMS key ID"
-            optional
-            description="Leave blank to create a new AWS KMS key automatically."
-          >
-            <Input
-              mono
-              value={draft.kmsKeyId}
-              onChange={(event) => edit({ kmsKeyId: event.target.value })}
-            />
-          </Field>
+          {mode === "create" ? (
+            <Field
+              label="AWS KMS key ID"
+              optional
+              description="Leave blank to create a new AWS KMS key automatically."
+            >
+              <Input
+                mono
+                value={draft.kmsKeyId}
+                onChange={(event) => edit({ kmsKeyId: event.target.value })}
+              />
+            </Field>
+          ) : (
+            <Field
+              label="AWS KMS key ID"
+              description="This organization's data is encrypted with this key, so it can't change here. To use a different key, add a new external KMS."
+            >
+              <Input mono readOnly value={draft.kmsKeyId} />
+            </Field>
+          )}
         </>
       )}
     </FormSheet>
