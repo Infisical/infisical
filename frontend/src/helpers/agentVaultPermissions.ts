@@ -12,6 +12,7 @@ import {
   ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext";
+import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
 // The library is for anyone who can read or use some skill, which its list needs. Skills reached only through a bundle
@@ -248,6 +249,27 @@ export const canReadOthersAgentVaultSessions = (permission: MongoAbility<Project
     agentVaultSessionSubject(ANOTHER_ACTOR_ID)
   );
 
+// Whether the caller can see the sessions they started, which listing their own sessions takes.
+export const canReadOwnAgentVaultSessions = (
+  permission: MongoAbility<ProjectPermissionSet>,
+  callerId: string
+) =>
+  permission.can(
+    ProjectPermissionAgentVaultSessionActions.Read,
+    agentVaultSessionSubject(callerId)
+  );
+
+// The API lists Mine only for a caller who can read their own sessions and All only for one who can read someone else's,
+// so the caller's choice applies only while both are open to them.
+export const agentVaultSessionListScope = (
+  chosen: AgentVaultSessionScope,
+  { canReadOwn, canReadOthers }: { canReadOwn: boolean; canReadOthers: boolean }
+) => {
+  if (!canReadOthers) return AgentVaultSessionScope.Mine;
+  if (!canReadOwn) return AgentVaultSessionScope.All;
+  return chosen;
+};
+
 // Why the API would refuse to start a session for the caller, before it looks at what the session carries. Resolve
 // refuses a session its owner can't view, so mint refuses a caller who can't view their own.
 export const agentVaultStartSessionDeniedReason = (
@@ -262,12 +284,7 @@ export const agentVaultStartSessionDeniedReason = (
   ) {
     return "Your role can't start sessions. Ask an Agent Vault admin to add Start to your role's Sessions.";
   }
-  if (
-    permission.cannot(
-      ProjectPermissionAgentVaultSessionActions.Read,
-      agentVaultSessionSubject(callerId)
-    )
-  ) {
+  if (!canReadOwnAgentVaultSessions(permission, callerId)) {
     return "Your role can start sessions but not view your own, and a session only works while whoever started it can view it. Ask an Agent Vault admin to add View Own to your role's Sessions.";
   }
   return undefined;

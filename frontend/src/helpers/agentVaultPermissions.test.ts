@@ -12,9 +12,11 @@ import {
   ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext";
+import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import { conditionsMatcher } from "@app/hooks/api/roles/permission-matcher";
 
 import {
+  agentVaultSessionListScope,
   agentVaultStartSessionDeniedReason,
   canAddServiceToAgentVaultBundle,
   canAddSkillToAgentVaultBundle,
@@ -354,5 +356,35 @@ describe("agentVaultStartSessionDeniedReason", () => {
         CALLER
       )
     ).toContain("add View Own");
+  });
+});
+
+describe("agentVaultSessionListScope", () => {
+  it("keeps the caller's choice only while they can read both their own and other people's sessions", () => {
+    const both = { canReadOwn: true, canReadOthers: true };
+    expect(agentVaultSessionListScope(AgentVaultSessionScope.Mine, both)).toBe(
+      AgentVaultSessionScope.Mine
+    );
+    expect(agentVaultSessionListScope(AgentVaultSessionScope.All, both)).toBe(
+      AgentVaultSessionScope.All
+    );
+  });
+
+  it("lists everyone's for a role that reads only other people's sessions, whatever was saved", () => {
+    expect(
+      agentVaultSessionListScope(AgentVaultSessionScope.Mine, {
+        canReadOwn: false,
+        canReadOthers: true
+      })
+    ).toBe(AgentVaultSessionScope.All);
+  });
+
+  it("lists the caller's own for a role that reads only those", () => {
+    expect(
+      agentVaultSessionListScope(AgentVaultSessionScope.All, {
+        canReadOwn: true,
+        canReadOthers: false
+      })
+    ).toBe(AgentVaultSessionScope.Mine);
   });
 });

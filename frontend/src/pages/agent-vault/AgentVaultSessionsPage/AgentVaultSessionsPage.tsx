@@ -85,10 +85,12 @@ import {
   useUser
 } from "@app/context";
 import {
+  agentVaultSessionListScope,
   agentVaultStartSessionDeniedReason,
   canActOnAgentVaultSession,
   canReadAgentVaultSessions,
   canReadOthersAgentVaultSessions,
+  canReadOwnAgentVaultSessions,
   canUseAgentVaultAccessBundles,
   canUseAgentVaultServices,
   canUseAgentVaultSkills
@@ -191,6 +193,7 @@ const AgentVaultSessionsPageContent = () => {
   const { permission } = useProjectPermission();
   const { user } = useUser();
   const canReadAnySession = canReadOthersAgentVaultSessions(permission);
+  const canReadOwnSessions = canReadOwnAgentVaultSessions(permission, user.id);
   const canReadSessionLogSettings = permission.can(
     ProjectPermissionActions.Read,
     ProjectPermissionSub.Settings
@@ -244,7 +247,10 @@ const AgentVaultSessionsPageContent = () => {
   const { id: openSessionId, openSheet } = useAgentVaultSheetState();
 
   const { data, isPending } = useListAgentVaultSessions(projectId, {
-    scope: canReadAnySession ? scope : AgentVaultSessionScope.Mine,
+    scope: agentVaultSessionListScope(scope, {
+      canReadOwn: canReadOwnSessions,
+      canReadOthers: canReadAnySession
+    }),
     statuses,
     search: debouncedSearch.trim() || undefined,
     metadata: metadataFilter,
@@ -541,7 +547,7 @@ const AgentVaultSessionsPageContent = () => {
                 </Button>
               </PopoverContent>
             </Popover>
-            {canReadAnySession && (
+            {canReadAnySession && canReadOwnSessions && (
               <Tabs
                 value={scope}
                 onValueChange={(value) => {
