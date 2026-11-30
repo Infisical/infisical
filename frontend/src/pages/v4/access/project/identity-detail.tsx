@@ -243,7 +243,7 @@ const EditIdentityDialog = ({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form="edit-project-identity" loading={pending}>
+          <Button variant="accent" type="submit" form="edit-project-identity" loading={pending}>
             Update
           </Button>
         </DialogFooter>

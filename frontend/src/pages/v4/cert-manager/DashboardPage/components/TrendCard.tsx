@@ -15,7 +15,7 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
-import { formatTickLabel, ranges } from "./dashboard.utils";
+import { formatAxisCount, formatTickLabel, ranges } from "./dashboard.utils";
 
 export type TrendSeries = { key: string; label: string; color: string; dashed?: boolean };
 
@@ -81,6 +81,7 @@ export const TrendCard = <TPoint extends { period: string }>({
               tickLine={false}
               axisLine={false}
               tick={axisTick}
+              tickFormatter={formatAxisCount}
             />
             <ChartTooltip
               content={
@@ -103,7 +104,7 @@ export const TrendCard = <TPoint extends { period: string }>({
           </LineChart>
         </ChartContainer>
         <SmallText>
-          {`Last ${label}: ${totals.map((entry) => `${entry.label} ${entry.total}`).join(", ")}.`}
+          {`Last ${label}: ${totals.map((entry) => `${entry.label} ${entry.total.toLocaleString()}`).join(", ")}.`}
         </SmallText>
       </Stack>
     );

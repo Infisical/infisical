@@ -263,7 +263,7 @@ export const AddMemberDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="add-project-members"
             loading={pending}

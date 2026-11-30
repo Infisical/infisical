@@ -30,12 +30,14 @@ const attentionItems = (stats: TDashboardStats): AttentionItem[] => {
       count: stats.totals.expiringSoon,
       filters: { filterStatus: "active", filterExpiresDays: "30" },
       badges: [
-        ...(withinWeek > 0 ? [{ tone: "bad" as const, label: `${withinWeek} within 7 days` }] : []),
+        ...(withinWeek > 0
+          ? [{ tone: "bad" as const, label: `${withinWeek.toLocaleString()} within 7 days` }]
+          : []),
         ...(stats.expiringSoonNoAutoRenewal > 0
           ? [
               {
                 tone: "warn" as const,
-                label: `${stats.expiringSoonNoAutoRenewal} without auto-renewal`
+                label: `${stats.expiringSoonNoAutoRenewal.toLocaleString()} without auto-renewal`
               }
             ]
           : [])
@@ -67,7 +69,7 @@ export const AttentionList = ({ stats }: { stats: TDashboardStats }) => {
     <List
       label="Needs attention"
       title="Needs attention"
-      count={items.reduce((sum, item) => sum + item.count, 0)}
+      count={items.reduce((sum, item) => sum + item.count, 0).toLocaleString()}
     >
       {items.map((item) => (
         <ListRow
@@ -76,7 +78,7 @@ export const AttentionList = ({ stats }: { stats: TDashboardStats }) => {
           label={item.label}
           title={item.label}
           link={{ to: inventory, params: { orgId }, search: item.filters }}
-          meta={item.count}
+          meta={item.count.toLocaleString()}
           badge={
             item.badges.length > 0 && (
               <Inline gap={8} wrap={false}>

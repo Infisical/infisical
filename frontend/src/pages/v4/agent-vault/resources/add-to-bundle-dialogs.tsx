@@ -118,7 +118,7 @@ const AddDialog = ({
                 Cancel
               </Button>
               <Button
-                variant="primary"
+                variant="accent"
                 loading={pending}
                 disabled={selected.length === 0 || isOverLimit}
                 onClick={async () => {

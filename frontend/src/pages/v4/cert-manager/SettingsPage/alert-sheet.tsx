@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -20,12 +20,14 @@ import {
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
+import { Link, useParams } from "@tanstack/react-router";
 
 import { type TAlert, type TCertificateAlertEventType } from "@app/hooks/api/alerts/types";
 import { toChannelInput } from "@app/hooks/api/alerts/utils";
 
 import { readableFailure, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { v4Path } from "../../links";
 import { ChannelsStep, ChannelTypeLabel } from "./alert-channels";
 import { FiltersStep } from "./alert-filters";
 import {
@@ -63,6 +65,59 @@ import {
   withoutErrors
 } from "./alert-model";
 
+export const FilterValue = ({
+  kind,
+  id,
+  name,
+  linked
+}: {
+  kind: CertificateFilterKind;
+  id: string;
+  name?: string;
+  linked: boolean;
+}) => {
+  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const label = getFilterName(kind, id, name ? { [id]: name } : {});
+  const stop = (event: MouseEvent) => event.stopPropagation();
+  let link;
+  if (linked && name && kind === CertificateFilterKind.Applications)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/applications/$applicationName")}
+        params={{ orgId, applicationName: name }}
+        onClick={stop}
+      >
+        {label}
+      </Link>
+    );
+  else if (linked && name && kind === CertificateFilterKind.Profiles)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/certificate-profiles/$profileId")}
+        params={{ orgId, profileId: id }}
+        onClick={stop}
+      >
+        {label}
+      </Link>
+    );
+  else if (linked && name && kind === CertificateFilterKind.Signers)
+    link = (
+      <Link
+        to={v4Path("/organizations/$orgId/cert-manager/code-signing/$signerId")}
+        params={{ orgId, signerId: id }}
+        onClick={stop}
+      >
+        {label}
+      </Link>
+    );
+  if (!link) return <Badge tone="soft">{label}</Badge>;
+  return (
+    <Badge tone="outline" asChild>
+      {link}
+    </Badge>
+  );
+};
+
 const OnOff = ({ on, labels = ["Enabled", "Disabled"] }: { on: boolean; labels?: string[] }) => (
   <Badge tone={on ? "ok" : "outline"}>{on ? labels[0] : labels[1]}</Badge>
 );
@@ -70,11 +125,13 @@ const OnOff = ({ on, labels = ["Enabled", "Disabled"] }: { on: boolean; labels?:
 export const AlertReview = ({
   values,
   members,
-  scope = CERTIFICATE_MANAGER_SCOPE
+  scope = CERTIFICATE_MANAGER_SCOPE,
+  linkFilters = false
 }: {
   values: TAlertForm;
   members: TMemberEmails;
   scope?: TCertificateAlertScope;
+  linkFilters?: boolean;
 }) => {
   const isExpiry = isExpiryEventType(values.eventType);
   const filterKinds = getFilterKinds(values.eventType);
@@ -119,9 +176,13 @@ export const AlertReview = ({
                   ids.length ? (
                     <Inline key={kind} gap={4} wrap>
                       {ids.map((id) => (
-                        <Badge key={id} tone="soft">
-                          {getFilterName(kind, id, values.conditionNames)}
-                        </Badge>
+                        <FilterValue
+                          key={id}
+                          kind={kind}
+                          id={id}
+                          name={values.conditionNames[id]}
+                          linked={linkFilters}
+                        />
                       ))}
                     </Inline>
                   ) : (
@@ -463,7 +524,9 @@ export const AlertDetailsSheet = ({
         <SheetTitle>{alert?.name ?? "Alert details"}</SheetTitle>
       </SheetHeader>
       <SheetBody>
-        {alert && <AlertReview values={toAlertForm(alert, members)} members={members} />}
+        {alert && (
+          <AlertReview values={toAlertForm(alert, members)} members={members} linkFilters />
+        )}
       </SheetBody>
       <SheetFooter>
         <Button variant="outline" size="sm" onClick={onClose}>

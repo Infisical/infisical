@@ -1,6 +1,7 @@
 import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultAccessBundleListItem,
+  TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultProxy,
   TAgentVaultService,
@@ -29,9 +30,12 @@ export type TDemoSkill = {
   versions: (TAgentVaultSkillVersion & { files: TAgentVaultSkillFile[] })[];
 };
 
+export type TDemoHook = Omit<TAgentVaultHook, "projectId" | "usedBy">;
+
 export type TDemoProject = {
   bundles: TDemoBundle[];
   services: TAgentVaultService[];
+  hooks: TDemoHook[];
   variables: TAgentVaultVariable[];
   skills: TDemoSkill[];
   proxies: TAgentVaultProxy[];
@@ -43,6 +47,7 @@ type TDemoState = { projects: Record<string, TDemoProject>; counter: number };
 const EMPTY_PROJECT: TDemoProject = {
   bundles: [],
   services: [],
+  hooks: [],
   variables: [],
   skills: [],
   proxies: [],

@@ -109,7 +109,7 @@ const Content = ({ projectId, onClose }: { projectId: string; onClose: () => voi
     footer = (
       <>
         {cancel}
-        <Button variant="primary" loading disabled>
+        <Button variant="accent" loading disabled>
           Add
         </Button>
       </>
@@ -189,7 +189,7 @@ const Content = ({ projectId, onClose }: { projectId: string; onClose: () => voi
     footer = (
       <>
         {cancel}
-        <Button variant="primary" type="submit" form={FORM_ID} loading={pending}>
+        <Button variant="accent" type="submit" form={FORM_ID} loading={pending}>
           Add
         </Button>
       </>

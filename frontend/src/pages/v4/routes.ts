@@ -211,6 +211,7 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "v4/agent-vault/AgentVaultVariablesPage/route.tsx"
       ),
       route("/agent-vault/$projectId/skills", "v4/agent-vault/AgentVaultSkillsPage/route.tsx"),
+      route("/agent-vault/$projectId/hooks", "v4/agent-vault/AgentVaultHooksPage/route.tsx"),
       route("/agent-vault/$projectId/proxies", "v4/agent-vault/AgentVaultProxiesPage/route.tsx"),
       route("/$type/", "v4/organization/ProjectsPage/ProjectTypePage/route.tsx"),
       route("/$", "v4/organization/NotPortedPage/projects/route.tsx")

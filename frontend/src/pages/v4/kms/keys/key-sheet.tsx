@@ -219,7 +219,7 @@ export const KeySheet = ({
               <Button variant="outline" type="button" disabled={pending} onClick={onClose}>
                 Cancel
               </Button>
-              <Button variant="primary" type="submit" loading={pending}>
+              <Button variant="accent" type="submit" loading={pending}>
                 {cmek ? "Save changes" : "Create key"}
               </Button>
             </Inline>

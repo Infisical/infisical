@@ -1,10 +1,10 @@
 import { createElement, type ReactNode } from "react";
-import { Badge } from "@infisical/cipher/ui/badge";
 import type { SidebarSection } from "@infisical/cipher/ui/sidebar";
 import type { LinkOptions } from "@tanstack/react-router";
 
 import type { ProjectType } from "@app/hooks/api/projects/types";
 
+import { PreviewBadge } from "../agent-vault/preview-badge";
 import type { ShellLocation } from "./location";
 import {
   orgSections,
@@ -96,7 +96,7 @@ const withProducts = (
         icon: product.icon,
         badge:
           product.id === "agent-vault"
-            ? createElement(Badge, { size: "sm", collapse: true }, "Preview")
+            ? createElement(PreviewBadge, { collapse: true })
             : undefined,
         ...(product.children
           ? {

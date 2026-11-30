@@ -320,7 +320,7 @@ const AccountForm = ({
             Discard
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="pam-account-configure"
             loading={pending}
