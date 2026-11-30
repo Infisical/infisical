@@ -5,11 +5,13 @@ import type {
   useConnectAgentVaultPersonalOauth,
   useCreateAgentVaultOauthAuthorization,
   useCreateAgentVaultAccessBundle,
+  useCreateAgentVaultHook,
   useCreateAgentVaultProxy,
   useCreateAgentVaultService,
   useCreateAgentVaultSkill,
   useCreateAgentVaultVariable,
   useDeleteAgentVaultAccessBundle,
+  useDeleteAgentVaultHook,
   useDeleteAgentVaultPersonalValues,
   useDeleteAgentVaultProxy,
   useDeleteAgentVaultService,
@@ -25,6 +27,7 @@ import type {
   useRotateAgentVaultProxyToken,
   useSetAgentVaultPersonalValues,
   useUpdateAgentVaultAccessBundle,
+  useUpdateAgentVaultHook,
   useUpdateAgentVaultProxy,
   useUpdateAgentVaultService,
   useUpdateAgentVaultSkill,
@@ -33,6 +36,7 @@ import type {
 import type {
   useAgentVaultVariableKeyStatus,
   useGetAgentVaultAccessBundle,
+  useGetAgentVaultHook,
   useGetAgentVaultOauthAuthorization,
   useGetAgentVaultSkill,
   useGetAgentVaultSkillVersion,
@@ -90,6 +94,10 @@ export type AgentVaultResourcesAdapter = {
 
   useServices: QueryOf<typeof useListAgentVaultServices>;
   useHooks: QueryOf<typeof useListAgentVaultHooks>;
+  useHook: QueryOf<typeof useGetAgentVaultHook>;
+  useCreateHook: ProjectMutationOf<typeof useCreateAgentVaultHook>;
+  useUpdateHook: ProjectMutationOf<typeof useUpdateAgentVaultHook>;
+  useDeleteHook: ProjectMutationOf<typeof useDeleteAgentVaultHook>;
   useAllServicesRequiringSetup: QueryOf<typeof useListAllAgentVaultServicesRequiringSetup>;
   useCreateService: ProjectMutationOf<typeof useCreateAgentVaultService>;
   useUpdateService: ProjectMutationOf<typeof useUpdateAgentVaultService>;
