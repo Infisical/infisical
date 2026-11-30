@@ -110,14 +110,16 @@ const AddIdentityFlow = ({ projectId, onClose }: { projectId: string; onClose: (
   const currentMode = mode ?? (assignable.length > 0 ? "assign" : "create");
   const [name, setName] = useState("");
   const [identityId, setIdentityId] = useState("");
-  const [role, setRole] = useState<string>(
+  const initialRole =
     isAgentVault || scope.projectType === ProjectType.CertificateManager
       ? ProjectMembershipRole.Member
-      : ProjectMembershipRole.NoAccess
-  );
+      : ProjectMembershipRole.NoAccess;
+  const [role, setRole] = useState<string>(initialRole);
   const [completed, setCompleted] = useState(false);
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: !completed && Boolean(name.trim() || identityId || templateIds.length),
+    isDirty:
+      !completed &&
+      Boolean(name.trim() || identityId || templateIds.length || role !== initialRole),
     onDiscard: onClose
   });
   const finish = () => {
