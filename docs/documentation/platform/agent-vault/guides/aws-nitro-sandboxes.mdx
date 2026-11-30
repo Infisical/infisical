@@ -391,79 +391,312 @@ Remove the real API keys from your agent's configuration. If your agent or a too
 
 ### Start the agent with a new session
 
-This script is a minimal orchestrator that runs one agent with its own session. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<access-bundle-name>` with your access bundle's name, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud:
+Each of these scripts is a minimal orchestrator that runs one agent with its own session. Run it in the folder with `agent-pod.yaml`. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<access-bundle-name>` with your access bundle's name, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud:
 
-```bash expandable
-set -euo pipefail
+<Tabs>
+  <Tab title="Bash">
+    ```bash expandable
+    set -euo pipefail
 
-INFISICAL_URL=https://app.infisical.com
-ACCESS_TOKEN=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/auth/universal-auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{\"clientId\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID\", \"clientSecret\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET\"}" \
-  | jq -r .accessToken)
-# Unique per run, so runs started at the same time don't share names.
-RUN_ID=$(date +%s)-$(openssl rand -hex 3)
-echo "Run ID: $RUN_ID"
+    INFISICAL_URL=https://app.infisical.com
+    ACCESS_TOKEN=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/auth/universal-auth/login" \
+      -H "Content-Type: application/json" \
+      -d "{\"clientId\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID\", \"clientSecret\": \"$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET\"}" \
+      | jq -r .accessToken)
+    # Unique per run, so runs started at the same time don't share names.
+    RUN_ID=$(date +%s)-$(openssl rand -hex 3)
+    echo "Run ID: $RUN_ID"
 
-# One session per run. The ttl outlasts the pod's 30-minute deadline, so the
-# agent can't lose access mid-run.
-SESSION=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions" \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"projectId\": \"<project-id>\", \"accessBundle\": \"<access-bundle-name>\", \"ttl\": \"35m\", \"label\": \"eks run $RUN_ID\"}")
-SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
+    # One session per run. The ttl outlasts the pod's 30-minute deadline, so the
+    # agent can't lose access mid-run.
+    SESSION=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions" \
+      -H "Authorization: Bearer $ACCESS_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d "{\"projectId\": \"<project-id>\", \"accessBundle\": \"<access-bundle-name>\", \"ttl\": \"35m\", \"label\": \"eks run $RUN_ID\"}")
+    SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
 
-cleanup() {
-  # Revoke first, so the session ends even if deleting the pod fails.
-  curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions/$SESSION_ID/revoke" \
-    -H "Authorization: Bearer $ACCESS_TOKEN" > /dev/null \
-    || echo "Couldn't revoke session $SESSION_ID. Revoke it in your Agent Vault project." >&2
-  kubectl -n agents delete "pod/agent-$RUN_ID" "secret/agent-$RUN_ID" --ignore-not-found
-}
-trap cleanup EXIT
-# Bash skips the EXIT trap when it's killed, such as when CI cancels a job.
-trap 'exit 143' TERM INT
+    cleanup() {
+      # Revoke first, so the session ends even if deleting the pod fails.
+      curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions/$SESSION_ID/revoke" \
+        -H "Authorization: Bearer $ACCESS_TOKEN" > /dev/null \
+        || echo "Couldn't revoke session $SESSION_ID. Revoke it in your Agent Vault project." >&2
+      kubectl -n agents delete "pod/agent-$RUN_ID" "secret/agent-$RUN_ID" --ignore-not-found
+    }
+    trap cleanup EXIT
+    # Bash skips the EXIT trap when it's killed, such as when CI cancels a job.
+    trap 'exit 143' TERM INT
 
-# The token goes through stdin, so it doesn't appear in the process list.
-echo "$SESSION" | jq -r '"INFISICAL_AGENT_VAULT_SESSION_TOKEN=" + .session.token' \
-  | kubectl -n agents create secret generic "agent-$RUN_ID" --from-env-file=/dev/stdin
+    # The token goes through stdin, so it doesn't appear in the process list.
+    echo "$SESSION" | jq -r '"INFISICAL_AGENT_VAULT_SESSION_TOKEN=" + .session.token' \
+      | kubectl -n agents create secret generic "agent-$RUN_ID" --from-env-file=/dev/stdin
 
-sed "s/<run-id>/$RUN_ID/g" agent-pod.yaml | kubectl apply -f -
+    sed "s/<run-id>/$RUN_ID/g" agent-pod.yaml | kubectl apply -f -
 
-not_started() {
-  echo "The agent's pod didn't start:" >&2
-  kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.phase} {.status.containerStatuses[0].state.waiting.reason} {.status.containerStatuses[0].state.waiting.message}{.status.conditions[?(@.reason=="Unschedulable")].message}{"\n"}' >&2
-  exit 1
-}
-# Auto Mode may launch a new node for the pod, so allow time for it.
-kubectl -n agents wait --for=condition=PodScheduled --timeout=5m "pod/agent-$RUN_ID" > /dev/null || not_started
-# Wait up to 2 minutes for the container to start. Following its output any
-# sooner prints an error every second while a new node finishes starting.
-for _ in $(seq 60); do
-  STATE=$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state}')
-  case "$STATE" in *running*|*terminated*) break ;; esac
-  sleep 2
-done
-case "$STATE" in *running*|*terminated*) ;; *) not_started ;; esac
-# Follow the agent's output until it exits. In the background, so a canceled
-# script cleans up right away instead of after the agent exits.
-kubectl -n agents logs -f "agent-$RUN_ID" &
-if ! wait $!; then
-  # The container started, so kubectl stopped following because the script was canceled.
-  [ -z "$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state.waiting}')" ] && exit 130
-  not_started
-fi
+    not_started() {
+      echo "The agent's pod didn't start:" >&2
+      kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.phase} {.status.containerStatuses[0].state.waiting.reason} {.status.containerStatuses[0].state.waiting.message}{.status.conditions[?(@.reason=="Unschedulable")].message}{"\n"}' >&2
+      exit 1
+    }
+    # Auto Mode may launch a new node for the pod, so allow time for it.
+    kubectl -n agents wait --for=condition=PodScheduled --timeout=5m "pod/agent-$RUN_ID" > /dev/null || not_started
+    # Wait up to 2 minutes for the container to start. Following its output any
+    # sooner prints an error every second while a new node finishes starting.
+    for _ in $(seq 60); do
+      STATE=$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state}')
+      case "$STATE" in *running*|*terminated*) break ;; esac
+      sleep 2
+    done
+    case "$STATE" in *running*|*terminated*) ;; *) not_started ;; esac
+    # Follow the agent's output until it exits. In the background, so a canceled
+    # script cleans up right away instead of after the agent exits.
+    kubectl -n agents logs -f "agent-$RUN_ID" &
+    if ! wait $!; then
+      # The container started, so kubectl stopped following because the script was canceled.
+      [ -z "$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state.waiting}')" ] && exit 130
+      not_started
+    fi
 
-# Exit with the agent's exit code.
-EXIT_CODE=""
-until [ -n "$EXIT_CODE" ]; do
-  sleep 1
-  EXIT_CODE=$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')
-done
-exit "$EXIT_CODE"
-```
+    # Exit with the agent's exit code.
+    EXIT_CODE=""
+    until [ -n "$EXIT_CODE" ]; do
+      sleep 1
+      EXIT_CODE=$(kubectl -n agents get pod "agent-$RUN_ID" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}')
+    done
+    exit "$EXIT_CODE"
+    ```
+  </Tab>
+  <Tab title="Python">
+    Install the [Python SDK](/sdks/languages/python) and the Kubernetes client:
 
-Your own orchestrator can call the same endpoints in any language: the Universal Auth [Login](/api-reference/endpoints/universal-auth/login), [Create session](/api-reference/endpoints/agent-vault-sessions/create), and [Revoke session](/api-reference/endpoints/agent-vault-sessions/revoke) endpoints. For examples, see [Create a session](/documentation/platform/agent-vault/create-a-session). For AWS Auth, call the AWS Auth [Login](/api-reference/endpoints/aws-auth/login) endpoint instead of the Universal Auth one.
+    ```bash
+    pip install "infisicalsdk>=1.4.0" kubernetes pyyaml
+    ```
+
+    Save this script as `run_agent.py` and run it with `python run_agent.py`:
+
+    ```python expandable
+    import os
+    import secrets
+    import signal
+    import sys
+    import time
+
+    import yaml
+    from infisical_sdk import InfisicalSDKClient
+    from kubernetes import client as k8s, config
+    from kubernetes.client.rest import ApiException
+
+    NAMESPACE = "agents"
+
+    # Clean up if the script is canceled, such as when CI cancels a job.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+    infisical = InfisicalSDKClient(host="https://app.infisical.com")
+    infisical.auth.universal_auth.login(
+        client_id=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"],
+        client_secret=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"],
+    )
+    config.load_kube_config()
+    core = k8s.CoreV1Api()
+
+    # Unique per run, so runs started at the same time don't share names.
+    run_id = f"{int(time.time())}-{secrets.token_hex(3)}"
+    name = f"agent-{run_id}"
+    print(f"Run ID: {run_id}", flush=True)
+
+    # One session per run. The ttl outlasts the pod's 30-minute deadline.
+    session = infisical.agent_vault.sessions.create(
+        project_id="<project-id>",
+        access_bundle="<access-bundle-name>",
+        ttl="35m",
+        label=f"eks run {run_id}",
+    )
+
+
+    def delete(fn):
+        try:
+            fn(name, NAMESPACE)
+        except ApiException as e:
+            if e.status != 404:
+                raise
+
+
+    try:
+        core.create_namespaced_secret(NAMESPACE, {
+            "metadata": {"name": name},
+            "stringData": {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": session.token},
+        })
+        with open("agent-pod.yaml") as f:
+            core.create_namespaced_pod(NAMESPACE, yaml.safe_load(f.read().replace("<run-id>", run_id)))
+
+        # Wait up to 7 minutes, so Auto Mode has time to launch a node.
+        for _ in range(210):
+            statuses = core.read_namespaced_pod(name, NAMESPACE).status.container_statuses
+            state = statuses[0].state if statuses else None
+            if state and (state.running or state.terminated):
+                break
+            time.sleep(2)
+        else:
+            sys.exit(f"The agent's pod didn't start: {state.waiting if state else 'not scheduled'}")
+
+        # Follow the agent's output until it exits.
+        logs = core.read_namespaced_pod_log(name, NAMESPACE, follow=True, _preload_content=False)
+        for chunk in logs.stream():
+            sys.stdout.write(chunk.decode())
+            sys.stdout.flush()
+
+        # Exit with the agent's exit code.
+        while True:
+            terminated = core.read_namespaced_pod(name, NAMESPACE).status.container_statuses[0].state.terminated
+            if terminated:
+                exit_code = terminated.exit_code
+                break
+            time.sleep(1)
+    finally:
+        # Revoke first, so the session ends even if deleting the pod fails.
+        try:
+            infisical.agent_vault.sessions.revoke(session_id=session.id)
+        except Exception:
+            print(f"Couldn't revoke session {session.id}. Revoke it in your Agent Vault project.", file=sys.stderr)
+        delete(core.delete_namespaced_pod)
+        delete(core.delete_namespaced_secret)
+
+    sys.exit(exit_code)
+    ```
+
+    <Tip>
+      If your orchestrator runs on AWS, it can log in with [AWS Auth](/documentation/platform/identities/aws-auth) instead. Replace the Universal Auth login with this line, using the ID of the machine identity from [Step 2](#step-2-set-up-agent-vault):
+
+      ```python
+      infisical.auth.aws_auth.login(identity_id="<machine-identity-id>")
+      ```
+
+      The SDK signs the login with the AWS credentials of the environment it runs in, such as the IAM role of its pod or Lambda function.
+    </Tip>
+  </Tab>
+  <Tab title="TypeScript">
+    Install the [Node.js SDK](/sdks/languages/node) and the Kubernetes client:
+
+    ```bash
+    npm install "@infisical/sdk@>=5.3.0" @kubernetes/client-node
+    ```
+
+    Save this script as `run-agent.mts` and run it with `node run-agent.mts`, which needs Node.js 22.18 or later:
+
+    ```typescript expandable
+    import { randomBytes } from "node:crypto";
+    import { readFileSync } from "node:fs";
+    import { PassThrough } from "node:stream";
+    import { finished } from "node:stream/promises";
+    import { setTimeout as sleep } from "node:timers/promises";
+    import { InfisicalSDK } from "@infisical/sdk";
+    import * as k8s from "@kubernetes/client-node";
+
+    const namespace = "agents";
+
+    const infisical = new InfisicalSDK({ siteUrl: "https://app.infisical.com" });
+    await infisical.auth().universalAuth.login({
+      clientId: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID!,
+      clientSecret: process.env.INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET!
+    });
+    const kc = new k8s.KubeConfig();
+    kc.loadFromDefault();
+    const core = kc.makeApiClient(k8s.CoreV1Api);
+
+    // Unique per run, so runs started at the same time don't share names.
+    const runId = `${Math.floor(Date.now() / 1000)}-${randomBytes(3).toString("hex")}`;
+    const name = `agent-${runId}`;
+    console.log(`Run ID: ${runId}`);
+
+    // One session per run. The ttl outlasts the pod's 30-minute deadline.
+    const session = await infisical.agentVault().sessions.create({
+      projectId: "<project-id>",
+      accessBundle: "<access-bundle-name>",
+      ttl: "35m",
+      label: `eks run ${runId}`
+    });
+
+    let cleanedUp = false;
+    async function cleanup() {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      // Revoke first, so the session ends even if deleting the pod fails.
+      await infisical.agentVault().sessions.revoke(session.id).catch(() =>
+        console.error(`Couldn't revoke session ${session.id}. Revoke it in your Agent Vault project.`)
+      );
+      await core.deleteNamespacedPod({ name, namespace }).catch(() => {});
+      await core.deleteNamespacedSecret({ name, namespace }).catch(() => {});
+    }
+    // Clean up if the script is canceled, such as when CI cancels a job.
+    for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+      process.on(signal, () => cleanup().finally(() => process.exit(code)));
+    }
+
+    let exitCode = 1;
+    try {
+      await core.createNamespacedSecret({
+        namespace,
+        body: {
+          metadata: { name },
+          stringData: { INFISICAL_AGENT_VAULT_SESSION_TOKEN: session.token }
+        }
+      });
+      const pod = k8s.loadYaml<k8s.V1Pod>(readFileSync("agent-pod.yaml", "utf8").replaceAll("<run-id>", runId));
+      await core.createNamespacedPod({ namespace, body: pod });
+
+      // Wait up to 7 minutes, so Auto Mode has time to launch a node.
+      let state: k8s.V1ContainerState | undefined;
+      for (let i = 0; i < 210; i++) {
+        state = (await core.readNamespacedPod({ name, namespace })).status?.containerStatuses?.[0]?.state;
+        if (state?.running || state?.terminated) break;
+        await sleep(2000);
+      }
+      if (!state?.running && !state?.terminated) {
+        throw new Error(`The agent's pod didn't start: ${JSON.stringify(state?.waiting ?? "not scheduled")}`);
+      }
+
+      // Follow the agent's output until it exits.
+      const output = new PassThrough();
+      output.pipe(process.stdout, { end: false });
+      await new k8s.Log(kc).log(namespace, name, "agent", output, { follow: true });
+      await finished(output);
+
+      // Exit with the agent's exit code.
+      for (;;) {
+        const terminated = (await core.readNamespacedPod({ name, namespace })).status?.containerStatuses?.[0]?.state?.terminated;
+        if (terminated) {
+          exitCode = terminated.exitCode;
+          break;
+        }
+        await sleep(1000);
+      }
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : err);
+    } finally {
+      await cleanup();
+    }
+    process.exit(exitCode);
+    ```
+
+    <Tip>
+      If your orchestrator runs on AWS, it can log in with [AWS Auth](/documentation/platform/identities/aws-auth) instead. Replace the Universal Auth login with this line, using the ID of the machine identity from [Step 2](#step-2-set-up-agent-vault):
+
+      ```typescript
+      await infisical.auth().awsIamAuth.login({ identityId: "<machine-identity-id>" });
+      ```
+
+      The SDK signs the login with the AWS credentials of the environment it runs in, such as the IAM role of its pod or Lambda function.
+    </Tip>
+  </Tab>
+</Tabs>
+
+If your orchestrator is written in another language, have it do what these scripts do:
+
+1. Log in with the Universal Auth [Login](/api-reference/endpoints/universal-auth/login) endpoint
+2. Create a session with the [Create session](/api-reference/endpoints/agent-vault-sessions/create) endpoint
+3. Store the session token in a Secret, and start the agent's pod from `agent-pod.yaml`
+4. When the agent exits, or if the script fails or is canceled, revoke the session with the [Revoke session](/api-reference/endpoints/agent-vault-sessions/revoke) endpoint
+5. Delete the pod and its Secret
 
 ## Step 8: Verify it works
 
