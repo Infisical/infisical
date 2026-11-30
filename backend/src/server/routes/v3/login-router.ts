@@ -47,7 +47,8 @@ export const registerLoginRouter = async (server: FastifyZodProvider) => {
     url: "/select-organization",
     config: {
       rateLimit: authRateLimit,
-      skipCurrentOrgSsoCheck: true
+      skipCurrentOrgSsoCheck: true,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "selectOrganizationV3",

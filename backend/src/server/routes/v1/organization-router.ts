@@ -95,7 +95,8 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
     method: "GET",
     url: "/accessible-with-sub-orgs",
     config: {
-      rateLimit: readLimit
+      rateLimit: readLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "listAccessibleOrganizationsWithSubOrgs",
@@ -558,6 +559,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
           .describe(
             "Require resources in the organization to connect through a gateway pool instead of an individual gateway"
           ),
+        mcpEnabled: z.boolean().optional().describe(ORGANIZATIONS.UPDATE.mcpEnabled),
         secretShareBrandConfig: z
           .object({
             primaryColor: z

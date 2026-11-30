@@ -117,3 +117,6 @@ backend/src/services/pki-application/pki-application-enrollment-service.test.ts:
 backend/src/services/certificate-profile/certificate-profile-service.test.ts:generic-api-key:658
 backend/src/services/app-connection/rfc2136/rfc2136-connection-fns.test.ts:generic-api-key:92
 backend/src/services/app-connection/rfc2136/rfc2136-connection-schemas.test.ts:generic-api-key:7
+backend/src/lib/crypto/encryption-key-format.test.ts:generic-api-key:4
+tests/suites/pki/certificates/policy_test.go:generic-api-key:133
+tests/suites/pki/certificates/policy_test.go:generic-api-key:177
