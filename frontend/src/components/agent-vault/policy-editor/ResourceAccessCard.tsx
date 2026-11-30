@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   BanIcon,
   BookOpenTextIcon,
@@ -701,6 +701,25 @@ type TCardProps = Omit<
   | "onSearchChange"
 > & { projectId: string };
 
+// The catalog is loaded once, so an item created since then is known only from the picker's results. Every item the
+// picker has shown is kept, so one picked from a search still shows its name after the search changes.
+const useItemsById = (
+  catalogItems: TPolicyResourceItem[],
+  searchResults: TPolicyResourceItem[]
+) => {
+  const [seen, setSeen] = useState<Map<string, TPolicyResourceItem>>(() => new Map());
+  useEffect(() => {
+    if (!searchResults.length) return;
+    setSeen(
+      (previous) => new Map([...previous, ...searchResults.map((item) => [item.id, item] as const)])
+    );
+  }, [searchResults]);
+  return useMemo(
+    () => new Map([...seen, ...catalogItems.map((item) => [item.id, item] as const)]),
+    [seen, catalogItems]
+  );
+};
+
 const toServiceItem = (service: TAgentVaultService): TPolicyResourceItem => ({
   id: service.id,
   name: service.name,
@@ -718,14 +737,13 @@ export const AccessBundlesAccessCard = ({ projectId, isReadOnly, ...props }: TCa
     { enabled: !isReadOnly }
   );
 
-  const itemsById = useMemo(
+  const catalogItems = useMemo(
     () =>
-      new Map(
-        (catalog.data?.items ?? []).map((bundle) => [
-          bundle.id,
-          { id: bundle.id, name: bundle.name, description: bundle.description ?? null }
-        ])
-      ),
+      (catalog.data?.items ?? []).map((bundle) => ({
+        id: bundle.id,
+        name: bundle.name,
+        description: bundle.description ?? null
+      })),
     [catalog.data]
   );
   const searchResults = useMemo(
@@ -737,6 +755,7 @@ export const AccessBundlesAccessCard = ({ projectId, isReadOnly, ...props }: TCa
       })),
     [results.data]
   );
+  const itemsById = useItemsById(catalogItems, searchResults);
 
   return (
     <ResourceAccessCardView
@@ -764,15 +783,15 @@ export const ServicesAccessCard = ({ projectId, isReadOnly, ...props }: TCardPro
     { enabled: !isReadOnly }
   );
 
-  const itemsById = useMemo(
-    () =>
-      new Map((catalog.data?.items ?? []).map((service) => [service.id, toServiceItem(service)])),
+  const catalogItems = useMemo(
+    () => (catalog.data?.items ?? []).map(toServiceItem),
     [catalog.data]
   );
   const searchResults = useMemo(
     () => (results.data?.services ?? []).map(toServiceItem),
     [results.data]
   );
+  const itemsById = useItemsById(catalogItems, searchResults);
 
   return (
     <ResourceAccessCardView
@@ -800,14 +819,13 @@ export const SkillsAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps
     { enabled: !isReadOnly }
   );
 
-  const itemsById = useMemo(
+  const catalogItems = useMemo(
     () =>
-      new Map(
-        (catalog.data?.items ?? []).map((skill) => [
-          skill.id,
-          { id: skill.id, name: skill.name, description: skill.description }
-        ])
-      ),
+      (catalog.data?.items ?? []).map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description
+      })),
     [catalog.data]
   );
   const searchResults = useMemo(
@@ -819,6 +837,7 @@ export const SkillsAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps
       })),
     [results.data]
   );
+  const itemsById = useItemsById(catalogItems, searchResults);
 
   return (
     <ResourceAccessCardView
