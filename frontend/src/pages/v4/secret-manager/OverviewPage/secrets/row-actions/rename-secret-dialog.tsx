@@ -40,6 +40,7 @@ export function RenameSecretDialog({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         onOpenChange={(open) => {
           if (open) return;

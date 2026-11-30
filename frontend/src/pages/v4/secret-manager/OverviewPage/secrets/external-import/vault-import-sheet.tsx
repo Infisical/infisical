@@ -121,6 +121,7 @@ export function VaultImportSheet({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         open
         title={

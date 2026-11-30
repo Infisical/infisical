@@ -173,6 +173,7 @@ function InviteMembersDialog({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open={open}
         onOpenChange={(next) => {
           if (next) onOpenChange(true);

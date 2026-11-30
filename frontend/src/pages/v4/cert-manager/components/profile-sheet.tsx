@@ -1045,6 +1045,7 @@ export const CertificateProfileSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title={titles[isEdit ? "edit" : mode]}
         open

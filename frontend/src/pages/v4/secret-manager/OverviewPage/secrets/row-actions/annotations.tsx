@@ -692,6 +692,7 @@ export function ReminderSheet({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="md"
         open={open}
         onOpenChange={(next) => {

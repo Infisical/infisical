@@ -1076,6 +1076,7 @@ export const CertificatePolicySheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title={isEdit ? "Edit certificate policy" : "Create certificate policy"}
         open

@@ -723,6 +723,7 @@ export const RequestCertificateSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title="Request certificate"
         open

@@ -237,6 +237,7 @@ const AlertFlow = ({
   return (
     <MultiStep
       variant="view"
+      completeVariant="accent"
       completeLabel={alert ? "Save alert" : "Create alert"}
       onComplete={onComplete}
       steps={[

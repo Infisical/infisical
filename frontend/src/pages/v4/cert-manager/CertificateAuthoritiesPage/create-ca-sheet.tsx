@@ -455,6 +455,7 @@ export const CreateCaSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title="Create internal CA"
         open={open}

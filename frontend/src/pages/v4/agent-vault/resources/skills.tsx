@@ -352,6 +352,7 @@ export const CreateSkillDialog = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         open
         onOpenChange={(next) => {

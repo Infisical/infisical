@@ -435,7 +435,7 @@ const removalCopy = (actor: Actor, folderPath: string) => {
     return {
       title: "Clear expired access",
       nextAccess,
-      completeVariant: "primary" as const,
+      completeVariant: "accent" as const,
       description: <>This grant expired on {expiry}. Clearing it does not change their access.</>
     };
   const title = grantState === "temporary" ? `End temporary ${noun}` : undefined;
@@ -443,7 +443,7 @@ const removalCopy = (actor: Actor, folderPath: string) => {
     return {
       title: title ?? "Remove access override",
       nextAccess,
-      completeVariant: "primary" as const,
+      completeVariant: "accent" as const,
       description: (
         <>
           {name} falls back to their <span className={styles.strong}>{roleNames}</span> project role
@@ -478,7 +478,7 @@ const grantCopy = (actor: Actor, tier: SecretFolderRole) => {
   return {
     title: actor.access ? "Change folder access" : "Grant folder access",
     nextAccess: `${tierLabel(tier)} on this folder`,
-    completeVariant: "primary" as const,
+    completeVariant: "accent" as const,
     description
   };
 };
@@ -574,6 +574,7 @@ function ReviewAccessDialog({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open={open}
         onOpenChange={(next) => {
           if (next || completed.current) {

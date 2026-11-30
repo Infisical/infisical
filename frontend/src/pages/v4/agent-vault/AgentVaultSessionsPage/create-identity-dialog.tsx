@@ -111,6 +111,7 @@ export const CreateIdentityDialog = ({
     <div onSubmit={(event) => event.stopPropagation()}>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         onOpenChange={(open) => {
           if (open) return;

@@ -758,6 +758,7 @@ export function SecretRotationFlow({
     <FormProvider {...form}>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         open={open}
         onCancel={() => {

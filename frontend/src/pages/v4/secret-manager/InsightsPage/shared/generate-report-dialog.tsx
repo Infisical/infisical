@@ -57,6 +57,7 @@ export const GenerateReportDialog = <TType extends string>({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title="Generate Report"
         description="The reports are emailed as CSV attachments once ready."
         open

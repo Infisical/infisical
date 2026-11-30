@@ -150,6 +150,7 @@ const PolicySheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={policy?.hasSteps ? "Edit approval policy" : "Add approval policy"}
         badges={<DocumentationLink href={CODE_SIGNING_DOCS.policy} subject="Signer approvals" />}

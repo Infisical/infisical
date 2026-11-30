@@ -745,6 +745,7 @@ const RenewWizard = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={label}
         description={certificateName(cert)}
@@ -824,6 +825,7 @@ export const RenewCertificateSheet = ({
     return (
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title="Renew certificate"
         description={certificateName(cert)}

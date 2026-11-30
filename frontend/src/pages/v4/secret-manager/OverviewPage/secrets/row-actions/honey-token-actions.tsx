@@ -161,6 +161,7 @@ function EditHoneyTokenSheet({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         open={open}
         onCancel={() => {

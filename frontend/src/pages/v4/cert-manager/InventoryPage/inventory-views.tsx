@@ -155,6 +155,7 @@ const SaveViewDialog = ({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title="Save as view"
         open
         onOpenChange={(next) => {

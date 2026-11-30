@@ -81,6 +81,7 @@ export const AddHsmConnectorSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title="Add HSM connector"
         open={open}

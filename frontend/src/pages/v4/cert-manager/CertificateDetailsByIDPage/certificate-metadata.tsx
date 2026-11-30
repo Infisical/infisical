@@ -47,6 +47,7 @@ const EditMetadataDialog = ({ cert, onClose }: { cert: TCertificate; onClose: ()
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title={`Edit metadata for ${certificateName(cert)}`}
         open
         onOpenChange={(next) => {
