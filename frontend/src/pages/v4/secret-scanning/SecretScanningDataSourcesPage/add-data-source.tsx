@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Combobox } from "@infisical/cipher/ui/combobox";
@@ -114,6 +112,11 @@ const draftSchema = z
     fail("name", nameSchema.safeParse(draft.name).error?.issues[0]?.message);
     fail("description", descriptionSchema.safeParse(draft.description).error?.issues[0]?.message);
   });
+
+const isDraftDirty = (draft: Draft, base: Draft) =>
+  (Object.keys({ ...base, ...draft }) as (keyof Draft)[]).some(
+    (key) => JSON.stringify(draft[key]) !== JSON.stringify(base[key])
+  );
 
 const supportsDiscovery = (draft: Draft) =>
   draft.type !== SecretScanningDataSource.GitLab || Boolean(draft.group);
@@ -333,36 +336,38 @@ export const AddDataSourceSheet = ({
   const [alerts, setAlerts] = useState(() => defaultAlerts(projectId));
   const [alertsDirty, setAlertsDirty] = useState(false);
   const [alertErrors, setAlertErrors] = useState<Partial<Record<AlertEventType, TFieldErrors>>>({});
-  const {
-    watch,
-    setValue,
-    trigger,
-    clearErrors,
-    reset,
-    formState: { errors, isDirty }
-  } = useForm<Draft>({
-    resolver: zodResolver(draftSchema),
-    defaultValues: initialDraft(SecretScanningDataSource.GitHub)
-  });
-  const draft = watch();
+  const [baseType, setBaseType] = useState(SecretScanningDataSource.GitHub);
+  const [draft, setDraft] = useState(() => initialDraft(SecretScanningDataSource.GitHub));
+  const [fieldErrors, setFieldErrors] = useState<Errors>({});
   const [step, setStep] = useState(0);
   const completed = useRef(false);
-  const fieldErrors: Errors = {
-    connection: errors.connection?.message,
-    workspaceSlug: errors.workspaceSlug?.message,
-    name: errors.name?.message,
-    description: errors.description?.message
-  };
 
   const { name: platform } = SECRET_SCANNING_DATA_SOURCE_MAP[draft.type];
   const resource = RESOURCE_DESCRIPTION_HELPER[draft.type];
   const discovery = supportsDiscovery(draft);
 
   const change = (changes: Partial<Draft>) => {
-    (Object.keys(changes) as (keyof Draft)[]).forEach((key) =>
-      setValue(key, changes[key] as never, { shouldDirty: true })
-    );
-    clearErrors(Object.keys(changes) as (keyof Draft)[]);
+    setDraft((current) => ({ ...current, ...changes }));
+    setFieldErrors((current) => {
+      const next = { ...current };
+      Object.keys(changes).forEach((key) => delete next[key as keyof Errors]);
+      return next;
+    });
+  };
+
+  const validate = (keys: (keyof Errors)[]) => {
+    const issues = draftSchema.safeParse(draft).error?.flatten().fieldErrors ?? {};
+    const found = Object.fromEntries(
+      keys.flatMap((key) => (issues[key]?.[0] ? [[key, issues[key][0]]] : []))
+    ) as Errors;
+    setFieldErrors((current) => {
+      const next = { ...current, ...found };
+      keys.forEach((key) => {
+        if (!found[key]) delete next[key];
+      });
+      return next;
+    });
+    return !Object.keys(found).length;
   };
 
   const changeAlert = (
@@ -375,7 +380,9 @@ export const AddDataSourceSheet = ({
 
   const close = () => {
     sessionStorage.removeItem(draftKey);
-    reset(initialDraft(SecretScanningDataSource.GitHub));
+    setBaseType(SecretScanningDataSource.GitHub);
+    setDraft(initialDraft(SecretScanningDataSource.GitHub));
+    setFieldErrors({});
     setAlerts(defaultAlerts(projectId));
     setAlertsDirty(false);
     setAlertErrors({});
@@ -402,8 +409,10 @@ export const AddDataSourceSheet = ({
     } catch {
       return;
     }
-    reset(initialDraft(saved.type));
-    change({
+    setBaseType(saved.type);
+    setFieldErrors({});
+    setDraft({
+      ...initialDraft(saved.type),
       ...saved,
       ...(returned && {
         connection: { id: connectionId as string, name: connectionName as string },
@@ -417,7 +426,7 @@ export const AddDataSourceSheet = ({
   }, [connectionId, connectionName]);
 
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: isDirty || alertsDirty,
+    isDirty: isDraftDirty(draft, initialDraft(baseType)) || alertsDirty,
     onDiscard: close
   });
 
@@ -524,7 +533,7 @@ export const AddDataSourceSheet = ({
             summary: draft.connection?.name,
             description:
               "The connection and scope can't be changed after the data source is added.",
-            validate: () => trigger(["connection", "workspaceSlug"]),
+            validate: () => validate(["connection", "workspaceSlug"]),
             content: (
               <ConnectionFields
                 orgId={orgId}
@@ -574,7 +583,7 @@ export const AddDataSourceSheet = ({
           {
             title: "Details",
             summary: draft.name || undefined,
-            validate: () => trigger(["name", "description"]),
+            validate: () => validate(["name", "description"]),
             content: (
               <Stack gap={16}>
                 <Field
