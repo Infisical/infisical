@@ -137,7 +137,7 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   branch in a service. When you add an action or subject an Agent Vault role can grant, also add it to a row of the
   frontend's policy editor catalog and to `ADMIN_RULES` in its tests (see
   `frontend/src/components/agent-vault/policy-editor/AGENTS.md`), or every role holding it opens in JSON only. The role
-  migration (`20261118120000_agent-vault-roles-replace-bundle-grants.ts`) moves every role row in a project but admin
+  migration (`20261130120000_agent-vault-roles-replace-bundle-grants.ts`) moves every role row in a project but admin
   (Member, Viewer, No Access, any other built-in, and custom roles) onto a per-project custom role, slug `member-role`,
   with Member's rules, so nobody's access changes.
 - **Roles are the only thing that grants access.** No Agent Vault project has an additional privilege: the additional

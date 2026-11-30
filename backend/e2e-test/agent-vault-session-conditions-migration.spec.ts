@@ -6,7 +6,7 @@ import { Knex } from "knex";
 import { createAgentVaultProject } from "e2e-test/testUtils/agent-vault";
 import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
 
-import { down, up } from "@app/db/migrations/20261125120000_agent-vault-session-actor-conditions";
+import { down, up } from "@app/db/migrations/20261130130000_agent-vault-session-actor-conditions";
 import { TableName } from "@app/db/schemas";
 
 type TRule = { action: string[]; subject: string[]; conditions?: unknown; inverted: boolean };

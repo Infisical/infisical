@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createAgentVaultProject } from "e2e-test/testUtils/agent-vault";
 import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
 
-import { down, up } from "@app/db/migrations/20261118120000_agent-vault-roles-replace-bundle-grants";
+import { down, up } from "@app/db/migrations/20261130120000_agent-vault-roles-replace-bundle-grants";
 import { AccessScope, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { findAgentVaultMemberRole } from "@app/ee/services/agent-vault-member/agent-vault-member-role-fns";
 import { slugSchema } from "@app/server/lib/schemas";
