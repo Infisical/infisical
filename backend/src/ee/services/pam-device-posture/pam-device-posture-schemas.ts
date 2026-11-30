@@ -21,12 +21,11 @@ const MinimumVersionSchema = z
   .optional()
   .transform((value) => value || undefined);
 
-export const PamRipplingPostureProviderSchema = z.object({
-  provider: z.literal(PamDevicePostureProvider.Rippling),
+export const PamSentinelOnePostureProviderSchema = z.object({
+  provider: z.literal(PamDevicePostureProvider.SentinelOne),
   connectionId: z.string().uuid({ message: "Choose a connection for each device posture provider" }),
   checks: z.object({
     [PamDevicePostureCheck.DiskEncrypted]: z.boolean().default(false),
-    [PamDevicePostureCheck.NoPendingOsUpdate]: z.boolean().default(false),
     [PamDevicePostureCheck.MinimumOsVersion]: z
       .object({ macos: MinimumVersionSchema, windows: MinimumVersionSchema })
       .nullable()
@@ -40,7 +39,7 @@ export const PamRipplingPostureProviderSchema = z.object({
 });
 
 export const PamDevicePostureProviderConfigSchema = z.discriminatedUnion("provider", [
-  PamRipplingPostureProviderSchema
+  PamSentinelOnePostureProviderSchema
 ]);
 
 export const PamDevicePosturePolicySchema = z.object({
@@ -53,7 +52,7 @@ export const PamDevicePosturePolicySchema = z.object({
     })
 });
 
-export type TPamRipplingPostureProvider = z.infer<typeof PamRipplingPostureProviderSchema>;
+export type TPamSentinelOnePostureProvider = z.infer<typeof PamSentinelOnePostureProviderSchema>;
 export type TPamDevicePostureProviderConfig = z.infer<typeof PamDevicePostureProviderConfigSchema>;
 export type TPamDevicePosturePolicy = z.infer<typeof PamDevicePosturePolicySchema>;
 

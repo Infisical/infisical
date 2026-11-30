@@ -234,30 +234,28 @@ export enum PamFolderCallerAccess {
 }
 
 export enum PamDevicePostureProvider {
-  Rippling = "rippling"
+  SentinelOne = "sentinelone"
 }
 
 export enum PamDevicePostureCheck {
-  ManagedDevice = "managed-device",
+  ProtectedDevice = "protected-device",
   DiskEncrypted = "disk-encrypted",
   MinimumOsVersion = "minimum-os-version",
-  NoPendingOsUpdate = "no-pending-os-update",
   RecentCheckIn = "recent-check-in",
   ApprovedDevice = "approved-device"
 }
 
-export type TPamRipplingPostureProvider = {
-  provider: PamDevicePostureProvider.Rippling;
+export type TPamSentinelOnePostureProvider = {
+  provider: PamDevicePostureProvider.SentinelOne;
   connectionId: string;
   checks: {
     [PamDevicePostureCheck.DiskEncrypted]: boolean;
-    [PamDevicePostureCheck.NoPendingOsUpdate]: boolean;
     [PamDevicePostureCheck.MinimumOsVersion]: { macos?: string; windows?: string } | null;
     [PamDevicePostureCheck.RecentCheckIn]: { maxHours: number } | null;
   };
 };
 
-export type TPamDevicePostureProviderConfig = TPamRipplingPostureProvider;
+export type TPamDevicePostureProviderConfig = TPamSentinelOnePostureProvider;
 
 export type TPamDevicePosturePolicy = {
   providers: TPamDevicePostureProviderConfig[];

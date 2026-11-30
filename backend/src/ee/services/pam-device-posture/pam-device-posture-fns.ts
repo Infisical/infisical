@@ -1,3 +1,5 @@
+import RE2 from "re2";
+
 import {
   PAM_DEVICE_POSTURE_CHECK_LABELS,
   PAM_DEVICE_POSTURE_PROVIDER_NAMES,
@@ -7,56 +9,64 @@ import {
 import {
   TPamDevicePostureCheckResult,
   TPamDevicePosturePolicy,
-  TPamRipplingPostureProvider
+  TPamSentinelOnePostureProvider
 } from "./pam-device-posture-schemas";
 
-export type TRipplingDeviceFacts = {
+export type TSentinelOneDeviceFacts = {
   found: boolean;
   serial: string;
   model: string | null;
   platform: string | null;
   osName: string | null;
   osVersion: string | null;
-  enrolled: boolean;
-  lifecycleState: string | null;
-  assignedToRequester: boolean;
-  requesterFound: boolean;
-  requesterActive: boolean;
+  active: boolean | null;
+  infected: boolean | null;
+  activeThreats: number | null;
+  operationalState: string | null;
   encrypted: boolean | null;
-  pendingOsUpdate: boolean | null;
   lastCheckInAt: string | null;
 };
 
 // Facts per connection, or the reason the provider couldn't be read
-export type TDevicePostureFacts = Record<string, { facts: TRipplingDeviceFacts } | { error: string }>;
+export type TDevicePostureFacts = Record<string, { facts: TSentinelOneDeviceFacts } | { error: string }>;
 
-const ACTIVE_LIFECYCLE_STATES = new Set(["ACTIVE", "READY"]);
-const INACTIVE_WORKER_STATUSES = new Set(["TERMINATED"]);
-const PENDING_OS_UPDATE_ACTION = "UPDATE_OS";
-const FINISHED_ACTION_STATES = new Set(["COMPLETED", "FAILED", "CANCELLED", "CANCELED"]);
+const FULLY_ENABLED_OPERATIONAL_STATE = "na";
+const LEADING_VERSION = new RE2("^\\d+(\\.\\d+)*");
+const WINDOWS_KERNEL_PREFIX = "10.0";
 
-export const toRipplingDeviceFacts = ({
+const toPlatform = (osType: string | null) => {
+  const value = osType?.toLowerCase() ?? null;
+  if (value === "windows" || value === "windows_legacy") return "windows";
+  if (value === "macos" || value === "linux") return value;
+  return null;
+};
+
+// SentinelOne reports Windows by build number alone, which the 10.0.x minimums are written against
+const toOsVersion = (platform: string | null, osRevision: string | null) => {
+  const version = osRevision ? (LEADING_VERSION.exec(osRevision.trim())?.[0] ?? null) : null;
+  if (version && platform === "windows" && !version.includes(".")) return `${WINDOWS_KERNEL_PREFIX}.${version}`;
+  return version;
+};
+
+export const toSentinelOneDeviceFacts = ({
   serial,
-  device,
-  worker
+  agent
 }: {
   serial: string;
-  device: {
-    worker_id: string | null;
-    platform: string | null;
-    model: string | null;
-    os_name: string | null;
-    os_version: string | null;
-    lifecycle_state: string | null;
-    enrollment_status: string | null;
-    is_managed: boolean | null;
-    is_encrypted: boolean | null;
-    last_checkin_at: string | null;
-    pending_actions?: { action_type: string; state: string | null }[];
+  agent: {
+    modelName: string | null;
+    osType: string | null;
+    osName: string | null;
+    osRevision: string | null;
+    isActive: boolean | null;
+    infected: boolean | null;
+    activeThreats: number | null;
+    operationalState: string | null;
+    encryptedApplications: boolean | null;
+    lastActiveDate: string | null;
   } | null;
-  worker: { id: string; status: string | null } | null;
-}): TRipplingDeviceFacts => {
-  if (!device) {
+}): TSentinelOneDeviceFacts => {
+  if (!agent) {
     return {
       found: false,
       serial,
@@ -64,38 +74,29 @@ export const toRipplingDeviceFacts = ({
       platform: null,
       osName: null,
       osVersion: null,
-      enrolled: false,
-      lifecycleState: null,
-      assignedToRequester: false,
-      requesterFound: Boolean(worker),
-      requesterActive: false,
+      active: null,
+      infected: null,
+      activeThreats: null,
+      operationalState: null,
       encrypted: null,
-      pendingOsUpdate: null,
       lastCheckInAt: null
     };
   }
 
+  const platform = toPlatform(agent.osType);
   return {
     found: true,
     serial,
-    model: device.model,
-    platform: device.platform?.toLowerCase() ?? null,
-    osName: device.os_name,
-    osVersion: device.os_version,
-    enrolled: device.enrollment_status === "ENROLLED" && device.is_managed !== false,
-    lifecycleState: device.lifecycle_state,
-    assignedToRequester: Boolean(worker && device.worker_id && device.worker_id === worker.id),
-    requesterFound: Boolean(worker),
-    requesterActive: Boolean(worker && !INACTIVE_WORKER_STATUSES.has(worker.status ?? "")),
-    encrypted: device.is_encrypted,
-    pendingOsUpdate: device.pending_actions
-      ? device.pending_actions.some(
-          (action) =>
-            action.action_type === PENDING_OS_UPDATE_ACTION &&
-            !FINISHED_ACTION_STATES.has((action.state ?? "").toUpperCase())
-        )
-      : null,
-    lastCheckInAt: device.last_checkin_at
+    model: agent.modelName,
+    platform,
+    osName: agent.osName,
+    osVersion: toOsVersion(platform, agent.osRevision),
+    active: agent.isActive,
+    infected: agent.infected,
+    activeThreats: agent.activeThreats,
+    operationalState: agent.operationalState,
+    encrypted: agent.encryptedApplications,
+    lastCheckInAt: agent.lastActiveDate
   };
 };
 
@@ -136,41 +137,51 @@ const check = (
   detail
 });
 
-const managedDeviceCheck = (facts: TRipplingDeviceFacts) => {
+const protectedDeviceCheck = (facts: TSentinelOneDeviceFacts) => {
   const result = (passed: boolean, detail: string) =>
-    check(PamDevicePostureProvider.Rippling, PamDevicePostureCheck.ManagedDevice, passed, detail);
+    check(PamDevicePostureProvider.SentinelOne, PamDevicePostureCheck.ProtectedDevice, passed, detail);
 
-  if (!facts.found) return result(false, `Serial ${facts.serial} isn't in Rippling.`);
-  if (!facts.enrolled) return result(false, "Rippling doesn't manage this device.");
-  if (!facts.requesterFound) {
-    return result(false, "Rippling has no worker with your Infisical email, so the device can't be matched to you.");
+  if (!facts.found) return result(false, `Serial ${facts.serial} has no SentinelOne agent.`);
+  if (facts.active !== true) return result(false, "The SentinelOne agent isn't active on this device.");
+  if (facts.infected !== false) {
+    return result(
+      false,
+      facts.infected
+        ? "SentinelOne reports this device as infected."
+        : "SentinelOne doesn't report whether this device is infected."
+    );
   }
-  if (!facts.assignedToRequester) return result(false, "Enrolled in Rippling, but assigned to a different person.");
-  if (!facts.requesterActive) return result(false, "Your Rippling profile isn't active.");
-  if (!facts.lifecycleState) return result(false, "Rippling doesn't report this device's state.");
-  if (!ACTIVE_LIFECYCLE_STATES.has(facts.lifecycleState)) {
-    return result(false, `Rippling shows this device as ${facts.lifecycleState.toLowerCase().replaceAll("_", " ")}.`);
+  if (facts.activeThreats === null) return result(false, "SentinelOne doesn't report this device's active threats.");
+  if (facts.activeThreats > 0) {
+    return result(
+      false,
+      `SentinelOne reports ${facts.activeThreats} active threat${facts.activeThreats === 1 ? "" : "s"}.`
+    );
   }
-  return result(true, "Enrolled in Rippling and assigned to you.");
+  if (!facts.operationalState) return result(false, "SentinelOne doesn't report whether protection is on.");
+  if (facts.operationalState.toLowerCase() !== FULLY_ENABLED_OPERATIONAL_STATE) {
+    return result(false, `SentinelOne protection is ${facts.operationalState.toLowerCase().replaceAll("_", " ")}.`);
+  }
+  return result(true, "SentinelOne is active and protecting this device, with no threats.");
 };
 
-export const evaluateRipplingChecks = (
-  config: TPamRipplingPostureProvider,
-  facts: TRipplingDeviceFacts,
+export const evaluateSentinelOneChecks = (
+  config: TPamSentinelOnePostureProvider,
+  facts: TSentinelOneDeviceFacts,
   now = new Date()
 ): TPamDevicePostureCheckResult[] => {
-  const managed = managedDeviceCheck(facts);
-  if (!managed.passed) return [managed];
+  const baseline = protectedDeviceCheck(facts);
+  if (!baseline.passed) return [baseline];
 
-  const provider = PamDevicePostureProvider.Rippling;
-  const results = [managed];
+  const provider = PamDevicePostureProvider.SentinelOne;
+  const results = [baseline];
   const { checks } = config;
 
   if (checks[PamDevicePostureCheck.DiskEncrypted]) {
     const name = encryptionName(facts.platform);
     let detail = `${name} is off.`;
     if (facts.encrypted) detail = `${name} is on.`;
-    else if (facts.encrypted === null) detail = "Rippling doesn't report disk encryption for this device.";
+    else if (facts.encrypted === null) detail = "SentinelOne doesn't report disk encryption for this device.";
     results.push(check(provider, PamDevicePostureCheck.DiskEncrypted, facts.encrypted === true, detail));
   }
 
@@ -183,27 +194,16 @@ export const evaluateRipplingChecks = (
         provider,
         PamDevicePostureCheck.MinimumOsVersion,
         false,
-        "Rippling doesn't report this device's platform, so its OS version can't be checked."
+        "SentinelOne doesn't report this device's platform, so its OS version can't be checked."
       )
     );
   } else if (required) {
-    const os = [facts.osName, facts.osVersion].filter(Boolean).join(" ") || "The OS version";
+    const os = facts.osName || "The OS";
     const passed = Boolean(facts.osVersion) && compareVersions(facts.osVersion as string, required) >= 0;
-    results.push(
-      check(
-        provider,
-        PamDevicePostureCheck.MinimumOsVersion,
-        passed,
-        passed ? `${os} meets the ${required} minimum.` : `${os} is below the ${required} minimum.`
-      )
-    );
-  }
-
-  if (checks[PamDevicePostureCheck.NoPendingOsUpdate]) {
-    let detail = "No OS update is queued.";
-    if (facts.pendingOsUpdate === null) detail = "Rippling didn't report this device's queued actions.";
-    else if (facts.pendingOsUpdate) detail = "Rippling has an OS update queued for this device.";
-    results.push(check(provider, PamDevicePostureCheck.NoPendingOsUpdate, facts.pendingOsUpdate === false, detail));
+    let detail = `${os} ${facts.osVersion} is below the ${required} minimum.`;
+    if (!facts.osVersion) detail = "SentinelOne doesn't report this device's OS version.";
+    else if (passed) detail = `${os} ${facts.osVersion} meets the ${required} minimum.`;
+    results.push(check(provider, PamDevicePostureCheck.MinimumOsVersion, passed, detail));
   }
 
   const checkIn = checks[PamDevicePostureCheck.RecentCheckIn];
@@ -213,7 +213,7 @@ export const evaluateRipplingChecks = (
       lastCheckIn && !Number.isNaN(lastCheckIn.getTime())
         ? Math.max(0, (now.getTime() - lastCheckIn.getTime()) / 3_600_000)
         : null;
-    let detail = "Rippling has no check-in for this device.";
+    let detail = "SentinelOne has no check-in for this device.";
     if (hoursAgo !== null) {
       detail =
         hoursAgo <= checkIn.maxHours
@@ -250,8 +250,8 @@ export const evaluateDevicePosture = (
       error = error ?? (entry && "error" in entry ? entry.error : "The device wasn't checked with this provider.");
       return;
     }
-    if (config.provider === PamDevicePostureProvider.Rippling) {
-      checks.push(...evaluateRipplingChecks(config, entry.facts, now));
+    if (config.provider === PamDevicePostureProvider.SentinelOne) {
+      checks.push(...evaluateSentinelOneChecks(config, entry.facts, now));
     }
   });
 
@@ -264,8 +264,7 @@ export const getDevicePostureProviderNames = (policy: TPamDevicePosturePolicy | 
 
 export const describeDevice = (facts: TDevicePostureFacts, serial: string) => {
   const found = Object.values(facts).find(
-    (entry): entry is { facts: TRipplingDeviceFacts } =>
-      "facts" in entry && entry.facts.found && entry.facts.assignedToRequester
+    (entry): entry is { facts: TSentinelOneDeviceFacts } => "facts" in entry && entry.facts.found
   )?.facts;
   return {
     serial,

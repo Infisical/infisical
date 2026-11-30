@@ -26,7 +26,7 @@ All PAM services live under `backend/src/ee/services/pam-*/`:
 | `pam-project/`                     | PAM project bootstrap + resolver                                                                                        |
 | `pam-access-request/`              | PAM's face on the shared approvals system: folder config, notifications, read models, approval resource                 |
 | `pam-discovery/`                   | Discovery sources → staged accounts for import                                                                          |
-| `pam-device-posture/`              | Require Device Posture: device checks against MDM providers (Rippling), verification codes, enforcement                 |
+| `pam-device-posture/`              | Require Device Posture: device checks against EDR providers (SentinelOne), verification codes, enforcement             |
 
 Routes: `backend/src/ee/routes/v1/pam-routers/`. DI wiring: `backend/src/server/routes/index.ts` (narrow
 new deps with `Pick<>`).

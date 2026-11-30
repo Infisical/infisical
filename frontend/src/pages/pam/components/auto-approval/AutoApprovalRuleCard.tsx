@@ -39,6 +39,7 @@ import {
   TAutoApprovalCatalog,
   TAutoApprovalCatalogConnection
 } from "@app/hooks/api/approvalPolicies";
+import { createDevicePostureProviders } from "@app/pages/pam/components/policyEditors/DevicePosturePolicyEditor";
 
 import { AutoApprovalAiCondition } from "./AutoApprovalAiCondition";
 import { AutoApprovalDevicePostureCondition } from "./AutoApprovalDevicePostureCondition";
@@ -237,7 +238,11 @@ const ConditionRow = ({
         </Badge>
         <span className="text-sm text-foreground">passes the posture checks</span>
       </>,
-      <AutoApprovalDevicePostureCondition condition={condition} onChange={onChange} />
+      <AutoApprovalDevicePostureCondition
+        condition={condition}
+        isError={Boolean(error)}
+        onChange={onChange}
+      />
     );
   }
 
@@ -619,7 +624,7 @@ export const AutoApprovalRuleCard = ({
                     {(menuGroups.length > 0 || requesterChecks.length > 0) && (
                       <DropdownMenuSeparator />
                     )}
-                    <DropdownMenuLabel>Device</DropdownMenuLabel>
+                    <DropdownMenuLabel>Device · SentinelOne</DropdownMenuLabel>
                     <DropdownMenuItem
                       onClick={() =>
                         onChange({
@@ -632,13 +637,13 @@ export const AutoApprovalRuleCard = ({
                               subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
                               constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
                               values: [],
-                              devicePosture: { providers: [] }
+                              devicePosture: { providers: createDevicePostureProviders() }
                             }
                           ]
                         })
                       }
                     >
-                      <Laptop />
+                      <Laptop className="text-muted" />
                       Device passes the posture checks...
                     </DropdownMenuItem>
                   </>

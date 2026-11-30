@@ -1177,7 +1177,7 @@
                   "integrations/app-connections/railway",
                   "integrations/app-connections/redis",
                   "integrations/app-connections/render",
-                  "integrations/app-connections/rippling",
+                  "integrations/app-connections/sentinelone",
                   "integrations/app-connections/rundeck",
                   "integrations/app-connections/salesforce",
                   "integrations/app-connections/servicenow",
@@ -2608,15 +2608,15 @@
                         ]
                       },
                       {
-                        "group": "Rippling",
+                        "group": "SentinelOne",
                         "pages": [
-                          "api-reference/endpoints/app-connections/rippling/list",
-                          "api-reference/endpoints/app-connections/rippling/available",
-                          "api-reference/endpoints/app-connections/rippling/get-by-id",
-                          "api-reference/endpoints/app-connections/rippling/get-by-name",
-                          "api-reference/endpoints/app-connections/rippling/create",
-                          "api-reference/endpoints/app-connections/rippling/update",
-                          "api-reference/endpoints/app-connections/rippling/delete"
+                          "api-reference/endpoints/app-connections/sentinelone/list",
+                          "api-reference/endpoints/app-connections/sentinelone/available",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-id",
+                          "api-reference/endpoints/app-connections/sentinelone/get-by-name",
+                          "api-reference/endpoints/app-connections/sentinelone/create",
+                          "api-reference/endpoints/app-connections/sentinelone/update",
+                          "api-reference/endpoints/app-connections/sentinelone/delete"
                         ]
                       },
                       {

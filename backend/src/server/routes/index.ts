@@ -4429,8 +4429,7 @@ export const registerRoutes = async (
     approvalPolicyService,
     autoApprovalService,
     appConnectionDAL,
-    kmsDataKeyService,
-    userDAL
+    kmsDataKeyService
   });
 
   const pamAccessRequestService = pamAccessRequestServiceFactory({

@@ -7,6 +7,7 @@ import {
   Field,
   FieldError,
   FieldLabel,
+  Input,
   SecretInput,
   Select,
   SelectContent,
@@ -18,7 +19,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
-import { RipplingConnectionMethod, TRipplingConnection } from "@app/hooks/api/appConnections";
+import { SentinelOneConnectionMethod, TSentinelOneConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
 import { AppConnectionFormFooter } from "./AppConnectionFormFooter";
@@ -28,18 +29,23 @@ import {
 } from "./GenericAppConnectionFields";
 
 type Props = {
-  appConnection?: TRipplingConnection;
+  appConnection?: TSentinelOneConnection;
   onSubmit: (formData: FormData) => Promise<void>;
 };
 
 const rootSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.Rippling)
+  app: z.literal(AppConnection.SentinelOne)
 });
 
 const formSchema = z.discriminatedUnion("method", [
   rootSchema.extend({
-    method: z.literal(RipplingConnectionMethod.ApiToken),
+    method: z.literal(SentinelOneConnectionMethod.ApiToken),
     credentials: z.object({
+      instanceUrl: z
+        .string()
+        .trim()
+        .url("Enter the console URL, like https://usea1-acme.sentinelone.net")
+        .refine((value) => value.startsWith("https://"), "The console URL must use https"),
       apiToken: z.string().trim().min(1, "API Token required")
     })
   })
@@ -47,14 +53,14 @@ const formSchema = z.discriminatedUnion("method", [
 
 type FormData = z.infer<typeof formSchema>;
 
-export const RipplingConnectionForm = ({ appConnection, onSubmit }: Props) => {
+export const SentinelOneConnectionForm = ({ appConnection, onSubmit }: Props) => {
   const isUpdate = Boolean(appConnection);
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: appConnection ?? {
-      app: AppConnection.Rippling,
-      method: RipplingConnectionMethod.ApiToken
+      app: AppConnection.SentinelOne,
+      method: SentinelOneConnectionMethod.ApiToken
     }
   });
 
@@ -77,7 +83,7 @@ export const RipplingConnectionForm = ({ appConnection, onSubmit }: Props) => {
                   </TooltipTrigger>
                   <TooltipContent className="max-w-sm">
                     {`The method you would like to use to connect with ${
-                      APP_CONNECTION_MAP[AppConnection.Rippling].name
+                      APP_CONNECTION_MAP[AppConnection.SentinelOne].name
                     }. This field cannot be changed after creation.`}
                   </TooltipContent>
                 </Tooltip>
@@ -87,13 +93,40 @@ export const RipplingConnectionForm = ({ appConnection, onSubmit }: Props) => {
                   <SelectValue placeholder="Select a method..." />
                 </SelectTrigger>
                 <SelectContent position="popper">
-                  {Object.values(RipplingConnectionMethod).map((method) => (
+                  {Object.values(SentinelOneConnectionMethod).map((method) => (
                     <SelectItem value={method} key={method}>
                       {getAppConnectionMethodDetails(method).name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <FieldError errors={[error]} />
+            </Field>
+          )}
+        />
+        <Controller
+          name="credentials.instanceUrl"
+          control={control}
+          shouldUnregister
+          render={({ field, fieldState: { error } }) => (
+            <Field className="mb-4">
+              <FieldLabel htmlFor="instance-url">
+                Console URL
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Info />
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-sm">
+                    The address you open the SentinelOne management console at.
+                  </TooltipContent>
+                </Tooltip>
+              </FieldLabel>
+              <Input
+                id="instance-url"
+                {...field}
+                placeholder="https://usea1-acme.sentinelone.net"
+                isError={Boolean(error?.message)}
+              />
               <FieldError errors={[error]} />
             </Field>
           )}
@@ -111,8 +144,8 @@ export const RipplingConnectionForm = ({ appConnection, onSubmit }: Props) => {
                     <Info />
                   </TooltipTrigger>
                   <TooltipContent className="max-w-sm">
-                    Create a token in Rippling under Developer, API credentials, with the
-                    devices.read and workers.read scopes.
+                    The API token of a SentinelOne service user with the Viewer role at Account
+                    scope.
                   </TooltipContent>
                 </Tooltip>
               </FieldLabel>
@@ -128,7 +161,7 @@ export const RipplingConnectionForm = ({ appConnection, onSubmit }: Props) => {
           )}
         />
         <AppConnectionFormFooter
-          submitLabel={isUpdate ? "Update Credentials" : "Connect to Rippling"}
+          submitLabel={isUpdate ? "Update Credentials" : "Connect to SentinelOne"}
         />
       </form>
     </FormProvider>

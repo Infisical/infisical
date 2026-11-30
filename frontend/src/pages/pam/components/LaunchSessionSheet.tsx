@@ -144,8 +144,8 @@ const LaunchTab = ({
               <Laptop />
               <AlertDescription>
                 {effectiveMethod === "browser"
-                  ? "This account requires a managed device. You'll verify this device with the Infisical CLI before the session opens."
-                  : "This account requires a managed device. The CLI checks this device when you run the command."}
+                  ? "This account requires a device that passes the posture checks. You'll verify this device with the Infisical CLI before the session opens."
+                  : "This account requires a device that passes the posture checks. The CLI checks this device when you run the command."}
               </AlertDescription>
             </Alert>
           )}

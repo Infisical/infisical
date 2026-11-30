@@ -738,11 +738,11 @@ export const appConnections = [
     category: "Monitoring",
   },
   {
-    name: "Rippling",
-    slug: "rippling",
-    path: "/integrations/app-connections/rippling",
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
     description:
-      "Learn how to connect Rippling so Infisical can check device posture before PAM access.",
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
     category: "Security",
   },
   {

@@ -467,12 +467,6 @@ import {
   TValidateRfc2136ConnectionCredentialsSchema
 } from "./rfc2136";
 import {
-  TRipplingConnection,
-  TRipplingConnectionConfig,
-  TRipplingConnectionInput,
-  TValidateRipplingConnectionCredentialsSchema
-} from "./rippling";
-import {
   TRundeckConnection,
   TRundeckConnectionConfig,
   TRundeckConnectionInput,
@@ -490,6 +484,12 @@ import {
   TSalesforceConnectionInput,
   TValidateSalesforceConnectionCredentialsSchema
 } from "./salesforce";
+import {
+  TSentinelOneConnection,
+  TSentinelOneConnectionConfig,
+  TSentinelOneConnectionInput,
+  TValidateSentinelOneConnectionCredentialsSchema
+} from "./sentinelone";
 import {
   TServiceNowConnection,
   TServiceNowConnectionConfig,
@@ -701,7 +701,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TJiraConnection
   | TClickHouseConnection
   | TIncidentIoConnection
-  | TRipplingConnection
+  | TSentinelOneConnection
   | TRfc2136Connection
 );
 
@@ -813,7 +813,7 @@ export type TAppConnectionInput = { id: string } & (
   | TJiraConnectionInput
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
-  | TRipplingConnectionInput
+  | TSentinelOneConnectionInput
   | TRfc2136ConnectionInput
 );
 
@@ -959,7 +959,7 @@ export type TAppConnectionConfig =
   | TJiraConnectionConfig
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
-  | TRipplingConnectionConfig
+  | TSentinelOneConnectionConfig
   | TRfc2136ConnectionConfig;
 
 export type TValidateAppConnectionCredentialsSchema =
@@ -1062,7 +1062,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateJiraConnectionCredentialsSchema
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
-  | TValidateRipplingConnectionCredentialsSchema
+  | TValidateSentinelOneConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 
 export type TListAwsConnectionKmsKeys = {

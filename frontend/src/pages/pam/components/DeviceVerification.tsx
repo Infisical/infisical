@@ -29,7 +29,6 @@ const POLL_INTERVAL_MS = 2500;
 const MAX_POLL_FAILURES = 3;
 // Matches how long the server accepts a passed check
 const CHECK_VALIDITY_MS = 5 * 60 * 1000;
-const CLOUD_ORIGIN = "https://app.infisical.com";
 
 type Props = {
   accountId: string;
@@ -164,7 +163,7 @@ export const DeviceVerification = ({
         <p className="text-sm text-muted">
           {isOptional
             ? `You'll run one Infisical CLI command on this device to check it. ${skipHint ?? ""}`.trim()
-            : "This account only allows managed devices. You'll run one Infisical CLI command on this device to check it."}
+            : "You'll run one Infisical CLI command on this device to check it."}
         </p>
         <Button
           variant={isOptional ? "outline" : "pam"}
@@ -180,14 +179,14 @@ export const DeviceVerification = ({
   }
 
   if (!result) {
-    const domainFlag =
-      window.location.origin === CLOUD_ORIGIN ? "" : ` --domain ${window.location.origin}`;
-    const command = `infisical pam verify-device ${ticket.code}${domainFlag}`;
+    const command = `infisical pam verify-device ${ticket.code} --domain '${window.location.origin}'`;
     return (
       <div className="flex flex-col gap-3">
-        <span className="text-sm text-foreground">Run this in a terminal on this device:</span>
-        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-container px-3 py-2">
-          <code className="truncate font-mono text-sm text-foreground">{command}</code>
+        <span className="text-sm text-foreground">Run this command on this device</span>
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-container px-4 py-3">
+          <code className="font-mono text-sm break-all text-foreground">
+            <span className="text-product-pam">$</span> {command}
+          </code>
           <CopyButton ariaLabel="Copy command" value={command} />
         </div>
         <div className="flex items-center gap-2 text-xs text-muted">
@@ -238,7 +237,7 @@ export const DeviceVerification = ({
       <div className="flex flex-col gap-4">
         <Alert variant="danger">
           <ShieldAlert />
-          <AlertTitle>This device doesn&apos;t meet the device policy</AlertTitle>
+          <AlertTitle>This device doesn&apos;t pass the posture checks</AlertTitle>
           <AlertDescription>
             {isOptional && skipHint
               ? `${skipHint} Or fix the failed checks and check again. Changes can take a few minutes to show up.`
@@ -271,7 +270,7 @@ export const DeviceVerification = ({
         <AlertDescription>
           {result.status === PamDeviceVerificationStatus.Expired
             ? "The code expired before the Infisical CLI checked this device. Try again for a new code."
-            : (result.message ?? "Something went wrong while checking this device. Try again.")}
+            : (result.message ?? "Infisical couldn't check this device. Try again.")}
         </AlertDescription>
       </Alert>
       <Button variant="outline" isFullWidth onClick={start} isPending={startVerification.isPending}>

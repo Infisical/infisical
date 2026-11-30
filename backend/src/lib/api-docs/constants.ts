@@ -3535,9 +3535,10 @@ export const AppConnections = {
     INCIDENT_IO: {
       apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
     },
-    RIPPLING: {
+    SENTINEL_ONE: {
+      instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
       apiToken:
-        "The Rippling API token used to read devices and workers. It needs the devices.read and workers.read scopes."
+        "The API token of a SentinelOne service user that can view endpoints, such as one with the Viewer role at Account scope."
     },
     JIRA: {
       instanceUrl:

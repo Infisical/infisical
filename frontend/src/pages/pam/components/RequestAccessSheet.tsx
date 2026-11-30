@@ -573,8 +573,8 @@ export const RequestAccessSheet = ({
                       </FieldTitle>
                       <FieldDescription>
                         {requireDevicePosture
-                          ? "Requests for this account must come from a managed device."
-                          : "Optional. Requests from a device that passes the posture checks can be approved automatically. Sessions and credential reveals are then limited to that device."}
+                          ? "Requests for this account must come from a device that passes the posture checks."
+                          : "Optional. A device that passes the posture checks can be approved automatically."}
                       </FieldDescription>
                     </FieldContent>
                     <DeviceVerification
@@ -602,7 +602,7 @@ export const RequestAccessSheet = ({
                     <FieldContent>
                       <FieldTitle className="flex items-center gap-2">
                         <ShieldAlert className="size-4 shrink-0 text-danger" />
-                        Break glass
+                        Break Glass
                       </FieldTitle>
                       <FieldDescription>
                         {isBreakGlassOnly

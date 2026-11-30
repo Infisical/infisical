@@ -11,17 +11,12 @@ import { logger } from "@app/lib/logger";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import {
-  getRipplingDeviceBySerial,
-  getRipplingWorkerByEmail,
-  TRipplingConnection
-} from "@app/services/app-connection/rippling";
+import { getSentinelOneAgentBySerial, TSentinelOneConnection } from "@app/services/app-connection/sentinelone";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { isDevicePostureCondition } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
 import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { PamAccessType } from "../pam/pam-enums";
@@ -42,7 +37,7 @@ import {
   evaluateDevicePosture,
   getDevicePostureProviderNames,
   TDevicePostureFacts,
-  toRipplingDeviceFacts
+  toSentinelOneDeviceFacts
 } from "./pam-device-posture-fns";
 import {
   TPamDeviceInfo,
@@ -69,7 +64,6 @@ type TPamDevicePostureServiceFactoryDep = {
   autoApprovalService: Pick<TAutoApprovalServiceFactory, "findByPolicyIds">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
-  userDAL: Pick<TUserDALFactory, "findById">;
 };
 
 export type TPamDevicePostureServiceFactory = ReturnType<typeof pamDevicePostureServiceFactory>;
@@ -221,8 +215,7 @@ export const pamDevicePostureServiceFactory = ({
   approvalPolicyService,
   autoApprovalService,
   appConnectionDAL,
-  kmsDataKeyService,
-  userDAL
+  kmsDataKeyService
 }: TPamDevicePostureServiceFactoryDep) => {
   const assertUser = (actor: TActorContext) => {
     if (actor.principal.type !== ActorType.USER) {
@@ -273,8 +266,7 @@ export const pamDevicePostureServiceFactory = ({
 
   const lookupFacts = async (
     policies: TPamDevicePosturePolicy[],
-    serialNumber: string,
-    email: string | null
+    serialNumber: string
   ): Promise<TDevicePostureFacts> => {
     const connectionIds = [
       ...new Map(policies.flatMap((policy) => policy.providers).map((p) => [p.connectionId, p])).values()
@@ -285,17 +277,16 @@ export const pamDevicePostureServiceFactory = ({
       connectionIds.map(async (config) => {
         try {
           const raw = await appConnectionDAL.findById(config.connectionId);
-          if (!raw || raw.app !== AppConnection.Rippling) {
-            facts[config.connectionId] = { error: "The Rippling connection for this check is no longer available." };
+          if (!raw || raw.app !== AppConnection.SentinelOne) {
+            facts[config.connectionId] = {
+              error: "The SentinelOne connection for this check is no longer available."
+            };
             return;
           }
-          if (config.provider === PamDevicePostureProvider.Rippling) {
-            const connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TRipplingConnection;
-            const [device, worker] = await Promise.all([
-              getRipplingDeviceBySerial(connection, serialNumber),
-              email ? getRipplingWorkerByEmail(connection, email) : Promise.resolve(null)
-            ]);
-            facts[config.connectionId] = { facts: toRipplingDeviceFacts({ serial: serialNumber, device, worker }) };
+          if (config.provider === PamDevicePostureProvider.SentinelOne) {
+            const connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TSentinelOneConnection;
+            const agent = await getSentinelOneAgentBySerial(connection, serialNumber);
+            facts[config.connectionId] = { facts: toSentinelOneDeviceFacts({ serial: serialNumber, agent }) };
           }
         } catch (error) {
           if (!(error instanceof BadRequestError)) {
@@ -304,8 +295,8 @@ export const pamDevicePostureServiceFactory = ({
           facts[config.connectionId] = {
             error:
               error instanceof BadRequestError
-                ? `Couldn't check this device with Rippling: ${error.message}`
-                : "Infisical couldn't reach Rippling to check this device. Try again in a few minutes, or contact your admin if it keeps happening."
+                ? `Couldn't check this device with SentinelOne: ${error.message}`
+                : "Infisical couldn't reach SentinelOne to check this device. Try again in a few minutes, or contact your admin if it keeps happening."
           };
         }
       })
@@ -330,13 +321,11 @@ export const pamDevicePostureServiceFactory = ({
     const templatePolicy = resolveAccessControls(account.templatePolicies).devicePosture;
     const autoApprovalPolicies = forAutoApproval ? await getAutoApprovalPolicies(account) : [];
     const boundSerialNumbers = serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
-    const user = await userDAL.findById(userId);
-    const email = (user?.email ?? user?.username ?? null)?.toLowerCase() ?? null;
 
     const policies = [templatePolicy, ...autoApprovalPolicies].filter((policy): policy is TPamDevicePosturePolicy =>
       Boolean(policy)
     );
-    const facts = await lookupFacts(policies, device.serialNumber, email);
+    const facts = await lookupFacts(policies, device.serialNumber);
     // Without a template policy, the check passes when any device rule would, so a rule later in the list still applies
     const autoApprovalResults = autoApprovalPolicies.map((policy) => ({
       policy,

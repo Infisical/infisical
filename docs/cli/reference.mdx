@@ -1177,7 +1177,7 @@ Name one account as `folder/account` to see its details, any reason or MFA it re
 
 Check this computer against an account's device posture policy to finish a [device check](/documentation/platform/pam/templates/device-posture#check-your-device) started in the browser. The browser shows a code. Run this command with that code in a terminal on the same computer, logged in as the user who started the check.
 
-The CLI reads the computer's hardware serial number, and Infisical looks up the device in your device management provider, such as Rippling. The CLI prints each check, grouped by provider, and exits with an error if the device fails. After the device passes, return to your browser. The passed check is valid for 5 minutes.
+The CLI reads the computer's hardware serial number, and Infisical looks up the device in your endpoint security provider, such as SentinelOne. The CLI prints each check, grouped by provider, and exits with an error if the device fails. After the device passes, return to your browser. The passed check is valid for 5 minutes.
 
 A code works once and expires after 5 minutes. On Linux, reading the serial number usually needs `sudo`.
 

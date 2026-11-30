@@ -69,7 +69,7 @@ const DeviceCheckCard = ({
           <CardDescription>
             {isBound
               ? `Your access to ${account.name} was approved for one device. Check that you're on it.`
-              : `${account.name} requires a managed device that passes your organization's device policy.`}
+              : `${account.name} requires a device that passes the posture checks.`}
           </CardDescription>
         </div>
       </CardHeader>

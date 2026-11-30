@@ -251,10 +251,6 @@ import {
   SanitizedRfc2136ConnectionSchema
 } from "@app/services/app-connection/rfc2136";
 import {
-  RipplingConnectionListItemSchema,
-  SanitizedRipplingConnectionSchema
-} from "@app/services/app-connection/rippling";
-import {
   RundeckConnectionListItemSchema,
   SanitizedRundeckConnectionSchema
 } from "@app/services/app-connection/rundeck";
@@ -266,6 +262,10 @@ import {
   SalesforceConnectionListItemSchema,
   SanitizedSalesforceConnectionSchema
 } from "@app/services/app-connection/salesforce";
+import {
+  SentinelOneConnectionListItemSchema,
+  SanitizedSentinelOneConnectionSchema
+} from "@app/services/app-connection/sentinelone";
 import {
   SanitizedServiceNowConnectionSchema,
   ServiceNowConnectionListItemSchema
@@ -422,7 +422,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedJiraConnectionSchema.options,
   ...SanitizedClickHouseConnectionSchema.options,
   ...SanitizedIncidentIoConnectionSchema.options,
-  ...SanitizedRipplingConnectionSchema.options,
+  ...SanitizedSentinelOneConnectionSchema.options,
   ...SanitizedRfc2136ConnectionSchema.options
 ]);
 
@@ -526,7 +526,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   JiraConnectionListItemSchema,
   ClickHouseConnectionListItemSchema,
   IncidentIoConnectionListItemSchema,
-  RipplingConnectionListItemSchema,
+  SentinelOneConnectionListItemSchema,
   Rfc2136ConnectionListItemSchema
 ]);
 

@@ -4,122 +4,117 @@ import { PamDevicePostureCheck, PamDevicePostureProvider } from "./pam-device-po
 import {
   compareVersions,
   evaluateDevicePosture,
-  evaluateRipplingChecks,
-  toRipplingDeviceFacts
+  evaluateSentinelOneChecks,
+  toSentinelOneDeviceFacts
 } from "./pam-device-posture-fns";
-import { PamDevicePosturePolicySchema, TPamRipplingPostureProvider } from "./pam-device-posture-schemas";
+import { PamDevicePosturePolicySchema, TPamSentinelOnePostureProvider } from "./pam-device-posture-schemas";
 
 const NOW = new Date("2026-11-27T12:00:00Z");
 const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
 
-const device = (overrides: Record<string, unknown> = {}) => ({
-  worker_id: "worker-1",
-  platform: "MACOS",
-  model: "MacBookPro18,3",
-  os_name: "macOS",
-  os_version: "15.4.1",
-  lifecycle_state: "ACTIVE",
-  enrollment_status: "ENROLLED",
-  is_managed: true,
-  is_encrypted: true,
-  last_checkin_at: "2026-11-27T11:30:00Z",
-  pending_actions: [],
+const agent = (overrides: Record<string, unknown> = {}) => ({
+  modelName: "MacBookPro18,3",
+  osType: "macos",
+  osName: "macOS",
+  osRevision: "15.4.1 (24E263)",
+  isActive: true,
+  infected: false,
+  activeThreats: 0,
+  operationalState: "na",
+  encryptedApplications: true,
+  lastActiveDate: "2026-11-27T11:30:00Z",
   ...overrides
 });
 
-const worker = { id: "worker-1", status: "ACTIVE" };
-
-const config = (checks: Partial<TPamRipplingPostureProvider["checks"]> = {}): TPamRipplingPostureProvider => ({
-  provider: PamDevicePostureProvider.Rippling,
+const config = (checks: Partial<TPamSentinelOnePostureProvider["checks"]> = {}): TPamSentinelOnePostureProvider => ({
+  provider: PamDevicePostureProvider.SentinelOne,
   connectionId: CONNECTION_ID,
   checks: {
     [PamDevicePostureCheck.DiskEncrypted]: true,
-    [PamDevicePostureCheck.NoPendingOsUpdate]: true,
-    [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" },
+    [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0", windows: "10.0.22631" },
     [PamDevicePostureCheck.RecentCheckIn]: { maxHours: 24 },
     ...checks
   }
 });
 
-const facts = (deviceOverrides?: Record<string, unknown>, workerOverride: typeof worker | null = worker) =>
-  toRipplingDeviceFacts({ serial: "C02X", device: device(deviceOverrides) as never, worker: workerOverride });
+const facts = (overrides?: Record<string, unknown>) =>
+  toSentinelOneDeviceFacts({ serial: "C02X", agent: agent(overrides) as never });
 
-describe("evaluateRipplingChecks", () => {
-  test("passes a compliant device", () => {
-    const results = evaluateRipplingChecks(config(), facts(), NOW);
+describe("evaluateSentinelOneChecks", () => {
+  test("passes a protected, compliant device", () => {
+    const results = evaluateSentinelOneChecks(config(), facts(), NOW);
     expect(results.map((r) => [r.check, r.passed])).toEqual([
-      [PamDevicePostureCheck.ManagedDevice, true],
+      [PamDevicePostureCheck.ProtectedDevice, true],
       [PamDevicePostureCheck.DiskEncrypted, true],
       [PamDevicePostureCheck.MinimumOsVersion, true],
-      [PamDevicePostureCheck.NoPendingOsUpdate, true],
       [PamDevicePostureCheck.RecentCheckIn, true]
     ]);
   });
 
-  test("stops at the managed device check when the serial isn't in Rippling", () => {
-    const results = evaluateRipplingChecks(
-      config(),
-      toRipplingDeviceFacts({ serial: "C02X", device: null, worker }),
-      NOW
-    );
+  test("stops at the protected device check when the serial has no agent", () => {
+    const results = evaluateSentinelOneChecks(config(), toSentinelOneDeviceFacts({ serial: "C02X", agent: null }), NOW);
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ check: PamDevicePostureCheck.ManagedDevice, passed: false });
+    expect(results[0]).toMatchObject({ check: PamDevicePostureCheck.ProtectedDevice, passed: false });
   });
 
   test.each([
-    ["assigned to someone else", { worker_id: "worker-2" }, worker],
-    ["not enrolled", { enrollment_status: "UNENROLLED" }, worker],
-    ["locked", { lifecycle_state: "LOCKED" }, worker],
-    ["lost", { lifecycle_state: "LOST" }, worker],
-    ["terminated worker", {}, { id: "worker-1", status: "TERMINATED" }],
-    ["unknown worker", {}, null]
-  ])("fails the managed device check when %s", (_, overrides, w) => {
-    const [managed] = evaluateRipplingChecks(config(), facts(overrides, w), NOW);
-    expect(managed).toMatchObject({ check: PamDevicePostureCheck.ManagedDevice, passed: false });
+    ["the agent is inactive", { isActive: false }],
+    ["the device is infected", { infected: true }],
+    ["infection isn't reported", { infected: null }],
+    ["a threat is active", { activeThreats: 2 }],
+    ["threats aren't reported", { activeThreats: null }],
+    ["protection is disabled", { operationalState: "fully_disabled" }],
+    ["protection state isn't reported", { operationalState: null }]
+  ])("fails the protected device check when %s", (_, overrides) => {
+    const results = evaluateSentinelOneChecks(config(), facts(overrides), NOW);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ check: PamDevicePostureCheck.ProtectedDevice, passed: false });
   });
 
   test("fails each optional check on its own fact", () => {
-    const results = evaluateRipplingChecks(
+    const results = evaluateSentinelOneChecks(
       config(),
-      facts({
-        is_encrypted: false,
-        os_version: "14.6.1",
-        pending_actions: [{ action_type: "UPDATE_OS", state: "PENDING" }],
-        last_checkin_at: "2026-11-18T12:00:00Z"
-      }),
+      facts({ encryptedApplications: false, osRevision: "14.6.1", lastActiveDate: "2026-11-18T12:00:00Z" }),
       NOW
     );
     expect(results.filter((r) => !r.passed).map((r) => r.check)).toEqual([
       PamDevicePostureCheck.DiskEncrypted,
       PamDevicePostureCheck.MinimumOsVersion,
-      PamDevicePostureCheck.NoPendingOsUpdate,
       PamDevicePostureCheck.RecentCheckIn
     ]);
   });
 
-  test("ignores finished OS update actions and checks that are off", () => {
-    const results = evaluateRipplingChecks(
+  test("skips checks that are off", () => {
+    const results = evaluateSentinelOneChecks(
       config({
         [PamDevicePostureCheck.DiskEncrypted]: false,
         [PamDevicePostureCheck.MinimumOsVersion]: null,
         [PamDevicePostureCheck.RecentCheckIn]: null
       }),
-      facts({ is_encrypted: false, pending_actions: [{ action_type: "UPDATE_OS", state: "COMPLETED" }] }),
+      facts({ encryptedApplications: false }),
       NOW
     );
-    expect(results.map((r) => [r.check, r.passed])).toEqual([
-      [PamDevicePostureCheck.ManagedDevice, true],
-      [PamDevicePostureCheck.NoPendingOsUpdate, true]
-    ]);
+    expect(results.map((r) => [r.check, r.passed])).toEqual([[PamDevicePostureCheck.ProtectedDevice, true]]);
   });
 
-  test("fails No Pending OS Update when Rippling doesn't report queued actions", () => {
-    const [, ...rest] = evaluateRipplingChecks(config(), facts({ pending_actions: undefined }), NOW);
-    expect(rest.find((r) => r.check === PamDevicePostureCheck.NoPendingOsUpdate)).toMatchObject({ passed: false });
+  test("reads a Windows build number as a 10.0 version", () => {
+    const pass = evaluateSentinelOneChecks(
+      config(),
+      facts({ osType: "windows", osName: "Windows 11 Pro", osRevision: "22631" }),
+      NOW
+    );
+    expect(pass.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: true });
+    const fail = evaluateSentinelOneChecks(config(), facts({ osType: "windows", osRevision: "19045" }), NOW);
+    expect(fail.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: false });
+  });
+
+  test("fails the minimum version when SentinelOne reports no OS version", () => {
+    const results = evaluateSentinelOneChecks(config(), facts({ osRevision: null }), NOW);
+    expect(results.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: false });
   });
 
   test("skips a minimum version not set for the device's platform", () => {
-    const results = evaluateRipplingChecks(
+    const results = evaluateSentinelOneChecks(
       config({ [PamDevicePostureCheck.MinimumOsVersion]: { windows: "10.0.22631" } }),
       facts(),
       NOW
@@ -132,8 +127,8 @@ describe("evaluateDevicePosture", () => {
   const policy = { providers: [config()] };
 
   test("reports the provider's error and fails closed", () => {
-    const result = evaluateDevicePosture(policy, { [CONNECTION_ID]: { error: "Couldn't reach Rippling" } }, NOW);
-    expect(result).toMatchObject({ passed: false, error: "Couldn't reach Rippling" });
+    const result = evaluateDevicePosture(policy, { [CONNECTION_ID]: { error: "Couldn't reach SentinelOne" } }, NOW);
+    expect(result).toMatchObject({ passed: false, error: "Couldn't reach SentinelOne" });
   });
 
   test("fails closed when the connection wasn't looked up", () => {

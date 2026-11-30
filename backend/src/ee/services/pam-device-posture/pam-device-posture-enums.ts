@@ -1,14 +1,13 @@
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export enum PamDevicePostureProvider {
-  Rippling = "rippling"
+  SentinelOne = "sentinelone"
 }
 
 export enum PamDevicePostureCheck {
-  ManagedDevice = "managed-device",
+  ProtectedDevice = "protected-device",
   DiskEncrypted = "disk-encrypted",
   MinimumOsVersion = "minimum-os-version",
-  NoPendingOsUpdate = "no-pending-os-update",
   RecentCheckIn = "recent-check-in",
   ApprovedDevice = "approved-device"
 }
@@ -39,18 +38,17 @@ export enum PamDevicePostureScope {
 }
 
 export const PAM_DEVICE_POSTURE_PROVIDER_NAMES: Record<PamDevicePostureProvider, string> = {
-  [PamDevicePostureProvider.Rippling]: "Rippling"
+  [PamDevicePostureProvider.SentinelOne]: "SentinelOne"
 };
 
 export const PAM_DEVICE_POSTURE_PROVIDER_APPS: Record<PamDevicePostureProvider, AppConnection> = {
-  [PamDevicePostureProvider.Rippling]: AppConnection.Rippling
+  [PamDevicePostureProvider.SentinelOne]: AppConnection.SentinelOne
 };
 
 export const PAM_DEVICE_POSTURE_CHECK_LABELS: Record<PamDevicePostureCheck, string> = {
-  [PamDevicePostureCheck.ManagedDevice]: "Managed Device",
+  [PamDevicePostureCheck.ProtectedDevice]: "Protected Device",
   [PamDevicePostureCheck.DiskEncrypted]: "Disk Encrypted",
   [PamDevicePostureCheck.MinimumOsVersion]: "Minimum OS Version",
-  [PamDevicePostureCheck.NoPendingOsUpdate]: "No Pending OS Update",
   [PamDevicePostureCheck.RecentCheckIn]: "Recent Check-In",
   [PamDevicePostureCheck.ApprovedDevice]: "Approved Device"
 };

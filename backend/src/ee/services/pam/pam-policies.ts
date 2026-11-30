@@ -149,7 +149,7 @@ export const PAM_POLICY_DEFINITIONS: Record<PamPolicyType, TPamPolicyDefinition>
   },
   [PamPolicyType.DevicePosture]: {
     label: "Require Device Posture",
-    description: "Users must connect from a managed device that passes the checks you choose.",
+    description: "Users must connect from a company device that passes the checks you choose.",
     appliesTo: "all",
     schema: PamDevicePosturePolicySchema
   },

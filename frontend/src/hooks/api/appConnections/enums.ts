@@ -68,7 +68,7 @@ export enum AppConnection {
   Anthropic = "anthropic",
   OVH = "ovh",
   Devin = "devin",
-  Rippling = "rippling",
+  SentinelOne = "sentinelone",
   Ona = "ona",
   DigiCert = "digicert",
   TravisCI = "travis-ci",
