@@ -1,5 +1,7 @@
 import awsNitroAgentPod from "./sandbox-scripts/aws-nitro-agent-pod.yaml.txt?raw";
 import awsNitroAgentsNamespace from "./sandbox-scripts/aws-nitro-agents-namespace.yaml.txt?raw";
+import awsNitroAgentsNodeClass from "./sandbox-scripts/aws-nitro-agents-nodeclass.sh.txt?raw";
+import awsNitroAgentsNodePool from "./sandbox-scripts/aws-nitro-agents-nodepool.yaml.txt?raw";
 import awsNitroEnableNetworkPolicy from "./sandbox-scripts/aws-nitro-enable-network-policy.yaml.txt?raw";
 import awsNitroProxy from "./sandbox-scripts/aws-nitro-proxy.yaml.txt?raw";
 import awsNitroRunAgentTs from "./sandbox-scripts/aws-nitro-run-agent.mts.txt?raw";
@@ -68,6 +70,8 @@ type TScriptSource = string | TSandboxScript;
 const awsNitroScripts = (orchestrator: TSandboxScript): TScriptSource[] => [
   orchestrator,
   { fileName: "enable-network-policy.yaml", code: awsNitroEnableNetworkPolicy },
+  { fileName: "agents-nodeclass.sh", code: awsNitroAgentsNodeClass },
+  { fileName: "agents-nodepool.yaml", code: awsNitroAgentsNodePool },
   { fileName: "agent-vault-proxy.yaml", code: awsNitroProxy },
   { fileName: "agents-namespace.yaml", code: awsNitroAgentsNamespace },
   { fileName: "agent-orchestrator-role.yaml", code: kubernetesOrchestratorRole },

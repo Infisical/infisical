@@ -6,6 +6,14 @@ metadata:
   namespace: agents
 spec:
   runtimeClassName: isolated-sandbox
+  # The agents node pool from Step 1.
+  nodeSelector:
+    karpenter.sh/nodepool: agents
+  tolerations:
+    - key: agent-vault/agents
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
   automountServiceAccountToken: false
   restartPolicy: Never
   # Stops a stuck agent after 30 minutes, so its session doesn't stay open.

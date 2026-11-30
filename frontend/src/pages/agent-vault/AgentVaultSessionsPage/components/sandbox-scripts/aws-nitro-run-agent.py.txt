@@ -36,12 +36,12 @@ session = infisical.agent_vault.sessions.create(
 )
 
 
-def delete(fn):
+def delete(fn, kind):
     try:
         fn(name, NAMESPACE)
     except ApiException as e:
         if e.status != 404:
-            raise
+            print(f"Couldn't delete {kind} {name}: {e.reason}", file=sys.stderr)
 
 
 try:
@@ -76,12 +76,15 @@ try:
             break
         time.sleep(1)
 finally:
+    # Ignore further cancels, so they can't stop cleanup partway.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     # Revoke first, so the session ends even if deleting the pod fails.
     try:
         infisical.agent_vault.sessions.revoke(session_id=session.id)
     except Exception:
         print(f"Couldn't revoke session {session.id}. Revoke it in your Agent Vault project.", file=sys.stderr)
-    delete(core.delete_namespaced_pod)
-    delete(core.delete_namespaced_secret)
+    delete(core.delete_namespaced_pod, "pod")
+    delete(core.delete_namespaced_secret, "Secret")
 
 sys.exit(exit_code)

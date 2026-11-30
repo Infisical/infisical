@@ -58,6 +58,8 @@ describe("sandboxScripts for AWS Nitro Sandboxes", () => {
     expect(scripts.map((script) => script.fileName)).toEqual([
       orchestrator,
       "enable-network-policy.yaml",
+      "agents-nodeclass.sh",
+      "agents-nodepool.yaml",
       "agent-vault-proxy.yaml",
       "agents-namespace.yaml",
       "agent-orchestrator-role.yaml",

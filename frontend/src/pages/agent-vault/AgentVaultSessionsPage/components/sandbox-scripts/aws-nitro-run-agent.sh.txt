@@ -18,6 +18,8 @@ SESSION=$(curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions" \
 SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
 
 cleanup() {
+  # Ignore further cancels, so they can't stop cleanup partway.
+  trap '' TERM INT
   # Revoke first, so the session ends even if deleting the pod fails.
   curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions/$SESSION_ID/revoke" \
     -H "Authorization: Bearer $ACCESS_TOKEN" > /dev/null \

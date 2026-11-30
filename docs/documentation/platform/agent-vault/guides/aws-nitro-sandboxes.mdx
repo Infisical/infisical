@@ -81,6 +81,50 @@ data:
   enable-network-policy-controller: "true"
 ```
 
+### Create a node pool for agents
+
+A node loads a new pod's network policies a moment after the pod starts. Auto Mode's nodes allow all traffic until then, so an agent's first requests can skip the proxy. To close that gap, run agent pods on their own nodes, which deny all traffic until the policies load.
+
+Create a NodeClass named `agents` that copies the cluster's `default` NodeClass and sets `networkPolicy` to `DefaultDeny`:
+
+```bash
+kubectl get nodeclass default -o json \
+  | jq '{apiVersion, kind, metadata: {name: "agents"}, spec: (.spec + {networkPolicy: "DefaultDeny"})}' \
+  | kubectl apply -f -
+```
+
+Save this manifest as `agents-nodepool.yaml` and apply it to your cluster. It launches nodes for agent pods from the `agents` NodeClass:
+
+```yaml
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: agents
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: eks.amazonaws.com
+        kind: NodeClass
+        name: agents
+      requirements:
+        - key: eks.amazonaws.com/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: eks.amazonaws.com/instance-generation
+          operator: Gt
+          values: ["4"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+      taints:
+        - key: agent-vault/agents
+          value: "true"
+          effect: NoSchedule
+```
+
+The taint keeps every other pod off these nodes, because a pod that no network policy selects gets no traffic on them. The [agent pod](#define-the-agents-pod) in Step 7 tolerates it.
+
 ### Find the cluster's DNS address
 
 Auto Mode runs a DNS server on each node at a fixed address. The network policies in Steps 3 and 4 allow DNS lookups only to that address. To find it, get the cluster's service address range:
@@ -322,7 +366,7 @@ CMD ["claude", "-p", "--permission-mode", "bypassPermissions"]
 ```
 
 - **The `node` user:** the `restricted` Pod Security Standard refuses pods that run as root, and Claude Code won't skip its permission prompts as root, so the agent runs as the image's `node` user
-- **The entrypoint:** `infisical agent-vault run` fetches the proxy's certificate, sets the proxy and certificate trust variables, and starts the agent's command after `--`
+- **The entrypoint:** [`infisical agent-vault run`](/cli/reference#agent-vault-run) fetches the proxy's certificate, sets the proxy and certificate trust variables, and starts the agent's command after `--`
 - **`curl`:** the checks in [Step 8](#step-8-verify-it-works) run it in the agent's pod
 
 ## Step 7: Run an agent
@@ -340,6 +384,14 @@ metadata:
   namespace: agents
 spec:
   runtimeClassName: isolated-sandbox
+  # The agents node pool from Step 1.
+  nodeSelector:
+    karpenter.sh/nodepool: agents
+  tolerations:
+    - key: agent-vault/agents
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
   automountServiceAccountToken: false
   restartPolicy: Never
   # Stops a stuck agent after 30 minutes, so its session doesn't stay open.
@@ -416,6 +468,8 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     SESSION_ID=$(echo "$SESSION" | jq -r .session.id)
 
     cleanup() {
+      # Ignore further cancels, so they can't stop cleanup partway.
+      trap '' TERM INT
       # Revoke first, so the session ends even if deleting the pod fails.
       curl -fsS -X POST "$INFISICAL_URL/api/v1/agent-vault/sessions/$SESSION_ID/revoke" \
         -H "Authorization: Bearer $ACCESS_TOKEN" > /dev/null \
@@ -513,12 +567,12 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
     )
 
 
-    def delete(fn):
+    def delete(fn, kind):
         try:
             fn(name, NAMESPACE)
         except ApiException as e:
             if e.status != 404:
-                raise
+                print(f"Couldn't delete {kind} {name}: {e.reason}", file=sys.stderr)
 
 
     try:
@@ -553,13 +607,16 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
                 break
             time.sleep(1)
     finally:
+        # Ignore further cancels, so they can't stop cleanup partway.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         # Revoke first, so the session ends even if deleting the pod fails.
         try:
             infisical.agent_vault.sessions.revoke(session_id=session.id)
         except Exception:
             print(f"Couldn't revoke session {session.id}. Revoke it in your Agent Vault project.", file=sys.stderr)
-        delete(core.delete_namespaced_pod)
-        delete(core.delete_namespaced_secret)
+        delete(core.delete_namespaced_pod, "pod")
+        delete(core.delete_namespaced_secret, "Secret")
 
     sys.exit(exit_code)
     ```
@@ -616,16 +673,18 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
       label: `eks run ${runId}`
     });
 
-    let cleanedUp = false;
-    async function cleanup() {
-      if (cleanedUp) return;
-      cleanedUp = true;
-      // Revoke first, so the session ends even if deleting the pod fails.
-      await infisical.agentVault().sessions.revoke(session.id).catch(() =>
-        console.error(`Couldn't revoke session ${session.id}. Revoke it in your Agent Vault project.`)
-      );
-      await core.deleteNamespacedPod({ name, namespace }).catch(() => {});
-      await core.deleteNamespacedSecret({ name, namespace }).catch(() => {});
+    // Every caller waits for the same cleanup, so a cancel during cleanup can't cut it short.
+    let cleanupDone: Promise<void> | undefined;
+    function cleanup() {
+      cleanupDone ??= (async () => {
+        // Revoke first, so the session ends even if deleting the pod fails.
+        await infisical.agentVault().sessions.revoke(session.id).catch(() =>
+          console.error(`Couldn't revoke session ${session.id}. Revoke it in your Agent Vault project.`)
+        );
+        await core.deleteNamespacedPod({ name, namespace }).catch(() => {});
+        await core.deleteNamespacedSecret({ name, namespace }).catch(() => {});
+      })();
+      return cleanupDone;
     }
     // Clean up if the script is canceled, such as when CI cancels a job.
     for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
@@ -753,6 +812,8 @@ In your Agent Vault project, find the session under **Sessions** > **All Session
     - Nitro Enclaves turned on in the node group's launch template
 
     Outside Auto Mode, DNS runs in pods labeled `k8s-app: kube-dns` in `kube-system`. Allow DNS to those pods in both network policies instead of to `<dns-ip>`.
+
+    Node groups don't use the `agents` NodeClass and NodePool. To block agent pods' traffic until their policies load, set the VPC CNI's network policy mode to [strict](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html). Strict mode applies to every pod in the cluster, so every pod then needs a network policy, including CoreDNS.
   </Accordion>
   <Accordion title="Why does the proxy run in its own namespace?">
     A network policy applies to a whole pod, and every container in a pod shares the pod's Nitro Sandbox. A proxy in the agent's pod would need a route to the internet that the agent could also use, and its proxy token would sit beside the agent.
@@ -765,6 +826,7 @@ In your Agent Vault project, find the session under **Sessions** > **All Session
   <Accordion title="Agent pods stay Pending">
     Auto Mode can't launch a node for a Nitro Sandbox in these cases:
 
+    - The `agents` NodeClass or NodePool from [Step 1](#create-a-node-pool-for-agents) doesn't exist
     - The cluster runs a Kubernetes version older than 1.36
     - The NodePool's NodeClass uses FIPS AMIs
     - The NodePool only allows GPU or Neuron instance types
@@ -773,13 +835,13 @@ In your Agent Vault project, find the session under **Sessions** > **All Session
     The network policy controller is off, so EKS accepts the network policies but nothing enforces them. Apply the ConfigMap in [Turn on network policies](#turn-on-network-policies).
   </Accordion>
   <Accordion title="Agent or proxy pods can't resolve hostnames">
-    The network policies allow DNS only to `<dns-ip>`. Check that `<dns-ip>` is the `.10` address of your cluster's service address range ([find the cluster's DNS address](#find-the-clusters-dns-address)). Until DNS works, the proxy never becomes ready, and `infisical agent-vault run` can't find the proxy.
+    The network policies allow DNS only to `<dns-ip>`. Check that `<dns-ip>` is the `.10` address of your cluster's service address range ([find the cluster's DNS address](#find-the-clusters-dns-address)). Until DNS works, the proxy never becomes ready, and [`infisical agent-vault run`](/cli/reference#agent-vault-run) can't find the proxy.
   </Accordion>
   <Accordion title="Requests through the proxy time out">
     The proxy's network policy blocks the host or port. It allows only ports 443 and 80 on public addresses, so add an egress rule to the policy in [Step 3](#step-3-deploy-the-proxy) for a private address or another port.
   </Accordion>
   <Accordion title="Requests fail with a certificate error">
-    The agent's HTTP client doesn't trust the proxy's certificate. Check that the agent starts through `infisical agent-vault run`, as the [image's entrypoint](#step-6-build-the-agents-image) does, and that its HTTP client reads one of the [certificate trust](/documentation/platform/agent-vault/certificate-trust) variables.
+    The agent's HTTP client doesn't trust the proxy's certificate. Check that the agent starts through [`infisical agent-vault run`](/cli/reference#agent-vault-run), as the [image's entrypoint](#step-6-build-the-agents-image) does, and that its HTTP client reads one of the [certificate trust](/documentation/platform/agent-vault/certificate-trust) variables.
   </Accordion>
   <Accordion title="The proxy returns 403 with &quot;host blocked by policy&quot;">
     The proxy's traffic policy blocks hosts that no service in the access bundle covers. Add a service for the host, or add the host to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions).
