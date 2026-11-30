@@ -9,6 +9,7 @@ import (
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
+	"github.com/google/uuid"
 	"github.com/smallstep/scep"
 	"github.com/stretchr/testify/require"
 )
@@ -50,18 +51,14 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		resent := readCertRep(t, r.p.post(t, again.msg.Raw), again, r.signer)
 		require.Equalf(t, scep.PENDING, resent.status, "the renewal sent as a new transaction was not answered PENDING: %s", resent)
 		require.Equal(t, []string{r.requestID}, r.heldRequests(t))
-		approved, err := r.approver.API.ApproveCertRequestApprovalRequestWithResponse(t.Context(), pki.ApprovalFor(t, r.p.app, r.requestID), api.ApproveCertRequestApprovalRequestJSONRequestBody{})
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, approved.StatusCode(), "approving: %s", apierr.Body(approved.Body))
-		issued := pki.WaitRequest(t, tn.Admin, r.requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{api.GetCertificateRequest200JSONResponseBodyStatusIssued})
-		require.NotNil(t, issued.JSON200.Certificate)
+		issued, _ := r.approve(t, tn)
 
 		// Action
 		got := r.p.poll(t, again, r.signer)
 
 		// Assert
 		require.Equalf(t, scep.SUCCESS, got.status, "polling the new transaction failed: %s", got)
-		require.Equal(t, pki.ParseLeaf(t, *issued.JSON200.Certificate).Raw, got.cert.Raw)
+		require.Equal(t, issued.Raw, got.cert.Raw)
 	})
 
 	t.Run("should refuse a renewal for another key while one waits for approval and raise no second request", func(t *testing.T) {
@@ -96,7 +93,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 			// Setup
 			tn := h.NewTenant(t)
 			r := newHeldRenewal(t, tn, tc.msgType)
-			issued := r.approve(t, tn)
+			issued, _ := r.approve(t, tn)
 			before := r.requests(t)
 			again := tc.resend(t, r)
 
@@ -116,7 +113,8 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		r := newHeldRenewal(t, tn, scep.RenewalReq)
-		renewed := device{key: r.req.key, cert: r.approve(t, tn)}
+		issued, _ := r.approve(t, tn)
+		renewed := device{key: r.req.key, cert: issued}
 		again := request{msg: message(t, scep.RenewalReq, r.req.ra, renewed, r.req.msg.CSR), ra: r.req.ra, key: r.req.key}
 		require.Equal(t, r.req.msg.TransactionID, again.msg.TransactionID)
 
@@ -136,7 +134,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		r := newHeldRenewal(t, tn, scep.RenewalReq)
-		r.approve(t, tn)
+		_, _ = r.approve(t, tn)
 		again := r.p.csrRequest(t, scep.RenewalReq, r.signer, "held-renewal.example.com", "")
 
 		// Action
@@ -144,6 +142,52 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, scep.PENDING, got.status, "the renewal for another key was not held: %s", got)
+		held := r.heldRequests(t)
+		require.Len(t, held, 1)
+		require.NotEqual(t, r.requestID, held[0])
+	})
+
+	t.Run("should return the second renewal's certificate and raise no third request when the device renewed twice from one certificate and sends the second renewal again", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		_, _ = r.approve(t, tn)
+		second := r
+		second.req = r.p.csrRequest(t, scep.RenewalReq, r.signer, "held-renewal.example.com", "")
+		held := readCertRep(t, r.p.post(t, second.req.msg.Raw), second.req, r.signer)
+		require.Equalf(t, scep.PENDING, held.status, "the second renewal was not held: %s", held)
+		pending := r.heldRequests(t)
+		require.Len(t, pending, 1)
+		second.requestID = pending[0]
+		issued, _ := second.approve(t, tn)
+		before := r.requests(t)
+
+		// Action
+		got := readCertRep(t, r.p.post(t, second.req.msg.Raw), second.req, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.SUCCESS, got.status, "the second renewal sent again was not answered SUCCESS: %s", got)
+		require.Equal(t, issued.Raw, got.cert.Raw)
+		require.Equal(t, before, r.requests(t))
+	})
+
+	t.Run("should hold a new request when the device sends a renewal again after the certificate it was renewed to is revoked", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		_, certID := r.approve(t, tn)
+		revoked := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+		require.NotNilf(t, revoked.JSON200, "revoking returned %d: %s", revoked.StatusCode(), apierr.Body(revoked.Body))
+
+		// Action
+		got := readCertRep(t, r.p.post(t, r.req.msg.Raw), r.req, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.PENDING, got.status, "the renewal sent again was not held: %s", got)
 		held := r.heldRequests(t)
 		require.Len(t, held, 1)
 		require.NotEqual(t, r.requestID, held[0])
@@ -223,15 +267,16 @@ func newHeldRenewal(t *testing.T, tn *harness.Tenant, msgType scep.MessageType) 
 	return r
 }
 
-// approve approves the held renewal and returns the certificate issued for it.
-func (r heldRenewal) approve(t *testing.T, tn *harness.Tenant) *x509.Certificate {
+// approve approves the held renewal and returns the certificate issued for it, with its ID.
+func (r heldRenewal) approve(t *testing.T, tn *harness.Tenant) (*x509.Certificate, uuid.UUID) {
 	t.Helper()
 	approved, err := r.approver.API.ApproveCertRequestApprovalRequestWithResponse(t.Context(), pki.ApprovalFor(t, r.p.app, r.requestID), api.ApproveCertRequestApprovalRequestJSONRequestBody{})
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, approved.StatusCode(), "approving: %s", apierr.Body(approved.Body))
 	issued := pki.WaitRequest(t, tn.Admin, r.requestID, []api.GetCertificateRequest200JSONResponseBodyStatus{api.GetCertificateRequest200JSONResponseBodyStatusIssued})
 	require.NotNil(t, issued.JSON200.Certificate)
-	return pki.ParseLeaf(t, *issued.JSON200.Certificate)
+	require.NotNil(t, issued.JSON200.CertificateId)
+	return pki.ParseLeaf(t, *issued.JSON200.Certificate), uuid.MustParse(*issued.JSON200.CertificateId)
 }
 
 // heldRequests lists the profile's certificate requests that wait for approval.

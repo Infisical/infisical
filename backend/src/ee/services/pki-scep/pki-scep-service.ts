@@ -1179,9 +1179,11 @@ export const pkiScepServiceFactory = ({
     return { status: ScepIssuanceStatus.Pending };
   };
 
-  // A device that sends a renewal again after it was issued, because the reply never reached it, is asking for the
+  // A device that sends a renewal again after it was issued, because the reply never reached it, is asking for a
   // certificate it was already renewed to, so it gets that one instead of a second request and a second certificate.
-  // Read from the primary, since the device can send again before a replica shows the new certificate.
+  // A device can renew from one certificate more than once, and each renewal links to the end of the chain, so the
+  // whole chain is searched and the latest match wins. Read from the primary, since the device can send again before
+  // a replica shows the new certificate.
   const $findCertificateRenewedForSameKey = async ({
     projectId,
     renewedByCertificateId,
@@ -1194,34 +1196,46 @@ export const pkiScepServiceFactory = ({
     if (!renewedByCertificateId) return null;
 
     const primary = certificateDAL.primaryNode();
-    const renewedCertificate = await certificateDAL.findOne({ id: renewedByCertificateId, projectId }, primary);
-    if (
-      !renewedCertificate ||
-      renewedCertificate.deletedAt ||
-      renewedCertificate.status === CertStatus.REVOKED ||
-      new Date() > new Date(renewedCertificate.notAfter)
-    ) {
-      return null;
-    }
-
-    const certBody = await certificateBodyDAL.findOne({ certId: renewedCertificate.id }, primary);
-    if (!certBody?.encryptedCertificate) return null;
-
+    const requestedPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
     const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(projectId);
     const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId: certificateManagerKmsId });
-    const renewedCertObj = new x509.X509Certificate(
-      await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
-    );
 
-    const requestedPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
-    if (!Buffer.from(renewedCertObj.publicKey.rawData).equals(requestedPublicKey)) return null;
+    let match: TIssuanceResult | null = null;
+    const visited = new Set<string>();
+    let nextCertificateId: string | null | undefined = renewedByCertificateId;
+    while (nextCertificateId && !visited.has(nextCertificateId)) {
+      visited.add(nextCertificateId);
+      // eslint-disable-next-line no-await-in-loop
+      const renewedCertificate = await certificateDAL.findOne({ id: nextCertificateId, projectId }, primary);
+      if (!renewedCertificate) break;
+      nextCertificateId = renewedCertificate.renewedByCertificateId;
 
-    return {
-      status: ScepIssuanceStatus.Success,
-      issuedCertDer: Buffer.from(renewedCertObj.rawData),
-      certificateId: renewedCertificate.id,
-      serialNumber: renewedCertificate.serialNumber
-    };
+      if (
+        renewedCertificate.deletedAt ||
+        renewedCertificate.status === CertStatus.REVOKED ||
+        new Date() > new Date(renewedCertificate.notAfter)
+      ) {
+        continue;
+      }
+
+      // eslint-disable-next-line no-await-in-loop
+      const certBody = await certificateBodyDAL.findOne({ certId: renewedCertificate.id }, primary);
+      if (!certBody?.encryptedCertificate) continue;
+
+      const renewedCertObj = new x509.X509Certificate(
+        // eslint-disable-next-line no-await-in-loop
+        await kmsDecryptor({ cipherTextBlob: certBody.encryptedCertificate })
+      );
+      if (Buffer.from(renewedCertObj.publicKey.rawData).equals(requestedPublicKey)) {
+        match = {
+          status: ScepIssuanceStatus.Success,
+          issuedCertDer: Buffer.from(renewedCertObj.rawData),
+          certificateId: renewedCertificate.id,
+          serialNumber: renewedCertificate.serialNumber
+        };
+      }
+    }
+    return match;
   };
 
   // A device that sends a renewal again while it waits for approval is still asking for the same certificate. It's

@@ -64,6 +64,25 @@ func TestScepEnrollment_Renew(t *testing.T) {
 		require.NotEqual(t, issued.cert.SerialNumber, got.cert.SerialNumber)
 	})
 
+	t.Run("should return the renewed certificate and issue no second one when the device sends a RenewalReq again", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		p := newScepProfile(t, tn, staticChallenge("testpassword123"))
+		issued := p.mustEnroll(t, "resend-device.example.com", "testpassword123")
+		req := p.csrRequest(t, scep.RenewalReq, issued, "resend-device.example.com", "")
+		renewed := readCertRep(t, p.post(t, req.msg.Raw), req, issued)
+		require.Equalf(t, scep.SUCCESS, renewed.status, "renewal failed: %s", renewed)
+
+		// Action
+		got := readCertRep(t, p.post(t, req.msg.Raw), req, issued)
+
+		// Assert
+		require.Equalf(t, scep.SUCCESS, got.status, "the renewal sent again failed: %s", got)
+		require.Equal(t, renewed.cert.Raw, got.cert.Raw)
+	})
+
 	t.Run("should refuse a RenewalReq signed by a revoked certificate with badCertId and issue nothing", func(t *testing.T) {
 		t.Parallel()
 
