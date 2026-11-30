@@ -1,4 +1,5 @@
 import os from "node:os";
+import v8 from "node:v8";
 
 import ratelimiter from "@fastify/rate-limit";
 import Fastify from "fastify";
@@ -23,9 +24,14 @@ const config = vi.hoisted(() => ({
 }));
 
 const HOST_MEMORY_BYTES = 1_000_000;
+const v8Statistics = v8.getHeapStatistics();
 
 const constrainedMemory = vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
 const hostMemory = vi.spyOn(os, "totalmem").mockReturnValue(HOST_MEMORY_BYTES);
+const heapLimit = vi.fn(() => HOST_MEMORY_BYTES);
+vi.spyOn(v8, "getHeapStatistics").mockImplementation(
+  () => ({ ...v8Statistics, heap_size_limit: heapLimit() }) as ReturnType<typeof v8.getHeapStatistics>
+);
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -128,6 +134,7 @@ describe("secretReadConcurrencyLimit", () => {
     vi.mocked(logger.warn).mockClear();
     constrainedMemory.mockReturnValue(0);
     hostMemory.mockReturnValue(HOST_MEMORY_BYTES);
+    heapLimit.mockReturnValue(HOST_MEMORY_BYTES);
   });
 
   test("sizes the instance budget from the container memory limit and registers its gauges", async () => {
@@ -148,6 +155,23 @@ describe("secretReadConcurrencyLimit", () => {
 
     const [gauges] = vi.mocked(registerSecretReadBudgetGauges).mock.calls.at(-1) ?? [];
     expect(gauges?.getCapacity()).toBe(40);
+  });
+
+  test("sizes the instance budget from the heap limit when it is lower than the container memory limit", async () => {
+    heapLimit.mockReturnValue(memoryLimitForBudget(25));
+    const { gauges } = await buildServer({ budget: 1234 });
+
+    expect(gauges?.getCapacity()).toBe(25);
+  });
+
+  test("refuses to start when the heap limit leaves no room for the budget", async () => {
+    heapLimit.mockReturnValue(config.SECRET_READ_HEAP_BASELINE_BYTES + config.SECRET_READ_HEAP_RESERVE_BYTES);
+    constrainedMemory.mockReturnValue(memoryLimitForBudget(1234));
+    const app = Fastify({ logger: false });
+
+    await expect(app.register(secretReadConcurrencyLimit).ready()).rejects.toThrow(
+      /the Node.js heap limit \(5000 bytes\) leaves no room for secret list requests.*Raise --max-old-space-size/
+    );
   });
 
   test("refuses to start when the container memory limit leaves no room for the budget", async () => {

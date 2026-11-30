@@ -249,13 +249,13 @@ Example values:
 </ParamField>
 
 <ParamField query="SECRET_READ_PEAK_BYTES_PER_SECRET" type="int" default="16384" optional>
-  Memory, in bytes, that one secret takes up while Infisical handles a request to list secrets. When Infisical starts, it takes the memory limit of its container, or the memory of the host if the container has no limit. From that amount, Infisical subtracts `SECRET_READ_HEAP_BASELINE_BYTES` and `SECRET_READ_HEAP_RESERVE_BYTES`, then divides the rest by this value. The result is the number of secrets that requests to list secrets can hold in memory at the same time on that instance.
+  Memory, in bytes, that one secret takes up while Infisical handles a request to list secrets. When Infisical starts, it takes the lower of two limits: the Node.js heap limit (`--max-old-space-size`), and the memory limit of its container, or the memory of the host if the container has no limit. From that amount, Infisical subtracts `SECRET_READ_HEAP_BASELINE_BYTES` and `SECRET_READ_HEAP_RESERVE_BYTES`, then divides the rest by this value. The result is the number of secrets that requests to list secrets can hold in memory at the same time on that instance.
 
   <Note>
-    Infisical doesn't use the Node.js heap limit (`--max-old-space-size`) in this calculation. If the heap limit is much lower than the container's memory limit, Infisical can run out of heap memory before it refuses a request, so raise both limits together.
+    The Infisical image sets a fixed Node.js heap limit, so giving the container more memory doesn't raise the limit on its own. When you resize the container, set `--max-old-space-size` in `NODE_OPTIONS` to match.
   </Note>
 
-  If the result is less than one secret, Infisical doesn't start in `enforce` mode. In `observe` mode, Infisical starts, logs a warning, and counts every request to list secrets as over the limit. To fix this, give the instance more memory, or lower `SECRET_READ_HEAP_BASELINE_BYTES` and `SECRET_READ_HEAP_RESERVE_BYTES`. Only used when `SECRET_READ_CONCURRENCY_LIMIT_MODE` is `observe` or `enforce`.
+  If the result is less than one secret, Infisical doesn't start in `enforce` mode. In `observe` mode, Infisical starts, logs a warning, and counts every request to list secrets as over the limit. To fix this, raise whichever of the two limits is lower, or lower `SECRET_READ_HEAP_BASELINE_BYTES` and `SECRET_READ_HEAP_RESERVE_BYTES`. Only used when `SECRET_READ_CONCURRENCY_LIMIT_MODE` is `observe` or `enforce`.
 </ParamField>
 
 <ParamField query="SECRET_READ_DEFAULT_SECRET_WEIGHT" type="int" default="100" optional>

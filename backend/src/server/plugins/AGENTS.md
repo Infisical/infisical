@@ -44,10 +44,12 @@ A route that lists secrets must run its secret load inside `server.secretReadSlo
 `server/plugins/secret-read-concurrency-limit.ts` decorates. It keeps one number per instance: the secrets that list
 requests hold in memory right now, checked against a budget so a few very large lists cannot exhaust the memory for every
 organization. The budget is computed once at boot as `(memory limit - SECRET_READ_HEAP_BASELINE_BYTES -
-SECRET_READ_HEAP_RESERVE_BYTES) / SECRET_READ_PEAK_BYTES_PER_SECRET`, where the memory limit is the container's
-(`process.constrainedMemory()`), or `os.totalmem()` when the container has none. V8's `heap_size_limit` is left out on
-purpose: the image sets the heap flag, so it says nothing about the memory the instance really has, and
-`--max-old-space-size` has to be sized to the container for the budget to hold. A per-minute rate limit cannot do this
+SECRET_READ_HEAP_RESERVE_BYTES) / SECRET_READ_PEAK_BYTES_PER_SECRET`, where the memory limit is the lower of V8's
+`heap_size_limit` and the container's limit (`process.constrainedMemory()`, or `os.totalmem()` when the container has
+none). Keep both: decrypted secrets live in the heap, so dropping the heap limit lets the budget admit more than the heap
+can hold, and response buffers and compression live outside it, so dropping the container limit lets the process grow
+past its cgroup. The images pin `--max-old-space-size`, so a larger container raises the budget only when the heap
+flag is raised with it. A per-minute rate limit cannot do this
 job, because it lets a burst through in its first second.
 
 `SECRET_READ_CONCURRENCY_LIMIT_MODE` picks the behaviour:

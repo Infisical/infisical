@@ -1286,7 +1286,7 @@ Infisical records the `infisical.secret.org_budget.*` metrics if `SECRET_READ_OR
 
     **Unit**: `{secret}`
 
-    **Description**: Number of secrets that requests to list secrets can hold in memory at the same time on this instance. Infisical calculates the value once, at startup. It uses the memory limit of its container, or the memory of the host if the container has no limit, together with `SECRET_READ_HEAP_BASELINE_BYTES`, `SECRET_READ_HEAP_RESERVE_BYTES`, and `SECRET_READ_PEAK_BYTES_PER_SECRET`. Check this value after you change the container's memory limit or any of those settings.
+    **Description**: Number of secrets that requests to list secrets can hold in memory at the same time on this instance. Infisical calculates the value once, at startup. It uses the lower of the Node.js heap limit (`--max-old-space-size`) and the memory limit of its container, or the memory of the host if the container has no limit, together with `SECRET_READ_HEAP_BASELINE_BYTES`, `SECRET_READ_HEAP_RESERVE_BYTES`, and `SECRET_READ_PEAK_BYTES_PER_SECRET`. Check this value after you change the heap limit, the container's memory limit, or any of those settings.
   </Accordion>
 
   <Accordion title="Secret Read Budget Used">
