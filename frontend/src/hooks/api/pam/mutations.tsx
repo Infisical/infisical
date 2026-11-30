@@ -967,15 +967,17 @@ export const useStartPamDeviceVerification = () =>
     mutationFn: async ({
       accountId,
       accessType,
-      forAutoApproval
+      forAutoApproval,
+      forRequest
     }: {
       accountId: string;
       accessType?: PamAccessType;
       forAutoApproval?: boolean;
+      forRequest?: boolean;
     }) => {
       const { data } = await apiRequest.post<{ verification: TPamDeviceVerificationTicket }>(
         "/api/v1/pam/device-verifications",
-        { accountId, accessType, forAutoApproval }
+        { accountId, accessType, forAutoApproval, forRequest }
       );
       return data.verification;
     }

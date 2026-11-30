@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vitest";
 
-import { getBoundGrants, getUnboundGrant } from "./pam-device-posture-service";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { ForbiddenRequestError } from "@app/lib/errors";
+
+import { PamAccessType } from "../pam/pam-enums";
+import {
+  PamDevicePostureCheck,
+  PamDevicePostureErrorCode,
+  PamDeviceVerificationStatus
+} from "./pam-device-posture-enums";
+import { enforceDevicePosture, getBoundGrants, getUnboundGrant } from "./pam-device-posture-service";
 
 const bound = (serial: string, minutes = 60) => ({
   attributes: { deviceSerialNumber: serial },
@@ -36,5 +45,113 @@ describe("getUnboundGrant", () => {
 
   test("returns null when every grant is bound", () => {
     expect(getUnboundGrant([bound("A")])).toBeNull();
+  });
+});
+
+describe("enforceDevicePosture", () => {
+  const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
+  const policy = {
+    providers: [
+      {
+        provider: "sentinelone",
+        connectionId: CONNECTION_ID,
+        checks: {
+          [PamDevicePostureCheck.DiskEncrypted]: true,
+          [PamDevicePostureCheck.MinimumOsVersion]: null,
+          [PamDevicePostureCheck.RecentCheckIn]: null
+        }
+      }
+    ]
+  };
+  const account = { id: "acc-1", templatePolicies: { "device-posture": policy } };
+  const facts = (encrypted: boolean) => ({
+    [CONNECTION_ID]: {
+      facts: {
+        found: true,
+        serial: "S1",
+        model: null,
+        platform: "macos",
+        osName: "macOS",
+        osVersion: "15.4",
+        active: true,
+        infected: false,
+        activeThreats: 0,
+        operationalState: "na",
+        encrypted,
+        lastCheckInAt: new Date().toISOString()
+      }
+    }
+  });
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    id: "ver-1",
+    userId: "user-1",
+    accountId: "acc-1",
+    accessType: PamAccessType.Session,
+    status: PamDeviceVerificationStatus.Passed,
+    completedAt: new Date(),
+    deviceSerialNumber: "S1",
+    facts: facts(true),
+    checks: [],
+    ...overrides
+  });
+  const run = (verification: ReturnType<typeof row> | null, extra: Record<string, unknown> = {}) =>
+    enforceDevicePosture(
+      { pamDeviceVerificationDAL: { findById: async () => verification as never } },
+      {
+        account,
+        deviceVerificationId: verification ? "ver-1" : undefined,
+        actorType: ActorType.USER,
+        actorId: "user-1",
+        ...extra
+      }
+    );
+  const errorCode = async (promise: Promise<unknown>) => {
+    try {
+      await promise;
+      return null;
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenRequestError);
+      return (error as ForbiddenRequestError).name;
+    }
+  };
+
+  test("does nothing for an account without a device policy or bound grant", async () => {
+    const result = await enforceDevicePosture(
+      { pamDeviceVerificationDAL: { findById: async () => undefined as never } },
+      { account: { id: "acc-1", templatePolicies: {} }, actorType: ActorType.USER, actorId: "user-1" }
+    );
+    expect(result).toBeNull();
+  });
+
+  test("accepts a fresh passed check", async () => {
+    expect(await run(row())).toMatchObject({ id: "ver-1" });
+  });
+
+  test("refuses machine identities", async () => {
+    await expect(run(row(), { actorType: ActorType.IDENTITY })).rejects.toThrow("machine identities");
+  });
+
+  test.each([
+    ["no check", null],
+    ["another user's check", row({ userId: "user-2" })],
+    ["a check for another account", row({ accountId: "acc-2" })],
+    ["a check for another action", row({ accessType: PamAccessType.Credential })],
+    ["an expired check", row({ completedAt: new Date(Date.now() - 6 * 60_000) })],
+    ["a check that no longer covers the current policy", row({ facts: facts(false) })]
+  ])("asks for a new check for %s", async (_, verification) => {
+    expect(await errorCode(run(verification))).toBe(PamDevicePostureErrorCode.VerificationRequired);
+  });
+
+  test("refuses a failed check", async () => {
+    expect(await errorCode(run(row({ status: PamDeviceVerificationStatus.Failed })))).toBe(
+      PamDevicePostureErrorCode.PostureFailed
+    );
+  });
+
+  test("refuses a passed check from another device than the bound grant's", async () => {
+    expect(await errorCode(run(row(), { boundSerialNumbers: ["OTHER"] }))).toBe(
+      PamDevicePostureErrorCode.PostureFailed
+    );
+    expect(await run(row(), { boundSerialNumbers: ["S1"] })).toMatchObject({ id: "ver-1" });
   });
 });

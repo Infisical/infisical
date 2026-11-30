@@ -122,7 +122,7 @@ The requester [checks their device](/documentation/platform/pam/templates/device
 - If the device passes and the rule's other conditions pass, the request is approved
 - If the device fails, or the requester doesn't check it, the request goes to the approvers
 
-If a rule with a device condition approves a request, the access can only be used from the device that was checked. Infisical refuses sessions and credential reveals from any other computer.
+If a rule with a device condition approves a request, the access is limited to the serial number of the device that was checked, and each session and credential reveal needs a new device check that reports that serial number. If the requester has another active grant for the account that no device rule approved, that grant allows any device. The serial number is reported by the computer, so see [Device identification](/documentation/platform/pam/templates/device-posture#device-identification) for what the check proves.
 
 ## AI checks
 

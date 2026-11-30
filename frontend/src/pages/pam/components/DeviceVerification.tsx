@@ -19,7 +19,6 @@ import {
 import {
   fetchPamDeviceVerification,
   PamAccessType,
-  PamDevicePostureCheck,
   PamDeviceVerificationStatus,
   TPamDeviceVerification,
   TPamDeviceVerificationTicket,
@@ -119,7 +118,12 @@ export const DeviceVerification = ({
     setIsStale(false);
     let next: TPamDeviceVerificationTicket;
     try {
-      next = await startVerification.mutateAsync({ accountId, accessType, forAutoApproval });
+      next = await startVerification.mutateAsync({
+        accountId,
+        accessType,
+        forAutoApproval,
+        forRequest
+      });
     } catch {
       return;
     }
@@ -137,18 +141,8 @@ export const DeviceVerification = ({
         if (attempt !== attemptRef.current) return;
         if (verification.status === PamDeviceVerificationStatus.Pending) return;
         stopPolling();
-        // A request may come from another device than an earlier grant's, so only using that grant is bound
-        const isWrongDevice =
-          !forRequest &&
-          verification.checks?.some(
-            (check) => check.check === PamDevicePostureCheck.ApprovedDevice && !check.passed
-          );
-        const shown =
-          verification.status === PamDeviceVerificationStatus.Passed && isWrongDevice
-            ? { ...verification, status: PamDeviceVerificationStatus.Failed }
-            : verification;
-        setResult(shown);
-        if (shown.status === PamDeviceVerificationStatus.Passed) {
+        setResult(verification);
+        if (verification.status === PamDeviceVerificationStatus.Passed) {
           const validForMs = verification.validUntil
             ? new Date(verification.validUntil).getTime() - Date.now()
             : CHECK_VALIDITY_MS;

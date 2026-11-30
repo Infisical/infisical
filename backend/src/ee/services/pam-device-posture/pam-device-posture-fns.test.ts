@@ -141,6 +141,16 @@ describe("evaluateDevicePosture", () => {
 });
 
 describe("PamDevicePosturePolicySchema", () => {
+  test("only accepts Windows minimums in 10.0.build form", () => {
+    const withWindows = (windows: string) =>
+      PamDevicePosturePolicySchema.safeParse({
+        providers: [{ ...config(), checks: { [PamDevicePostureCheck.MinimumOsVersion]: { windows } } }]
+      }).success;
+    expect(withWindows("11")).toBe(false);
+    expect(withWindows("22631")).toBe(false);
+    expect(withWindows("10.0.22631")).toBe(true);
+  });
+
   test("rejects an empty provider list and malformed versions", () => {
     expect(PamDevicePosturePolicySchema.safeParse({ providers: [] }).success).toBe(false);
     expect(

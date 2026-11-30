@@ -21,13 +21,20 @@ const MinimumVersionSchema = z
   .optional()
   .transform((value) => value || undefined);
 
+const WINDOWS_VERSION_PATTERN = new RE2("^10\\.0\\.\\d+(\\.\\d+)?$");
+
+const WindowsMinimumVersionSchema = MinimumVersionSchema.refine(
+  (value) => !value || WINDOWS_VERSION_PATTERN.test(value),
+  { message: "Use a Windows version like 10.0.22631, which is Windows 11 23H2" }
+);
+
 export const PamSentinelOnePostureProviderSchema = z.object({
   provider: z.literal(PamDevicePostureProvider.SentinelOne),
   connectionId: z.string().uuid({ message: "Choose a connection for each device posture provider" }),
   checks: z.object({
     [PamDevicePostureCheck.DiskEncrypted]: z.boolean().default(false),
     [PamDevicePostureCheck.MinimumOsVersion]: z
-      .object({ macos: MinimumVersionSchema, windows: MinimumVersionSchema })
+      .object({ macos: MinimumVersionSchema, windows: WindowsMinimumVersionSchema })
       .nullable()
       .default(null)
       .transform((value) => (value && (value.macos || value.windows) ? value : null)),

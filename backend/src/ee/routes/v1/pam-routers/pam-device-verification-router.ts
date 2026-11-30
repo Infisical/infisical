@@ -80,7 +80,13 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
         forAutoApproval: z
           .boolean()
           .optional()
-          .describe("Also check the device against the folder's auto-approval rules that check devices.")
+          .describe("Also check the device against the folder's auto-approval rules that check devices."),
+        forRequest: z
+          .boolean()
+          .optional()
+          .describe(
+            "Check the device for a new access request, which isn't limited to the device an earlier grant was approved for."
+          )
       }),
       response: {
         200: z.object({
@@ -95,6 +101,7 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
         accountId: req.body.accountId,
         accessType: req.body.accessType,
         forAutoApproval: req.body.forAutoApproval,
+        forRequest: req.body.forRequest,
         actor: req.actor
       });
       return { verification: ticket };
@@ -119,6 +126,12 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
           .boolean()
           .optional()
           .describe("Also check the device against the folder's auto-approval rules that check devices."),
+        forRequest: z
+          .boolean()
+          .optional()
+          .describe(
+            "Check the device for a new access request, which isn't limited to the device an earlier grant was approved for."
+          ),
         device: PamDeviceInfoSchema.describe("The device to check, as read by the Infisical CLI.")
       }),
       response: {
@@ -140,6 +153,7 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
         accountId: req.body.accountId,
         accessType: req.body.accessType,
         forAutoApproval: req.body.forAutoApproval,
+        forRequest: req.body.forRequest,
         device: req.body.device,
         actor: req.actor
       });

@@ -15,6 +15,7 @@ export const PamDeviceVerificationsSchema = z.object({
   code: z.string().nullable().optional(),
   accessType: z.string(),
   forAutoApproval: z.boolean().default(false),
+  forRequest: z.boolean().default(false),
   status: z.string(),
   message: z.string().nullable().optional(),
   deviceSerialNumber: z.string().nullable().optional(),

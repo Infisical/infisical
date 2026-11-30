@@ -1230,6 +1230,21 @@ export const appConnectionServiceFactory = ({
     if (appConnection.app !== app)
       throw new BadRequestError({ message: `App Connection with ID ${connectionId} is not for App "${app}"` });
 
+    if (app === AppConnection.SentinelOne) {
+      const { templateNames, ruleCount } = await appConnectionDAL.findDevicePostureUsage(connectionId);
+      if (templateNames.length || ruleCount) {
+        const uses = [
+          templateNames.length
+            ? `the PAM account template${templateNames.length === 1 ? "" : "s"} ${templateNames.join(", ")}`
+            : null,
+          ruleCount ? `${ruleCount} auto-approval rule${ruleCount === 1 ? "" : "s"}` : null
+        ].filter(Boolean);
+        throw new BadRequestError({
+          message: `Cannot delete this App Connection because ${uses.join(" and ")} check devices with it. Remove it from their Require Device Posture settings first.`
+        });
+      }
+    }
+
     // TODO (scott): add option to delete all dependencies
 
     // Note: for GitHub App connections we intentionally do NOT uninstall the app installation on

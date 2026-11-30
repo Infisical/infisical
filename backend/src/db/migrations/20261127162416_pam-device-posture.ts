@@ -27,6 +27,7 @@ export async function up(knex: Knex): Promise<void> {
 
       t.string("accessType").notNullable();
       t.boolean("forAutoApproval").notNullable().defaultTo(false);
+      t.boolean("forRequest").notNullable().defaultTo(false);
       t.string("status").notNullable();
       t.text("message").nullable();
       t.string("deviceSerialNumber").nullable();

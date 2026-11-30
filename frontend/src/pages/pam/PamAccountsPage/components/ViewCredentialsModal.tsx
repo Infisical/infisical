@@ -259,8 +259,8 @@ export const ViewCredentialsModal = ({
           {!credentials && (
             <Button
               variant="pam"
-              isPending={fetchCredentials.isPending || isVerifyingMfa || needsDeviceCheck}
-              isDisabled={requireReason && !reason.trim()}
+              isPending={fetchCredentials.isPending || isVerifyingMfa}
+              isDisabled={(requireReason && !reason.trim()) || needsDeviceCheck}
               onClick={() => reveal()}
             >
               <Eye />

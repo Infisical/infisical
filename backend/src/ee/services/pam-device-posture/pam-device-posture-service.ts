@@ -315,17 +315,22 @@ export const pamDevicePostureServiceFactory = ({
     userId,
     accessType,
     forAutoApproval,
+    forRequest,
     device
   }: {
     account: Awaited<ReturnType<typeof loadAccount>>;
     userId: string;
     accessType: PamAccessType;
     forAutoApproval: boolean;
+    forRequest: boolean;
     device: TPamDeviceInfo;
   }) => {
     const templatePolicy = resolveAccessControls(account.templatePolicies).devicePosture;
     const autoApprovalPolicies = forAutoApproval ? await getAutoApprovalPolicies(account) : [];
-    const boundSerialNumbers = serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
+    // A new request may come from any device; only using an existing grant is limited to the device it was approved for
+    const boundSerialNumbers = forRequest
+      ? null
+      : serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
 
     const policies = [templatePolicy, ...autoApprovalPolicies].filter((policy): policy is TPamDevicePosturePolicy =>
       Boolean(policy)
@@ -368,6 +373,7 @@ export const pamDevicePostureServiceFactory = ({
           ? "This is the device the request was approved for."
           : "This isn't the device the request was approved for."
       });
+      if (!matches) status = PamDeviceVerificationStatus.Failed;
     }
 
     const appliesTo: PamDevicePostureScope[] = [];
@@ -412,12 +418,14 @@ export const pamDevicePostureServiceFactory = ({
     accountId,
     accessType = PamAccessType.Session,
     forAutoApproval = false,
+    forRequest = false,
     actor
   }: {
     projectId: string;
     accountId: string;
     accessType?: PamAccessType;
     forAutoApproval?: boolean;
+    forRequest?: boolean;
     actor: TActorContext;
   }) => {
     assertUser(actor);
@@ -433,6 +441,7 @@ export const pamDevicePostureServiceFactory = ({
           code: generateCode(),
           accessType,
           forAutoApproval,
+          forRequest,
           status: PamDeviceVerificationStatus.Pending,
           expiresAt: new Date(Date.now() + PAM_DEVICE_VERIFICATION_CODE_TTL_MS)
         });
@@ -453,6 +462,7 @@ export const pamDevicePostureServiceFactory = ({
     accountId,
     accessType = PamAccessType.Session,
     forAutoApproval = false,
+    forRequest = false,
     device,
     actor
   }: {
@@ -460,6 +470,7 @@ export const pamDevicePostureServiceFactory = ({
     accountId: string;
     accessType?: PamAccessType;
     forAutoApproval?: boolean;
+    forRequest?: boolean;
     device: TPamDeviceInfo;
     actor: TActorContext;
   }) => {
@@ -467,7 +478,14 @@ export const pamDevicePostureServiceFactory = ({
     const account = await loadAccount(accountId, projectId);
     await assertAccountPermission(account, accessType, actor);
 
-    const result = await evaluate({ account, userId: actor.principal.id, accessType, forAutoApproval, device });
+    const result = await evaluate({
+      account,
+      userId: actor.principal.id,
+      accessType,
+      forAutoApproval,
+      forRequest,
+      device
+    });
     if (!result.appliesTo.length) return { verification: null, appliesTo: result.appliesTo, account };
 
     const row = await pamDeviceVerificationDAL.create({
@@ -476,6 +494,7 @@ export const pamDevicePostureServiceFactory = ({
       userId: actor.principal.id,
       accessType,
       forAutoApproval,
+      forRequest,
       expiresAt: result.update.completedAt,
       ...result.update
     });
@@ -523,6 +542,7 @@ export const pamDevicePostureServiceFactory = ({
       userId: actor.principal.id,
       accessType: row.accessType as PamAccessType,
       forAutoApproval: row.forAutoApproval,
+      forRequest: row.forRequest,
       device
     });
 
