@@ -816,7 +816,7 @@ export type PolicyErrors = Partial<
 > & { rules?: Record<string, string> };
 
 const ruleValueError = (value: string) =>
-  value.trim() ? undefined : "Enter a value, or * for any value.";
+  value.trim() ? undefined : "Enter a value, or * for any.";
 
 const subjectRuleError = (rule: { type: SubjectType; value: string }) =>
   ruleValueError(rule.value) ??
