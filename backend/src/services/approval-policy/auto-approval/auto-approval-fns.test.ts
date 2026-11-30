@@ -1,6 +1,7 @@
 import {
   evaluateAutoApprovalRules,
   getAutoApprovalSummary,
+  getAvailableAutoApprovalConstraints,
   getClosestFailedRule,
   toAutoApprovalOutcome,
   TResolvedAutoApprovalSubject
@@ -11,6 +12,7 @@ import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AutoApprovalConstraintValue,
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalContext,
   TAutoApprovalSubject,
   TStoredAutoApproval
@@ -385,5 +387,28 @@ describe("AI conditions", () => {
     expect(toAutoApprovalOutcome({ autoApprovalEvidence: evidence })?.rules[0].conditions[1].reason).toBe(
       "INC-1 is closed"
     );
+  });
+});
+
+describe("getAvailableAutoApprovalConstraints", () => {
+  test("lists the constraints allowed on a service's subject", () => {
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "incident-io", "requester")
+    ).toEqual(["on-call"]);
+  });
+
+  test("returns nothing for a service or subject that isn't listed, including inherited object keys", () => {
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "github", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "jira", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "constructor", "requester")
+    ).toBeUndefined();
+    expect(
+      getAvailableAutoApprovalConstraints(SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY, "jira", "constructor")
+    ).toBeUndefined();
   });
 });

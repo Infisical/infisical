@@ -12,6 +12,11 @@ import {
   TApprovalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import {
+  TAutoApprovalConfig,
+  TAutoApprovalPolicyResponse
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -39,6 +44,7 @@ export type TCreateSapDTO = {
   enforceOnSecretImports: boolean;
   bypassForMachineIdentities: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput;
+  autoApproval?: TAutoApprovalConfig;
 } & TActorInput;
 
 export type TUpdateSapDTO = {
@@ -57,6 +63,7 @@ export type TUpdateSapDTO = {
   bypassForMachineIdentities?: boolean;
   environments?: string[];
   delegatedApproval?: TDelegatedApprovalPolicyInput;
+  autoApproval?: TAutoApprovalConfig;
 } & TActorInput;
 
 export type TDeleteSapDTO = {
@@ -100,6 +107,7 @@ export type TSecretChangePolicy = TSecretApprovalPolicies & {
   approvers: TSecretChangePolicyApprover[];
   bypassers: TSecretChangePolicyBypasser[];
   userApprovers: { userId: string }[];
+  autoApproval?: TAutoApprovalPolicyResponse;
 };
 
 export type TSecretChangePolicyMethods = {
@@ -122,6 +130,7 @@ export type TSecretChangePolicyMethods = {
     tx?: Knex
   ) => Promise<Map<string, TSecretChangePolicy>>;
   getSecretApprovalPolicyOfFolder: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
+  getSecretApprovalPolicyBoard: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
 };
 
@@ -146,4 +155,8 @@ export type TSecretChangePolicyServiceFactoryDep = {
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
+  autoApprovalService: Pick<
+    TAutoApprovalServiceFactory,
+    "validateConfig" | "replaceConfig" | "findByPolicyIds" | "toPolicyResponse"
+  >;
 };

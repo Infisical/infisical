@@ -19,6 +19,11 @@ import { conditionsMatcher } from "@app/lib/casl";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { EnforcementLevel } from "@app/lib/types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
+  TAutoApprovalConfig,
+  TStoredAutoApproval
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
@@ -88,7 +93,8 @@ const buildService = ({
   users = [] as { id: string; username: string }[],
   existingPolicy = undefined as TExistingPolicy | undefined,
   memberships = [{ effectiveUserIds: ["user-1"], effectiveGroupIds: [] }] as TMembership[],
-  rows = [buildRow()] as TSecretChangePolicyRow[]
+  rows = [buildRow()] as TSecretChangePolicyRow[],
+  storedAutoApproval = new Map<string, TStoredAutoApproval>()
 } = {}) => {
   const findEffectiveProjectSubjectsMembership = vi.fn();
   memberships.forEach((membership) => findEffectiveProjectSubjectsMembership.mockResolvedValueOnce(membership));
@@ -163,7 +169,18 @@ const buildService = ({
         folderGrants: FolderGrants.none()
       })
     },
-    licenseService
+    licenseService,
+    autoApprovalService: {
+      validateConfig: vi.fn(({ config }: { config: TAutoApprovalConfig }) => Promise.resolve(config)),
+      replaceConfig: vi.fn().mockResolvedValue(undefined),
+      findByPolicyIds: vi.fn((policyIds: string[]) =>
+        Promise.resolve(new Map([...storedAutoApproval].filter(([policyId]) => policyIds.includes(policyId))))
+      ),
+      toPolicyResponse: vi.fn((stored?: TStoredAutoApproval) => ({
+        inputs: stored?.inputs ?? [],
+        rules: stored?.rules ?? []
+      }))
+    }
   };
 
   const service = secretChangePolicyServiceFactory(
@@ -448,7 +465,8 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       environment: toPolicyEnv(ENV_DEV),
       approvers: [{ type: ApproverType.User, id: "user-1", username: "alice@example.com" }],
       bypassers: [{ type: BypasserType.Group, id: "g-2" }],
-      userApprovers: [{ userId: "user-1" }]
+      userApprovers: [{ userId: "user-1" }],
+      autoApproval: { inputs: [], rules: [] }
     });
   });
 });
@@ -693,7 +711,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       TX
     );
     expect(deps.secretChangePolicyDAL.findSecretChangePolicies).toHaveBeenLastCalledWith({ policyId: "policy-1" }, TX);
-    expect(policy).toEqual(toSecretChangePolicy(updatedRow));
+    expect(policy).toEqual({ ...toSecretChangePolicy(updatedRow), autoApproval: { inputs: [], rules: [] } });
   });
 
   test("rewrites the environment rows with the current environments when only the path changes", async () => {
@@ -811,7 +829,10 @@ describe("secretChangePolicy getSecretApprovalPolicyById", () => {
     const row = buildRow();
     const { service, deps } = buildService({ permission: allowRead, rows: [row] });
 
-    await expect(getById(service)).resolves.toEqual(toSecretChangePolicy(row));
+    await expect(getById(service)).resolves.toEqual({
+      ...toSecretChangePolicy(row),
+      autoApproval: { inputs: [], rules: [] }
+    });
     expect(deps.secretsPermissionService.getSecretsPermission).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: PROJECT_ID })
     );
@@ -874,5 +895,157 @@ describe("secretChangePolicy getSecretApprovalPolicy", () => {
       ["/app", "app"],
       ["/db", "db"]
     ]);
+  });
+});
+
+const JIRA_CONNECTION_ID = "6f0b6f8e-1f7a-4c1e-9f55-0d4a7d9f2b11";
+
+const autoApprovalConfig: TAutoApprovalConfig = {
+  inputs: [{ connectionId: JIRA_CONNECTION_ID, subject: "submitted-ticket" }],
+  rules: [
+    {
+      name: "Approved change ticket",
+      conditions: [
+        { connectionId: JIRA_CONNECTION_ID, subject: "submitted-ticket", constraint: "status", values: ["Approved"] },
+        { connectionId: JIRA_CONNECTION_ID, subject: "submitted-ticket", constraint: "not-used-before", values: [] }
+      ]
+    }
+  ]
+};
+
+const storedAutoApproval: TStoredAutoApproval = {
+  inputs: [{ id: "input-1", connectionId: JIRA_CONNECTION_ID, subject: "submitted-ticket" }],
+  rules: [
+    {
+      id: "rule-1",
+      name: "Approved change ticket",
+      conditions: [
+        {
+          id: "condition-1",
+          inputId: "input-1",
+          connectionId: JIRA_CONNECTION_ID,
+          subject: "submitted-ticket",
+          constraint: "status",
+          values: ["Approved"],
+          prompt: null,
+          contextConnectionIds: []
+        }
+      ]
+    }
+  ]
+};
+
+describe("secretChangePolicy auto-approval", () => {
+  test("validates the rules against what secret change policies may use and saves them in the policy's transaction", async () => {
+    const { service, deps } = buildService({ storedAutoApproval: new Map([["policy-1", storedAutoApproval]]) });
+
+    const policy = await create(service, { autoApproval: autoApprovalConfig });
+
+    expect(deps.autoApprovalService.validateConfig).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      config: autoApprovalConfig,
+      actor: ctx.actor,
+      availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+    });
+    expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
+    expect(policy.autoApproval).toEqual({ inputs: storedAutoApproval.inputs, rules: storedAutoApproval.rules });
+  });
+
+  test("creates a policy without rules when none are sent", async () => {
+    const { service, deps } = buildService();
+
+    const policy = await create(service);
+
+    expect(deps.autoApprovalService.validateConfig).not.toHaveBeenCalled();
+    expect(deps.autoApprovalService.replaceConfig).not.toHaveBeenCalled();
+    expect(policy.autoApproval).toEqual({ inputs: [], rules: [] });
+  });
+
+  test("writes nothing when the rules are refused", async () => {
+    const { service, deps } = buildService();
+    deps.autoApprovalService.validateConfig.mockRejectedValueOnce(
+      new BadRequestError({ message: "can't be used for auto-approval on this type of policy" })
+    );
+
+    await expect(create(service, { autoApproval: autoApprovalConfig })).rejects.toThrow(
+      "can't be used for auto-approval on this type of policy"
+    );
+    expect(deps.approvalPolicyDAL.transaction).not.toHaveBeenCalled();
+    expect(deps.autoApprovalService.replaceConfig).not.toHaveBeenCalled();
+  });
+
+  test("replaces the rules on update after locking the policy", async () => {
+    const { service, deps } = buildService({ permission: allowEdit });
+
+    await update(service, { autoApproval: autoApprovalConfig });
+
+    expect(deps.autoApprovalService.validateConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: PROJECT_ID, availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY })
+    );
+    expect(deps.approvalPolicyDAL.findByIdForUpdate).toHaveBeenCalledWith("policy-1", TX);
+    expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
+  });
+
+  test("keeps the stored rules when an update leaves them out", async () => {
+    const { service, deps } = buildService({
+      permission: allowEdit,
+      storedAutoApproval: new Map([["policy-1", storedAutoApproval]])
+    });
+
+    const policy = await update(service);
+
+    expect(deps.autoApprovalService.replaceConfig).not.toHaveBeenCalled();
+    expect(policy.autoApproval?.rules).toHaveLength(1);
+  });
+
+  test("clears the rules when an update sends empty lists", async () => {
+    const { service, deps } = buildService({ permission: allowEdit });
+
+    await update(service, { autoApproval: { inputs: [], rules: [] } });
+
+    expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", { inputs: [], rules: [] }, TX);
+  });
+
+  test("returns each listed policy's rules from one lookup", async () => {
+    const { service, deps } = buildService({
+      permission: allowRead,
+      rows: [buildRow({ id: "policy-1" }), buildRow({ id: "policy-2", createdAt: new Date("2026-02-01") })],
+      storedAutoApproval: new Map([["policy-2", storedAutoApproval]])
+    });
+
+    const policies = await service.getSecretApprovalPolicyByProjectId({ ...ctx, projectId: PROJECT_ID });
+
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledTimes(1);
+    expect(policies.map((policy) => policy.autoApproval?.rules.length)).toEqual([0, 1]);
+  });
+
+  test("returns the folder's policy with its rules on the board", async () => {
+    const { service } = buildService({
+      permission: allowRead,
+      storedAutoApproval: new Map([["policy-1", storedAutoApproval]])
+    });
+
+    const policy = await service.getSecretApprovalPolicyBoard({
+      ...ctx,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      secretPath: "/"
+    });
+
+    expect(policy?.autoApproval?.rules).toHaveLength(1);
+  });
+
+  test("leaves the rules off the folder lookup used on secret writes", async () => {
+    const { service, deps } = buildService({ permission: allowRead });
+
+    const policy = await service.getSecretApprovalPolicyOfFolder({
+      ...ctx,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      secretPath: "/"
+    });
+
+    expect(policy?.autoApproval).toBeUndefined();
+    expect(deps.autoApprovalService.findByPolicyIds).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
+import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";
@@ -13,6 +14,8 @@ import {
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
+  TAutoApprovalAvailability,
+  TAutoApprovalConditionConfig,
   TStoredAutoApproval
 } from "./auto-approval-types";
 
@@ -24,6 +27,19 @@ vi.mock("./auto-approval-providers", () => ({
   AUTO_APPROVAL_APPS: [],
   getAutoApprovalProvider: () => ({
     subjects: {
+      "submitted-ticket": {
+        label: "Jira ticket",
+        input: { label: "Jira ticket", placeholder: "PAY-123", parse: (value: string) => value },
+        resolve: async () => ({ status: "Approved" }),
+        constraints: {
+          status: { label: "has status", value: AutoApprovalConstraintValue.Many, test: () => ({ pass: true }) },
+          assigned: {
+            label: "is assigned to the requester",
+            value: AutoApprovalConstraintValue.None,
+            test: () => ({ pass: true })
+          }
+        }
+      },
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
         label: "Requester",
         resolve: async () => ({ status: "Approved" }),
@@ -348,5 +364,141 @@ describe("autoApprovalService requester checks", () => {
     await expect(validate([{ constraint: "on-call", values: [user(alice)] }])).rejects.toThrow(
       "which is not a check on the requester's Infisical user or groups"
     );
+  });
+});
+
+describe("autoApprovalService.validateConfig availability", () => {
+  const JIRA_CONNECTION_ID = "6f0b6f8e-1f7a-4c1e-9f55-0d4a7d9f2b11";
+  const ticketInput = { connectionId: JIRA_CONNECTION_ID, subject: "submitted-ticket" };
+  const ticketCondition = (constraint: string, values: string[] = []): TAutoApprovalConditionConfig => ({
+    connectionId: JIRA_CONNECTION_ID,
+    subject: "submitted-ticket",
+    constraint,
+    values
+  });
+  const statusOnly: TAutoApprovalAvailability = {
+    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status"] } },
+    requesterCheck: [],
+    ai: []
+  };
+
+  const setupValidate = () => {
+    const aiService = { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() };
+    const service = autoApprovalServiceFactory({
+      approvalPolicyAutoApprovalDAL: {} as never,
+      appConnectionDAL: {} as never,
+      appConnectionService: {
+        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+          id: connectionId,
+          app: AppConnection.Jira,
+          name: "Change tickets"
+        })
+      } as never,
+      aiService: aiService as never,
+      kmsDataKeyService: {} as never,
+      gatewayV2Service: {} as never,
+      gatewayPoolService: {} as never,
+      membershipDAL: {} as never,
+      userDAL: {} as never,
+      groupDAL: {} as never,
+      userGroupMembershipDAL: {} as never
+    });
+
+    const validate = (
+      conditions: TAutoApprovalConditionConfig[],
+      availability?: TAutoApprovalAvailability,
+      inputs = [ticketInput]
+    ) =>
+      service.validateConfig({
+        projectId: "project-1",
+        actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
+        config: { inputs, rules: [{ name: "Approved change ticket", conditions }] },
+        availability
+      });
+
+    return { aiService, validate };
+  };
+
+  test("saves checks the availability lists", async () => {
+    const { validate } = setupValidate();
+
+    const config = await validate([ticketCondition("status", ["Approved"])], statusOnly);
+
+    expect(config.rules[0].conditions).toMatchObject([{ constraint: "status", values: ["Approved"] }]);
+  });
+
+  test("refuses a request form field from a service or subject the availability leaves out", async () => {
+    const { validate } = setupValidate();
+
+    await expect(
+      validate([], {
+        providers: { [AppConnection.IncidentIo]: { requester: ["on-call"] } },
+        requesterCheck: [],
+        ai: []
+      })
+    ).rejects.toThrow(
+      "The Jira ticket field from Jira connection 'Change tickets' can't be used for auto-approval on this type of policy"
+    );
+    await expect(validate([], { providers: { [AppConnection.Jira]: {} }, requesterCheck: [], ai: [] })).rejects.toThrow(
+      "can't be used for auto-approval on this type of policy"
+    );
+  });
+
+  test("refuses a check the availability leaves out and names the ones it allows", async () => {
+    const { validate } = setupValidate();
+
+    await expect(validate([ticketCondition("assigned")], statusOnly)).rejects.toThrow(
+      "Rule 'Approved change ticket': 'Jira ticket is assigned to the requester' from Jira can't be used for auto-approval on this type of policy. Use one of: has status"
+    );
+  });
+
+  test("refuses a check on the requester's Infisical user or groups the availability leaves out", async () => {
+    const { validate } = setupValidate();
+
+    await expect(
+      validate(
+        [
+          {
+            subject: AUTO_APPROVAL_REQUESTER_SUBJECT,
+            constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT,
+            values: ["user:0b7d3f6e-1c2a-4e5b-8d9f-1a2b3c4d5e01"]
+          }
+        ],
+        statusOnly,
+        []
+      )
+    ).rejects.toThrow(
+      "Rule 'Approved change ticket': 'Requester is' can't be used for auto-approval on this type of policy"
+    );
+  });
+
+  test("refuses an AI check the availability leaves out without reading the organization's AI settings", async () => {
+    const { aiService, validate } = setupValidate();
+
+    await expect(
+      validate(
+        [
+          {
+            subject: AUTO_APPROVAL_AI_SUBJECT,
+            constraint: AUTO_APPROVAL_AI_CONSTRAINT,
+            values: [],
+            prompt: "Approve it"
+          }
+        ],
+        statusOnly,
+        []
+      )
+    ).rejects.toThrow(
+      "Rule 'Approved change ticket' has an AI check, which can't be used for auto-approval on this type of policy"
+    );
+    expect(aiService.getOrgAiModel).not.toHaveBeenCalled();
+  });
+
+  test("allows every registered check when no availability is given", async () => {
+    const { validate } = setupValidate();
+
+    await expect(validate([ticketCondition("assigned")])).resolves.toMatchObject({
+      rules: [{ conditions: [{ constraint: "assigned" }] }]
+    });
   });
 });

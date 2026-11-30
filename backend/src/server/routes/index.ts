@@ -1335,23 +1335,6 @@ export const registerRoutes = async (
     auditLogService
   });
 
-  const secretChangePolicyService = secretChangePolicyServiceFactory({
-    secretsPermissionService,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalPolicyBypassersDAL,
-    approvalPolicySecretEnvironmentDAL,
-    approvalRequestDAL,
-    secretChangePolicyDAL,
-    projectEnvDAL,
-    projectDAL,
-    userDAL,
-    secretImportDAL,
-    folderDAL,
-    licenseService
-  });
-
   // samlService is created after loginService (below) due to dependency on processProviderCallback
   const groupService = groupServiceFactory({
     orgPermissionService,
@@ -2351,6 +2334,75 @@ export const registerRoutes = async (
     pkiDiscoveryConfigDAL,
     appConnectionDAL,
     dynamicSecretDAL
+  });
+
+  const appConnectionCredentialRotationService = appConnectionCredentialRotationServiceFactory({
+    appConnectionCredentialRotationDAL,
+    appConnectionDAL,
+    keyStore,
+    kmsDataKeyService,
+    queueService,
+    gatewayV2Service,
+    gatewayPoolService
+  });
+
+  const appConnectionService = appConnectionServiceFactory({
+    orgPermissionService,
+    projectPermissionService,
+    instanceConfigService,
+    orgDAL,
+    appConnectionDAL,
+    kmsDataKeyService,
+    licenseService,
+    gatewayV2Service,
+    gatewayPoolService,
+    gatewayV2DAL,
+    projectDAL,
+    appConnectionCredentialRotationService,
+    identityUaDAL,
+    gitHubAppDAL,
+    keyStore,
+    oidcIssuerService
+  });
+
+  const aiService = aiServiceFactory({
+    orgPermissionService,
+    orgDAL,
+    appConnectionDAL,
+    appConnectionService,
+    kmsDataKeyService
+  });
+
+  const autoApprovalService = autoApprovalServiceFactory({
+    approvalPolicyAutoApprovalDAL,
+    appConnectionDAL,
+    appConnectionService,
+    aiService,
+    kmsDataKeyService,
+    gatewayV2Service,
+    gatewayPoolService,
+    membershipDAL,
+    userDAL,
+    groupDAL,
+    userGroupMembershipDAL
+  });
+
+  const secretChangePolicyService = secretChangePolicyServiceFactory({
+    secretsPermissionService,
+    approvalPolicyDAL,
+    approvalPolicyStepsDAL,
+    approvalPolicyStepApproversDAL,
+    approvalPolicyBypassersDAL,
+    approvalPolicySecretEnvironmentDAL,
+    approvalRequestDAL,
+    secretChangePolicyDAL,
+    projectEnvDAL,
+    projectDAL,
+    userDAL,
+    secretImportDAL,
+    folderDAL,
+    licenseService,
+    autoApprovalService
   });
 
   gatewayProxyRegistry.register(async ({ gatewayV2Id, gatewayPoolId, targetHost, targetPort }) => {
@@ -3423,35 +3475,6 @@ export const registerRoutes = async (
     roleDAL
   });
 
-  const appConnectionCredentialRotationService = appConnectionCredentialRotationServiceFactory({
-    appConnectionCredentialRotationDAL,
-    appConnectionDAL,
-    keyStore,
-    kmsDataKeyService,
-    queueService,
-    gatewayV2Service,
-    gatewayPoolService
-  });
-
-  const appConnectionService = appConnectionServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    instanceConfigService,
-    orgDAL,
-    appConnectionDAL,
-    kmsDataKeyService,
-    licenseService,
-    gatewayV2Service,
-    gatewayPoolService,
-    gatewayV2DAL,
-    projectDAL,
-    appConnectionCredentialRotationService,
-    identityUaDAL,
-    gitHubAppDAL,
-    keyStore,
-    oidcIssuerService
-  });
-
   const delegatedApprovalCallbackService = delegatedApprovalCallbackServiceFactory({
     delegatedApprovalRequestDAL,
     approvalRequestDAL,
@@ -4178,28 +4201,6 @@ export const registerRoutes = async (
       approvalRequestGrantsDAL
     }) as TApprovalResourceRegistry[ApprovalPolicyType]
   };
-
-  const aiService = aiServiceFactory({
-    orgPermissionService,
-    orgDAL,
-    appConnectionDAL,
-    appConnectionService,
-    kmsDataKeyService
-  });
-
-  const autoApprovalService = autoApprovalServiceFactory({
-    approvalPolicyAutoApprovalDAL,
-    appConnectionDAL,
-    appConnectionService,
-    aiService,
-    kmsDataKeyService,
-    gatewayV2Service,
-    gatewayPoolService,
-    membershipDAL,
-    userDAL,
-    groupDAL,
-    userGroupMembershipDAL
-  });
 
   const approvalPolicyService = approvalPolicyServiceFactory({
     orgPermissionService,

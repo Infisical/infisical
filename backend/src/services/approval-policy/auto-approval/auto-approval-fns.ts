@@ -8,6 +8,7 @@ import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
+  TAutoApprovalAvailability,
   TAutoApprovalContext,
   TAutoApprovalEvidence,
   TAutoApprovalOutcome,
@@ -19,6 +20,17 @@ export const getAutoApprovalSubjectKey = (condition: { inputId: string | null; c
   condition.inputId ?? `${AUTO_APPROVAL_REQUESTER_SUBJECT}:${condition.connectionId}`;
 
 export const isAiCondition = (condition: { subject: string }) => condition.subject === AUTO_APPROVAL_AI_SUBJECT;
+
+export const getAvailableAutoApprovalConstraints = (
+  availability: TAutoApprovalAvailability,
+  app: string,
+  subject: string
+): string[] | undefined => {
+  const subjects = Object.hasOwn(availability.providers, app)
+    ? availability.providers[app as keyof TAutoApprovalAvailability["providers"]]
+    : undefined;
+  return subjects && Object.hasOwn(subjects, subject) ? subjects[subject] : undefined;
+};
 
 export type TAiConditionResult = { passed: boolean; reason: string | null; ai: TAiJudgeResult | null };
 

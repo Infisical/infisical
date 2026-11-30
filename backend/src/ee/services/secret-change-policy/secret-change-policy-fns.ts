@@ -14,6 +14,8 @@ import {
   TApprovalPolicyStepApproversDALFactory,
   TApprovalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import { TAutoApprovalConfig } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -39,6 +41,7 @@ type TSecretChangePolicyFnsFactoryDep = {
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
+  autoApprovalService: Pick<TAutoApprovalServiceFactory, "replaceConfig">;
 };
 
 type TUpdatePolicyInput = Pick<
@@ -58,6 +61,8 @@ type TUpdatePolicyInput = Pick<
   groupApprovers: string[];
   bypasserUserIds: string[];
   groupBypassers: string[];
+  // Left out keeps the stored rules
+  autoApproval?: TAutoApprovalConfig;
 };
 
 type TSecretChangePolicyConstraints = { allowedSelfApprovals?: boolean; enforceOnSecretImports?: boolean };
@@ -193,7 +198,8 @@ export const secretChangePolicyFnsFactory = ({
   approvalPolicySecretEnvironmentDAL,
   secretChangePolicyDAL,
   projectDAL,
-  userDAL
+  userDAL,
+  autoApprovalService
 }: TSecretChangePolicyFnsFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
 
@@ -379,7 +385,8 @@ export const secretChangePolicyFnsFactory = ({
     userApproverIds,
     groupApprovers,
     bypasserUserIds,
-    groupBypassers
+    groupBypassers,
+    autoApproval
   }: TUpdatePolicyInput) =>
     approvalPolicyDAL.transaction(async (tx) => {
       // Lock the policy row so concurrent updates serialize; the collision check and the
@@ -445,6 +452,10 @@ export const secretChangePolicyFnsFactory = ({
         ],
         tx
       );
+
+      if (autoApproval) {
+        await autoApprovalService.replaceConfig(policy.id, autoApproval, tx);
+      }
 
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: policy.id }, tx);
       return toSecretChangePolicy(row);

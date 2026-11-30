@@ -31,6 +31,7 @@ import { TApprovalPolicyAutoApprovalDALFactory } from "./auto-approval-dal";
 import {
   evaluateAutoApprovalRules,
   getAutoApprovalSubjectKey,
+  getAvailableAutoApprovalConstraints,
   isAiCondition,
   TAiConditionResult,
   TResolvedAutoApprovalSubject
@@ -55,6 +56,7 @@ import {
   AUTO_APPROVAL_UNUSED_CONSTRAINT,
   AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
   AutoApprovalConstraintValue,
+  TAutoApprovalAvailability,
   TAutoApprovalConfig,
   TAutoApprovalConstraint,
   TAutoApprovalContext,
@@ -234,11 +236,14 @@ export const autoApprovalServiceFactory = ({
   const validateConfig = async ({
     projectId,
     config,
-    actor
+    actor,
+    availability
   }: {
     projectId: string;
     config: TAutoApprovalConfig;
     actor: TActorContext;
+    // Leaving it out allows every provider and condition in the registry
+    availability?: TAutoApprovalAvailability;
   }): Promise<TAutoApprovalConfig> => {
     const connectionIds = [
       ...new Set([
@@ -259,6 +264,19 @@ export const autoApprovalServiceFactory = ({
         )
       )
     ];
+
+    if (availability) {
+      config.rules.forEach((rule) => {
+        const aiCondition = rule.conditions.find(
+          (condition) => isAiCondition(condition) && !availability.ai.includes(condition.constraint)
+        );
+        if (aiCondition) {
+          throw new BadRequestError({
+            message: `Rule '${rule.name.trim()}' has an AI check, which can't be used for auto-approval on this type of policy. Remove the AI check.`
+          });
+        }
+      });
+    }
 
     if (
       config.rules.some((rule) => rule.conditions.some(isAiCondition)) &&
@@ -298,6 +316,11 @@ export const autoApprovalServiceFactory = ({
       if (!subject?.input) {
         throw new BadRequestError({
           message: `${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' has no '${input.subject}' to ask requesters for`
+        });
+      }
+      if (availability && !getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", input.subject)) {
+        throw new BadRequestError({
+          message: `The ${subject.input.label} field from ${getAppName(connection?.app ?? "")} connection '${connection?.name ?? input.connectionId}' can't be used for auto-approval on this type of policy`
         });
       }
       if (inputKeys.has(key)) {
@@ -374,6 +397,11 @@ export const autoApprovalServiceFactory = ({
 
           const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
           const check = `${REQUESTER_CHECKS.label} ${constraint.label}`;
+          if (availability && !availability.requesterCheck.includes(condition.constraint)) {
+            throw new BadRequestError({
+              message: `Rule '${name}': '${check}' can't be used for auto-approval on this type of policy`
+            });
+          }
           if (!values.length) {
             throw new BadRequestError({ message: `Rule '${name}': '${check}' needs at least one value` });
           }
@@ -432,6 +460,21 @@ export const autoApprovalServiceFactory = ({
 
         const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
         const check = `${subject.label} ${constraint.label}`;
+
+        if (availability) {
+          const available =
+            getAvailableAutoApprovalConstraints(availability, connection?.app ?? "", condition.subject) ?? [];
+          if (!available.includes(condition.constraint)) {
+            const appName = getAppName(connection?.app ?? "");
+            throw new BadRequestError({
+              message: available.length
+                ? `Rule '${name}': '${check}' from ${appName} can't be used for auto-approval on this type of policy. Use one of: ${available
+                    .map((constraintId) => getConstraintDefinition(subject, constraintId)?.label ?? constraintId)
+                    .join(", ")}`
+                : `Rule '${name}' checks the ${subject.label} from ${appName}, which can't be used for auto-approval on this type of policy`
+            });
+          }
+        }
 
         if (constraint.value === AutoApprovalConstraintValue.None && values.length) {
           throw new BadRequestError({ message: `Rule '${name}': '${check}' takes no values` });

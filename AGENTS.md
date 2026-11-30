@@ -184,7 +184,9 @@ Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and ar
 provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
 a provider or condition, decide whether secrets management policies may use it and list it in
 `SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
-nothing new reaches secrets management by default. A
+nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
+update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
+it doesn't list; secret change requests don't evaluate the rules yet. A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved

@@ -6,6 +6,10 @@ import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/pla
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
+  TAutoApprovalConfig
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { assertPolicyTypeSupportsDelegatedApproval } from "@app/services/delegated-approval/delegated-approval-fns";
 
 import { RequestState } from "../secret-change-request/secret-change-request-types";
@@ -16,6 +20,7 @@ import {
   toSecretChangePolicy
 } from "./secret-change-policy-fns";
 import {
+  TCreateSapDTO,
   TSecretChangePolicy,
   TSecretChangePolicyEnvironment,
   TSecretChangePolicyImport,
@@ -39,7 +44,8 @@ export const secretChangePolicyServiceFactory = ({
   secretImportDAL,
   folderDAL,
   secretsPermissionService,
-  licenseService
+  licenseService,
+  autoApprovalService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -58,7 +64,8 @@ export const secretChangePolicyServiceFactory = ({
     approvalPolicySecretEnvironmentDAL,
     secretChangePolicyDAL,
     projectDAL,
-    userDAL
+    userDAL,
+    autoApprovalService
   });
 
   // Scoped to the actor's org so an id from another tenant reads as not found rather than forbidden.
@@ -72,6 +79,25 @@ export const secretChangePolicyServiceFactory = ({
     }
     return toSecretChangePolicy(row);
   };
+
+  const $withAutoApproval = async (policies: TSecretChangePolicy[]): Promise<TSecretChangePolicy[]> => {
+    if (!policies.length) return policies;
+    const stored = await autoApprovalService.findByPolicyIds(policies.map((policy) => policy.id));
+    return policies.map((policy) => ({
+      ...policy,
+      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+    }));
+  };
+
+  const $validateAutoApproval = (projectId: string, actor: TCreateSapDTO["actor"], config?: TAutoApprovalConfig) =>
+    config
+      ? autoApprovalService.validateConfig({
+          projectId,
+          config,
+          actor,
+          availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+        })
+      : undefined;
 
   const createSecretApprovalPolicy: TSecretChangePolicyMethods["createSecretApprovalPolicy"] = async ({
     name,
@@ -87,7 +113,8 @@ export const secretChangePolicyServiceFactory = ({
     allowedSelfApprovals,
     enforceOnSecretImports,
     bypassForMachineIdentities,
-    delegatedApproval
+    delegatedApproval,
+    autoApproval
   }) => {
     if (delegatedApproval) assertPolicyTypeSupportsDelegatedApproval(ApprovalPolicyType.SecretChange);
 
@@ -142,7 +169,9 @@ export const secretChangePolicyServiceFactory = ({
       projectId
     });
 
-    return approvalPolicyDAL.transaction(async (tx) => {
+    const autoApprovalConfig = await $validateAutoApproval(projectId, actor, autoApproval);
+
+    const policy = await approvalPolicyDAL.transaction(async (tx) => {
       const doc = await approvalPolicyDAL.create(
         {
           projectId,
@@ -189,9 +218,16 @@ export const secretChangePolicyServiceFactory = ({
         tx
       );
 
+      if (autoApprovalConfig) {
+        await autoApprovalService.replaceConfig(doc.id, autoApprovalConfig, tx);
+      }
+
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: doc.id }, tx);
       return toSecretChangePolicy(row);
     });
+
+    const [withAutoApproval] = await $withAutoApproval([policy]);
+    return withAutoApproval;
   };
 
   const updateSecretApprovalPolicy: TSecretChangePolicyMethods["updateSecretApprovalPolicy"] = async ({
@@ -207,7 +243,8 @@ export const secretChangePolicyServiceFactory = ({
     allowedSelfApprovals,
     enforceOnSecretImports,
     bypassForMachineIdentities,
-    delegatedApproval
+    delegatedApproval,
+    autoApproval
   }) => {
     if (delegatedApproval) assertPolicyTypeSupportsDelegatedApproval(ApprovalPolicyType.SecretChange);
 
@@ -252,7 +289,9 @@ export const secretChangePolicyServiceFactory = ({
       projectId: policy.projectId
     });
 
-    return updatePolicy({
+    const autoApprovalConfig = await $validateAutoApproval(policy.projectId, actor, autoApproval);
+
+    const updated = await updatePolicy({
       policy,
       name,
       approvals,
@@ -266,8 +305,12 @@ export const secretChangePolicyServiceFactory = ({
       userApproverIds,
       groupApprovers,
       bypasserUserIds,
-      groupBypassers
+      groupBypassers,
+      autoApproval: autoApprovalConfig
     });
+
+    const [withAutoApproval] = await $withAutoApproval([updated]);
+    return withAutoApproval;
   };
 
   const deleteSecretApprovalPolicy: TSecretChangePolicyMethods["deleteSecretApprovalPolicy"] = async ({
@@ -304,7 +347,8 @@ export const secretChangePolicyServiceFactory = ({
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
     permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
-    return policy;
+    const [withAutoApproval] = await $withAutoApproval([policy]);
+    return withAutoApproval;
   };
 
   const getSecretApprovalPolicyByProjectId: TSecretChangePolicyMethods["getSecretApprovalPolicyByProjectId"] = async ({
@@ -315,7 +359,7 @@ export const secretChangePolicyServiceFactory = ({
     permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
     const policies = await findSecretChangePoliciesByProjectId(projectId);
-    return policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return $withAutoApproval(policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
   };
 
   const $findEnvPolicies = async (projectId: string, environment: string, tx?: Knex) => {
@@ -365,6 +409,13 @@ export const secretChangePolicyServiceFactory = ({
     await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     return getSecretApprovalPolicy(projectId, environment, secretPath);
+  };
+
+  const getSecretApprovalPolicyBoard: TSecretChangePolicyMethods["getSecretApprovalPolicyBoard"] = async (dto) => {
+    const policy = await getSecretApprovalPolicyOfFolder(dto);
+    if (!policy) return undefined;
+    const [withAutoApproval] = await $withAutoApproval([policy]);
+    return withAutoApproval;
   };
 
   // Imports from the same project in the folders this policy governs. A folder governed by a more specific
@@ -434,6 +485,7 @@ export const secretChangePolicyServiceFactory = ({
     getSecretApprovalPolicyByPaths,
     getSecretApprovalPolicyByProjectId,
     getSecretApprovalPolicyOfFolder,
+    getSecretApprovalPolicyBoard,
     getSecretApprovalPolicyById
   };
 };
