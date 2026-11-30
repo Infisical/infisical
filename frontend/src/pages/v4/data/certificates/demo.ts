@@ -223,6 +223,7 @@ const certificate = (
     hasPrivateKey: true,
     source: CertSource.Issued,
     orderId: demoOrderIds[id] ?? id,
+    applicationId: demoApplications.get().find((entry) => entry.name === extra.applicationName)?.id,
     ...extra
   };
 };
