@@ -73,7 +73,7 @@ To try a failed renewal again, fix the problem, then request the renewal again:
 
 If the notification says the CA issued the certificate but Infisical couldn't link it to the request, find that certificate in the certificate inventory before anyone renews the original certificate again, because another renewal issues another certificate.
 
-If the certificate's profile has the **Issuer Type** `Certificate Authority` and nobody approves a renewal before the certificate expires, Infisical can't renew the certificate. With the **Issuer Type** `Self-Signed`, approving the renewal after the certificate expires still renews it. To give approvers time, set automatic renewal to start well before the certificate expires.
+If the certificate's profile has the **Issuer Type** `Certificate Authority` and nobody approves a renewal requested in Infisical, through the API, or by automatic renewal before the certificate expires, Infisical can't renew the certificate. With the **Issuer Type** `Self-Signed`, approving the renewal after the certificate expires still renews it. For an EST, SCEP, or Microsoft Autoenrollment renewal, the certificate's expiry doesn't stop a later approval from issuing the new certificate. To give approvers time, set automatic renewal to start well before the certificate expires.
 
 ### Revocation
 
