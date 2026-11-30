@@ -32,6 +32,7 @@ import { ProjectRolesTab } from "../../access/project/roles";
 import { ORG_SCOPED_ACCESS_PRODUCTS, useProjectScope } from "../../access/project/scope";
 import { ServiceTokensTab } from "../../access/project/service-tokens";
 import { AccessRestricted } from "../../access/ui";
+import { useV4Adapter } from "../../data/adapters";
 import { productOf } from "../../shell/navigation";
 import { PageLoader } from "../../shell/project-gate";
 
@@ -110,6 +111,44 @@ const productTabs = (projectType: ProjectType): (AccessTab & { urlOnly?: boolean
   }
 };
 
+type SectionTabsProps = {
+  tabs: AccessTab[];
+  value: ProjectAccessControlTabs;
+  onChange: (value: ProjectAccessControlTabs) => void;
+  counts?: Partial<Record<ProjectAccessControlTabs, number>>;
+};
+
+const SectionTabs = ({ tabs: sections, value, onChange, counts }: SectionTabsProps) => (
+  <Tabs
+    label="Project access control sections"
+    value={value}
+    onChange={(next) => onChange(next as ProjectAccessControlTabs)}
+    tabs={sections.map((tab) => ({
+      value: tab.value,
+      label: tab.label,
+      count: counts?.[tab.value]
+    }))}
+  />
+);
+
+const PamSectionTabs = (props: Omit<SectionTabsProps, "counts">) => {
+  const { projectId, projectType } = useProjectScope();
+  const access = useV4Adapter("access");
+  const { data: users } = access.useProjectUsers(projectId);
+  const { data: groups } = access.useProjectGroups(projectId, projectType);
+  const { data: identities } = useV4Adapter("pam").useProductIdentities();
+  return (
+    <SectionTabs
+      {...props}
+      counts={{
+        [ProjectAccessControlTabs.Member]: users?.length,
+        [ProjectAccessControlTabs.Groups]: groups?.length,
+        [ProjectAccessControlTabs.Identities]: identities?.length
+      }}
+    />
+  );
+};
+
 export const AccessControlPage = () => {
   const go = useGo();
   const scope = useProjectScope();
@@ -148,6 +187,7 @@ export const AccessControlPage = () => {
       : !readable[active.value];
   const productLabel = productOf(projectType).label;
   const orgScoped = ORG_SCOPED_ACCESS_PRODUCTS.has(projectType);
+  const SectionTabsFor = projectType === ProjectType.PAM ? PamSectionTabs : SectionTabs;
   return (
     <AccessFrame>
       <Stack gap={24}>
@@ -164,13 +204,10 @@ export const AccessControlPage = () => {
             )
           }
           tabs={
-            <Tabs
-              label="Project access control sections"
+            <SectionTabsFor
+              tabs={visible}
               value={active.value}
-              onChange={(value) =>
-                go(accessLinks.project(scope, value as ProjectAccessControlTabs))
-              }
-              tabs={visible.map((tab) => ({ value: tab.value, label: tab.label }))}
+              onChange={(value) => go(accessLinks.project(scope, value))}
             />
           }
         />
