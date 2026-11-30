@@ -143,9 +143,10 @@ export const DeviceVerification = ({
         stopPolling();
         setResult(verification);
         if (verification.status === PamDeviceVerificationStatus.Passed) {
-          const validForMs = verification.validUntil
-            ? new Date(verification.validUntil).getTime() - Date.now()
-            : CHECK_VALIDITY_MS;
+          const validForMs =
+            verification.validForSeconds !== undefined
+              ? verification.validForSeconds * 1000
+              : CHECK_VALIDITY_MS;
           if (validForMs <= 0) {
             setIsStale(true);
             return;

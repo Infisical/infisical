@@ -95,7 +95,7 @@ export const PamDeviceVerificationResponseSchema = z.object({
     .nullable()
     .optional(),
   checks: z.array(PamDevicePostureCheckResultSchema).optional(),
-  validUntil: z.string().optional()
+  validForSeconds: z.number().int().optional()
 });
 
 export type TPamDeviceVerificationResponse = z.infer<typeof PamDeviceVerificationResponseSchema>;

@@ -874,5 +874,5 @@ export type TPamDeviceVerification = {
   message?: string;
   device?: { serial: string; model?: string; os?: string };
   checks?: TPamDevicePostureCheckResult[];
-  validUntil?: string;
+  validForSeconds?: number;
 };
