@@ -73,7 +73,7 @@ func TestNutanixPrismCentralPkiSync_Sync(t *testing.T) {
 		s := newNutanixSync(t, tn, g, cert, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetNutanixPrismCentralPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNutanixPrismCentralPkiSyncWithResponse), s.id, nil)
 		cluster := s.pc.State(t).Clusters["cluster-1"]
 		require.Equal(t, strings.TrimSpace(cert.Certificate), strings.TrimSpace(cluster.PublicCertificate))
 		require.Equal(t, strings.TrimSpace(cert.Chain), strings.TrimSpace(cluster.CaChain))
@@ -89,7 +89,7 @@ func TestNutanixPrismCentralPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newNutanixSync(t, tn, g, cert, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetNutanixPrismCentralPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNutanixPrismCentralPkiSyncWithResponse), s.id, nil)
 		mark := s.pc.Mark(t)
 
 		// Action
@@ -98,7 +98,7 @@ func TestNutanixPrismCentralPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetNutanixPrismCentralPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNutanixPrismCentralPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.pc.ExpectEvent[nutanix.CertificateReplaced](t, func(e nutanix.CertificateReplaced) bool { return e.ClusterID == "cluster-1" }, fakenet.Since(mark))
 		cluster := s.pc.State(t).Clusters["cluster-1"]
 		require.Equal(t, pki.ParseLeaf(t, renewed.JSON200.Certificate).Raw, pki.ParseLeaf(t, cluster.PublicCertificate).Raw)
