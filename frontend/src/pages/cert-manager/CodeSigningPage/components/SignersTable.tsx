@@ -165,7 +165,7 @@ export const SignersTable = ({ projectId, onCreateSigner }: Props) => {
           </InputGroup>
         </div>
         {isLoading || signers.length > 0 ? (
-          <Table className="w-full table-fixed">
+          <Table className="w-full min-w-[60rem] table-fixed">
             <TableHeader>
               <TableRow>
                 {renderSortableHead(SignerOrderBy.Name, "Name", "w-1/4")}
