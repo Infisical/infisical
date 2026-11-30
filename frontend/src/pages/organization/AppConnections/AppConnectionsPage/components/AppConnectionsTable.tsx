@@ -197,7 +197,10 @@ export const AppConnectionsTable = ({ projectId, projectType }: Props) => {
               return getAppConnectionMethodDetails(connectionOne.method, connectionOne.app)
                 .name.toLowerCase()
                 .localeCompare(
-                  getAppConnectionMethodDetails(connectionTwo.method, connectionTwo.app).name.toLowerCase()
+                  getAppConnectionMethodDetails(
+                    connectionTwo.method,
+                    connectionTwo.app
+                  ).name.toLowerCase()
                 );
             case AppConnectionsOrderBy.ManagedBy:
               if (!connectionOne.project) return 1;

@@ -61,7 +61,14 @@ const formSchema = z
       method: z.literal(AdcsConnectionMethod.Kerberos),
       credentials: z.object({
         host: z.string().trim().min(1, "CA Host required"),
-        username: z.string().trim().min(1, "Username required"),
+        username: z
+          .string()
+          .trim()
+          .min(1, "Username required")
+          .refine(
+            (v) => !v.includes("\\"),
+            "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki."
+          ),
         password: z.string().trim().min(1, "Password required"),
         realm: z.string().trim().min(1, "Realm required"),
         kdcAddress: z.string().trim().optional(),
@@ -360,7 +367,9 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
               control={control}
               render={({ field, fieldState: { error } }) => (
                 <Field className="mb-4">
-                  <FieldLabel htmlFor="kdc-address">KDC Address</FieldLabel>
+                  <FieldLabel htmlFor="kdc-address">
+                    KDC Address <span className="text-muted">(optional)</span>
+                  </FieldLabel>
                   <Input
                     id="kdc-address"
                     {...field}
@@ -380,7 +389,9 @@ export const AdcsConnectionForm = ({ appConnection, onSubmit }: Props) => {
               control={control}
               render={({ field, fieldState: { error } }) => (
                 <Field className="mb-4">
-                  <FieldLabel htmlFor="spn">SPN</FieldLabel>
+                  <FieldLabel htmlFor="spn">
+                    SPN <span className="text-muted">(optional)</span>
+                  </FieldLabel>
                   <Input
                     id="spn"
                     {...field}

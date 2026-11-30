@@ -133,7 +133,9 @@ export const AppConnectionsTab = () => {
             case AppConnectionsOrderBy.Method:
               return getAppConnectionMethodDetails(one.method, one.app)
                 .name.toLowerCase()
-                .localeCompare(getAppConnectionMethodDetails(two.method, two.app).name.toLowerCase());
+                .localeCompare(
+                  getAppConnectionMethodDetails(two.method, two.app).name.toLowerCase()
+                );
             case AppConnectionsOrderBy.App:
             default:
               return APP_CONNECTION_MAP[one.app].name

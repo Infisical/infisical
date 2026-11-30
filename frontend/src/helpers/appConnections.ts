@@ -876,10 +876,10 @@ export const getAppConnectionMethodDetails = (
     case MySqlConnectionMethod.UsernameAndPassword:
     case OracleDBConnectionMethod.UsernameAndPassword:
     case AzureADCSConnectionMethod.UsernamePassword:
+    case AdcsConnectionMethod.UsernamePassword:
     case RedisConnectionMethod.UsernameAndPassword:
     case MongoDBConnectionMethod.UsernameAndPassword:
     case ClickHouseConnectionMethod.UsernameAndPassword:
-    case AdcsConnectionMethod.UsernamePassword:
     case UltraDNSConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
     case AdcsConnectionMethod.Kerberos:

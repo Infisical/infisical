@@ -27,6 +27,22 @@ export const ADCSUsernamePasswordCredentialsSchema = z.object({
   password: z.string().trim().min(1, "Password required").max(255).describe("The account password.")
 });
 
+const KDC_ADDRESS_FORMAT_MESSAGE =
+  "KDC Address must be a host name or IP address, optionally followed by a port from 1 to 65535";
+
+// A bare IPv6 address has several colons and no port; anything else ending in ":<n>" is host:port.
+const hasValidKdcPort = (value: string) => {
+  const bracketed = value.match(/^\[[^\]]+\](?::(.*))?$/);
+  let port: string | undefined;
+  if (bracketed) {
+    [, port] = bracketed;
+  } else if ((value.match(/:/g) ?? []).length === 1) {
+    port = value.slice(value.indexOf(":") + 1);
+  }
+  if (port === undefined) return true;
+  return /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+};
+
 export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSchema.extend({
   host: z
     .string()
@@ -54,10 +70,8 @@ export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSche
     .string()
     .trim()
     .max(255)
-    .regex(
-      new RE2(/^[A-Za-z0-9._:[\]-]*$/),
-      "KDC Address must be a host name or IP address, optionally followed by a port"
-    )
+    .regex(new RE2(/^[A-Za-z0-9._:[\]-]*$/), KDC_ADDRESS_FORMAT_MESSAGE)
+    .refine(hasValidKdcPort, KDC_ADDRESS_FORMAT_MESSAGE)
     .transform((v) => v || undefined)
     .optional()
     .describe(
@@ -67,7 +81,10 @@ export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSche
     .string()
     .trim()
     .max(500)
-    .regex(new RE2(/^[A-Za-z0-9._:/-]*$/), "SPN must look like host/ca01.corp.example.com, without a realm")
+    .regex(
+      new RE2(/^([A-Za-z0-9-]+\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$/),
+      "SPN must look like host/ca01.corp.example.com, without a realm"
+    )
     .transform((v) => v || undefined)
     .optional()
     .describe(
@@ -126,8 +143,9 @@ export const CreateADCSConnectionSchema = ValidateADCSConnectionCredentialsSchem
 
 export const UpdateADCSConnectionSchema = z
   .object({
-    // Kerberos first: a Kerberos body also satisfies the NTLM schema, which would strip its realm, KDC and SPN.
-    credentials: z.union([ADCSKerberosCredentialsSchema, ADCSUsernamePasswordCredentialsSchema]).optional()
+    // One schema for both methods: a union falls back to NTLM when a Kerberos field is invalid, which strips realm,
+    // KDC and SPN and hides that field's message. The stored method's schema trims an NTLM body afterwards.
+    credentials: ADCSKerberosCredentialsSchema.partial({ realm: true }).optional()
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnection.ADCS, { supportsGateways: true }));
 

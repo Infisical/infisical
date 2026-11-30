@@ -12,7 +12,11 @@ import {
   TADCSGatewayDeps,
   validateADCSConnectionCredentials
 } from "./adcs-connection-fns";
-import { ADCSKerberosCredentialsSchema } from "./adcs-connection-schemas";
+import {
+  ADCSKerberosCredentialsSchema,
+  SanitizedADCSConnectionSchema,
+  UpdateADCSConnectionSchema
+} from "./adcs-connection-schemas";
 import { adcsConnectionService } from "./adcs-connection-service";
 import { TADCSConnection, TADCSConnectionConfig, TADCSKerberosCredentials } from "./adcs-connection-types";
 
@@ -139,7 +143,7 @@ describe("Kerberos gateway capability gate", () => {
         gatewayPoolId: GATEWAY_POOL_ID,
         filter: ADCS_KERBEROS_GATEWAY_POOL_FILTER.filter,
         unavailableMessage:
-          "No healthy gateway in the connection's pool supports Kerberos for ADCS. Update the pool's gateways to the latest version."
+          "No online gateway in the connection's pool supports Kerberos for ADCS. Check that the pool's gateways are online and on the latest version."
       })
     );
     expect(getGatewayById).not.toHaveBeenCalled();
@@ -294,6 +298,11 @@ describe("gateway Kerberos error codes", () => {
       undefined,
       "Account 'svc-pki' has no AES Kerberos keys. Change its password in Active Directory to create them."
     ],
+    [
+      "kerberos_spn_no_aes",
+      { spn: "host/ca01.corp.example.com" },
+      "The CA server's account for SPN 'host/ca01.corp.example.com' doesn't allow AES. Enable AES for that account in Active Directory."
+    ],
     ["kerberos_clock_skew", undefined, "The Gateway's clock is more than 5 minutes off the domain controller's."],
     [
       "kerberos_wrong_realm",
@@ -410,19 +419,29 @@ describe("validateADCSConnectionCredentials", () => {
       credentials: { ...KERBEROS_CREDENTIALS, ...credentials }
     }) as TADCSConnectionConfig;
 
-  test.each([
-    "svc-pki",
-    "CORP\\svc-pki",
-    "svc-pki@CORP.EXAMPLE.COM",
-    "svc-pki@corp.example.com",
-    "CORP\\svc-pki@corp.example.com"
-  ])("accepts username %s", async (username) => {
-    const { deps } = buildDeps({ adcsKerberos: true });
+  test.each(["svc-pki", "svc-pki@CORP.EXAMPLE.COM", "svc-pki@corp.example.com"])(
+    "accepts username %s",
+    async (username) => {
+      const { deps } = buildDeps({ adcsKerberos: true });
 
-    await expect(
-      validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
-    ).resolves.toMatchObject({ username });
-  });
+      await expect(
+        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+      ).resolves.toMatchObject({ username });
+    }
+  );
+
+  // The gateway drops a domain prefix, so OTHER\\svc-pki would sign in as svc-pki in the connection's realm.
+  test.each(["CORP\\svc-pki", "OTHER\\svc-pki", "CORP\\svc-pki@corp.example.com"])(
+    "refuses a domain prefix in %s before calling the gateway",
+    async (username) => {
+      const { deps } = buildDeps({ adcsKerberos: true });
+
+      await expect(
+        validateADCSConnectionCredentials(kerberosConfig({ username }), deps.gatewayV2Service)
+      ).rejects.toThrow("Enter the pre-Windows 2000 logon name without a domain, such as svc-pki.");
+      expect(state.requests).toHaveLength(0);
+    }
+  );
 
   test("rejects a username for another domain before calling the gateway", async () => {
     const { deps } = buildDeps({ adcsKerberos: true });
@@ -484,9 +503,59 @@ describe("Kerberos credentials schema", () => {
     ["realm", "CORP EXAMPLE"],
     ["realm", ""],
     ["spn", "host/ca01@CORP.EXAMPLE.COM"],
-    ["kdcAddress", "dc01;rm -rf"]
+    ["spn", "ca01.corp.example.com"],
+    ["spn", "host/ca01.corp.example.com."],
+    ["spn", "host/ca01:1234"],
+    ["spn", "cifs/ca01/corp.example.com"],
+    ["kdcAddress", "dc01;rm -rf"],
+    ["kdcAddress", "dc01:99999"],
+    ["kdcAddress", "dc01:"],
+    ["kdcAddress", "[fd00::10]:0"]
   ])("rejects %s %j", (field, value) => {
     expect(ADCSKerberosCredentialsSchema.safeParse({ ...KERBEROS_CREDENTIALS, [field]: value }).success).toBe(false);
+  });
+
+  test.each([
+    ["spn", "host/ca01.corp.example.com"],
+    ["spn", "host/10.0.4.20"],
+    ["kdcAddress", "dc01.corp.example.com:1088"],
+    ["kdcAddress", "10.0.0.10"],
+    ["kdcAddress", "fd00::10"]
+  ])("accepts %s %j", (field, value) => {
+    expect(ADCSKerberosCredentialsSchema.safeParse({ ...KERBEROS_CREDENTIALS, [field]: value }).success).toBe(true);
+  });
+});
+
+describe("update credentials schema", () => {
+  test("keeps realm, KDC address and SPN of a Kerberos body", () => {
+    const parsed = UpdateADCSConnectionSchema.parse({
+      credentials: { ...KERBEROS_CREDENTIALS, kdcAddress: "10.0.0.10", spn: "host/ca01.corp.example.com" }
+    });
+
+    expect(parsed.credentials).toMatchObject({ realm: "CORP.EXAMPLE.COM", kdcAddress: "10.0.0.10" });
+  });
+
+  test("shows the field's own message for a bad Kerberos field", () => {
+    const result = UpdateADCSConnectionSchema.safeParse({
+      credentials: { ...KERBEROS_CREDENTIALS, spn: "host/ca01@CORP" }
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe("SPN must look like host/ca01.corp.example.com, without a realm");
+  });
+
+  test("accepts an NTLM body", () => {
+    expect(UpdateADCSConnectionSchema.safeParse({ credentials: NTLM_CREDENTIALS }).success).toBe(true);
+  });
+});
+
+describe("Kerberos connection response", () => {
+  test("never includes the password", () => {
+    const kerberosResponse = SanitizedADCSConnectionSchema.options.find(
+      (option) => option.shape.method.value === ADCSConnectionMethod.Kerberos
+    );
+
+    expect(kerberosResponse?.shape.credentials.parse(KERBEROS_CREDENTIALS)).not.toHaveProperty("password");
   });
 });
 

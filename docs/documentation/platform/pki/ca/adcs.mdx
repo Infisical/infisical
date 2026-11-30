@@ -215,7 +215,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
     Verify the Gateway can reach the AD CS host over DCOM (MS-WCCE) and that the domain account credentials are correct.
   </Accordion>
   <Accordion title="The domain controller doesn't recognize the SPN">
-    This error appears when **CA Host** on a Kerberos [connection](/integrations/app-connections/adcs) is an IP address or an alias. To list the CA server's names, run the following on a domain-joined machine, replacing `ca01` with the CA server's computer name:
+    This error appears when **CA Host** on a Kerberos [connection](/integrations/app-connections/adcs) is an IP address or an alias and **SPN** is blank, or when **SPN** doesn't match a name registered for the CA server. To list the CA server's names, run the following on a domain-joined machine, replacing `ca01` with the CA server's computer name:
 
     ```powershell
     setspn -L ca01
@@ -230,7 +230,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
     nslookup -type=SRV _kerberos._tcp.CORP.EXAMPLE.COM
     ```
 
-    If the command returns no domain controllers, set **KDC Address** on the [connection](/integrations/app-connections/adcs) to a domain controller, such as `dc01.corp.example.com`.
+    If the command returns nothing, first check that **Realm** is your domain's DNS name, such as `CORP.EXAMPLE.COM`, not the short name like `CORP`. If it still returns no domain controllers, set **KDC Address** on the [connection](/integrations/app-connections/adcs) to a domain controller's IP address, such as `10.0.0.10`.
   </Accordion>
   <Accordion title="An NTLM connection fails on a domain that restricts NTLM">
     If your domain restricts NTLM, a connection that uses the NTLM method can't sign in to AD CS. Create a [connection](/integrations/app-connections/adcs) with the **Kerberos** method, and use it for your CA instead of the NTLM connection.

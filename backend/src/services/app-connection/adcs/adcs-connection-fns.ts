@@ -50,7 +50,7 @@ export const ADCS_KERBEROS_GATEWAY_POOL_FILTER: {
 } = {
   filter: (gateway) => hasAdcsKerberosCapability(gateway.capabilities),
   unavailableMessage:
-    "No healthy gateway in the connection's pool supports Kerberos for ADCS. Update the pool's gateways to the latest version."
+    "No online gateway in the connection's pool supports Kerberos for ADCS. Check that the pool's gateways are online and on the latest version."
 };
 
 export const getAdcsKerberosGatewayTooOldMessage = (gatewayName: string) =>
@@ -81,6 +81,11 @@ const describeAdcsKerberosFailure = (
       return `The password for '${username}' has expired or must be changed.`;
     case "kerberos_no_aes_keys":
       return `Account '${username}' has no AES Kerberos keys. Change its password in Active Directory to create them.`;
+    case "kerberos_spn_no_aes": {
+      const spn =
+        typeof details.spn === "string" && details.spn ? details.spn : (credentials.spn ?? `host/${credentials.host}`);
+      return `The CA server's account for SPN '${spn}' doesn't allow AES. Enable AES for that account in Active Directory.`;
+    }
     case "kerberos_clock_skew":
       return "The Gateway's clock is more than 5 minutes off the domain controller's.";
     case "kerberos_wrong_realm":
@@ -300,14 +305,16 @@ export const resolveAdcsCaName = async (
   return discovered.caName;
 };
 
-// The gateway drops a UPN suffix and signs in as <name>@<realm>, so a suffix for another domain would silently name a
-// different account.
+// The gateway drops a DOMAIN\ prefix or UPN suffix and signs in as <name>@<realm>, so another domain's name would
+// silently name a different account. The NetBIOS domain name differs from the realm, so a prefix can't be compared.
 const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => {
-  const name = username.slice(username.lastIndexOf("\\") + 1);
-  const atIndex = name.lastIndexOf("@");
+  if (username.includes("\\")) {
+    throw new BadRequestError({ message: "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki." });
+  }
+  const atIndex = username.lastIndexOf("@");
   if (atIndex === -1) return;
 
-  if (name.slice(atIndex + 1).toUpperCase() !== realm.toUpperCase()) {
+  if (username.slice(atIndex + 1).toUpperCase() !== realm.toUpperCase()) {
     throw new BadRequestError({
       message: `Username '${username}' doesn't match Realm '${realm}'. Use the pre-Windows 2000 logon name.`
     });
