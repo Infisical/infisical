@@ -63,6 +63,10 @@ For production deployments with many users or secrets, increase these values acc
   <Step title="Create the secrets">
     Infisical requires a Kubernetes secret named `infisical-secrets` containing essential configuration. Create this secret in the same namespace where you'll deploy the chart.
 
+    <Note>
+      Infisical v0.168.0 and later accept a base64 256-bit `ENCRYPTION_KEY`. On earlier versions, generate a 32-character key with `openssl rand -hex 16` instead. If your instance already uses a 32-character key, it keeps working, and you can [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key) to move it to the 256-bit format.
+    </Note>
+
     <Tabs>
       <Tab title="Proof of concept">
         For testing or proof-of-concept deployments, the Helm chart automatically provisions in-cluster PostgreSQL and Redis instances. You only need to provide the core secrets:
@@ -71,7 +75,7 @@ For production deployments with many users or secrets, increase these values acc
         kubectl create secret generic infisical-secrets \
           --namespace infisical \
           --from-literal=AUTH_SECRET="$(openssl rand -base64 32)" \
-          --from-literal=ENCRYPTION_KEY="$(openssl rand -hex 16)" \
+          --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
           --from-literal=SITE_URL="http://localhost"
         ```
 
@@ -86,7 +90,7 @@ For production deployments with many users or secrets, increase these values acc
         kubectl create secret generic infisical-secrets \
           --namespace infisical \
           --from-literal=AUTH_SECRET="$(openssl rand -base64 32)" \
-          --from-literal=ENCRYPTION_KEY="$(openssl rand -hex 16)" \
+          --from-literal=ENCRYPTION_KEY="$(openssl rand -base64 32)" \
           --from-literal=DB_CONNECTION_URI="postgresql://user:password@your-postgres-host:5432/infisical" \
           --from-literal=REDIS_URL="redis://:password@your-redis-host:6379" \
           --from-literal=SITE_URL="https://infisical.example.com"
