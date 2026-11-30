@@ -43,6 +43,12 @@ value**, so generating a key changes nothing until you deploy it.
     The key is shown once and is never recoverable. Copy it into your secret store before you close the
     dialog, together with the **Label** shown below it.
 
+    <Note>
+      The new key is a base64-encoded 256-bit key, 44 characters long and ending in `=`. Your current
+      `ENCRYPTION_KEY` may be a 32-character hex key, the format `openssl rand -hex 16` generates. If it
+      is, the new key looks different, and this rotation moves your instance to the 256-bit format.
+    </Note>
+
     If the key may have been exposed while you copied it, select the discard icon on the generated key's row, or generate another key.
 
     ![Discard generated encryption key](/images/self-hosting/guides/rotating-encryption-key/discard-key.png)

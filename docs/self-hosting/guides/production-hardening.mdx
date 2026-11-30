@@ -19,11 +19,15 @@ Generate strong cryptographic keys for your deployment:
 
 ```bash
 # Required - Generate secure encryption key
-ENCRYPTION_KEY=$(openssl rand -hex 16)
+ENCRYPTION_KEY=$(openssl rand -base64 32)
 
 # Required - Generate secure auth secret
 AUTH_SECRET=$(openssl rand -base64 32)
 ```
+
+<Note>
+  `ENCRYPTION_KEY` used to be a 32-character hex key, generated with `openssl rand -hex 16`. If your instance already uses a key in that format, it keeps working. To move it to a 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+</Note>
 
 #### Configure token lifetimes
 
@@ -509,7 +513,7 @@ metadata:
 type: Opaque
 stringData:
   AUTH_SECRET: "<generate-with-openssl-rand-base64-32>"
-  ENCRYPTION_KEY: "<generate-with-openssl-rand-hex-16>"
+  ENCRYPTION_KEY: "<generate-with-openssl-rand-base64-32>"
   DB_CONNECTION_URI: "<your-postgres-connection-string>"
   REDIS_URL: "<your-redis-connection-string>"
   SITE_URL: "<your-site-url>"
@@ -641,8 +645,8 @@ sudo chown root:root /etc/infisical/infisical.rb
 
 ```ruby
 # /etc/infisical/infisical.rb
-# Generate with: openssl rand -hex 16
-infisical_core['ENCRYPTION_KEY'] = '<secure-random-hex-key>'
+# Generate with: openssl rand -base64 32
+infisical_core['ENCRYPTION_KEY'] = '<secure-random-base64-key>'
 
 # Generate with: openssl rand -base64 32
 infisical_core['AUTH_SECRET'] = '<secure-random-base64-key>'

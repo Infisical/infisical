@@ -270,10 +270,14 @@ For production deployments with many users or secrets, increase these values acc
 <Step title="Securely store Infisical secrets and configuration">
   Generate and store the required secrets:
 
+  <Note>
+    `ENCRYPTION_KEY` used to be a 32-character hex key, generated with `openssl rand -hex 16`. If your instance already uses a key in that format, it keeps working. To move it to a 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+  </Note>
+
   **Generate secrets:**
   ```bash
-  # Generate ENCRYPTION_KEY (16-byte hex string)
-  ENCRYPTION_KEY=$(openssl rand -hex 16)
+  # Generate ENCRYPTION_KEY (base64-encoded 256-bit key)
+  ENCRYPTION_KEY=$(openssl rand -base64 32)
   echo "ENCRYPTION_KEY: $ENCRYPTION_KEY"
 
   # Generate AUTH_SECRET (32-byte base64 string)

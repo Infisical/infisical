@@ -15,7 +15,8 @@ This file defines all necessary settings, including encryption keys, database co
 
 ```ruby infisical.rb
 # Important: Replace these values with secure keys in production
-infisical_core['ENCRYPTION_KEY'] = '6c1fe4e407b8911c104518103505b218'
+# Generate ENCRYPTION_KEY with: openssl rand -base64 32
+infisical_core['ENCRYPTION_KEY'] = '<your-encryption-key>'
 infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
 
 # Database connection strings
@@ -24,6 +25,10 @@ infisical_core['REDIS_URL'] = 'redis://<host>:6379'
 ```
 
 For a full list of supported configuration variables, refer to the [configuration variables documentation](/self-hosting/configuration/envars).
+
+<Note>
+  `ENCRYPTION_KEY` used to be a 32-character hex key, generated with `openssl rand -hex 16`. If your instance already uses a key in that format, it keeps working. To move it to a 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+</Note>
 
 ## All `infisical-ctl` commands
 
