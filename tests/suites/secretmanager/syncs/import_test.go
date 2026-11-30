@@ -6,6 +6,7 @@ import (
 
 	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fakes/aws"
+	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
@@ -123,5 +124,59 @@ func TestSecretSync_ImportSecrets(t *testing.T) {
 		require.Contains(t, got.message, "Found 1 invalid secret name")
 		require.Contains(t, got.message, "cannot contain colon or forward slash")
 		require.Empty(t, secretsAt(t, proj, "/"))
+	})
+}
+
+func TestSecretSync_ImportSecretsAuditLog(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should record where the import wrote and which secrets it created and skipped when it prioritizes the source", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		proj, conn, cp := setupAWS(t)
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "infisical-value")
+		cp.Seed(t,
+			aws.SeedParameter("/app/API_KEY", "destination-value"),
+			aws.SeedParameter("/app/NEW_KEY", "new-value"))
+		s := newAWSSync(t, proj, conn, parameterStorePath("/app/"))
+
+		// Action
+		got := s.importSecrets(t, "prioritize-source")
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the import failed: %s", got.message)
+		tn := proj.Tenant()
+		metadata := fixture.RequireAuditedBy(t, tn, tn.Admin, "secret-sync-import-secrets", "syncId", s.ID.String())
+		require.Equal(t, "dev", metadata["environment"])
+		require.Equal(t, "/", metadata["secretPath"])
+		require.EqualValues(t, 1, metadata["importedSecretCount"])
+		require.Equal(t, []any{"NEW_KEY"}, metadata["createdSecretKeys"])
+		require.Equal(t, []any{}, metadata["updatedSecretKeys"])
+		require.Equal(t, []any{"API_KEY"}, metadata["skippedSecretKeys"])
+	})
+
+	t.Run("should record the overwritten secrets when the import prioritizes the destination", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		proj, conn, cp := setupAWS(t)
+		secretmanager.CreateSecret(t, proj, "dev", "API_KEY", "infisical-value")
+		cp.Seed(t,
+			aws.SeedParameter("/app/API_KEY", "destination-value"),
+			aws.SeedParameter("/app/NEW_KEY", "new-value"))
+		s := newAWSSync(t, proj, conn, parameterStorePath("/app/"))
+
+		// Action
+		got := s.importSecrets(t, "prioritize-destination")
+
+		// Assert
+		require.Equalf(t, "succeeded", got.status, "the import failed: %s", got.message)
+		tn := proj.Tenant()
+		metadata := fixture.RequireAuditedBy(t, tn, tn.Admin, "secret-sync-import-secrets", "syncId", s.ID.String())
+		require.EqualValues(t, 2, metadata["importedSecretCount"])
+		require.Equal(t, []any{"NEW_KEY"}, metadata["createdSecretKeys"])
+		require.Equal(t, []any{"API_KEY"}, metadata["updatedSecretKeys"])
+		require.Equal(t, []any{}, metadata["skippedSecretKeys"])
 	})
 }

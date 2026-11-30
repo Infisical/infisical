@@ -5,6 +5,9 @@ import { z } from "zod";
 import { createNotification } from "@app/components/notifications";
 import {
   Button,
+  Detail,
+  DetailLabel,
+  DetailValue,
   Dialog,
   DialogClose,
   DialogContent,
@@ -28,6 +31,7 @@ import {
   TSecretSync,
   useTriggerSecretSyncImportSecrets
 } from "@app/hooks/api/secretSyncs";
+import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 type Props = {
   secretSync?: TSecretSync;
@@ -47,8 +51,10 @@ const FormSchema = z.object({
 type TFormData = z.infer<typeof FormSchema>;
 
 const Content = ({ secretSync, onComplete }: ContentProps) => {
-  const { id: syncId, destination, projectId } = secretSync;
+  const { id: syncId, destination, projectId, environment, folder } = secretSync;
   const destinationName = SECRET_SYNC_MAP[destination].name;
+  const { primaryText: destinationPrimaryText, secondaryText: destinationSecondaryText } =
+    getSecretSyncDestinationColValues(secretSync);
 
   const {
     handleSubmit,
@@ -78,10 +84,24 @@ const Content = ({ secretSync, onComplete }: ContentProps) => {
 
   return (
     <form onSubmit={handleSubmit(handleTriggerImportSecrets)}>
-      <p className="mb-6 text-sm text-accent">
-        Are you sure you want to import secrets from this {destinationName} destination into
-        Infisical?
-      </p>
+      <div className="mb-6 grid grid-cols-2 gap-4 rounded-md border border-border p-4">
+        <Detail>
+          <DetailLabel>From {destinationName}</DetailLabel>
+          <DetailValue>
+            {destinationPrimaryText}
+            {destinationSecondaryText && (
+              <p className="text-xs text-accent">{destinationSecondaryText}</p>
+            )}
+          </DetailValue>
+        </Detail>
+        <Detail>
+          <DetailLabel>Into Infisical</DetailLabel>
+          <DetailValue>
+            {folder?.path ?? "Source folder deleted"}
+            {environment && <p className="text-xs text-accent">{environment.name}</p>}
+          </DetailValue>
+        </Detail>
+      </div>
       <Controller
         name="importBehavior"
         control={control}
@@ -137,7 +157,7 @@ export const SecretSyncImportSecretsModal = ({ isOpen, onOpenChange, secretSync 
         <DialogHeader>
           <DialogTitle>Import Secrets</DialogTitle>
           <DialogDescription>
-            Import secrets into Infisical from this {destinationName} Sync destination.
+            Import secrets from this {destinationName} destination into Infisical.
           </DialogDescription>
         </DialogHeader>
         <Content secretSync={secretSync} onComplete={() => onOpenChange(false)} />

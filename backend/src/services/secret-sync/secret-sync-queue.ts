@@ -436,7 +436,7 @@ export const secretSyncQueueFactory = ({
   const $importSecrets = async (
     secretSync: TSecretSyncWithCredentials,
     importBehavior: SecretSyncImportBehavior
-  ): Promise<TSecretMap> => {
+  ): Promise<{ createdSecretKeys: string[]; updatedSecretKeys: string[]; skippedSecretKeys: string[] }> => {
     const {
       projectId,
       environment,
@@ -467,7 +467,8 @@ export const secretSyncQueueFactory = ({
       oidcIssuerService
     });
 
-    if (!Object.keys(importedSecrets).length) return {};
+    if (!Object.keys(importedSecrets).length)
+      return { createdSecretKeys: [], updatedSecretKeys: [], skippedSecretKeys: [] };
 
     let invalidNameCount = 0;
     let errorMessage = "";
@@ -486,8 +487,6 @@ export const secretSyncQueueFactory = ({
         shouldRetry: false
       });
     }
-
-    const importedSecretMap: TSecretMap = {};
 
     // Import behavior is never combined with including subfolders, so this payload always covers
     // exactly one folder. Comparison is against raw keys as returned by the destination
@@ -520,12 +519,9 @@ export const secretSyncQueueFactory = ({
         // Only update secrets if the source value is not empty
         if (value && value !== secretMap[importKey].value) {
           secretsToUpdate.push(secret);
-          if (importBehavior === SecretSyncImportBehavior.PrioritizeDestination)
-            importedSecretMap[importKey] = secretData;
         }
       } else {
         secretsToCreate.push(secret);
-        importedSecretMap[importKey] = secretData;
       }
     });
 
@@ -538,19 +534,27 @@ export const secretSyncQueueFactory = ({
       });
     }
 
-    if (importBehavior === SecretSyncImportBehavior.PrioritizeDestination && secretsToUpdate.length) {
+    const isPrioritizeDestination = importBehavior === SecretSyncImportBehavior.PrioritizeDestination;
+    const secretsToOverwrite = isPrioritizeDestination ? secretsToUpdate : [];
+    const secretsToSkip = isPrioritizeDestination ? [] : secretsToUpdate;
+
+    if (secretsToOverwrite.length) {
       await $updateManySecretsRawFn({
         projectId,
         path: folder.path,
         environment: environment.slug,
-        secrets: secretsToUpdate
+        secrets: secretsToOverwrite
       });
     }
 
-    if (secretsToUpdate.length || secretsToCreate.length)
+    if (secretsToOverwrite.length || secretsToCreate.length)
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
 
-    return importedSecretMap;
+    return {
+      createdSecretKeys: secretsToCreate.map((secret) => secret.secretName),
+      updatedSecretKeys: secretsToOverwrite.map((secret) => secret.secretName),
+      skippedSecretKeys: secretsToSkip.map((secret) => secret.secretName)
+    };
   };
 
   const $handleSyncSecretsJob = async (job: TSecretSyncSyncSecretsDTO, secretSync: TSecretSyncRaw) => {
@@ -782,6 +786,7 @@ export const secretSyncQueueFactory = ({
 
     let isSuccess = false;
     let importMessage: string | null = null;
+    let importResult: Awaited<ReturnType<typeof $importSecrets>> | undefined;
     const isFinalAttempt = job.attemptsStarted === job.opts.attempts;
 
     try {
@@ -796,7 +801,7 @@ export const secretSyncQueueFactory = ({
         projectId
       });
 
-      await $importSecrets(
+      importResult = await $importSecrets(
         {
           ...secretSync,
           connection: {
@@ -860,9 +865,18 @@ export const secretSyncQueueFactory = ({
             connectionId: secretSync.connectionId,
             jobRanAt: ranAt,
             jobId: job.id!,
+            environment: secretSync.environment?.slug ?? null,
+            environmentName: secretSync.environment?.name ?? null,
+            secretPath: secretSync.folder?.path ?? null,
             importStatus,
             importMessage,
-            importBehavior
+            importBehavior,
+            importedSecretCount: importResult
+              ? importResult.createdSecretKeys.length + importResult.updatedSecretKeys.length
+              : undefined,
+            createdSecretKeys: importResult?.createdSecretKeys,
+            updatedSecretKeys: importResult?.updatedSecretKeys,
+            skippedSecretKeys: importResult?.skippedSecretKeys
           }
         }
       });
