@@ -23,7 +23,7 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { useOrganization, useProject, useSubscription } from "@app/context";
-import { getProjectAccessBaseURL } from "@app/helpers/project";
+import { getProjectBaseURL } from "@app/helpers/project";
 import { useScopeVariant } from "@app/hooks";
 import { useCreateProjectRole, useGetProjectRoleBySlug } from "@app/hooks/api";
 import { TProjectRole } from "@app/hooks/api/roles/types";
@@ -102,7 +102,7 @@ const Content = ({ role, onClose }: ContentProps) => {
     });
 
     navigate({
-      to: `${getProjectAccessBaseURL(currentProject.type)}/roles/$roleSlug` as const,
+      to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug` as const,
       params: {
         orgId: currentOrg.id,
         roleSlug: newRole.slug,

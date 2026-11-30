@@ -61,11 +61,7 @@ import {
   useProject,
   useSubscription
 } from "@app/context";
-import {
-  getInstancePinningLink,
-  getProjectAccessBaseURL,
-  hidesProjects
-} from "@app/helpers/project";
+import { getInstancePinningLink, getProjectBaseURL, hidesProjects } from "@app/helpers/project";
 import { isCustomProjectRole } from "@app/helpers/roles";
 import {
   getUserTablePreference,
@@ -358,7 +354,7 @@ export const ProjectRoleList = () => {
                     const roleLink =
                       getInstancePinningLink(currentOrg.id, currentProject, `roles/${slug}`) ??
                       ({
-                        to: `${getProjectAccessBaseURL(currentProject.type)}/roles/$roleSlug`,
+                        to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug`,
                         params: {
                           orgId: currentOrg.id,
                           projectId: currentProject.id,

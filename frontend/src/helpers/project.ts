@@ -217,12 +217,6 @@ export const getProjectBaseURL = (type: ProjectType) => {
   }
 };
 
-export const getProjectAccessBaseURL = (type: ProjectType) =>
-  getProjectBaseURL(type) as Exclude<
-    ReturnType<typeof getProjectBaseURL>,
-    "/organizations/$orgId/pam"
-  >;
-
 // @ts-expect-error akhilmhdh: will remove this later
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const getProjectHomePage = (type: ProjectType, environments: ProjectEnv[]) => {

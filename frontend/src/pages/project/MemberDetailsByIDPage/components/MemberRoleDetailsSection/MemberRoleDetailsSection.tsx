@@ -56,11 +56,7 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
-import {
-  getInstancePinningLink,
-  getProjectAccessBaseURL,
-  hidesProjects
-} from "@app/helpers/project";
+import { getInstancePinningLink, getProjectBaseURL, hidesProjects } from "@app/helpers/project";
 import { formatProjectRoleName } from "@app/helpers/roles";
 import { usePopUp, useScopeVariant } from "@app/hooks";
 import { useUpdateUserWorkspaceRole } from "@app/hooks/api";
@@ -245,7 +241,7 @@ export const MemberRoleDetailsSection = ({
                     const roleLink =
                       getInstancePinningLink(currentOrg.id, currentProject, `roles/${roleSlug}`) ??
                       ({
-                        to: `${getProjectAccessBaseURL(currentProject.type)}/roles/$roleSlug`,
+                        to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug`,
                         params: {
                           orgId: currentOrg.id,
                           projectId: currentProject.id,

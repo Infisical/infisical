@@ -374,7 +374,10 @@ const pamRoutes = route("/organizations/$orgId/pam", [
     route("/audit-logs", "project/AuditLogsPage/route-pam.tsx"),
 
     route("/access-management", "project/AccessControlPage/route-pam.tsx"),
-    route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-pam.tsx")
+    route("/roles/$roleSlug", "project/RoleDetailsBySlugPage/route-pam.tsx"),
+    route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-pam.tsx"),
+    route("/members/$membershipId", "project/MemberDetailsByIDPage/route-pam.tsx"),
+    route("/groups/$groupId", "project/GroupDetailsByIDPage/route-pam.tsx")
   ])
 ]);
 

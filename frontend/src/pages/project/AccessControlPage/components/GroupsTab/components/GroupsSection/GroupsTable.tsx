@@ -35,7 +35,7 @@ import {
 } from "@app/context";
 import {
   getInstancePinningLink,
-  getProjectAccessBaseURL,
+  getProjectBaseURL,
   getProjectLabel,
   hidesProjects
 } from "@app/helpers/project";
@@ -211,7 +211,7 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                               `groups/${id}`
                             ) ??
                               ({
-                                to: `${getProjectAccessBaseURL(currentProject.type)}/groups/$groupId`,
+                                to: `${getProjectBaseURL(currentProject.type)}/groups/$groupId`,
                                 params: {
                                   orgId: currentOrg.id,
                                   projectId: currentProject.id,

@@ -22,7 +22,7 @@ import {
   SheetTitle
 } from "@app/components/v3";
 import { useOrganization, useProject, useSubscription } from "@app/context";
-import { getProjectAccessBaseURL } from "@app/helpers/project";
+import { getProjectBaseURL } from "@app/helpers/project";
 import { usePopUp, useScopeVariant } from "@app/hooks";
 import { useUpdateProjectRole } from "@app/hooks/api";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -100,7 +100,7 @@ export const EditProjectRoleDialog = ({ isOpen, role, onOpenChange }: Props) => 
 
     onOpenChange(false);
     navigate({
-      to: `${getProjectAccessBaseURL(currentProject.type)}/roles/$roleSlug` as const,
+      to: `${getProjectBaseURL(currentProject.type)}/roles/$roleSlug` as const,
       params: {
         orgId: currentOrg?.id || "",
         roleSlug: slug,
