@@ -285,9 +285,12 @@ const buildMintWithServices = ({
   bundleServices = {},
   bundleServicesOnPrimary = bundleServices,
   deletedOnPrimary = [],
-  overrides = []
+  overrides = [],
+  rules: givenRules
 }: {
   isAdmin: boolean;
+  // The caller's rules, in place of the ones isAdmin picks.
+  rules?: { action: string | string[]; subject: string; conditions?: unknown }[];
   canSendInline?: boolean;
   deletedOnPrimary?: string[];
   overrides?: { name: string }[];
@@ -302,15 +305,17 @@ const buildMintWithServices = ({
   const insertForSession = vi.fn(async ({ services }: { services: TAgentVaultInlineServiceInsert[] }) =>
     services.map((row) => ({ ...row, id: `inline-${row.position}`, sessionId: "session-1" }))
   );
-  const rules = isAdmin
-    ? [{ action: "manage", subject: "all" }]
-    : [
-        {
-          action: ["read", "create", "edit", "revoke", ...(canSendInline ? ["create-with-inline-services"] : [])],
-          subject: "agent-vault-sessions"
-        },
-        ...grantedBundleUse(grantedBundleIds)
-      ];
+  const rules =
+    givenRules ??
+    (isAdmin
+      ? [{ action: "manage", subject: "all" }]
+      : [
+          {
+            action: ["read", "create", "edit", "revoke", ...(canSendInline ? ["create-with-inline-services"] : [])],
+            subject: "agent-vault-sessions"
+          },
+          ...grantedBundleUse(grantedBundleIds)
+        ]);
   const findServiceOverrides = vi.fn().mockResolvedValue(overrides);
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
@@ -364,6 +369,33 @@ const inline = (hostPattern: string, name?: string) => ({
   ...(name && { name }),
   hostPattern,
   credential: { type: AgentVaultCredentialType.Passthrough as const }
+});
+
+describe("mintSession, a role that can't view the caller's own sessions", () => {
+  test("refuses up front, since resolve would refuse every request the session made", async () => {
+    const sessionRule = (action: string[], conditions?: unknown) => ({
+      action,
+      subject: "agent-vault-sessions",
+      ...(conditions ? { conditions } : {})
+    });
+    const othersOnly = buildMintWithServices({
+      isAdmin: false,
+      rules: [
+        sessionRule(["create"]),
+        sessionRule(["read"], { actorId: { $ne: "{{identity.id}}" } }),
+        { action: ["use"], subject: "agent-vault-services" }
+      ]
+    });
+    const ownToo = buildMintWithServices({
+      isAdmin: false,
+      rules: [sessionRule(["create"]), sessionRule(["read"]), { action: ["use"], subject: "agent-vault-services" }]
+    });
+
+    await expect(mintWith(othersOnly.service, ["github"])).rejects.toThrow(
+      "Your role can start sessions but not view your own"
+    );
+    await expect(mintWith(ownToo.service, ["github"])).resolves.toBeDefined();
+  });
 });
 
 describe("mintSession, services listed by name", () => {

@@ -6552,22 +6552,32 @@ describe("Agent Vault V1 Router", async () => {
         action,
         ...(conditions ? { conditions } : {})
       });
-      const memberWith = async (label: string, sessionRules: TRoleRule[]) => {
-        const role = await createAgentVaultRole(agentVaultProjectId, `session-reach-${label}-${stamp}`, [
+      const roleWith = (slug: string, sessionRules: TRoleRule[]) =>
+        createAgentVaultRole(agentVaultProjectId, slug, [
           { subject: "agent-vault-access-bundles", action: ["read", "use"], conditions: { accessBundleId: bundle.id } },
           sessions(["create"]),
           ...sessionRules
         ]);
+      // A role that can't view the caller's own sessions can't start one, so such a member starts theirs first under
+      // `mintRules`, then takes the role under test.
+      const memberWith = async (label: string, sessionRules: TRoleRule[], mintRules?: TRoleRule[]) => {
+        const role = await roleWith(`session-reach-${label}-${stamp}`, sessionRules);
+        const mintRole = mintRules ? await roleWith(`session-reach-${label}-mint-${stamp}`, mintRules) : role;
         const member = await createMemberIdentity(`session-reach-${label}-${stamp}`);
-        await setMemberRoles({ machineIdentityIds: [member.id] }, [role.slug]);
+        await setMemberRoles({ machineIdentityIds: [member.id] }, [mintRole.slug]);
         const mint = await member.as("POST", "/api/v1/agent-vault/sessions", { accessBundle: bundle.name, ttl: "1h" });
         expect(mint.statusCode, mint.payload).toBe(200);
+        if (mintRole !== role) await setMemberRoles({ machineIdentityIds: [member.id] }, [role.slug]);
         return { member, ownSessionId: (mint.json().session as { id: string }).id };
       };
       const idsOf = (res: { json: () => { sessions: { id: string }[] } }) => res.json().sessions.map((row) => row.id);
 
       const own = await memberWith("own", [sessions(["read", "edit"], { actorId: { $eq: self } })]);
-      const others = await memberWith("others", [sessions(["read"], { actorId: { $ne: self } })]);
+      const others = await memberWith(
+        "others",
+        [sessions(["read"], { actorId: { $ne: self } })],
+        [sessions(["read"])]
+      );
       const every = await memberWith("every", [sessions(["read"]), sessions(["edit"], { actorId: { $eq: self } })]);
       try {
         // The caller's own: everyone's list is refused, another's session reads as missing, their own can be edited.
@@ -6580,7 +6590,14 @@ describe("Agent Vault V1 Router", async () => {
           (await own.member.as("PATCH", `/api/v1/agent-vault/sessions/${own.ownSessionId}`, { label: "mine" })).statusCode
         ).toBe(200);
 
-        // Everyone else's: the list leaves out the caller's own, and their own reads as missing.
+        // Everyone else's: a new session is refused, since resolve would refuse it, the list leaves out the caller's own,
+        // and their own reads as missing.
+        const othersMint = await others.member.as("POST", "/api/v1/agent-vault/sessions", {
+          accessBundle: bundle.name,
+          ttl: "1h"
+        });
+        expect(othersMint.statusCode).toBe(403);
+        expect(othersMint.json().message).toMatch(/^Your role can start sessions but not view your own/);
         const othersAll = await others.member.as("GET", "/api/v1/agent-vault/sessions?scope=all&limit=100");
         expect(othersAll.statusCode, othersAll.payload).toBe(200);
         expect(idsOf(othersAll)).toContain(adminSession.id);

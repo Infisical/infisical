@@ -377,6 +377,18 @@ export const agentVaultSessionServiceFactory = ({
       action: ProjectPermissionAgentVaultSessionActions.Create,
       subject: ProjectPermissionSub.AgentVaultSessions
     });
+    // Resolve refuses a session whose actor can't read their own sessions, so one minted without that would never work.
+    if (
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSessionActions.Read,
+        ...agentVaultSessionSubject(caller.id)
+      })
+    ) {
+      throw new ForbiddenRequestError({
+        message:
+          "Your role can start sessions but not view your own, and a session only works while whoever started it can view it. Ask an Agent Vault admin to add View Own to your role's Sessions."
+      });
+    }
 
     if (!accessBundles.length && !services.length && !skills.length) {
       throw new BadRequestError({
