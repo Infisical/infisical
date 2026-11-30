@@ -34,7 +34,11 @@ import { TApprovalPolicyServiceFactory } from "../approval-policy-service";
 import { TApprovalResource } from "../approval-policy-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
-import { getRenewedCertificateId, parseCertRequestPolicyOperation } from "./cert-request-policy-schemas";
+import {
+  getRenewedCertificateId,
+  getRenewedCertificateNameOfRequest,
+  parseCertRequestPolicyOperation
+} from "./cert-request-policy-schemas";
 import {
   TCertRequestPolicy,
   TCertRequestPolicyConstraints,
@@ -138,10 +142,12 @@ export const certRequestApprovalResourceFactory = ({
   // Cert approvals notify approvers when raised, and everyone when the approved action then fails.
   buildNotification: async ({ event, request, failureReason }) => {
     const { requestData } = request.requestData as { requestData: TCertRequestRequestData };
-    const { renewal, certificateRequest } = requestData;
+    const { certificateRequest } = requestData;
     const isRenewal = Boolean(getRenewedCertificateId(requestData));
     const certificateName =
-      renewal?.certificateName || certificateRequest?.commonName || certificateRequest?.altNames?.[0]?.value;
+      getRenewedCertificateNameOfRequest(requestData) ||
+      certificateRequest?.commonName ||
+      certificateRequest?.altNames?.[0]?.value;
 
     if (event === ApprovalNotificationEvent.ApprovedActionFailed) {
       const action = isRenewal ? "renewal" : "issuance";

@@ -41,13 +41,18 @@ describe("certRequestApprovalResourceFactory.matchPolicy", () => {
 
   const { Issuance, Renewal } = CertRequestPolicyOperation;
 
-  it.each([
-    [Issuance, "issuance-policy"],
-    [undefined, "issuance-policy"],
-    [Renewal, "renewal-policy"]
-  ])("matches a %s to the policy for it when both kinds cover the profile", async (operation, expected) => {
-    const policies = [policy("renewal-policy", Renewal), policy("issuance-policy", Issuance)];
-    expect((await match(policies, operation))?.id).toBe(expected);
+  describe.each([
+    ["the Issuance policy first", [policy("issuance-policy", Issuance), policy("renewal-policy", Renewal)]],
+    ["a policy stored without a type first", [policy("issuance-policy"), policy("renewal-policy", Renewal)]],
+    ["the Renewal policy first", [policy("renewal-policy", Renewal), policy("issuance-policy", Issuance)]]
+  ])("when both kinds cover the profile, with %s", (_order, policies) => {
+    it.each([
+      [Issuance, "issuance-policy"],
+      [undefined, "issuance-policy"],
+      [Renewal, "renewal-policy"]
+    ])("matches a %s to the policy for it", async (operation, expected) => {
+      expect((await match(policies, operation))?.id).toBe(expected);
+    });
   });
 
   it("never matches an issuance to a Renewal policy", async () => {
@@ -336,34 +341,39 @@ describe("certRequestApprovalResourceFactory.postApprovalRoutine", () => {
     expect(notification?.email?.substitutions.requestType).toBe(expected.requestType);
   });
 
-  it.each([
-    [ApprovalNotificationEvent.Requested, "Automatic Renewal asked to renew the certificate 'old.example.com'."],
-    [
-      ApprovalNotificationEvent.ApprovedActionFailed,
-      "The approved renewal of the certificate 'old.example.com' didn't complete. Reason: CA is disabled."
-    ]
-  ])("names the certificate being renewed, not the new common name, on %s", async (event, body) => {
-    const { resource } = setup(() => Promise.resolve());
+  describe.each([
+    ["a renewal", { renewal: { certificateId: "cert-1", certificateName: "old.example.com" } }],
+    ["an EST or SCEP re-enrollment", { renewalOfCertificateId: "cert-1", renewalOfCertificateName: "old.example.com" }]
+  ])("for %s that requests a different common name", (_label, renewedCertificate) => {
+    it.each([
+      [ApprovalNotificationEvent.Requested, "Automatic Renewal asked to renew the certificate 'old.example.com'."],
+      [
+        ApprovalNotificationEvent.ApprovedActionFailed,
+        "The approved renewal of the certificate 'old.example.com' didn't complete. Reason: CA is disabled."
+      ]
+    ])("names the certificate being renewed, not the new common name, on %s", async (event, body) => {
+      const { resource } = setup(() => Promise.resolve());
 
-    const notification = await resource.buildNotification!({
-      event,
-      request: {
-        id: "approval-1",
-        organizationId: "org-1",
-        type: "cert-request",
-        requesterName: "Automatic Renewal",
-        requestData: {
+      const notification = await resource.buildNotification!({
+        event,
+        request: {
+          id: "approval-1",
+          organizationId: "org-1",
+          type: "cert-request",
+          requesterName: "Automatic Renewal",
           requestData: {
-            certificateRequestId: "cert-req-1",
-            renewal: { certificateId: "cert-1", certificateName: "old.example.com" },
-            certificateRequest: { commonName: "new.example.com" }
+            requestData: {
+              certificateRequestId: "cert-req-1",
+              ...renewedCertificate,
+              certificateRequest: { commonName: "new.example.com" }
+            }
           }
-        }
-      } as never,
-      failureReason: "CA is disabled."
-    });
+        } as never,
+        failureReason: "CA is disabled."
+      });
 
-    expect(notification?.inApp?.body).toBe(body);
+      expect(notification?.inApp?.body).toBe(body);
+    });
   });
 
   it("words the failure notification for a renewal and names the certificate", async () => {

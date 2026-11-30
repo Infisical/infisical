@@ -48,6 +48,7 @@ import {
   CertRequestRequestData,
   CertRevocationRequestData,
   CodeSigningRequestData,
+  getRenewedCertificateName,
   isCertRenewalRequest,
   TApprovalRequest
 } from "@app/hooks/api/approvalRequests";
@@ -119,12 +120,11 @@ const getApplicationRequestSummary = (request: TApprovalRequest) => {
   }
 
   const data = isCertRequestData(request.requestData) ? request.requestData.requestData : null;
-  const renewal = data && "renewal" in data ? data.renewal : undefined;
   const commonName = data?.certificateRequest?.commonName ?? "";
   return {
     typeLabel: data && isCertRenewalRequest(data) ? "Renewal" : "Issuance",
     commonName,
-    renewedCertificateName: renewal?.certificateName ?? "",
+    renewedCertificateName: (data && getRenewedCertificateName(data)) || "",
     displayName: commonName,
     profileName: data?.profileName ?? ""
   };

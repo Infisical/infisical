@@ -34,6 +34,7 @@ import {
   CertRequestRequestData,
   CertRevocationRequestData,
   CodeSigningRequestData,
+  getRenewedCertificateName,
   isCertRenewalRequest,
   useCancelApprovalRequest
 } from "@app/hooks/api/approvalRequests";
@@ -446,7 +447,7 @@ const PageContent = () => {
         <p className="mt-1 text-sm text-muted">
           Certificate {isCertRenewalRequest(reqData) ? "renewal" : "issuance"} request for{" "}
           <span className="font-medium text-foreground-secondary">
-            {reqData.renewal?.certificateName ||
+            {getRenewedCertificateName(reqData) ||
               reqData.certificateRequest?.commonName ||
               reqData.profileName}
           </span>{" "}

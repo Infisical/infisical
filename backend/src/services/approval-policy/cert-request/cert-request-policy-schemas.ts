@@ -106,6 +106,11 @@ export const getRenewedCertificateId = (
   requestData: Pick<z.infer<typeof CertRequestPolicyRequestDataSchema>, "renewal" | "renewalOfCertificateId">
 ) => requestData.renewal?.certificateId ?? requestData.renewalOfCertificateId;
 
+// How a request names the certificate it renews, which can differ from the common name it requests.
+export const getRenewedCertificateNameOfRequest = (
+  requestData: Pick<z.infer<typeof CertRequestPolicyRequestDataSchema>, "renewal" | "renewalOfCertificateName">
+) => requestData.renewal?.certificateName || requestData.renewalOfCertificateName;
+
 export const CertRequestPolicySchema = BaseApprovalPolicySchema.extend({
   conditions: z.object({
     version: z.literal(1),

@@ -20,7 +20,10 @@ import {
   TApprovalRequestStepsDALFactory
 } from "./approval-request-dal";
 import { TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
-import { getRenewedCertificateId } from "./cert-request/cert-request-policy-schemas";
+import {
+  getRenewedCertificateId,
+  getRenewedCertificateNameOfRequest
+} from "./cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "./cert-request/cert-request-policy-types";
 import { TCertRevocationRequestData } from "./cert-revocation/cert-revocation-policy-types";
 import { TCodeSigningRequestData } from "./code-signing/code-signing-policy-types";
@@ -257,10 +260,9 @@ export const getApprovalRequestSubjectMetadata = (
 
   if (request.type === ApprovalPolicyType.CertRequest) {
     const certRequestData = requestData as TCertRequestRequestData;
-    const { certificateRequestId, certificateRequest, profileName, renewal, renewalOfCertificateName } =
-      certRequestData;
+    const { certificateRequestId, certificateRequest, profileName } = certRequestData;
     const renewedCertificateId = getRenewedCertificateId(certRequestData);
-    const renewedCertificateName = renewal?.certificateName ?? renewalOfCertificateName;
+    const renewedCertificateName = getRenewedCertificateNameOfRequest(certRequestData);
     return {
       certificateRequestId,
       ...(renewedCertificateId && { certificateId: renewedCertificateId }),

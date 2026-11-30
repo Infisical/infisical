@@ -13,6 +13,7 @@ export {
   ApprovalRequestStepStatus,
   type CertRequestRequestData,
   type CertRevocationRequestData,
+  getRenewedCertificateName,
   isCertRenewalRequest,
   type CodeSigningRequestData,
   type PamAccessRequestData,

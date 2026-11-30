@@ -22,6 +22,7 @@ import {
 import { useOrganization } from "@app/context";
 import {
   CertRequestRequestData,
+  getRenewedCertificateName,
   isCertRenewalRequest,
   TApprovalRequest
 } from "@app/hooks/api/approvalRequests";
@@ -115,7 +116,7 @@ export const CertificateDetailsSection = ({ request }: Props) => {
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
             {isCertRenewalRequest(requestData) ? "Renewal Request" : "Request"} for{" "}
-            {requestData.renewal?.certificateName ||
+            {getRenewedCertificateName(requestData) ||
               certRequest?.altNames?.[0]?.value ||
               certRequest?.commonName ||
               "-"}
