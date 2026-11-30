@@ -81,9 +81,11 @@ import {
   useOrganization,
   useProjectPermission,
   useSubscription,
-  useProject
+  useProject,
+  useUser
 } from "@app/context";
 import {
+  agentVaultStartSessionDeniedReason,
   canActOnAgentVaultSession,
   canReadAgentVaultSessions,
   canReadOthersAgentVaultSessions,
@@ -187,6 +189,7 @@ const AgentVaultSessionsPageContent = () => {
   const { projectId } = useProject();
   const { currentOrg } = useOrganization();
   const { permission } = useProjectPermission();
+  const { user } = useUser();
   const canReadAnySession = canReadOthersAgentVaultSessions(permission);
   const canReadSessionLogSettings = permission.can(
     ProjectPermissionActions.Read,
@@ -299,10 +302,18 @@ const AgentVaultSessionsPageContent = () => {
   // off the live input would caption a stale result set.
   const isFiltered =
     Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
-  const canStartSession =
-    (accessBundles?.totalCount ?? 0) > 0 ||
-    (pickableServices?.totalCount ?? 0) > 0 ||
-    (pickableSkills?.totalCount ?? 0) > 0;
+  const roleDeniedReason = agentVaultStartSessionDeniedReason(permission, user.id);
+  const hasNothingToStartWith =
+    !roleDeniedReason &&
+    (accessBundles?.totalCount ?? 0) === 0 &&
+    (pickableServices?.totalCount ?? 0) === 0 &&
+    (pickableSkills?.totalCount ?? 0) === 0;
+  const startSessionDeniedReason =
+    roleDeniedReason ??
+    (hasNothingToStartWith
+      ? "You don't have a role that can use an access bundle, a service or a skill"
+      : undefined);
+  const canStartSession = !startSessionDeniedReason;
   useAgentVaultCreateIntent(() => setIsCreateDialogOpen(true), canStartSession);
 
   let emptyTitle: string;
@@ -310,7 +321,10 @@ const AgentVaultSessionsPageContent = () => {
   if (isFiltered) {
     emptyTitle = "No sessions match these filters";
     emptyDescription = "Try a different search term, status or metadata.";
-  } else if (!canStartSession) {
+  } else if (roleDeniedReason) {
+    emptyTitle = "No sessions yet";
+    emptyDescription = roleDeniedReason;
+  } else if (hasNothingToStartWith) {
     emptyTitle = canCreateServices ? "No sessions yet" : "Nothing you can start a session with";
     emptyDescription = canCreateServices
       ? "Add a service first, then create a session with it, on its own or through an access bundle. Agents also need a proxy to route through."
@@ -327,7 +341,7 @@ const AgentVaultSessionsPageContent = () => {
           <EmptyTitle>{emptyTitle}</EmptyTitle>
           <EmptyDescription>{emptyDescription}</EmptyDescription>
         </EmptyHeader>
-        {!isFiltered && !canStartSession && canCreateServices && (
+        {!isFiltered && hasNothingToStartWith && canCreateServices && (
           <Button variant="av" asChild>
             <Link
               to="/organizations/$orgId/projects/agent-vault/$projectId/services"
@@ -429,12 +443,7 @@ const AgentVaultSessionsPageContent = () => {
               A session defines who holds it, the services it can reach, and when it expires.
             </CardDescription>
             <CardAction>
-              <DisabledReasonTooltip
-                disabledReason={deniedReason(
-                  canStartSession,
-                  "You don't have a role that can use an access bundle, a service or a skill"
-                )}
-              >
+              <DisabledReasonTooltip disabledReason={startSessionDeniedReason}>
                 <Button
                   variant="av"
                   isDisabled={!canStartSession}

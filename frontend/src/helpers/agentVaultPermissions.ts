@@ -248,6 +248,31 @@ export const canReadOthersAgentVaultSessions = (permission: MongoAbility<Project
     agentVaultSessionSubject(ANOTHER_ACTOR_ID)
   );
 
+// Why the API would refuse to start a session for the caller, before it looks at what the session carries. Resolve
+// refuses a session its owner can't view, so mint refuses a caller who can't view their own.
+export const agentVaultStartSessionDeniedReason = (
+  permission: MongoAbility<ProjectPermissionSet>,
+  callerId: string
+) => {
+  if (
+    permission.cannot(
+      ProjectPermissionAgentVaultSessionActions.Create,
+      ProjectPermissionSub.AgentVaultSessions
+    )
+  ) {
+    return "Your role can't start sessions. Ask an Agent Vault admin to add Start to your role's Sessions.";
+  }
+  if (
+    permission.cannot(
+      ProjectPermissionAgentVaultSessionActions.Read,
+      agentVaultSessionSubject(callerId)
+    )
+  ) {
+    return "Your role can start sessions but not view your own, and a session only works while whoever started it can view it. Ask an Agent Vault admin to add View Own to your role's Sessions.";
+  }
+  return undefined;
+};
+
 // The setup checklist walks through a proxy, a bundle, a service created into it and the project's first session, and
 // checks the last by listing everyone's sessions, so it is only for someone who can do all of that.
 export const canSetUpAgentVault = (permission: MongoAbility<ProjectPermissionSet>) =>

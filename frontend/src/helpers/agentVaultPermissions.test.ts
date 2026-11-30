@@ -5,6 +5,7 @@ import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultServiceActions,
+  ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -14,6 +15,7 @@ import {
 import { conditionsMatcher } from "@app/hooks/api/roles/permission-matcher";
 
 import {
+  agentVaultStartSessionDeniedReason,
   canAddServiceToAgentVaultBundle,
   canAddSkillToAgentVaultBundle,
   canPickAgentVaultService,
@@ -315,5 +317,42 @@ describe("canPickAgentVaultService and canPickAgentVaultSkill", () => {
     const permission = abilityOf([useTheBundle]);
     expect(canPickAgentVaultService(permission, service as never)).toBe(true);
     expect(canPickAgentVaultSkill(permission, skill as never)).toBe(true);
+  });
+});
+
+describe("agentVaultStartSessionDeniedReason", () => {
+  const CALLER = "2b7d4e91-5c3a-4f08-b6d2-8e1a9c4f7b30";
+  const startSessions: TRule = {
+    action: ProjectPermissionAgentVaultSessionActions.Create,
+    subject: ProjectPermissionSub.AgentVaultSessions
+  };
+  const readSessions = (actorId: Record<string, string>): TRule => ({
+    action: ProjectPermissionAgentVaultSessionActions.Read,
+    subject: ProjectPermissionSub.AgentVaultSessions,
+    conditions: { actorId }
+  });
+
+  it("allows a role that can start sessions and view the caller's own", () => {
+    expect(
+      agentVaultStartSessionDeniedReason(
+        abilityOf([startSessions, readSessions({ $eq: CALLER })]),
+        CALLER
+      )
+    ).toBeUndefined();
+  });
+
+  it("names Start for a role that can view sessions but not start them", () => {
+    expect(
+      agentVaultStartSessionDeniedReason(abilityOf([readSessions({ $eq: CALLER })]), CALLER)
+    ).toContain("add Start");
+  });
+
+  it("names View Own for a role that can start sessions and view only other people's", () => {
+    expect(
+      agentVaultStartSessionDeniedReason(
+        abilityOf([startSessions, readSessions({ $ne: CALLER })]),
+        CALLER
+      )
+    ).toContain("add View Own");
   });
 });
