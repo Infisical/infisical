@@ -243,7 +243,7 @@ const CsrDialog = ({
         )}
         <DialogFooter>
           <Button
-            variant="primary"
+            variant="accent"
             icon="download"
             disabledReason={csr ? undefined : "The CSR isn't ready yet"}
             onClick={() => csr && downloadTxtFile(`${ca.name}.csr`, csr)}
@@ -504,7 +504,7 @@ const ImportDialog = ({
           </form>
           <DialogFooter>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form={formId}
               loading={importCert.isPending}

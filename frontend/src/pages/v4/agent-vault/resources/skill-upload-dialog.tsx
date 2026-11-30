@@ -263,7 +263,7 @@ export const SkillUploadDialog = ({
             </Button>
             {skill && (
               <Button
-                variant="primary"
+                variant="accent"
                 loading={pending}
                 disabled={upload.status !== "ready" || !latest.data}
                 onClick={publish}

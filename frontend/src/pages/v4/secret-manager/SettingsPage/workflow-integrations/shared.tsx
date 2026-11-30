@@ -71,7 +71,7 @@ export const SheetForm = ({
           <Button
             type="submit"
             form={formId}
-            variant="primary"
+            variant="accent"
             loading={pending}
             disabled={saveDisabled || loading}
           >

@@ -106,7 +106,7 @@ const OperationDialog = ({
                     >
                       Cancel
                     </Button>
-                    <Button variant="primary" type="submit" loading={pending}>
+                    <Button variant="accent" type="submit" loading={pending}>
                       {submitLabel}
                     </Button>
                   </>

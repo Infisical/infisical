@@ -216,7 +216,7 @@ const StatusDialog = ({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form="finding-status" loading={pending}>
+          <Button variant="accent" type="submit" form="finding-status" loading={pending}>
             Confirm
           </Button>
         </DialogFooter>
@@ -450,7 +450,7 @@ const FindingSheet = ({
                       Mark false positive
                     </Button>
                     <Button
-                      variant="primary"
+                      variant="accent"
                       disabledReason={reason}
                       onClick={() => onChangeStatus(SecretScanningFindingStatus.Resolved)}
                     >

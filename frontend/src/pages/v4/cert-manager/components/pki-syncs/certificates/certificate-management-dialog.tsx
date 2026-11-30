@@ -271,7 +271,7 @@ export const CertificateManagementDialog = ({
             <Button variant="outline" onClick={requestDiscard}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={save}>
+            <Button variant="accent" onClick={save}>
               {saveLabel}
             </Button>
           </DialogFooter>

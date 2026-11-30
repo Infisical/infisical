@@ -238,7 +238,7 @@ const EditDataSourceContent = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="edit-secret-scanning-data-source"
             loading={pending}

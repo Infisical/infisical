@@ -167,7 +167,7 @@ export const RoleListRoleSheet = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="project-role-form"
               loading={pending}

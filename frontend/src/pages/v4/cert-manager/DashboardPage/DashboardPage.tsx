@@ -25,6 +25,7 @@ import type { TDashboardDistribution, TDashboardStats } from "@app/hooks/api/cer
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
+import { AlgorithmReadiness } from "./components/AlgorithmReadiness";
 import { AttentionList } from "./components/AttentionList";
 import { CodeSigningSection } from "./components/CodeSigningSection";
 import {
@@ -179,14 +180,16 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
                 />
               </Grid>
             </Stack>
-            <ValidityReadinessSection stats={stats} />
+            <ValidityReadinessSection stats={stats} projectId={projectId} />
             {stats.totals.total > 0 && (
               <Stack gap={16}>
                 <Heading level={3} size="subsection">
                   Post-quantum readiness
                 </Heading>
                 <Grid gap={16} columns={2}>
-                  <DonutCard title="PQC readiness" slices={pqcSlices(stats)} />
+                  <DonutCard title="PQC readiness" slices={pqcSlices(stats)}>
+                    <AlgorithmReadiness stats={stats} />
+                  </DonutCard>
                   <TrendCard
                     title="PQC adoption"
                     data={pqcTrend?.periods}

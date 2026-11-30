@@ -279,7 +279,7 @@ const LoadToolsDialog = ({
           {!isOAuth && (
             <Button
               type="button"
-              variant="primary"
+              variant="accent"
               disabled={!token}
               loading={loading}
               onClick={() => load({ token }).catch(() => undefined)}
