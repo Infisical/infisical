@@ -12,6 +12,7 @@ import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from "rec
 
 import type { TDashboardStats } from "@app/hooks/api/certificates/types";
 
+import { formatAxisCount } from "./dashboard.utils";
 import { DonutCard } from "./DonutCard";
 
 const phases = [
@@ -107,6 +108,7 @@ const ProjectedRenewals = ({ activeCerts }: { activeCerts: number }) => {
               tickLine={false}
               axisLine={false}
               tick={axisTick}
+              tickFormatter={formatAxisCount}
             />
             <ChartTooltip content={<ChartTooltipContent />} />
             <Bar
@@ -121,7 +123,12 @@ const ProjectedRenewals = ({ activeCerts }: { activeCerts: number }) => {
                   fill={index === 0 ? "var(--chart-1)" : "var(--color-renewals)"}
                 />
               ))}
-              <LabelList dataKey="renewals" position="top" fill="var(--cipher-ink)" />
+              <LabelList
+                dataKey="renewals"
+                position="top"
+                fill="var(--cipher-ink)"
+                formatter={(value) => Number(value).toLocaleString()}
+              />
             </Bar>
           </BarChart>
         </ChartContainer>

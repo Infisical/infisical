@@ -333,41 +333,45 @@ export const V4Shell = ({
   return (
     <div className={styles.frame}>
       <PageFrame scope={banners} />
-      <AppShell className={styles.app} onClickCapture={(event) => routeInternalLinks(event, go)}>
-        <Popover open={inbox.open} onOpenChange={inbox.onOpenChange}>
-          <PopoverAnchor asChild>
-            <TopBar
-              breadcrumb={breadcrumb}
-              notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
-              actions={topBarActions(chrome.versionBadge, classicHref)}
-              search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
-              account={chrome.account}
-            />
-          </PopoverAnchor>
-          <NotificationInbox orgId={orgId} inbox={inbox} />
-        </Popover>
-        <Sidebar
-          label="Main"
-          sections={shown.sections}
-          scope={
-            parent && {
-              id: shown.id,
-              back: {
-                id: parent.id,
-                label: parent.label,
-                link: parent.landing
-              },
-              sections: shown.sections
-            }
-          }
-          current={current}
-          help={chrome.help}
-          announcements={chrome.announcements}
-          {...corner}
-          {...agentVaultSetup}
-        />
+      <AppShell
+        className={styles.app}
+        {...hueScope(hue.hue, hue.level)}
+        onClickCapture={(event) => routeInternalLinks(event, go)}
+      >
         <HuePortal {...hue}>
-          <AppInset {...hueScope(hue.hue, hue.level)}>
+          <Popover open={inbox.open} onOpenChange={inbox.onOpenChange}>
+            <PopoverAnchor asChild>
+              <TopBar
+                breadcrumb={breadcrumb}
+                notifications={{ unread: inbox.unread, onClick: inbox.toggle }}
+                actions={topBarActions(chrome.versionBadge, classicHref)}
+                search={{ onClick: () => setPaletteOpen(true), label: "Search" }}
+                account={chrome.account}
+              />
+            </PopoverAnchor>
+            <NotificationInbox orgId={orgId} inbox={inbox} />
+          </Popover>
+          <Sidebar
+            label="Main"
+            sections={shown.sections}
+            scope={
+              parent && {
+                id: shown.id,
+                back: {
+                  id: parent.id,
+                  label: parent.label,
+                  link: parent.landing
+                },
+                sections: shown.sections
+              }
+            }
+            current={current}
+            help={chrome.help}
+            announcements={chrome.announcements}
+            {...corner}
+            {...agentVaultSetup}
+          />
+          <AppInset>
             <ShellBanners
               orgId={orgId}
               {...bannerContext({
@@ -380,15 +384,15 @@ export const V4Shell = ({
             />
             <PageGutter className={styles.content}>{content}</PageGutter>
           </AppInset>
+          {chrome.dialog}
+          <CommandPalette
+            orgId={orgId}
+            projectId={at.projectId}
+            hidden={agentVaultNav.hidden}
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+          />
         </HuePortal>
-        {chrome.dialog}
-        <CommandPalette
-          orgId={orgId}
-          projectId={at.projectId}
-          hidden={agentVaultNav.hidden}
-          open={paletteOpen}
-          onOpenChange={setPaletteOpen}
-        />
       </AppShell>
       <PageFrame scope={banners} />
     </div>

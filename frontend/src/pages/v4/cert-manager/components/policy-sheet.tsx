@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
@@ -120,6 +120,8 @@ const RuleRow = ({
   placeholder,
   trailing,
   mono,
+  hint,
+  error,
   onChange,
   onRemove
 }: {
@@ -131,40 +133,54 @@ const RuleRow = ({
   value: string;
   placeholder: string;
   trailing?: React.ReactNode;
+  hint?: string | null;
+  error?: string;
   onChange: (patch: { type?: string; effect?: RuleEffect; value?: string }) => void;
   onRemove: () => void;
-}) => (
-  <Inline gap={8} align="center" wrap={false}>
-    <Select
-      aria-label={`${label} type`}
-      width="md"
-      options={options}
-      value={type}
-      onChange={(next) => onChange({ type: next })}
-    />
-    <Select
-      aria-label={`${label} rule`}
-      width="xs"
-      options={EFFECT_OPTIONS}
-      value={effect}
-      onChange={(next) => onChange({ effect: next as RuleEffect })}
-    />
-    <InlineGrow>
-      <Input
-        aria-label={`${label} value`}
-        mono={mono}
-        placeholder={placeholder}
-        value={value}
-        autoComplete="off"
-        trailing={trailing}
-        onChange={(event) => onChange({ value: event.target.value })}
-      />
-    </InlineGrow>
-    <Button variant="ghost" icon="trash" iconOnly onClick={onRemove}>
-      {`Remove ${label.toLowerCase()}`}
-    </Button>
-  </Inline>
-);
+}) => {
+  const errorId = useId();
+  return (
+    <Stack gap={4}>
+      <Inline gap={8} align="center">
+        <Select
+          aria-label={`${label} type`}
+          width="md"
+          options={options}
+          value={type}
+          onChange={(next) => onChange({ type: next })}
+        />
+        <Select
+          aria-label={`${label} rule`}
+          width="xs"
+          options={EFFECT_OPTIONS}
+          value={effect}
+          onChange={(next) => onChange({ effect: next as RuleEffect })}
+        />
+        <InlineGrow>
+          <Input
+            aria-label={`${label} value`}
+            aria-describedby={error ? errorId : undefined}
+            invalid={Boolean(error)}
+            mono={mono}
+            placeholder={placeholder}
+            value={value}
+            autoComplete="off"
+            trailing={trailing}
+            onChange={(event) => onChange({ value: event.target.value })}
+          />
+        </InlineGrow>
+        <Button variant="ghost" icon="trash" iconOnly onClick={onRemove}>
+          {`Remove ${label.toLowerCase()}`}
+        </Button>
+      </Inline>
+      {error ? (
+        <FieldError id={errorId}>{error}</FieldError>
+      ) : (
+        hint && <SmallText muted>{hint}</SmallText>
+      )}
+    </Stack>
+  );
+};
 
 const domainComponentPreview = (effect: RuleEffect, value: string) => {
   const trimmed = value.trim();
@@ -460,43 +476,48 @@ const SubjectStep = ({
   draft,
   errors,
   change,
-  restrict
-}: Pick<StepProps, "draft" | "errors" | "change" | "restrict">) => {
+  restrict,
+  setErrors
+}: Pick<StepProps, "draft" | "errors" | "change" | "restrict" | "setErrors">) => {
+  const clearRule = (key: string) =>
+    setErrors((current) => {
+      if (!current.rules?.[key]) return current;
+      const { [key]: _cleared, ...rules } = current.rules;
+      return { ...current, rules };
+    });
   const updateAttribute = (
     key: string,
     patch: { type?: string; effect?: RuleEffect; value?: string }
-  ) =>
-    change(
-      {
-        attributes: draft.attributes.map((rule) =>
-          rule.key === key
-            ? {
-                ...rule,
-                ...patch,
-                type: (patch.type ?? rule.type) as SubjectType
-              }
-            : rule
-        )
-      },
-      "subject"
-    );
-  const updateSan = (key: string, patch: { type?: string; effect?: RuleEffect; value?: string }) =>
-    change(
-      {
-        sans: draft.sans.map((rule) =>
-          rule.key === key
-            ? { ...rule, ...patch, type: (patch.type ?? rule.type) as SanType }
-            : rule
-        )
-      },
-      "sans"
-    );
+  ) => {
+    clearRule(key);
+    change({
+      attributes: draft.attributes.map((rule) =>
+        rule.key === key
+          ? {
+              ...rule,
+              ...patch,
+              type: (patch.type ?? rule.type) as SubjectType
+            }
+          : rule
+      )
+    });
+  };
+  const updateSan = (
+    key: string,
+    patch: { type?: string; effect?: RuleEffect; value?: string }
+  ) => {
+    clearRule(key);
+    change({
+      sans: draft.sans.map((rule) =>
+        rule.key === key ? { ...rule, ...patch, type: (patch.type ?? rule.type) as SanType } : rule
+      )
+    });
+  };
   return (
     <Stack gap={24}>
       <SectionToggle
         label="Restrict subject attributes"
         checked={draft.restrict.subject}
-        error={errors.subject}
         onCheckedChange={(on) => restrict("subject", on, { attributes: [] })}
       >
         <Stack gap={12}>
@@ -506,61 +527,56 @@ const SubjectStep = ({
               attributes.
             </SmallText>
           )}
-          {draft.attributes.map((rule) => {
-            const preview =
-              rule.type === "domain_component"
-                ? domainComponentPreview(rule.effect, rule.value)
-                : null;
-            return (
-              <Stack key={rule.key} gap={4}>
-                <RuleRow
-                  label="Subject attribute"
-                  type={rule.type}
-                  mono={rule.type === "domain_component"}
-                  options={subjectOptions}
-                  effect={rule.effect}
-                  value={rule.value}
-                  placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
-                  trailing={
-                    rule.type === "domain_component" ? (
-                      <FieldHelp label="Domain component format">
-                        Enter the components most specific first, separated by commas:
-                        corp,example,com matches DC=corp,DC=example,DC=com. A * matches one
-                        component. A denied chain is rejected wherever it appears.
-                      </FieldHelp>
-                    ) : undefined
-                  }
-                  onChange={(patch) => updateAttribute(rule.key, patch)}
-                  onRemove={() =>
-                    change({
-                      attributes: draft.attributes.filter((entry) => entry.key !== rule.key)
-                    })
-                  }
-                />
-                {preview && <SmallText muted>{preview}</SmallText>}
-              </Stack>
-            );
-          })}
+          {draft.attributes.map((rule) => (
+            <RuleRow
+              key={rule.key}
+              label="Subject attribute"
+              type={rule.type}
+              mono={rule.type === "domain_component"}
+              options={subjectOptions}
+              effect={rule.effect}
+              value={rule.value}
+              placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
+              error={errors.rules?.[rule.key]}
+              hint={
+                rule.type === "domain_component"
+                  ? domainComponentPreview(rule.effect, rule.value)
+                  : null
+              }
+              trailing={
+                rule.type === "domain_component" ? (
+                  <FieldHelp label="Domain component format">
+                    Enter the components most specific first, separated by commas: corp,example,com
+                    matches DC=corp,DC=example,DC=com. A * matches one component. A denied chain is
+                    rejected wherever it appears.
+                  </FieldHelp>
+                ) : undefined
+              }
+              onChange={(patch) => updateAttribute(rule.key, patch)}
+              onRemove={() =>
+                change({
+                  attributes: draft.attributes.filter((entry) => entry.key !== rule.key)
+                })
+              }
+            />
+          ))}
           <div>
             <Button
               variant="outline"
               size="sm"
               icon="plus"
               onClick={() =>
-                change(
-                  {
-                    attributes: [
-                      ...draft.attributes,
-                      {
-                        key: ruleKey(),
-                        type: "common_name",
-                        effect: "allow",
-                        value: ""
-                      }
-                    ]
-                  },
-                  "subject"
-                )
+                change({
+                  attributes: [
+                    ...draft.attributes,
+                    {
+                      key: ruleKey(),
+                      type: "common_name",
+                      effect: "allow",
+                      value: ""
+                    }
+                  ]
+                })
               }
             >
               Add attribute
@@ -572,7 +588,6 @@ const SubjectStep = ({
       <SectionToggle
         label="Restrict subject alternative names"
         checked={draft.restrict.sans}
-        error={errors.sans}
         onCheckedChange={(on) => restrict("sans", on, { sans: [] })}
       >
         <Stack gap={12}>
@@ -592,6 +607,7 @@ const SubjectStep = ({
               effect={rule.effect}
               value={rule.value}
               placeholder={SAN_PLACEHOLDERS[rule.type]}
+              error={errors.rules?.[rule.key]}
               onChange={(patch) => updateSan(rule.key, patch)}
               onRemove={() =>
                 change({
@@ -606,20 +622,17 @@ const SubjectStep = ({
               size="sm"
               icon="plus"
               onClick={() =>
-                change(
-                  {
-                    sans: [
-                      ...draft.sans,
-                      {
-                        key: ruleKey(),
-                        type: "dns_name",
-                        effect: "allow",
-                        value: ""
-                      }
-                    ]
-                  },
-                  "sans"
-                )
+                change({
+                  sans: [
+                    ...draft.sans,
+                    {
+                      key: ruleKey(),
+                      type: "dns_name",
+                      effect: "allow",
+                      value: ""
+                    }
+                  ]
+                })
               }
             >
               Add SAN
@@ -1114,7 +1127,13 @@ export const CertificatePolicySheet = ({
             ),
             validate: () => check(1),
             content: (
-              <SubjectStep draft={draft} errors={errors} change={change} restrict={restrict} />
+              <SubjectStep
+                draft={draft}
+                errors={errors}
+                change={change}
+                restrict={restrict}
+                setErrors={setErrors}
+              />
             )
           },
           {

@@ -17,11 +17,9 @@ import { EnrollmentBody, EnrollmentFooter } from "./enrollment-shared";
 
 const AcmeOptions = ({
   value,
-  disabled,
   onChange
 }: {
   value: AcmeDraft;
-  disabled?: boolean;
   onChange: (next: AcmeDraft) => void;
 }) => (
   <FieldSet legend="Advanced options">
@@ -30,7 +28,6 @@ const AcmeOptions = ({
       label="Skip DNS ownership verification"
       description="Skip DNS-01 and HTTP-01 challenge enforcement during enrollment."
       checked={value.skipDnsOwnershipVerification}
-      disabled={disabled}
       disabledReason={
         value.skipEabBinding ? "Turn off Skip EAB binding first. Only one can be on." : undefined
       }
@@ -43,7 +40,6 @@ const AcmeOptions = ({
       label="Skip EAB binding"
       description="Let ACME accounts register without an EAB key."
       checked={value.skipEabBinding}
-      disabled={disabled}
       disabledReason={
         value.skipDnsOwnershipVerification
           ? "Turn off Skip DNS ownership verification first. Only one can be on."
@@ -201,7 +197,7 @@ const ConfiguredAcme = ({
             </FieldSet>
           )}
           <EabCredentials applicationId={applicationId} profileId={profileId} />
-          <AcmeOptions value={value} disabled={pending} onChange={(next) => save(next)} />
+          <AcmeOptions value={value} onChange={(next) => save(next)} />
         </Stack>
       </EnrollmentBody>
     </SheetSections>

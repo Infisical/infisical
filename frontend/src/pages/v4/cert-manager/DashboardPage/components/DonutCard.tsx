@@ -124,7 +124,7 @@ export const DonutCard = ({
                       </Inline>
                     </TableCell>
                     <TableCell>{formatShare(slice.count, total)}</TableCell>
-                    <TableCell>{slice.count}</TableCell>
+                    <TableCell>{slice.count.toLocaleString()}</TableCell>
                   </TableRow>
                 );
               })}
@@ -133,7 +133,7 @@ export const DonutCard = ({
               <TableRow>
                 <TableCell>Total</TableCell>
                 <TableCell />
-                <TableCell>{total}</TableCell>
+                <TableCell>{total.toLocaleString()}</TableCell>
               </TableRow>
             </TableFooter>
           </Table>

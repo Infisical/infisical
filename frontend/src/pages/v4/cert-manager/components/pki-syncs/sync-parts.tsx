@@ -17,7 +17,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { EraserIcon, ToggleLeftIcon, ToggleRightIcon } from "lucide-react";
+import { BanIcon, EraserIcon, ToggleLeftIcon, ToggleRightIcon } from "lucide-react";
 
 import { getPaloAltoNetworksProfileLabel, getPkiSyncFailureMessage } from "@app/helpers/pkiSyncs";
 import { PkiSync, PkiSyncStatus } from "@app/hooks/api/pkiSyncs/enums";
@@ -214,17 +214,16 @@ export const SyncJobs = ({
 );
 
 export const AutoSyncOff = ({ badge }: { badge?: BadgeSize }) => (
-  <Tooltip content="Certificate changes aren't synced to the destination until you turn auto-sync back on.">
-    {badge ? (
-      <Badge tone="outline" icon="x" size={badge} collapse tabIndex={0}>
-        Auto-sync off
-      </Badge>
-    ) : (
-      <StatusText icon="x" tabIndex={0} data-row-interactive>
-        Auto-sync off
-      </StatusText>
-    )}
-  </Tooltip>
+  <Badge
+    tone="outline"
+    icon={BanIcon}
+    size={badge}
+    collapse
+    reason="Certificate changes aren't synced to the destination until you turn auto-sync back on."
+    data-row-interactive
+  >
+    Auto-sync off
+  </Badge>
 );
 
 export const usePkiSyncActions = () => {
