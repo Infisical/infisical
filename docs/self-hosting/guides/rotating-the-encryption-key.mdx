@@ -60,6 +60,9 @@ value**, so generating a key changes nothing until you deploy it.
     Set `ENCRYPTION_KEY` to the new value and restart your instances as you normally would. A rolling
     restart works and needs no downtime.
 
+    Set the new value only in `ENCRYPTION_KEY`. If your deployment also sets `ROOT_ENCRYPTION_KEY`, remove
+    it, because Infisical replaces it with the new key.
+
     Every instance must run v0.168.0 or later before it starts with the new key. Earlier versions can't
     read a 256-bit key and fail to start.
 
