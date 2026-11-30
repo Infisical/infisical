@@ -30,10 +30,7 @@ export type TApprovalSlackDirectMessage = {
 };
 
 export type TApprovalSlackDmStores = {
-  approvalRequestSlackMessageDAL: Pick<
-    TApprovalRequestSlackMessageDALFactory,
-    "create" | "deleteById" | "findRequestStatus"
-  >;
+  approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "create" | "findRequestStatus">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
 };
 
@@ -125,8 +122,14 @@ export const sendApprovalSlackDirectMessages = async (
   {
     request,
     recipientUserIds,
-    directMessage
-  }: { request: TApprovalRequests; recipientUserIds: Set<string>; directMessage: TApprovalSlackDirectMessage },
+    directMessage,
+    requestCloseRewrite
+  }: {
+    request: TApprovalRequests;
+    recipientUserIds: Set<string>;
+    directMessage: TApprovalSlackDirectMessage;
+    requestCloseRewrite: () => Promise<void>;
+  },
   { slackIntegrationDAL, kmsDataKeyService, userDAL, slackDirectMessageStores }: TApprovalSlackDmDeps
 ) => {
   if (recipientUserIds.size === 0 || !slackDirectMessageStores) return;
@@ -207,26 +210,11 @@ export const sendApprovalSlackDirectMessages = async (
         encryptedMessage: encryptor({ plainText: Buffer.from(JSON.stringify(message)) }).cipherTextBlob
       });
 
-      // A close handled while this DM was in flight never saw its row, so this DM is rewritten here instead.
+      // A close handled while this DM was in flight never saw its row, so the close is handled again for it.
       // eslint-disable-next-line no-await-in-loop
       if (!(await isStillPending())) {
-        const closed = withoutDecisionButtons(message);
         // eslint-disable-next-line no-await-in-loop
-        await client.chat.update({
-          channel: posted.channel ?? slackChannelId,
-          ts: posted.ts,
-          text: closed.text,
-          blocks: [
-            ...closed.blocks,
-            {
-              type: "context",
-              elements: [{ type: "mrkdwn", text: "This request is closed. Open it in Infisical to see the outcome." }]
-            }
-          ],
-          attachments: closed.attachments
-        });
-        // eslint-disable-next-line no-await-in-loop
-        await approvalRequestSlackMessageDAL.deleteById(messageId);
+        await requestCloseRewrite();
         return;
       }
     } catch (err) {

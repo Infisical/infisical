@@ -202,7 +202,8 @@ export const approvalPolicyServiceFactory = ({
     smtpService,
     slackIntegrationDAL,
     kmsDataKeyService,
-    slackDirectMessageStores
+    slackDirectMessageStores,
+    eventEmitter
   };
 
   const $notify = (args: {
