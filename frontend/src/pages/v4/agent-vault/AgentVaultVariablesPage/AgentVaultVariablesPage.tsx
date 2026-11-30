@@ -18,7 +18,13 @@ import {
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
@@ -42,7 +48,10 @@ import {
   AgentVaultVariableScope,
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultVariable } from "@app/hooks/api/agentVault/types";
+import type {
+  TAgentVaultOauthVariableSignInStart,
+  TAgentVaultVariable
+} from "@app/hooks/api/agentVault/types";
 import { useAgentVaultCreateIntent } from "@app/hooks/useAgentVaultCreateIntent";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
@@ -52,13 +61,10 @@ import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import {
-  AgentVaultDocs,
-  openClassicVariables,
-  useClassicVariablesHref
-} from "../resources/agent-vault-utils";
+import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { useOAuthAuthorize } from "../resources/oauth";
+import { OAuthVariableSheet } from "../resources/oauth-variable-sheet";
 import { OAuthStatusBadge } from "../resources/service-oauth";
-import { ClassicVariablesLink } from "../resources/service-oauth-variable";
 import { DateCell } from "../resources/shared";
 import { VariableDialog } from "../resources/variable-dialog";
 
@@ -150,6 +156,8 @@ const VariableValue = ({
 const VariableMenu = ({
   canCopy,
   canAuthorize,
+  authorizeLabel,
+  isAuthorizing,
   canDelete,
   onCopy,
   onAuthorize,
@@ -157,6 +165,8 @@ const VariableMenu = ({
 }: {
   canCopy: boolean;
   canAuthorize: boolean;
+  authorizeLabel: string;
+  isAuthorizing: boolean;
   canDelete: boolean;
   onCopy: () => void;
   onAuthorize: () => void;
@@ -170,9 +180,9 @@ const VariableMenu = ({
       </DropdownMenuItem>
     )}
     {canAuthorize && (
-      <DropdownMenuItem onSelect={onAuthorize}>
+      <DropdownMenuItem disabled={isAuthorizing} onSelect={onAuthorize}>
         <Icon name="key" />
-        Authorize in classic
+        {authorizeLabel}
       </DropdownMenuItem>
     )}
     {(canCopy || canAuthorize) && canDelete && <DropdownMenuSeparator />}
@@ -261,11 +271,16 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [dialog, setDialog] = useState<{ variable?: TAgentVaultVariable }>();
+  const [oauthSheet, setOAuthSheet] = useState<{
+    variable?: TAgentVaultVariable;
+    signInStart?: TAgentVaultOauthVariableSignInStart;
+  }>();
+  const [authorizing, setAuthorizing] = useState<TAgentVaultVariable>();
+  const refreshVariables = useV4Adapter("agentVaultOauthVariables").useRefreshVariables(projectId);
   const [deleting, setDeleting] = useState<TAgentVaultVariable>();
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [revealingId, setRevealingId] = useState<string>();
   const searchTerm = debouncedSearch.trim();
-  const classicHref = useClassicVariablesHref(projectId);
 
   const { data, isPending } = resources.useVariables(projectId, {
     scope,
@@ -291,6 +306,40 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
     if (!isAtLimit) setDialog({});
   };
   useAgentVaultCreateIntent(openCreate, canCreate && Boolean(unfiltered));
+
+  const {
+    isWaiting: isAuthorizing,
+    authorizeVariable,
+    cancel: cancelAuthorize
+  } = useOAuthAuthorize({
+    onAuthorized: () => {
+      if (authorizing) saved(`Authorized ${authorizing.key}`);
+      setAuthorizing(undefined);
+      refreshVariables();
+    },
+    onFailed: (message) => {
+      failed(`Couldn't authorize ${authorizing?.key ?? "the variable"}`, new Error(message));
+      setAuthorizing(undefined);
+    }
+  });
+
+  const openEdit = (variable: TAgentVaultVariable) =>
+    isOAuthVariable(variable) ? setOAuthSheet({ variable }) : setDialog({ variable });
+
+  const authorize = (variable: TAgentVaultVariable) => {
+    if (variable.oauth?.clientId && !variable.oauth.connection) {
+      setOAuthSheet({ variable });
+      return;
+    }
+    setAuthorizing(variable);
+    authorizeVariable(
+      async () => ({ variableId: variable.id }),
+      (signInStart) => {
+        setAuthorizing(undefined);
+        setOAuthSheet({ variable, signInStart });
+      }
+    );
+  };
 
   const toggleReveal = async (variable: TAgentVaultVariable) => {
     const slot = revealSlot(variable);
@@ -360,8 +409,25 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
       header: "Value",
       grow: true,
       minWidth: 200,
-      render: (variable) =>
-        isOAuthVariable(variable) ? (
+      render: (variable) => {
+        if (isOAuthVariable(variable) && isAuthorizing && authorizing?.id === variable.id)
+          return (
+            <Inline gap={8} align="center" wrap={false}>
+              <Meta>Waiting for sign-in...</Meta>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  cancelAuthorize();
+                  setAuthorizing(undefined);
+                }}
+              >
+                Cancel
+              </Button>
+            </Inline>
+          );
+        return isOAuthVariable(variable) ? (
           <OAuthStatusBadge status={variable.oauth?.status ?? AgentVaultOauthStatus.NotConnected} />
         ) : (
           <VariableValue
@@ -371,7 +437,8 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
             isRevealing={revealingId === variable.id}
             onToggle={() => toggleReveal(variable)}
           />
-        )
+        );
+      }
     },
     {
       id: "serviceCount",
@@ -398,7 +465,7 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
                 {
                   label: "Edit variable",
                   icon: "pencil",
-                  onSelect: (variable) => setDialog({ variable })
+                  onSelect: openEdit
                 }
               ]
             : undefined,
@@ -409,9 +476,11 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
                   canAuthorize={
                     canEdit && isOAuthVariable(variable) && !variable.oauth?.redirectUri
                   }
+                  authorizeLabel={variable.oauth?.connection ? "Reauthorize" : "Authorize"}
+                  isAuthorizing={isAuthorizing}
                   canDelete={canDelete}
                   onCopy={() => copyValue(variable)}
-                  onAuthorize={() => openClassicVariables(classicHref)}
+                  onAuthorize={() => authorize(variable)}
                   onDelete={() => setDeleting(variable)}
                 />
               )
@@ -439,16 +508,40 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
           />
         }
         actions={
-          canCreate && (
+          canCreate &&
+          (isPersonal ? (
             <Button
               variant="accent"
               icon="plus"
               disabledReason={isAtLimit ? limitReason : undefined}
               onClick={openCreate}
             >
-              {`Add ${isPersonal ? "personal" : "global"} variable`}
+              Add personal variable
             </Button>
-          )
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="accent"
+                  icon="plus"
+                  layout="trigger"
+                  disabledReason={isAtLimit ? limitReason : undefined}
+                >
+                  Add global variable
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={openCreate}>
+                  <Icon name="braces" />
+                  Text variable
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setOAuthSheet({})}>
+                  <Icon name="key" />
+                  OAuth variable
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ))
         }
       />
       <DataTable
@@ -484,13 +577,6 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
                   ? "Reuse one of your values across the services you set up."
                   : "Store a value once and use it in any service as {{KEY}}."
               }
-              actions={
-                !isPersonal && canCreate ? (
-                  <ClassicVariablesLink projectId={projectId}>
-                    Add an OAuth variable in classic
-                  </ClassicVariablesLink>
-                ) : undefined
-              }
             />
           )
         }
@@ -519,6 +605,15 @@ const Variables = ({ projectId, scope }: { projectId: string; scope: AgentVaultV
           scope={scope}
           variable={dialog.variable}
           onOpenChange={(open) => !open && setDialog(undefined)}
+        />
+      )}
+      {oauthSheet && (
+        <OAuthVariableSheet
+          key={oauthSheet.variable?.id ?? "new"}
+          projectId={projectId}
+          variable={oauthSheet.variable}
+          signInStart={oauthSheet.signInStart}
+          onOpenChange={(open) => !open && setOAuthSheet(undefined)}
         />
       )}
       <DeleteVariableDialog
