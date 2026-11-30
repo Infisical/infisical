@@ -70,7 +70,16 @@ describe("Migration: Agent Vault session actions take an actorId condition", () 
       ]);
       const admin = await addRole(trx, [
         {
-          action: ["read", "create", "edit", "revoke", "read-any", "edit-any", "revoke-any", "manage-delegations"],
+          action: [
+            "read",
+            "create",
+            "edit",
+            "revoke",
+            "read-any",
+            "edit-any",
+            "revoke-any",
+            "create-with-inline-services"
+          ],
           subject: SESSIONS
         }
       ]);
@@ -97,7 +106,7 @@ describe("Migration: Agent Vault session actions take an actorId condition", () 
         action: ["read"]
       });
       expect(await sessionRulesOf(trx, admin)).toEqual([
-        { action: ["create", "edit", "manage-delegations", "read", "revoke"] }
+        { action: ["create", "create-with-inline-services", "edit", "read", "revoke"] }
       ]);
       expect(await sessionRulesOf(trx, auditor)).toEqual([
         { action: ["read"] },

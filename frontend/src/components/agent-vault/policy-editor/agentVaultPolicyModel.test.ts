@@ -62,6 +62,7 @@ const BUNDLES = "agent-vault-access-bundles";
 const PROXIES = "agent-vault-proxies";
 const VARIABLES = "agent-vault-variables";
 const HOOKS = "agent-vault-hooks";
+const DELEGATIONS = "agent-vault-delegations";
 
 // Mirrors buildAgentVaultProjectAdminPermissionRules in backend/src/ee/services/permission/default-roles.ts.
 const ADMIN_RULES: TProjectPermission[] = [
@@ -74,8 +75,7 @@ const ADMIN_RULES: TProjectPermission[] = [
       "edit",
       "revoke",
       "create-with-inline-services",
-      "create-with-inline-skills",
-      "manage-delegations"
+      "create-with-inline-skills"
     ]
   },
   { subject: PROXIES, action: ["read", "create", "edit", "delete", "issue-token", "revoke"] },
@@ -83,6 +83,7 @@ const ADMIN_RULES: TProjectPermission[] = [
   { subject: SERVICES, action: ["read", "use", "create", "edit", "delete"] },
   { subject: VARIABLES, action: ["read", "create", "edit", "delete", "read-value"] },
   { subject: HOOKS, action: ["read", "create", "edit", "delete"] },
+  { subject: DELEGATIONS, action: ["read", "edit"] },
   {
     subject: "app-connections",
     action: [
@@ -1373,11 +1374,19 @@ describe("warnings", () => {
   it("asks nothing of a role that reaches only other people's sessions, or only delegations", () => {
     const { policy } = rulesToPolicy([
       { subject: SESSIONS, action: ["read", "revoke"], conditions: OTHERS_SESSIONS },
-      { subject: SESSIONS, action: ["manage-delegations"] }
+      { subject: DELEGATIONS, action: ["read", "edit"] }
     ]);
 
     expect(getRowWarnings(policy, "sessions")).toEqual([]);
     expect(getRowWarnings(policy, "delegations")).toEqual([]);
+  });
+
+  it("asks a role that edits delegations to view them too", () => {
+    const { policy } = rulesToPolicy([{ subject: DELEGATIONS, action: ["edit"] }]);
+
+    expect(getRowWarnings(policy, "delegations").map(({ message }) => message)).toEqual([
+      "Edit needs View."
+    ]);
   });
 
   it("names what else stored rules are missing, in the row that misses it", () => {

@@ -309,16 +309,21 @@ export enum ProjectPermissionAgentVaultAccessBundleActions {
 }
 
 // Read, Edit and Revoke reach every session, or with an actorId condition only the caller's own (or only everyone
-// else's). ManageDelegations sets which users a machine identity may start sessions on behalf of, whose sessions then
-// send those users' personal values.
+// else's).
 export enum ProjectPermissionAgentVaultSessionActions {
   Read = "read",
   Create = "create",
   Edit = "edit",
   Revoke = "revoke",
   CreateWithInlineServices = "create-with-inline-services",
-  CreateWithInlineSkills = "create-with-inline-skills",
-  ManageDelegations = "manage-delegations"
+  CreateWithInlineSkills = "create-with-inline-skills"
+}
+
+// A delegation sets which users a machine identity may start sessions on behalf of, whose sessions then send those
+// users' personal values. Both actions also take the same action on that machine identity.
+export enum ProjectPermissionAgentVaultDelegationActions {
+  Read = "read",
+  Edit = "edit"
 }
 
 // Global variables only. A personal variable belongs to the actor who saved it, and no permission reaches another's.
@@ -448,6 +453,7 @@ export enum ProjectPermissionSub {
   AgentVaultServices = "agent-vault-services",
   AgentVaultVariables = "agent-vault-variables",
   AgentVaultHooks = "agent-vault-hooks",
+  AgentVaultDelegations = "agent-vault-delegations",
   Insights = "insights"
 }
 
@@ -825,6 +831,7 @@ export type ProjectPermissionSet =
     ]
   | [ProjectPermissionAgentVaultVariableActions, ProjectPermissionSub.AgentVaultVariables]
   | [ProjectPermissionAgentVaultHookActions, ProjectPermissionSub.AgentVaultHooks]
+  | [ProjectPermissionAgentVaultDelegationActions, ProjectPermissionSub.AgentVaultDelegations]
   | [
       ProjectPermissionCertificateProfileActions,
       (
@@ -1879,6 +1886,13 @@ const GeneralPermissionSchema = [
     subject: z.literal(ProjectPermissionSub.AgentVaultHooks).describe("The entity this permission pertains to."),
     inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
     action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionAgentVaultHookActions).describe(
+      "Describe what action an entity can take."
+    )
+  }),
+  z.object({
+    subject: z.literal(ProjectPermissionSub.AgentVaultDelegations).describe("The entity this permission pertains to."),
+    inverted: z.boolean().optional().describe("Whether rule allows or forbids."),
+    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(ProjectPermissionAgentVaultDelegationActions).describe(
       "Describe what action an entity can take."
     )
   }),

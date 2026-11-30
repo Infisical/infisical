@@ -5,6 +5,7 @@ import { Grant, Permission } from "@app/domains/platform/access-control/ce/modul
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultServiceActions,
@@ -144,6 +145,8 @@ describe("AgentVaultProjectRoles.rulesFor", () => {
         ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
         ProjectPermissionSub.AgentVaultSessions
       ),
+      can(admin, ProjectPermissionAgentVaultDelegationActions.Read, ProjectPermissionSub.AgentVaultDelegations),
+      can(admin, ProjectPermissionAgentVaultDelegationActions.Edit, ProjectPermissionSub.AgentVaultDelegations),
       can(admin, ProjectPermissionAuditLogsActions.Edit, ProjectPermissionSub.AuditLogs),
       can(admin, ProjectPermissionActions.Edit, ProjectPermissionSub.Project)
     ];

@@ -540,7 +540,6 @@ A rule with `actorId` can only hold `read`, `edit`, and `revoke`, so put the oth
 | `revoke`                      | Revoke sessions                                                                                                                                                                      | `actorId`      |
 | `create-with-inline-services` | Create sessions with [inline services](/documentation/platform/agent-vault/inline-services), which bring their own hosts and credentials (also needs `create`)                       |                |
 | `create-with-inline-skills`   | Create sessions with [skills sent along with the session](/documentation/platform/agent-vault/skills#send-skills-with-a-session) (also needs `create`)                               |                |
-| `manage-delegations`          | Choose which users a machine identity can [create sessions on behalf of](/documentation/platform/agent-vault/sessions-on-behalf-of-users) (also needs `edit` on the machine identity) |                |
 
 #### Subject: `agent-vault-variables`
 
@@ -573,6 +572,15 @@ These actions cover [global variables](/documentation/platform/agent-vault/varia
 | `create` | Create hooks                                                                                                  |
 | `edit`   | Change a hook's name, description, URL, or secret                                                             |
 | `delete` | Delete hooks, which takes them off every service that uses them                                               |
+
+#### Subject: `agent-vault-delegations`
+
+A machine identity doesn't need `read` to view its own delegation.
+
+| Action | Description                                                                                                                                                                       |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read` | View the users a machine identity can [create sessions on behalf of](/documentation/platform/agent-vault/sessions-on-behalf-of-users) (also needs `read` on the machine identity) |
+| `edit` | Change the users a machine identity can create sessions on behalf of (also needs `edit` on the machine identity)                                                                  |
 
 #### Shared subjects in Agent Vault projects
 

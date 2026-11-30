@@ -27,7 +27,7 @@ sequenceDiagram
 
 ## Prerequisites
 
-- The **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#roles), or a [custom role](/documentation/platform/agent-vault/access-control#create-a-custom-role) with **Sessions on Behalf of Users** and **Edit** on machine identities (or someone with one of these roles who can [set up the delegation](#set-up-a-delegation) for you)
+- The **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#roles), or a [custom role](/documentation/platform/agent-vault/access-control#create-a-custom-role) with **Manage** on **Delegations** and **Edit** on machine identities (or someone with one of these roles who can [set up the delegation](#set-up-a-delegation) for you)
 - A machine identity that's a member of the project and can log in with [Universal Auth](/documentation/platform/identities/universal-auth)
 - A [role](/documentation/platform/agent-vault/access-bundles#who-can-use-an-access-bundle) for the machine identity that can use each access bundle its sessions use
 - Users who are [members of the project](/documentation/platform/agent-vault/access-control#roles) and have a role that can use the access bundles their agents use
@@ -218,7 +218,7 @@ When the machine identity creates the session, Infisical writes an audit event w
 A delegation lets a machine identity use other people's personal values, so protect who can set one and who can use one:
 
 - If a machine identity has a delegation, anyone who can log in as the machine identity can send requests with the personal values of every user the delegation covers (protect the machine identity's credentials as carefully as those users' own credentials)
-- If a machine identity has the **Admin** role, or another role that allows **Sessions on Behalf of Users** and **Edit** on machine identities, it can set delegations, including one for itself that covers every member and project admin (give a machine identity such a role only if it needs it)
+- If a machine identity has the **Admin** role, or another role with **Manage** on **Delegations** and **Edit** on machine identities, it can set delegations, including one for itself that covers every member and project admin (give a machine identity such a role only if it needs it)
 
 ### Project membership
 

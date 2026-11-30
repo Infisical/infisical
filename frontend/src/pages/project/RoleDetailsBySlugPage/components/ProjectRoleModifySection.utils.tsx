@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultServiceActions,
@@ -309,8 +310,7 @@ const AgentVaultSessionPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultSessionActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSessionActions.Revoke]: z.boolean().optional(),
   [ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills]: z.boolean().optional(),
-  [ProjectPermissionAgentVaultSessionActions.ManageDelegations]: z.boolean().optional()
+  [ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills]: z.boolean().optional()
 });
 
 const AgentVaultProxyPolicyActionSchema = z.object({
@@ -343,6 +343,11 @@ const AgentVaultHookPolicyActionSchema = z.object({
   [ProjectPermissionAgentVaultHookActions.Create]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Edit]: z.boolean().optional(),
   [ProjectPermissionAgentVaultHookActions.Delete]: z.boolean().optional()
+});
+
+const AgentVaultDelegationPolicyActionSchema = z.object({
+  [ProjectPermissionAgentVaultDelegationActions.Read]: z.boolean().optional(),
+  [ProjectPermissionAgentVaultDelegationActions.Edit]: z.boolean().optional()
 });
 
 const AgentVaultVariablePolicyActionSchema = z.object({
@@ -906,6 +911,8 @@ export const projectRoleFormSchema = z.object({
       [ProjectPermissionSub.AgentVaultVariables]:
         AgentVaultVariablePolicyActionSchema.array().default([]),
       [ProjectPermissionSub.AgentVaultHooks]: AgentVaultHookPolicyActionSchema.array().default([]),
+      [ProjectPermissionSub.AgentVaultDelegations]:
+        AgentVaultDelegationPolicyActionSchema.array().default([]),
       [ProjectPermissionSub.ProjectFolderGrant]: ProjectFolderGrantPolicyActionSchema.extend({
         inverted: z.boolean().optional(),
         conditions: ConditionSchema
@@ -2620,11 +2627,6 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
         label: "Create With Inline Skills",
         value: ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
         description: "Send skills that last only as long as the session"
-      },
-      {
-        label: "Manage Delegations",
-        value: ProjectPermissionAgentVaultSessionActions.ManageDelegations,
-        description: "Set which users a machine identity can start sessions on behalf of"
       }
     ]
   },
@@ -2780,6 +2782,22 @@ export const PROJECT_PERMISSION_OBJECT: TProjectPermissionObject = {
         label: "Remove",
         value: ProjectPermissionAgentVaultHookActions.Delete,
         description: "Delete hooks"
+      }
+    ]
+  },
+  [ProjectPermissionSub.AgentVaultDelegations]: {
+    title: "Delegations",
+    description: "Manage which users a machine identity can start sessions on behalf of",
+    actions: [
+      {
+        label: "Read",
+        value: ProjectPermissionAgentVaultDelegationActions.Read,
+        description: "View which users a machine identity can act for"
+      },
+      {
+        label: "Modify",
+        value: ProjectPermissionAgentVaultDelegationActions.Edit,
+        description: "Change which users a machine identity can act for"
       }
     ]
   },
@@ -3711,7 +3729,8 @@ const AgentVaultPermissionSubjects = (enabled = false) => ({
   [ProjectPermissionSub.AgentVaultSkills]: enabled,
   [ProjectPermissionSub.AgentVaultServices]: enabled,
   [ProjectPermissionSub.AgentVaultVariables]: enabled,
-  [ProjectPermissionSub.AgentVaultHooks]: enabled
+  [ProjectPermissionSub.AgentVaultHooks]: enabled,
+  [ProjectPermissionSub.AgentVaultDelegations]: enabled
 });
 
 // scott: this structure ensures we don't forget to add project permissions to their relevant project type

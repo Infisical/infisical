@@ -14982,7 +14982,7 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
-    test("changing a delegation takes Manage Delegations as well as editing the machine identity", async () => {
+    test("a delegation takes its own View and Edit as well as reading or editing the machine identity", async () => {
       const projectId = await getProjectId();
       const bot = await createOrgIdentity(`av-delegate-bot-${unique()}`);
       const manager = await createMemberIdentity(`av-delegate-manager-${unique()}`);
@@ -15011,15 +15011,22 @@ describe("Agent Vault V1 Router", async () => {
         const delegator = await createAgentVaultRole(projectId, `delegator-${unique()}`, [
           ...SESSION_RULES,
           { subject: "identity", action: ["read", "edit"] },
-          { subject: "agent-vault-sessions", action: ["manage-delegations"] }
+          { subject: "agent-vault-delegations", action: ["read", "edit"] }
         ]);
         await setMemberRoles({ machineIdentityIds: [manager.id] }, [delegator.slug]);
         const set = await manager.as("PUT", delegationUrl, { scope: "all-members" });
         expect(set.statusCode, set.payload).toBe(200);
         expect(await delegationsOfBot()).toHaveLength(1);
 
-        // Reading one takes only reading the machine identity.
+        // Reading one takes View on delegations as well as reading the machine identity, and changing one takes Edit.
         await setMemberRoles({ machineIdentityIds: [manager.id] }, [identityEditor.slug]);
+        expect((await manager.as("GET", delegationUrl)).statusCode).toBe(403);
+        const delegationViewer = await createAgentVaultRole(projectId, `delegation-viewer-${unique()}`, [
+          ...SESSION_RULES,
+          { subject: "identity", action: ["read", "edit"] },
+          { subject: "agent-vault-delegations", action: ["read"] }
+        ]);
+        await setMemberRoles({ machineIdentityIds: [manager.id] }, [delegationViewer.slug]);
         expect((await manager.as("GET", delegationUrl)).statusCode).toBe(200);
         expect((await manager.as("DELETE", delegationUrl)).statusCode).toBe(403);
         expect(await delegationsOfBot()).toHaveLength(1);
@@ -15313,6 +15320,7 @@ describe("Agent Vault V1 Router", async () => {
       const botB = await createOrgIdentity(`deleg-read-b-${unique()}`);
       const reader = await createMemberIdentity(`deleg-reader-${unique()}`);
       const identityRead = { subject: "identity", action: ["read"], conditions: { identityId: botA.id } };
+      const delegationRead = { subject: "agent-vault-delegations", action: ["read"] };
       const listDelegations = async () => {
         const res = await reader.as("GET", "/api/v1/agent-vault/delegations?limit=100");
         expect(res.statusCode, res.payload).toBe(200);
@@ -15340,7 +15348,8 @@ describe("Agent Vault V1 Router", async () => {
 
         const readsA = await createAgentVaultRole(projectId, `deleg-reads-a-${unique()}`, [
           ...SESSION_RULES,
-          identityRead
+          identityRead,
+          delegationRead
         ]);
         await setMemberRoles({ machineIdentityIds: [reader.id] }, [readsA.slug]);
         const scoped = await listDelegations();
@@ -15360,6 +15369,7 @@ describe("Agent Vault V1 Router", async () => {
         const readsMembers = await createAgentVaultRole(projectId, `deleg-reads-members-${unique()}`, [
           ...SESSION_RULES,
           identityRead,
+          delegationRead,
           { subject: "member", action: ["read"] }
         ]);
         await setMemberRoles({ machineIdentityIds: [reader.id] }, [readsMembers.slug]);
@@ -15368,7 +15378,7 @@ describe("Agent Vault V1 Router", async () => {
         const manages = await createAgentVaultRole(projectId, `deleg-manages-${unique()}`, [
           ...SESSION_RULES,
           { subject: "identity", action: ["read", "edit"], conditions: { identityId: botA.id } },
-          { subject: "agent-vault-sessions", action: ["manage-delegations"] },
+          { subject: "agent-vault-delegations", action: ["read", "edit"] },
           { subject: "member", action: ["read"] }
         ]);
         await setMemberRoles({ machineIdentityIds: [reader.id] }, [manages.slug]);

@@ -3,6 +3,7 @@ import { AbilityBuilder, createMongoAbility, MongoAbility } from "@casl/ability"
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultServiceActions,
@@ -52,10 +53,14 @@ const buildAgentVaultProjectAdminPermissionRules = () => {
       ProjectPermissionAgentVaultSessionActions.Edit,
       ProjectPermissionAgentVaultSessionActions.Revoke,
       ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-      ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
-      ProjectPermissionAgentVaultSessionActions.ManageDelegations
+      ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills
     ],
     ProjectPermissionSub.AgentVaultSessions
+  );
+
+  can(
+    [ProjectPermissionAgentVaultDelegationActions.Read, ProjectPermissionAgentVaultDelegationActions.Edit],
+    ProjectPermissionSub.AgentVaultDelegations
   );
 
   can(

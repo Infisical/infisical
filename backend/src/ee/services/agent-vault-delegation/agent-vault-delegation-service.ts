@@ -9,7 +9,7 @@ import { TActorContextService } from "@app/domains/platform/organizations/ce/mod
 import {
   ProjectAccess,
   ProjectPermissionAgentVaultAccessBundleActions,
-  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -153,25 +153,28 @@ export const agentVaultDelegationServiceFactory = ({
   identityDAL,
   userDAL
 }: TAgentVaultDelegationServiceFactoryDep) => {
-  // A delegation says whom an identity can act as, so managing one is managing the identity. Changing one also takes
-  // manage-delegations on sessions: a delegation's sessions send the covered users' personal values, which editing an
-  // identity alone must not reach.
-  const checkIdentityPermission = async (
+  // A delegation says whom an identity can act as, so reading or changing one also takes reading or editing the
+  // identity. It has its own actions as well because a delegation's sessions send the covered users' personal values,
+  // which managing an identity alone must not reach.
+  const checkDelegationPermission = async (
     { projectId, ctx, machineIdentityId }: { projectId: string; ctx: TActorContext; machineIdentityId?: string },
-    action: ProjectPermissionIdentityActions
+    action: ProjectPermissionAgentVaultDelegationActions
   ) => {
     const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
+    const identityAction =
+      action === ProjectPermissionAgentVaultDelegationActions.Read
+        ? ProjectPermissionIdentityActions.Read
+        : ProjectPermissionIdentityActions.Edit;
     permission.assert(
       machineIdentityId
-        ? { action, subject: ProjectPermissionSub.Identity, fields: { identityId: machineIdentityId.toLowerCase() } }
-        : { action, subject: ProjectPermissionSub.Identity }
+        ? {
+            action: identityAction,
+            subject: ProjectPermissionSub.Identity,
+            fields: { identityId: machineIdentityId.toLowerCase() }
+          }
+        : { action: identityAction, subject: ProjectPermissionSub.Identity }
     );
-    if (action !== ProjectPermissionIdentityActions.Read) {
-      permission.assert({
-        action: ProjectPermissionAgentVaultSessionActions.ManageDelegations,
-        subject: ProjectPermissionSub.AgentVaultSessions
-      });
-    }
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultDelegations });
     return permission;
   };
 
@@ -431,7 +434,10 @@ export const agentVaultDelegationServiceFactory = ({
   // Only the delegations of machine identities the caller can read, narrowed in the query so the page and its count
   // agree.
   const listDelegations = async ({ projectId, ctx, machineIdentityIds, limit, offset }: TListDelegationsDTO) => {
-    const permission = await checkIdentityPermission({ projectId, ctx }, ProjectPermissionIdentityActions.Read);
+    const permission = await checkDelegationPermission(
+      { projectId, ctx },
+      ProjectPermissionAgentVaultDelegationActions.Read
+    );
     const readableIds = await readableIdentityIdsOf(permission, () =>
       agentVaultDelegationDAL.findIdentityIds(projectId)
     );
@@ -457,6 +463,10 @@ export const agentVaultDelegationServiceFactory = ({
         subject: ProjectPermissionSub.Identity,
         fields: { identityId: machineIdentityId }
       });
+      permission.assert({
+        action: ProjectPermissionAgentVaultDelegationActions.Read,
+        subject: ProjectPermissionSub.AgentVaultDelegations
+      });
     }
 
     const {
@@ -477,7 +487,10 @@ export const agentVaultDelegationServiceFactory = ({
   };
 
   const setDelegation = async ({ projectId, ctx, machineIdentityId, scope, userIds, groupIds }: TSetDelegationDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     // A write replaces the whole list, so a subject left out is no longer covered.
     const wantedUserIds = scope === AgentVaultDelegationScope.Selected ? userIds : [];
@@ -538,7 +551,10 @@ export const agentVaultDelegationServiceFactory = ({
     userIds,
     groupIds
   }: TChangeDelegationSubjectsDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const refuseAllMembers = (scope?: string) => {
       if (scope === AgentVaultDelegationScope.AllMembers) {
@@ -595,7 +611,10 @@ export const agentVaultDelegationServiceFactory = ({
     userIds,
     groupIds
   }: TChangeDelegationSubjectsDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const changed = await agentVaultDelegationDAL.transaction(async (tx) => {
       await lockIdentityMembership(projectId, machineIdentityId, tx);
@@ -633,9 +652,9 @@ export const agentVaultDelegationServiceFactory = ({
   }: TListAvailableDelegationSubjectsDTO) => {
     // The list is for adding to the delegation, so it takes what adding takes, and lists only the kinds of member the
     // caller can read.
-    const permission = await checkIdentityPermission(
+    const permission = await checkDelegationPermission(
       { projectId, ctx, machineIdentityId },
-      ProjectPermissionIdentityActions.Edit
+      ProjectPermissionAgentVaultDelegationActions.Edit
     );
     const asked = actorType ? [actorType] : [AgentVaultMemberType.User, AgentVaultMemberType.Group];
     const readable = asked.filter((type) =>
@@ -668,7 +687,10 @@ export const agentVaultDelegationServiceFactory = ({
   };
 
   const deleteDelegation = async ({ projectId, ctx, machineIdentityId }: TDeleteDelegationDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const deleted = await agentVaultDelegationDAL.transaction(async (tx) => {
       await lockIdentityMembership(projectId, machineIdentityId, tx);

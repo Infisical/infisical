@@ -148,13 +148,14 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   since nothing in Agent Vault shows when one ends. Member lists, role counts and the checks of who holds a role leave
   out a row that has ended (`isActiveRole`, or `whereRoleRowIsLive` in SQL). Deleting a role (`deleteRole` in
   `role-service.ts`) counts only live holders too, and deletes the ended rows with it.
-- **Changing a delegation takes `manage-delegations` on sessions as well as `edit` on the identity**
-  (`checkIdentityPermission` in the delegation service): a delegation's sessions send the covered users' personal
-  values, which editing an identity alone must not reach. Reading one takes identity `read`.
+- **A delegation has its own subject, `agent-vault-delegations`, and each action on it also takes the same on the
+  identity** (`checkDelegationPermission` in the delegation service): `read` with identity `read`, `edit` with identity
+  `edit`. A delegation's sessions send the covered users' personal values, which managing an identity alone must not
+  reach. A machine identity reads its own delegation without either.
 - **Delegation reads show only what the caller can read**: the list holds only machine identities the caller's role
   can read (`readableIdentityIdsOf`, in the query), and users and groups show only with member read and group read
-  (`withReadableSubjects`), except to the machine identity itself. The available-subjects list takes identity `edit`
-  plus `manage-delegations` and lists only the member kinds the caller can read.
+  (`withReadableSubjects`), except to the machine identity itself. The available-subjects list takes what `edit` takes
+  and lists only the member kinds the caller can read.
 - **Agent Vault's custom roles need no `rbac` plan** (`customRolesNeedRbacPlan` in `membership-fns.ts`, which
   `role-service.ts` uses too): Agent Vault has no built-in role between admin and No Access, so a custom role is the
   only way to give anyone less than admin.

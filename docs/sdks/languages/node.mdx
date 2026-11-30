@@ -1330,8 +1330,8 @@ const { members, skipped } = await client.agentVault().accessBundles.revoke("<ac
 
 Each method needs these permissions in the client's [role](/documentation/platform/agent-vault/access-control#roles), which the **Admin** role has:
 
-- `list` and `get`: **View** on the machine identities (a machine identity can always get its own delegation)
-- The other methods: **Sessions on Behalf of Users**, and **Edit** on the machine identity
+- `list` and `get`: **View** on **Delegations** and on the machine identities (a machine identity can always get its own delegation)
+- The other methods: **Manage** on **Delegations** and **Edit** on the machine identity
 
 <Note>
   `agentVault` requires `@infisical/sdk` version 5.3.0 or newer.

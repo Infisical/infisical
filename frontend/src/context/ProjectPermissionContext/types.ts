@@ -334,15 +334,21 @@ export enum ProjectPermissionAgentVaultServiceActions {
 }
 
 // Read, Edit and Revoke reach every session, or with an actorId condition only the caller's own (or only everyone
-// else's). ManageDelegations sets which users a machine identity may start sessions on behalf of.
+// else's).
 export enum ProjectPermissionAgentVaultSessionActions {
   Read = "read",
   Create = "create",
   Edit = "edit",
   Revoke = "revoke",
   CreateWithInlineServices = "create-with-inline-services",
-  CreateWithInlineSkills = "create-with-inline-skills",
-  ManageDelegations = "manage-delegations"
+  CreateWithInlineSkills = "create-with-inline-skills"
+}
+
+// A delegation sets which users a machine identity may start sessions on behalf of. Both actions also take the same
+// action on that machine identity.
+export enum ProjectPermissionAgentVaultDelegationActions {
+  Read = "read",
+  Edit = "edit"
 }
 
 // Global variables only. A personal variable belongs to the actor who saved it, and no permission reaches another's.
@@ -523,6 +529,7 @@ export enum ProjectPermissionSub {
   AgentVaultServices = "agent-vault-services",
   AgentVaultVariables = "agent-vault-variables",
   AgentVaultHooks = "agent-vault-hooks",
+  AgentVaultDelegations = "agent-vault-delegations",
   ApprovalRequests = "approval-requests",
   ApprovalRequestGrants = "approval-request-grants",
   ProjectFolderGrant = "project-folder-grant",
@@ -853,6 +860,7 @@ export type ProjectPermissionSet =
     ]
   | [ProjectPermissionAgentVaultVariableActions, ProjectPermissionSub.AgentVaultVariables]
   | [ProjectPermissionAgentVaultHookActions, ProjectPermissionSub.AgentVaultHooks]
+  | [ProjectPermissionAgentVaultDelegationActions, ProjectPermissionSub.AgentVaultDelegations]
   | [
       ProjectPermissionProjectFolderGrantActions,
       (

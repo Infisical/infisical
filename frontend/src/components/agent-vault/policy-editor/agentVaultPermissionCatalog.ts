@@ -1,6 +1,7 @@
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultServiceActions,
@@ -108,6 +109,7 @@ const BundleAction = ProjectPermissionAgentVaultAccessBundleActions;
 const VariableAction = ProjectPermissionAgentVaultVariableActions;
 const ProxyAction = ProjectPermissionAgentVaultProxyActions;
 const HookAction = ProjectPermissionAgentVaultHookActions;
+const DelegationAction = ProjectPermissionAgentVaultDelegationActions;
 const ConnectionAction = ProjectPermissionAppConnectionActions;
 const MemberAction = ProjectPermissionMemberActions;
 const GroupAction = ProjectPermissionGroupActions;
@@ -141,13 +143,13 @@ export const SUBJECT_RULES: Partial<Record<ProjectPermissionSub, TSubjectRules>>
       [SessionEveryone.Edit]: [SessionEveryone.Read],
       [SessionEveryone.Revoke]: [SessionEveryone.Read],
       [SessionAction.CreateWithInlineServices]: [SessionAction.Create],
-      [SessionAction.CreateWithInlineSkills]: [SessionAction.Create],
-      [SessionAction.ManageDelegations]: []
+      [SessionAction.CreateWithInlineSkills]: [SessionAction.Create]
     }
   },
   [Sub.AgentVaultVariables]: { readAction: VariableAction.Read },
   [Sub.AgentVaultProxies]: { readAction: ProxyAction.Read },
   [Sub.AgentVaultHooks]: { readAction: HookAction.Read },
+  [Sub.AgentVaultDelegations]: { readAction: DelegationAction.Read },
   // Agent Vault gives access through roles alone, so nothing there checks additional privileges.
   [Sub.Member]: {
     readAction: MemberAction.Read,
@@ -535,27 +537,34 @@ export const PERMISSION_ROWS: TPermissionRow[] = [
   },
   {
     key: "delegations",
-    label: "Sessions on Behalf of Users",
-    description: "Choose which users a machine identity can start sessions on behalf of.",
+    label: "Delegations",
+    description: "The users each machine identity can start sessions on behalf of.",
     actions: [
       single(
-        Sub.AgentVaultSessions,
-        SessionAction.ManageDelegations,
-        "Manage Delegations",
+        Sub.AgentVaultDelegations,
+        DelegationAction.Read,
+        "View",
+        "See which users a machine identity can start sessions on behalf of. Also takes viewing that machine identity."
+      ),
+      single(
+        Sub.AgentVaultDelegations,
+        DelegationAction.Edit,
+        "Edit",
         "Set which users a machine identity can start sessions on behalf of. Also takes editing that machine identity."
       )
     ],
     levels: [
-      { value: NONE_LEVEL, label: "No", summary: "", allow: [] },
+      { value: NONE_LEVEL, label: "No Access", summary: "", allow: [] },
+      { value: "view", label: "View", summary: "View", allow: [DelegationAction.Read] },
       {
-        value: "yes",
-        label: "Yes",
-        summary: "Can let machine identities act for users",
-        allow: [SessionAction.ManageDelegations]
+        value: "manage",
+        label: "Manage",
+        summary: "View and edit",
+        allow: [DelegationAction.Read, DelegationAction.Edit]
       }
     ],
     risk: {
-      actions: [SessionAction.ManageDelegations],
+      actions: [DelegationAction.Edit],
       message:
         "A session on a user's behalf sends that user's personal values, so whoever sets this decides who can act with them."
     }

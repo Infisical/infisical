@@ -210,9 +210,9 @@ describe("Agent Vault session conditions", () => {
   test("refuses a rule that limits create by who started a session", async () => {
     const { service, roleDAL } = build({ projectType: ProjectType.AgentVault });
     await expect(
-      service.createRole(withSessionRules([["read,create,manage-delegations", "agent-vault-sessions", OWN]]))
+      service.createRole(withSessionRules([["read,create,create-with-inline-services", "agent-vault-sessions", OWN]]))
     ).rejects.toThrow(
-      "A rule that limits Agent Vault sessions by actorId can only hold read, edit and revoke, not create, manage-delegations."
+      "A rule that limits Agent Vault sessions by actorId can only hold read, edit and revoke, not create, create-with-inline-services."
     );
     expect(roleDAL.create).not.toHaveBeenCalled();
   });

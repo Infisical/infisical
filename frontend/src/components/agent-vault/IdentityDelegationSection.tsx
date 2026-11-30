@@ -26,7 +26,7 @@ import {
   TableRow
 } from "@app/components/v3";
 import {
-  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionSub,
   useProject,
@@ -46,8 +46,8 @@ type Props = {
   machineIdentityName: string;
 };
 
-// A delegation is read with Read on its machine identity and changed with Edit on it plus Manage Delegations on sessions,
-// so without Read the section is hidden. Changes happen in the Manage Delegation sheet; this lists who the delegation
+// A delegation is read with View on delegations plus Read on its machine identity, and changed with Edit on both, so
+// without View the section is hidden. Changes happen in the Manage Delegation sheet; this lists who the delegation
 // covers.
 export const IdentityDelegationSection = ({ machineIdentityId, machineIdentityName }: Props) => {
   const { projectId } = useProject();
@@ -55,12 +55,17 @@ export const IdentityDelegationSection = ({ machineIdentityId, machineIdentityNa
   const identitySubject = caslSubject(ProjectPermissionSub.Identity, {
     identityId: machineIdentityId
   });
-  const canReadDelegation = permission.can(ProjectPermissionIdentityActions.Read, identitySubject);
+  const canReadDelegation =
+    permission.can(ProjectPermissionIdentityActions.Read, identitySubject) &&
+    permission.can(
+      ProjectPermissionAgentVaultDelegationActions.Read,
+      ProjectPermissionSub.AgentVaultDelegations
+    );
   const canEditDelegation =
     permission.can(ProjectPermissionIdentityActions.Edit, identitySubject) &&
     permission.can(
-      ProjectPermissionAgentVaultSessionActions.ManageDelegations,
-      ProjectPermissionSub.AgentVaultSessions
+      ProjectPermissionAgentVaultDelegationActions.Edit,
+      ProjectPermissionSub.AgentVaultDelegations
     );
 
   const { data, isPending, isError, isFetching, refetch } = useGetAgentVaultDelegation(
