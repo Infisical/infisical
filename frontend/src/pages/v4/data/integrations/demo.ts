@@ -540,6 +540,8 @@ export const integrationsDemo: IntegrationsAdapter = {
     };
     const created = connection(id, input.app, input.name, input.method, new Date().toISOString(), {
       description: input.description ?? null,
+      gatewayId: input.gatewayId ?? null,
+      gatewayPoolId: input.gatewayPoolId ?? null,
       credentials: {
         ...readableCredentials(input.credentials as Record<string, unknown>),
         ...(input.method === AzureKeyVaultConnectionMethod.ManagedIdentity && {
