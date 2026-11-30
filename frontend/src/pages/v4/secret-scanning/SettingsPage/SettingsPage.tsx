@@ -27,6 +27,7 @@ import { AccessRestricted } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
+import { SecretScanningLegacyProjects } from "../components/legacy-projects";
 
 const route = v4Path("/organizations/$orgId/secret-scanning/settings");
 
@@ -141,9 +142,12 @@ const Settings = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   if (isGeneralRequested && isPending) body = <Loader label="Loading settings" />;
   else if (activeTab === "general")
     body = (
-      <ProductProjectScope value={{ orgId, projectId, projectType: ProjectType.SecretScanning }}>
-        <ProjectGeneralSettings />
-      </ProductProjectScope>
+      <Stack gap={24}>
+        <SecretScanningLegacyProjects title="Projects" />
+        <ProductProjectScope value={{ orgId, projectId, projectType: ProjectType.SecretScanning }}>
+          <ProjectGeneralSettings />
+        </ProductProjectScope>
+      </Stack>
     );
 
   return (
