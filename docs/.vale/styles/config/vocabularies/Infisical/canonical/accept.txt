@@ -461,6 +461,10 @@ ECS
 EdDSA
 EFS
 EKS
+AMI(?:s)?
+Auto Mode
+Nitro Sandbox(?:es)?
+Nitro Enclaves
 ELB
 ALB
 EST

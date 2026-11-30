@@ -197,11 +197,13 @@ spec:
         - port: 17323
 ```
 
-The `restricted` [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/) refuses pods that run as root, keep Linux capabilities, or can raise their privileges. The [agent pod](#define-the-agents-pod) in Step 6 meets it.
+<Note>
+  The `restricted` label on the namespace turns on Kubernetes' strictest [Pod Security Standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/), so Kubernetes rejects any pod in the namespace that runs as root, keeps Linux capabilities, or allows privilege escalation. The [agent pod](#define-the-agents-pod) in Step 6 passes these checks. If you change its `securityContext`, keep those settings, or Kubernetes won't create the pod.
+</Note>
 
 ## Step 4: Set up your orchestrator
 
-Your orchestrator starts each agent run, and it can be a script, a CI pipeline, a job runner, or a Kubernetes controller. Run it outside the `agents` namespace, so agent pods can't reach it.
+Your orchestrator starts each agent run. It can be a script, a CI pipeline, a job runner, or a Kubernetes controller. Run it outside the `agents` namespace, so agent pods can't reach it.
 
 ### Give your orchestrator the machine identity's credentials
 
@@ -213,7 +215,7 @@ export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=<client-secret>
 ```
 
 <Tip>
-  If your orchestrator runs in a Kubernetes cluster whose API server Infisical can reach, use [Kubernetes Auth](/documentation/platform/identities/kubernetes-auth) instead, so it logs in with its service account token and has no client secret to store.
+  If your orchestrator runs in a Kubernetes cluster whose API server Infisical can reach, use [Kubernetes Auth](/documentation/platform/identities/kubernetes-auth) instead, so it logs in with its service account token and doesn't need to store any credentials from Infisical.
 </Tip>
 
 ### Allow the orchestrator to start agent pods
@@ -320,7 +322,7 @@ spec:
           memory: 1Gi
 ```
 
-Remove the real API keys from your agent's configuration. If an SDK won't start without a key, pass a placeholder such as `agent-vault` instead, as in [Connect your own agent](/documentation/platform/agent-vault/guides/custom-agent#step-3-replace-the-api-keys-with-placeholders).
+Remove the real API keys from your agent's configuration. If your agent or a tool it runs won't start without a key, pass a placeholder such as `agent-vault`, as this pod does for Claude Code's `ANTHROPIC_API_KEY`.
 
 ### Start the agent with a new session
 
