@@ -7,7 +7,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 import { endOfMinute, format, startOfDay, subHours, subMinutes } from "date-fns";
@@ -246,7 +246,15 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
     header: "Time",
     width: 176,
     mono: true,
-    render: (record) => format(new Date(record.ts), "MMM d, HH:mm:ss")
+    render: (record) => {
+      const time = new Date(record.ts);
+      return format(
+        time,
+        time.getFullYear() === new Date().getFullYear()
+          ? "MMM d, HH:mm:ss"
+          : "MMM d, yyyy, HH:mm:ss"
+      );
+    }
   },
   {
     id: "request",
@@ -287,7 +295,11 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
     header: "Upstream",
     width: 96,
     mono: true,
-    render: (record) => upstreamOf(record)
+    render: (record) => {
+      const status = upstreamOf(record);
+      if (!status || status < 400) return status;
+      return <StatusText tone={status >= 500 ? "bad" : "warn"}>{status}</StatusText>;
+    }
   },
   {
     id: "outcome",

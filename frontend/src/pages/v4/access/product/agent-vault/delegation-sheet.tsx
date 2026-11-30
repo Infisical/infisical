@@ -321,7 +321,12 @@ const Content = ({ identity }: { identity: Identity }) => {
                     searching ? (
                       <EmptyState size="sm" icon="search" title="No users or groups match search" />
                     ) : (
-                      <EmptyState size="sm" icon="user" title="No users or groups yet" />
+                      <EmptyState
+                        size="sm"
+                        icon="user"
+                        title="No users or groups yet"
+                        description="Add users and groups from Not in delegation to let this machine identity start sessions on their behalf."
+                      />
                     )
                   }
                 />

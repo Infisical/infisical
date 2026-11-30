@@ -4,6 +4,7 @@ import { HuePortal } from "@infisical/cipher/scope";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Button } from "@infisical/cipher/ui/button";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
@@ -19,6 +20,7 @@ import {
 import { keepInClassic, toV3Href } from "@app/helpers/v4Bridge";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
   useHasProjectCertificateSyncs,
@@ -169,7 +171,6 @@ export const V4Shell = ({
   const { orgId = session.organization.id } = useParams({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
-  const chrome = useShellChrome();
   const resolve = useResolveV4Href();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const inbox = useNotificationInbox(orgId);
@@ -199,6 +200,7 @@ export const V4Shell = ({
         selectedTab,
         session.organization.isSubOrganization
       );
+  const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, located.level === "pki");
   const agentVaultNav = useAgentVaultNav(
     orgId,
@@ -269,7 +271,15 @@ export const V4Shell = ({
     }
   };
   const productCrumb: BreadcrumbCrumb | undefined = product && {
-    label: product.label,
+    label:
+      product.type === ProjectType.AgentVault && at.projectId ? (
+        <Inline gap={8} align="center" wrap={false}>
+          {product.label}
+          <PreviewBadge />
+        </Inline>
+      ) : (
+        product.label
+      ),
     media: <Icon name={product.icon} />,
     href: resolve(`${base}${productHome(product)}`),
     switcher: {

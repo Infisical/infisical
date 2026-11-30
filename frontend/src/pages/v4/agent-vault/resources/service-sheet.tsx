@@ -249,6 +249,8 @@ export const ServiceSheet = ({
   const [step, setStep] = useState(0);
   const [template, setTemplate] = useState<AgentVaultTemplate | null>(prefilled?.template ?? null);
   const [picked, setPicked] = useState(!isCreate || Boolean(prefilled));
+  const [pickedForm, setPickedForm] = useState<TServiceForm | null>(null);
+  const [leavingTemplate, setLeavingTemplate] = useState(false);
   const [switchingTo, setSwitchingTo] = useState<AgentVaultServiceType | null>(null);
   const hasTemplateStep = isCreate && !prefilled;
   const [discarding, setDiscarding] = useState(false);
@@ -1110,8 +1112,10 @@ export const ServiceSheet = ({
     render: ({ next }) => (
       <ServiceTemplatePicker
         onSelect={(choice, serviceType) => {
+          const nextForm = formFromTemplate(choice, serviceType);
           setTemplate(choice);
-          setForm(formFromTemplate(choice, serviceType));
+          setForm(nextForm);
+          setPickedForm(nextForm);
           setErrors({});
           setLoadedTools(null);
           setPicked(true);
@@ -1245,7 +1249,13 @@ export const ServiceSheet = ({
         open
         step={step}
         onStepChange={(next) => {
-          if (hasTemplateStep && next === 0) setPicked(false);
+          if (hasTemplateStep && next === 0) {
+            if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
+              setLeavingTemplate(true);
+              return;
+            }
+            setPicked(false);
+          }
           setStep(next);
         }}
         onOpenChange={(next) => {
@@ -1261,6 +1271,14 @@ export const ServiceSheet = ({
         steps={steps}
       />
       <DiscardChangesAlertDialog open={discarding} onOpenChange={setDiscarding} onDiscard={close} />
+      <DiscardChangesAlertDialog
+        open={leavingTemplate}
+        onOpenChange={setLeavingTemplate}
+        onDiscard={() => {
+          setPicked(false);
+          setStep(0);
+        }}
+      />
       {upgradeGate}
       <DiscardChangesAlertDialog
         open={Boolean(switchingTo)}
