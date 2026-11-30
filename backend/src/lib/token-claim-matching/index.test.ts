@@ -1,6 +1,70 @@
 import { describe, expect, it } from "vitest";
 
-import { doesClaimValueMatchPolicy } from "./index";
+import { doesAudienceMatchPolicy, doesClaimValueMatchPolicy } from "./index";
+
+describe("doesAudienceMatchPolicy", () => {
+  describe("string audiences", () => {
+    it("should match an exact value", () => {
+      expect(doesAudienceMatchPolicy("infisical", "infisical")).toBe(true);
+    });
+
+    it("should match a glob pattern", () => {
+      expect(doesAudienceMatchPolicy("eng-platform", "eng-*")).toBe(true);
+    });
+
+    it("should reject a non-matching value", () => {
+      expect(doesAudienceMatchPolicy("api", "infisical")).toBe(false);
+    });
+  });
+
+  describe("array audiences", () => {
+    it("should match a Kubernetes ServiceAccount audience array", () => {
+      expect(doesAudienceMatchPolicy(["api", "infisical"], "infisical")).toBe(true);
+    });
+
+    it("should match a glob after a non-matching entry", () => {
+      expect(doesAudienceMatchPolicy(["api", "eng-platform"], "eng-*")).toBe(true);
+    });
+
+    it("should reject an array with no matching entry", () => {
+      expect(doesAudienceMatchPolicy(["api", "vault"], "infisical")).toBe(false);
+    });
+
+    it("should reject an empty array", () => {
+      expect(doesAudienceMatchPolicy([], "infisical")).toBe(false);
+    });
+
+    it("should reject a nested array", () => {
+      expect(doesAudienceMatchPolicy([["infisical"]], "infisical")).toBe(false);
+    });
+  });
+
+  describe("malformed audiences", () => {
+    it("should reject a boolean audience for a non-boolean policy", () => {
+      expect(doesAudienceMatchPolicy(false, "infisical")).toBe(false);
+      expect(doesAudienceMatchPolicy(true, "infisical")).toBe(false);
+    });
+
+    it("should reject a boolean entry inside an audience array", () => {
+      expect(doesAudienceMatchPolicy(["other", false], "infisical")).toBe(false);
+    });
+
+    it("should reject a number audience", () => {
+      expect(doesAudienceMatchPolicy(42, "infisical")).toBe(false);
+      expect(doesAudienceMatchPolicy(["other", 42], "infisical")).toBe(false);
+    });
+
+    it("should reject an object audience", () => {
+      expect(doesAudienceMatchPolicy({ aud: "infisical" }, "infisical")).toBe(false);
+      expect(doesAudienceMatchPolicy(["other", { aud: "infisical" }], "infisical")).toBe(false);
+    });
+
+    it("should reject a missing audience", () => {
+      expect(doesAudienceMatchPolicy(null, "infisical")).toBe(false);
+      expect(doesAudienceMatchPolicy(undefined, "infisical")).toBe(false);
+    });
+  });
+});
 
 describe("doesClaimValueMatchPolicy", () => {
   describe("string claims", () => {
@@ -17,20 +81,41 @@ describe("doesClaimValueMatchPolicy", () => {
     });
   });
 
-  describe("boolean and number claims", () => {
-    it("should match booleans against their policy spelling", () => {
+  describe("boolean claims", () => {
+    it("should match true and false against their exact spellings", () => {
       expect(doesClaimValueMatchPolicy(true, "true")).toBe(true);
-      expect(doesClaimValueMatchPolicy(false, "true")).toBe(false);
+      expect(doesClaimValueMatchPolicy(false, "false")).toBe(true);
     });
 
-    it("should match numbers against their policy spelling", () => {
+    it("should reject mismatched boolean spellings", () => {
+      expect(doesClaimValueMatchPolicy(false, "true")).toBe(false);
+      expect(doesClaimValueMatchPolicy(true, "false")).toBe(false);
+    });
+
+    it("should reject a boolean claim for a non-boolean policy", () => {
+      expect(doesClaimValueMatchPolicy(false, "infisical")).toBe(false);
+      expect(doesClaimValueMatchPolicy(["other", false], "infisical")).toBe(false);
+    });
+  });
+
+  describe("number claims", () => {
+    it("should match a number against its exact spelling", () => {
       expect(doesClaimValueMatchPolicy(42, "42")).toBe(true);
+      expect(doesClaimValueMatchPolicy(42.5, "42.5")).toBe(true);
+    });
+
+    it("should reject a non-matching number", () => {
       expect(doesClaimValueMatchPolicy(42, "43")).toBe(false);
+    });
+
+    it("should reject a number prefix or padded spelling", () => {
+      expect(doesClaimValueMatchPolicy(42, "42abc")).toBe(false);
+      expect(doesClaimValueMatchPolicy(42, "042")).toBe(false);
     });
   });
 
   describe("array claims", () => {
-    it("should match a Kubernetes ServiceAccount audience array", () => {
+    it("should match an entry inside a multi-valued claim", () => {
       expect(doesClaimValueMatchPolicy(["api", "infisical"], "infisical")).toBe(true);
     });
 
@@ -40,6 +125,7 @@ describe("doesClaimValueMatchPolicy", () => {
 
     it("should match boolean and number entries inside arrays", () => {
       expect(doesClaimValueMatchPolicy([false, true], "true")).toBe(true);
+      expect(doesClaimValueMatchPolicy([1, 42], "42")).toBe(true);
     });
 
     it("should reject an array with no matching entry", () => {
