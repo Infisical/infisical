@@ -139,14 +139,13 @@ export const AgentVaultIdentityDelegationSection = ({
       <Card
         variant="framed"
         title="Delegation"
-        hint="Lets this machine identity start sessions on behalf of these users and groups, using each user's personal values."
+        hint="Lets this machine identity start sessions on behalf of these users and groups, using each user's personal values. It can still start its own sessions."
         badges={<DocumentationLink href={DELEGATION_DOCS_URL} subject="delegation" />}
         action={
           canEditDelegation &&
           !isPending &&
           !loadFailed && (
-            <Button variant="outline" onClick={() => setManaging(true)}>
-              <Icon icon={UserCogIcon} />
+            <Button variant="outline" icon={UserCogIcon} onClick={() => setManaging(true)}>
               Manage delegation
             </Button>
           )

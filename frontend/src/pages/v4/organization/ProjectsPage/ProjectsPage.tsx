@@ -1,7 +1,6 @@
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { CipherLink, type CipherLinkProps } from "@infisical/cipher/lib/link";
 import { cn } from "@infisical/cipher/lib/utils";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
 import { Halftone } from "@infisical/cipher/ui/halftone";
 import { Icon } from "@infisical/cipher/ui/icon";
@@ -17,6 +16,7 @@ import { ArrowRightIcon } from "lucide-react";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { PreviewBadge } from "../../agent-vault/preview-badge";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
@@ -144,7 +144,7 @@ export const ProjectsPage = () => {
                       <CardLink disabled={blocked.has(product.type)} link={link}>
                         {product.label}
                       </CardLink>
-                      {product.type === ProjectType.AgentVault && <Badge size="sm">Preview</Badge>}
+                      {product.type === ProjectType.AgentVault && <PreviewBadge />}
                     </Inline>
                   </Stack>
                 }

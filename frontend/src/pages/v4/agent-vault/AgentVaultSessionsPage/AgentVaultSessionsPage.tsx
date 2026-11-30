@@ -60,6 +60,7 @@ import { NoExpiry } from "../../components/no-expiry";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
+import { AgentVaultIntro } from "../intro";
 import { ServiceIcon } from "../resources/shared";
 import { CreateSessionSheet } from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
@@ -683,6 +684,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
             </Button>
           }
         />
+        <AgentVaultIntro />
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
         <FilterBar
           label="Session filters"
