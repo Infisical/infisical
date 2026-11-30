@@ -475,15 +475,11 @@ export const ldapConfigServiceFactory = ({
         });
       }
 
-      const isSoftDeletion = !decryptedLdapCfg.url && !decryptedLdapCfg.bindDN && !decryptedLdapCfg.bindPass;
-      if (!isSoftDeletion) {
-        const isConnected = await testLDAPConfig(decryptedLdapCfg);
-        if (!isConnected) {
-          throw new BadRequestError({
-            message:
-              "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
-          });
-        }
+      const isConnected = await testLDAPConfig(decryptedLdapCfg);
+      if (!isConnected) {
+        throw new BadRequestError({
+          message: "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
+        });
       }
 
       return updatedLdapCfg;

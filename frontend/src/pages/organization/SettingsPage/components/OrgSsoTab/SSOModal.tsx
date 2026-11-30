@@ -209,7 +209,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
 
   const { mutateAsync: createMutateAsync, isPending: createIsLoading } = useCreateSSOConfig();
   const { mutateAsync: updateMutateAsync, isPending: updateIsLoading } = useUpdateSSOConfig();
-  const { mutateAsync: deleteMutateAsync } = useDeleteSSOConfig();
+  const { mutateAsync: deleteMutateAsync, isPending: deleteIsLoading } = useDeleteSSOConfig();
   const [isDeletePopupOpen, setIsDeletePopupOpen] = useToggle();
   const [authnContextTagError, setAuthnContextTagError] = useState<string | null>(null);
   const [attributeValueTagError, setAttributeValueTagError] = useState<string | null>(null);
@@ -244,6 +244,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
       return;
     }
     await deleteMutateAsync({ organizationId: currentOrg.id });
+    setIsDeletePopupOpen.off();
     reset();
     handlePopUpClose("addSSO");
 
@@ -320,7 +321,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
     }
   }, [authProvider]);
 
-  const isPending = createIsLoading || updateIsLoading;
+  const isPending = createIsLoading || updateIsLoading || deleteIsLoading;
   const labels = providerLabels(authProvider);
   const provider = ssoAuthProviders.find((item) => item.value === authProvider);
   const providerName = provider?.name ?? "your IdP";
@@ -338,7 +339,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
           discardEdits();
         }}
       >
-        <SheetContent className="sm:max-w-2xl">
+        <SheetContent className="sm:max-w-2xl" isPending={isPending}>
           <form onSubmit={handleSubmit(onSSOModalSubmit)} className="flex h-full min-h-0 flex-col">
             <SheetHeader>
               <SheetTitle className="flex items-center gap-x-2">
@@ -587,7 +588,11 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
         </SheetContent>
       </Sheet>
 
-      <AlertDialog open={isDeletePopupOpen} onOpenChange={() => setIsDeletePopupOpen.toggle()}>
+      <AlertDialog
+        open={isDeletePopupOpen}
+        onOpenChange={() => setIsDeletePopupOpen.toggle()}
+        isPending={deleteIsLoading}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia>
@@ -601,7 +606,14 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={handleSamlDelete}>
+            <AlertDialogAction
+              variant="danger"
+              isPending={deleteIsLoading}
+              onClick={(event) => {
+                event.preventDefault();
+                handleSamlDelete().catch(() => undefined);
+              }}
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -89,7 +89,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
 
   const { mutateAsync: createMutateAsync, isPending: createIsLoading } = useCreateLDAPConfig();
   const { mutateAsync: updateMutateAsync, isPending: updateIsLoading } = useUpdateLDAPConfig();
-  const { mutateAsync: deleteMutateAsync } = useDeleteLDAPConfig();
+  const { mutateAsync: deleteMutateAsync, isPending: deleteIsLoading } = useDeleteLDAPConfig();
   const { mutateAsync: testLDAPConnection, isPending: testIsLoading } = useTestLDAPConnection();
   const { data } = useGetLDAPConfig(currentOrg?.id ?? "");
 
@@ -105,6 +105,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
       return;
     }
     await deleteMutateAsync({ organizationId: currentOrg.id });
+    setIsDeletePopupOpen.off();
     reset();
     handlePopUpClose("addLDAP");
 
@@ -255,7 +256,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     }
   };
 
-  const isPending = createIsLoading || updateIsLoading;
+  const isPending = createIsLoading || updateIsLoading || deleteIsLoading;
   const isExistingConfig = Boolean(data?.url);
 
   return (
@@ -267,7 +268,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
           reset();
         }}
       >
-        <SheetContent className="sm:max-w-xl">
+        <SheetContent className="sm:max-w-xl" isPending={isPending}>
           <form onSubmit={handleSubmit(onSSOModalSubmit)} className="flex h-full min-h-0 flex-col">
             <SheetHeader>
               <SheetTitle className="flex items-center gap-x-2">
@@ -561,7 +562,11 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
         </SheetContent>
       </Sheet>
 
-      <AlertDialog open={isDeletePopupOpen} onOpenChange={() => setIsDeletePopupOpen.toggle()}>
+      <AlertDialog
+        open={isDeletePopupOpen}
+        onOpenChange={() => setIsDeletePopupOpen.toggle()}
+        isPending={deleteIsLoading}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia>
@@ -575,7 +580,14 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={handleLdapDelete}>
+            <AlertDialogAction
+              variant="danger"
+              isPending={deleteIsLoading}
+              onClick={(event) => {
+                event.preventDefault();
+                handleLdapDelete().catch(() => undefined);
+              }}
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

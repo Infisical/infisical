@@ -119,10 +119,11 @@ export const OrgSsoTab = withPermission(
       to: "saml" | "oidc" | "ldap";
     } | null>(null);
 
-    const { mutateAsync: deleteSamlAsync } = useDeleteSSOConfig();
+    const { mutateAsync: deleteSamlAsync, isPending: isDeletingSaml } = useDeleteSSOConfig();
     const { mutateAsync: createSamlAsync, isPending: isCreatingSamlConfig } = useCreateSSOConfig();
-    const { mutateAsync: deleteOidcAsync } = useDeleteOIDCConfig();
-    const { mutateAsync: deleteLdapAsync } = useDeleteLDAPConfig();
+    const { mutateAsync: deleteOidcAsync, isPending: isDeletingOidc } = useDeleteOIDCConfig();
+    const { mutateAsync: deleteLdapAsync, isPending: isDeletingLdap } = useDeleteLDAPConfig();
+    const isSwitching = isDeletingSaml || isDeletingOidc || isDeletingLdap;
 
     const { subscription } = useSubscription();
     const { permission } = useOrgPermission();
@@ -532,6 +533,7 @@ export const OrgSsoTab = withPermission(
               onOpenChange={(open) => {
                 if (!open) setPendingSwitch(null);
               }}
+              isPending={isSwitching}
             >
               <AlertDialogContent>
                 <AlertDialogHeader>
@@ -556,7 +558,14 @@ export const OrgSsoTab = withPermission(
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction variant="danger" onClick={handleConfirmSwitch}>
+                  <AlertDialogAction
+                    variant="danger"
+                    isPending={isSwitching}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      handleConfirmSwitch().catch(() => undefined);
+                    }}
+                  >
                     Switch
                   </AlertDialogAction>
                 </AlertDialogFooter>
