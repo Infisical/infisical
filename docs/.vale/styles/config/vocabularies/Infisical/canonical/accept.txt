@@ -475,6 +475,7 @@ FQDN(?:s)?
 GCM
 GKE
 GPG
+GPU(?:s)?
 GUID(?:s)?
 HIPAA
 HMAC
