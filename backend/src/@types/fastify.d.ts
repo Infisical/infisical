@@ -333,6 +333,7 @@ declare module "fastify" {
     // this is exclusive use for middlewares in which we need to inject data
     // everywhere else access using service layer
     store: FastifyStore;
+    warmSpecCache: () => Promise<void>;
   }
 
   // Kept as named interfaces, not inline object types: an inline type in the generic FastifyInstance is copied per
