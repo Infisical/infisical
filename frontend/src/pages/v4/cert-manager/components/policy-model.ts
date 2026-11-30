@@ -872,7 +872,17 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
           ? draft.attributes.map((rule) => [rule.key, subjectRuleError(rule)])
           : []),
         ...(draft.restrict.sans
-          ? draft.sans.map((rule) => [rule.key, ruleValueError(rule.value)])
+          ? draft.sans.map((rule) => [
+              rule.key,
+              ruleValueError(rule.value) ??
+                (rule.value === COMMON_NAME_REFERENCE &&
+                draft.restrict.subject &&
+                !draft.attributes.some(
+                  (attribute) => attribute.type === "common_name" && attribute.effect !== "deny"
+                )
+                  ? `To use "${COMMON_NAME_REFERENCE_LABEL}", allow a common name (CN) in the subject attributes above.`
+                  : undefined)
+            ])
           : [])
       ].filter(([, message]) => message)
     );

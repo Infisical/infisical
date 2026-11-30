@@ -181,12 +181,12 @@ const RuleRow = ({
 const SanValueCombobox = ({
   type,
   value,
-  invalid,
+  describedBy,
   onChange
 }: {
   type: SanType;
   value: string;
-  invalid: boolean;
+  describedBy: string | undefined;
   onChange: (value: string) => void;
 }) => {
   const literal = value && value !== COMMON_NAME_REFERENCE;
@@ -196,7 +196,8 @@ const SanValueCombobox = ({
       placeholder={SAN_PLACEHOLDERS[type]}
       searchPlaceholder="Type a value"
       mono={Boolean(literal)}
-      invalid={invalid}
+      aria-describedby={describedBy}
+      invalid={Boolean(describedBy)}
       clearable
       options={[
         {
@@ -690,7 +691,7 @@ const SubjectStep = ({
                   <SanValueCombobox
                     type={rule.type}
                     value={rule.value}
-                    invalid={Boolean(describedBy)}
+                    describedBy={describedBy}
                     onChange={(value) => updateSan(rule.key, { value })}
                   />
                 )}
