@@ -318,6 +318,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     [orgGroups]
   );
 
+  const isSlackCheckPartial = (slackMatches?.approvers ?? []).some((match) => !match.checked);
   const unmatchedSlackApprovers = (slackMatches?.approvers ?? [])
     .filter((match) => match.checked && match.matched < match.total)
     .map((match) =>
@@ -515,6 +516,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
             onChange={setSlackApprovers}
             matches={slackMatches}
             unmatchedApprovers={unmatchedSlackApprovers}
+            isCheckPartial={isSlackCheckPartial}
             isEmailOn={emailApprovers}
             hasUnsavedChanges={isAnyDirty}
             savedIntegration={

@@ -58,6 +58,8 @@ type Props = {
   matches?: TPamSlackApproverMatches;
   // Approvers, or groups with members, that have no Slack account for their email.
   unmatchedApprovers: string[];
+  // Slack lookups are capped per check, so large groups are only partly checked.
+  isCheckPartial: boolean;
   isEmailOn: boolean;
   hasUnsavedChanges: boolean;
   savedIntegration?: IntegrationOption;
@@ -68,6 +70,7 @@ export const SlackApproverSettings = ({
   onChange,
   matches,
   unmatchedApprovers,
+  isCheckPartial,
   isEmailOn,
   hasUnsavedChanges,
   savedIntegration
@@ -214,15 +217,21 @@ export const SlackApproverSettings = ({
 
           {selected &&
             matches?.readiness === SlackDirectMessageReadiness.Ready &&
-            unmatchedApprovers.length > 0 && (
+            (unmatchedApprovers.length > 0 || isCheckPartial) && (
               <Alert variant="info">
                 <Info />
                 <AlertTitle>
-                  {unmatchedLabel} {unmatchedApprovers.length === 1 ? "isn't" : "aren't"} in Slack
+                  {unmatchedApprovers.length > 0
+                    ? `${unmatchedLabel} ${unmatchedApprovers.length === 1 ? "isn't" : "aren't"} in Slack`
+                    : "Some approvers weren't checked against Slack"}
                 </AlertTitle>
                 <AlertDescription>
-                  No Slack account has their Infisical email, so they get{" "}
-                  {isEmailOn ? "email and in-app notifications" : "in-app notifications"} only.
+                  {unmatchedApprovers.length > 0 &&
+                    `No Slack account has their Infisical email, so they get ${
+                      isEmailOn ? "email and in-app notifications" : "in-app notifications"
+                    } only. `}
+                  {isCheckPartial &&
+                    "Large groups were only partly checked. Members without a Slack account still get the other notifications."}
                 </AlertDescription>
               </Alert>
             )}
