@@ -21,7 +21,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { CellLink } from "@infisical/cipher/ui/row-link";
-import { Meta } from "@infisical/cipher/ui/text";
+import { Highlight, Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
@@ -39,7 +39,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { failed, saved } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
+import { orgHref, useGo, v4Path } from "../../links";
 import { formatDuration, isMachineSession } from "./session-format";
 import { SessionSheet } from "./session-sheet";
 import { SessionStatus } from "./session-status";
@@ -47,7 +47,17 @@ import { SessionStatus } from "./session-status";
 const route = v4Path("/organizations/$orgId/pam/sessions");
 const TABLE = "pamSessionsTable";
 
-const AccountCell = ({ session, orgId }: { session: TPamSession; orgId: string }) => {
+const actorDetail = (query: string) => (session: TPamSession) =>
+  isMachineSession(session) ? (
+    "Machine identity"
+  ) : (
+    <Highlight text={session.actorEmail} query={query} />
+  );
+
+type SessionCellProps = { session: TPamSession; orgId: string; query: string };
+
+const AccountCell = ({ session, orgId, query }: SessionCellProps) => {
+  const go = useGo();
   const pam = useV4Adapter("pam");
   const { data: accountTypes = [] } = pam.useAccountTypes();
   const { can } = pam.useAccountActions(session.accountId ?? "", Boolean(session.accountId));
@@ -56,25 +66,19 @@ const AccountCell = ({ session, orgId }: { session: TPamSession; orgId: string }
     <Inline gap={8} align="center" wrap={false}>
       {meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="sm" />}
       {session.accountId && can(PamResourcePermissionActions.ReadAccounts) ? (
-        <CellLink
-          link={{
-            to: v4Path("/organizations/$orgId/$"),
-            params: {
-              orgId,
-              _splat: `pam/accounts/${session.accountType}/${session.accountId}/access`
-            }
-          }}
-        >
-          {session.accountName}
+        <CellLink link={go.link(orgHref(orgId, `/pam/accounts?accountId=${session.accountId}`))}>
+          <Highlight text={session.accountName} query={query} />
         </CellLink>
       ) : (
-        <span>{session.accountName}</span>
+        <span>
+          <Highlight text={session.accountName} query={query} />
+        </span>
       )}
     </Inline>
   );
 };
 
-const FolderCell = ({ session, orgId }: { session: TPamSession; orgId: string }) => {
+const FolderCell = ({ session, orgId, query }: SessionCellProps) => {
   const { can } = useV4Adapter("pam").useFolderActions(
     session.folderId ?? "",
     Boolean(session.folderId)
@@ -87,10 +91,14 @@ const FolderCell = ({ session, orgId }: { session: TPamSession; orgId: string })
           params: { orgId, _splat: `pam/accounts/${session.folderId}` }
         }}
       >
-        {session.folderName}
+        <Highlight text={session.folderName ?? ""} query={query} />
       </CellLink>
     );
-  return <span>{session.folderName}</span>;
+  return (
+    <span>
+      <Highlight text={session.folderName ?? ""} query={query} />
+    </span>
+  );
 };
 
 const SessionMenu = ({
@@ -215,6 +223,7 @@ export const PamSessionsPage = () => {
   }, [totalCount, page, perPage, isPending]);
 
   const isFiltered = Boolean(search.trim() || status);
+  const query = debouncedSearch.trim();
 
   const columns: DataTableColumn<TPamSession>[] = [
     {
@@ -223,21 +232,22 @@ export const PamSessionsPage = () => {
       primary: true,
       width: 240,
       text: (row) => row.actorName,
-      render: (row) => row.actorName,
-      secondary: (row) => (isMachineSession(row) ? "Machine identity" : row.actorEmail)
+      render: (row) => <Highlight text={row.actorName} query={query} />,
+      secondary: actorDetail(query)
     },
     {
       id: "account",
       header: "Account",
       grow: true,
       minWidth: 200,
-      render: (row) => <AccountCell session={row} orgId={orgId} />
+      render: (row) => <AccountCell session={row} orgId={orgId} query={query} />
     },
     {
       id: "folder",
       header: "Folder",
       width: 192,
-      render: (row) => (row.folderName ? <FolderCell session={row} orgId={orgId} /> : null)
+      render: (row) =>
+        row.folderName ? <FolderCell session={row} orgId={orgId} query={query} /> : null
     },
     {
       id: "started",

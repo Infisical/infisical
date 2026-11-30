@@ -1,16 +1,10 @@
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
@@ -18,6 +12,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect, type MultiSelectOption } from "@infisical/cipher/ui/multi-select";
+import { MultiStep, type MultiStepResult } from "@infisical/cipher/ui/multi-step";
 import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 
@@ -33,6 +28,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { useOrgId } from "../../../access/permissions";
 import { failed } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
+import { useFieldErrors } from "../../../components/use-field-errors";
 import { useV4Adapter } from "../../../data/adapters";
 
 const PREDEFINED_ROLES = [
@@ -183,65 +179,56 @@ const AddDialog = ({
   title,
   submitLabel,
   children,
-  valid,
+  dirty,
+  validate,
   onSubmit,
   onOpenChange
 }: {
   title: string;
   submitLabel: string;
   children: ReactNode;
-  valid: boolean;
+  dirty: boolean;
+  validate: () => MultiStepResult;
   onSubmit: () => Promise<void>;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const formId = useId();
-  const [pending, setPending] = useState(false);
+  const [completed, setCompleted] = useState(false);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: !completed && dirty,
+    onDiscard: () => onOpenChange(false)
+  });
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <form
-          id={formId}
-          noValidate
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!valid) return;
-            setPending(true);
-            try {
-              await onSubmit();
-            } finally {
-              setPending(false);
-            }
-            onOpenChange(false);
-          }}
-        >
-          <Stack gap={16}>{children}</Stack>
-        </form>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost">Cancel</Button>
-          </DialogClose>
-          <Button type="submit" form={formId} variant="primary" loading={pending} disabled={!valid}>
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <MultiStep
+        variant="dialog"
+        open
+        title={title}
+        completeLabel={submitLabel}
+        onOpenChange={(open) => !open && requestDiscard()}
+        onComplete={async () => {
+          await onSubmit();
+          setCompleted(true);
+          onOpenChange(false);
+        }}
+        steps={[{ title, validate, content: <Stack gap={16}>{children}</Stack> }]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} title="Discard this selection?" />
+    </>
   );
 };
 
 const RolesField = ({
   options,
   value,
+  error,
   onChange
 }: {
   options: MultiSelectOption[];
   value: string[];
+  error?: string;
   onChange: (roles: string[]) => void;
 }) => (
-  <Field label="Roles">
+  <Field label="Roles" name="roles" error={error}>
     <MultiSelect
       label="Roles"
       placeholder="Select roles..."
@@ -270,6 +257,7 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"selected" | "roles">();
   const added = new Set(value.map((user) => user.username.toLowerCase()));
   const available = orgUsers
     .filter(({ user }) => user.username && !added.has(user.username.toLowerCase()))
@@ -309,6 +297,7 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
         onAdd={() => {
           setSelected([]);
           setRoles([]);
+          fields.check({});
           setAdding(true);
         }}
         onRolesChange={(key, next) =>
@@ -320,20 +309,37 @@ export const TemplateUsersCard = ({ template, canEdit }: CardProps) => {
         <AddDialog
           title="Add users to template"
           submitLabel="Add users"
-          valid={selected.length > 0 && roles.length > 0}
+          dirty={selected.length > 0 || roles.length > 0}
+          validate={() =>
+            fields.check({
+              selected: !selected.length && "Select at least one user",
+              roles: !roles.length && "Select at least one role"
+            })
+          }
           onOpenChange={setAdding}
           onSubmit={() => save([...value, ...selected.map((username) => ({ username, roles }))])}
         >
-          <Field label="Users">
+          <Field label="Users" name="users" error={fields.errors.selected}>
             <MultiSelect
               label="Users"
               placeholder="Select one or more users..."
               options={available}
               value={selected}
-              onChange={setSelected}
+              onChange={(next) => {
+                setSelected(next);
+                fields.clear("selected");
+              }}
             />
           </Field>
-          <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+          <RolesField
+            options={roleOptions}
+            value={roles}
+            error={fields.errors.roles}
+            onChange={(next) => {
+              setRoles(next);
+              fields.clear("roles");
+            }}
+          />
         </AddDialog>
       )}
     </>
@@ -356,6 +362,7 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"selected" | "roles">();
   const added = new Set(value.map((group) => group.groupSlug));
   const available = orgGroups
     .filter((group) => !added.has(group.slug))
@@ -383,6 +390,7 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
         onAdd={() => {
           setSelected([]);
           setRoles([]);
+          fields.check({});
           setAdding(true);
         }}
         onRolesChange={(key, next) =>
@@ -394,20 +402,37 @@ export const TemplateGroupsCard = ({ template, canEdit }: CardProps) => {
         <AddDialog
           title="Add groups to template"
           submitLabel="Add groups"
-          valid={selected.length > 0 && roles.length > 0}
+          dirty={selected.length > 0 || roles.length > 0}
+          validate={() =>
+            fields.check({
+              selected: !selected.length && "Select at least one group",
+              roles: !roles.length && "Select at least one role"
+            })
+          }
           onOpenChange={setAdding}
           onSubmit={() => save([...value, ...selected.map((groupSlug) => ({ groupSlug, roles }))])}
         >
-          <Field label="Groups">
+          <Field label="Groups" name="groups" error={fields.errors.selected}>
             <MultiSelect
               label="Groups"
               placeholder="Select one or more groups..."
               options={available}
               value={selected}
-              onChange={setSelected}
+              onChange={(next) => {
+                setSelected(next);
+                fields.clear("selected");
+              }}
             />
           </Field>
-          <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+          <RolesField
+            options={roleOptions}
+            value={roles}
+            error={fields.errors.roles}
+            onChange={(next) => {
+              setRoles(next);
+              fields.clear("roles");
+            }}
+          />
         </AddDialog>
       )}
     </>
@@ -439,6 +464,7 @@ const AddIdentityDialog = ({
   const [identityId, setIdentityId] = useState("");
   const [query, setQuery] = useState("");
   const [roles, setRoles] = useState<string[]>([]);
+  const fields = useFieldErrors<"name" | "identity" | "roles">();
   const [debounced] = useDebounce(query, 300);
   const { data, isPending } = useV4Adapter("productSettings").useSearchOrgIdentities({
     orgId,
@@ -449,12 +475,18 @@ const AddIdentityDialog = ({
     .filter(({ identity }) => !takenIds.has(identity.id))
     .map(({ identity }) => ({ value: identity.id, label: identity.name }));
   const picked = options.find((option) => option.value === identityId);
-  const valid = roles.length > 0 && (kind === "project" ? Boolean(name.trim()) : Boolean(picked));
   return (
     <AddDialog
       title="Add machine identity to template"
       submitLabel="Add machine identity"
-      valid={valid}
+      dirty={Boolean(name.trim() || identityId || roles.length)}
+      validate={() =>
+        fields.check({
+          name: kind === "project" && !name.trim() && "Enter a name",
+          identity: kind === "org" && !picked && "Select a machine identity",
+          roles: !roles.length && "Select at least one role"
+        })
+      }
       onOpenChange={onOpenChange}
       onSubmit={() =>
         onAdd(
@@ -484,16 +516,19 @@ const AddIdentityDialog = ({
         </ToggleGroup>
       </Field>
       {kind === "project" ? (
-        <Field label="Name">
+        <Field label="Name" name="name" error={fields.errors.name}>
           <Input
             placeholder="service-runtime"
             data-1p-ignore
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              fields.clear("name");
+            }}
           />
         </Field>
       ) : (
-        <Field label="Machine identity">
+        <Field label="Machine identity" name="identity" error={fields.errors.identity}>
           <Combobox
             label="Machine identity"
             placeholder="Select a machine identity..."
@@ -502,11 +537,22 @@ const AddIdentityDialog = ({
             options={options}
             value={identityId}
             onSearch={setQuery}
-            onChange={setIdentityId}
+            onChange={(next) => {
+              setIdentityId(next);
+              fields.clear("identity");
+            }}
           />
         </Field>
       )}
-      <RolesField options={roleOptions} value={roles} onChange={setRoles} />
+      <RolesField
+        options={roleOptions}
+        value={roles}
+        error={fields.errors.roles}
+        onChange={(next) => {
+          setRoles(next);
+          fields.clear("roles");
+        }}
+      />
     </AddDialog>
   );
 };

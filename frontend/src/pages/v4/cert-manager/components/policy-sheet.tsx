@@ -17,12 +17,13 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { Field, FieldError, FieldHelp } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
+import { Inset } from "@infisical/cipher/ui/inset";
 import { Grid, Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Switch } from "@infisical/cipher/ui/switch";
-import { SmallText, Text } from "@infisical/cipher/ui/text";
+import { Eyebrow, SmallText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
@@ -80,6 +81,8 @@ import {
 } from "./policy-model";
 import { stepAside } from "./step-aside";
 
+import styles from "./policy-sheet.module.css";
+
 const ANY_CRITICALITY = "any";
 
 const SectionToggle = ({
@@ -96,7 +99,12 @@ const SectionToggle = ({
   children?: React.ReactNode;
 }) => (
   <Stack gap={12}>
-    <Switch layout="row" label={label} checked={checked} onCheckedChange={onCheckedChange} />
+    <Switch
+      layout="row"
+      label={<span className={checked ? undefined : styles.idle}>{label}</span>}
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+    />
     {checked && children}
     {error && <FieldError>{error}</FieldError>}
   </Stack>
@@ -384,6 +392,15 @@ const STEP_TITLES = [
   "Constraints"
 ];
 
+const restrictionSummary = (
+  restrict: PolicyRestrictions,
+  keys: readonly (keyof PolicyRestrictions)[]
+) => {
+  const on = keys.filter((key) => restrict[key]).length;
+  if (on === 0) return "Optional";
+  return on === 1 ? "1 restriction" : `${on} restrictions`;
+};
+
 type StepProps = {
   draft: PolicyDraft;
   errors: PolicyErrors;
@@ -405,70 +422,76 @@ const BasicsStep = ({
   defaultName?: string;
 }) => {
   return (
-    <Stack gap={16}>
-      <Field
-        label="Policy name"
-        description={
-          defaultName
-            ? "Pre-filled from the profile name. Edit it if other profiles will share this policy."
-            : undefined
-        }
-        error={errors.name}
-        wide
-      >
-        <Input
-          value={draft.name}
-          invalid={Boolean(errors.name)}
-          placeholder="tls-server"
-          autoComplete="off"
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              name: event.target.value
-            }))
+    <div className={styles.sections}>
+      <Stack gap={16}>
+        <Field
+          label="Policy name"
+          description={
+            defaultName
+              ? "Pre-filled from the profile name. Edit it if other profiles will share this policy."
+              : undefined
           }
-        />
-      </Field>
-      <Field label="Description" optional error={errors.description} wide>
-        <Textarea
-          rows={3}
-          value={draft.description}
-          placeholder="What this policy enforces"
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              description: event.target.value
-            }))
-          }
-        />
-      </Field>
-      <Field
-        label="Preset"
-        description="Fills every step with a recommended baseline that you can refine."
-        wide
-      >
-        <Select
-          aria-label="Preset"
-          options={[
-            { value: "custom", label: "Custom" },
-            ...POLICY_PRESETS.map((preset) => ({
-              value: preset.id,
-              label: preset.name
-            }))
-          ]}
-          value={draft.preset}
-          onChange={(presetId) => {
-            setErrors({});
-            setDraft((current) => {
-              const next = applyPreset(current, presetId);
-              return isEdit || current.name || presetId === "custom"
-                ? next
-                : { ...next, name: presetId };
-            });
-          }}
-        />
-      </Field>
-    </Stack>
+          error={errors.name}
+          wide
+        >
+          <Input
+            value={draft.name}
+            invalid={Boolean(errors.name)}
+            placeholder="tls-server"
+            autoComplete="off"
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                name: event.target.value
+              }))
+            }
+          />
+        </Field>
+        <Field
+          label="Preset"
+          description="Fills every step with a recommended baseline that you can refine."
+          wide
+        >
+          <Select
+            aria-label="Preset"
+            options={[
+              { value: "custom", label: "Custom" },
+              ...POLICY_PRESETS.map((preset) => ({
+                value: preset.id,
+                label: preset.name
+              }))
+            ]}
+            value={draft.preset}
+            onChange={(presetId) => {
+              setErrors({});
+              setDraft((current) => {
+                const next = applyPreset(current, presetId);
+                return isEdit || current.name || presetId === "custom"
+                  ? next
+                  : { ...next, name: presetId };
+              });
+            }}
+          />
+        </Field>
+      </Stack>
+      <Separator />
+      <Stack gap={8}>
+        <Eyebrow>Optional</Eyebrow>
+        <Field label="Description" error={errors.description} wide>
+          <Textarea
+            rows={3}
+            value={draft.description}
+            placeholder="What this policy enforces"
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                description: event.target.value
+              }))
+            }
+          />
+        </Field>
+      </Stack>
+    </div>
   );
 };
 
@@ -514,75 +537,77 @@ const SubjectStep = ({
     });
   };
   return (
-    <Stack gap={24}>
+    <div className={styles.sections}>
       <SectionToggle
         label="Restrict subject attributes"
         checked={draft.restrict.subject}
         onCheckedChange={(on) => restrict("subject", on, { attributes: [] })}
       >
-        <Stack gap={12}>
-          {draft.attributes.length === 0 && (
-            <SmallText muted>
-              No attributes yet, so certificates from this policy cannot include any subject
-              attributes.
-            </SmallText>
-          )}
-          {draft.attributes.map((rule) => (
-            <RuleRow
-              key={rule.key}
-              label="Subject attribute"
-              type={rule.type}
-              mono={rule.type === "domain_component"}
-              options={subjectOptions}
-              effect={rule.effect}
-              value={rule.value}
-              placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
-              error={errors.rules?.[rule.key]}
-              hint={
-                rule.type === "domain_component"
-                  ? domainComponentPreview(rule.effect, rule.value)
-                  : null
-              }
-              trailing={
-                rule.type === "domain_component" ? (
-                  <FieldHelp label="Domain component format">
-                    Enter the components most specific first, separated by commas: corp,example,com
-                    matches DC=corp,DC=example,DC=com. A * matches one component. A denied chain is
-                    rejected wherever it appears.
-                  </FieldHelp>
-                ) : undefined
-              }
-              onChange={(patch) => updateAttribute(rule.key, patch)}
-              onRemove={() =>
-                change({
-                  attributes: draft.attributes.filter((entry) => entry.key !== rule.key)
-                })
-              }
-            />
-          ))}
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              icon="plus"
-              onClick={() =>
-                change({
-                  attributes: [
-                    ...draft.attributes,
-                    {
-                      key: ruleKey(),
-                      type: "common_name",
-                      effect: "allow",
-                      value: ""
-                    }
-                  ]
-                })
-              }
-            >
-              Add attribute
-            </Button>
-          </div>
-        </Stack>
+        <Inset hang>
+          <Stack gap={12}>
+            {draft.attributes.length === 0 && (
+              <SmallText muted>
+                No attributes yet, so certificates from this policy cannot include any subject
+                attributes.
+              </SmallText>
+            )}
+            {draft.attributes.map((rule) => (
+              <RuleRow
+                key={rule.key}
+                label="Subject attribute"
+                type={rule.type}
+                mono={rule.type === "domain_component"}
+                options={subjectOptions}
+                effect={rule.effect}
+                value={rule.value}
+                placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
+                error={errors.rules?.[rule.key]}
+                hint={
+                  rule.type === "domain_component"
+                    ? domainComponentPreview(rule.effect, rule.value)
+                    : null
+                }
+                trailing={
+                  rule.type === "domain_component" ? (
+                    <FieldHelp label="Domain component format">
+                      Enter the components most specific first, separated by commas:
+                      corp,example,com matches DC=corp,DC=example,DC=com. A * matches one component.
+                      A denied chain is rejected wherever it appears.
+                    </FieldHelp>
+                  ) : undefined
+                }
+                onChange={(patch) => updateAttribute(rule.key, patch)}
+                onRemove={() =>
+                  change({
+                    attributes: draft.attributes.filter((entry) => entry.key !== rule.key)
+                  })
+                }
+              />
+            ))}
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                icon="plus"
+                onClick={() =>
+                  change({
+                    attributes: [
+                      ...draft.attributes,
+                      {
+                        key: ruleKey(),
+                        type: "common_name",
+                        effect: "allow",
+                        value: ""
+                      }
+                    ]
+                  })
+                }
+              >
+                Add attribute
+              </Button>
+            </div>
+          </Stack>
+        </Inset>
       </SectionToggle>
       <Separator />
       <SectionToggle
@@ -590,57 +615,59 @@ const SubjectStep = ({
         checked={draft.restrict.sans}
         onCheckedChange={(on) => restrict("sans", on, { sans: [] })}
       >
-        <Stack gap={12}>
-          {draft.sans.length === 0 && (
-            <SmallText muted>
-              No SANs yet, so certificates from this policy cannot include any subject alternative
-              names.
-            </SmallText>
-          )}
-          {draft.sans.map((rule) => (
-            <RuleRow
-              key={rule.key}
-              label="SAN"
-              type={rule.type}
-              mono
-              options={sanOptions}
-              effect={rule.effect}
-              value={rule.value}
-              placeholder={SAN_PLACEHOLDERS[rule.type]}
-              error={errors.rules?.[rule.key]}
-              onChange={(patch) => updateSan(rule.key, patch)}
-              onRemove={() =>
-                change({
-                  sans: draft.sans.filter((entry) => entry.key !== rule.key)
-                })
-              }
-            />
-          ))}
-          <div>
-            <Button
-              variant="outline"
-              size="sm"
-              icon="plus"
-              onClick={() =>
-                change({
-                  sans: [
-                    ...draft.sans,
-                    {
-                      key: ruleKey(),
-                      type: "dns_name",
-                      effect: "allow",
-                      value: ""
-                    }
-                  ]
-                })
-              }
-            >
-              Add SAN
-            </Button>
-          </div>
-        </Stack>
+        <Inset hang>
+          <Stack gap={12}>
+            {draft.sans.length === 0 && (
+              <SmallText muted>
+                No SANs yet, so certificates from this policy cannot include any subject alternative
+                names.
+              </SmallText>
+            )}
+            {draft.sans.map((rule) => (
+              <RuleRow
+                key={rule.key}
+                label="SAN"
+                type={rule.type}
+                mono
+                options={sanOptions}
+                effect={rule.effect}
+                value={rule.value}
+                placeholder={SAN_PLACEHOLDERS[rule.type]}
+                error={errors.rules?.[rule.key]}
+                onChange={(patch) => updateSan(rule.key, patch)}
+                onRemove={() =>
+                  change({
+                    sans: draft.sans.filter((entry) => entry.key !== rule.key)
+                  })
+                }
+              />
+            ))}
+            <div>
+              <Button
+                variant="outline"
+                size="sm"
+                icon="plus"
+                onClick={() =>
+                  change({
+                    sans: [
+                      ...draft.sans,
+                      {
+                        key: ruleKey(),
+                        type: "dns_name",
+                        effect: "allow",
+                        value: ""
+                      }
+                    ]
+                  })
+                }
+              >
+                Add SAN
+              </Button>
+            </div>
+          </Stack>
+        </Inset>
       </SectionToggle>
-    </Stack>
+    </div>
   );
 };
 
@@ -707,7 +734,7 @@ const AlgorithmsStep = ({
     </Grid>
   );
   return (
-    <Stack gap={24}>
+    <div className={styles.sections}>
       <SectionToggle
         label="Restrict signature algorithms"
         checked={draft.restrict.signature}
@@ -737,7 +764,7 @@ const AlgorithmsStep = ({
       >
         {algorithmGrid(KEY_ALGORITHMS, "keyAlgorithms", "keyAlgorithm")}
       </SectionToggle>
-    </Stack>
+    </div>
   );
 };
 
@@ -747,7 +774,7 @@ const UsagesStep = ({
   restrict
 }: Pick<StepProps, "draft" | "change" | "restrict">) => {
   return (
-    <Stack gap={24}>
+    <div className={styles.sections}>
       <SectionToggle
         label="Restrict key usages"
         checked={draft.restrict.keyUsages}
@@ -779,7 +806,7 @@ const UsagesStep = ({
           onChange={(extendedKeyUsages) => change({ extendedKeyUsages })}
         />
       </SectionToggle>
-    </Stack>
+    </div>
   );
 };
 
@@ -918,7 +945,7 @@ const ConstraintsStep = ({
   restrict
 }: Pick<StepProps, "draft" | "change" | "restrict">) => {
   return (
-    <Stack gap={24}>
+    <div className={styles.sections}>
       <SectionToggle
         label="Set maximum validity"
         checked={draft.restrict.validity}
@@ -1015,7 +1042,7 @@ const ConstraintsStep = ({
           )}
         </Stack>
       </SectionToggle>
-    </Stack>
+    </div>
   );
 };
 
@@ -1121,6 +1148,7 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[1],
+            summary: restrictionSummary(draft.restrict, ["subject", "sans"]),
             aside: stepAside(
               "A restriction left off allows any value. Turn one on to set which values are allowed, required or denied.",
               "Requests outside the rules are rejected at issuance."
@@ -1138,6 +1166,7 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[2],
+            summary: restrictionSummary(draft.restrict, ["signature", "keyAlgorithm"]),
             aside: stepAside(
               "With no restriction, any signature and key algorithm is accepted. Turn one on to allow only the algorithms you choose."
             ),
@@ -1156,6 +1185,7 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[3],
+            summary: restrictionSummary(draft.restrict, ["keyUsages", "extendedKeyUsages"]),
             aside: stepAside(
               "With no restriction, certificates can carry any key usage or extended key usage. Turn one on to mark each usage as required, allowed or denied."
             ),
@@ -1163,6 +1193,7 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[4],
+            summary: restrictionSummary(draft.restrict, ["customExtensions"]),
             aside: stepAside(
               "With no restriction, certificates can carry any custom extension. Turn one on to allow only the OIDs you choose and the values they can take."
             ),
@@ -1179,6 +1210,7 @@ export const CertificatePolicySheet = ({
           },
           {
             title: STEP_TITLES[5],
+            summary: restrictionSummary(draft.restrict, ["validity", "basicConstraints"]),
             aside: stepAside(
               "With no restriction, validity and CA capability are open. Turn one on to cap validity or control whether certificates can act as a CA, including path length."
             ),

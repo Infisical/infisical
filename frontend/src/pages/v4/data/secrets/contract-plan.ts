@@ -21,5 +21,5 @@ export type HoneyTokenLimit = { used: number; limit: number | null };
 export type SecretsPlanAdapter = {
   useOverviewPlan: (orgId: string) => V4QueryResult<OverviewPlan>;
   useHoneyTokenLimit: () => (projectId: string) => Promise<HoneyTokenLimit>;
-  useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]>;
+  useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]> & { refetch: () => unknown };
 };

@@ -106,7 +106,7 @@ const RetentionCard = ({ projectId, projectType, canEdit }: Scope & { canEdit: b
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const unlimited = plan?.auditLogsRetentionDays === null;
   const initial =
-    project?.auditLogsRetentionDays || (unlimited ? 0 : (plan?.auditLogsRetentionDays ?? 0));
+    project?.auditLogsRetentionDays ?? (unlimited ? 0 : (plan?.auditLogsRetentionDays ?? 0));
   const [saved, setSaved] = useState<number>();
   const stored = saved ?? initial;
   const [draft, setDraft] = useState<string>();

@@ -61,9 +61,21 @@ export function CreateImportFlow({
   const [sourceProject, setSourceProject] = useState(scope.project);
   const [environment, setEnvironment] = useState("");
   const [secretPath, setSecretPath] = useState("/");
-  const [replication, setReplication] = useState(false);
+  const [replicationSelected, setReplicationSelected] = useState(false);
   const [errors, setErrors] = useState<{ environment?: string; path?: string }>({});
   const { plan, guard } = usePlanGates();
+  const destinationPolicy = useV4Adapter("approvalPolicies").useFolderChangePolicy({
+    projectId: scope.project,
+    environment: destination,
+    secretPath: scope.path,
+    enabled: open
+  });
+  const enforcingPolicy = destinationPolicy.data?.enforceOnSecretImports
+    ? destinationPolicy.data
+    : undefined;
+  const replicationChoiceShown =
+    Boolean(destinationPolicy.data) || Boolean(destinationPolicy.error);
+  const replication = Boolean(enforcingPolicy) || (replicationChoiceShown && replicationSelected);
 
   const crossProject = sourceProject !== scope.project;
   const projectGrants = grants.filter((grant) => grant.sourceProjectId === sourceProject);
@@ -208,9 +220,24 @@ export function CreateImportFlow({
           replicated: replication
         }
       ],
-      { title: "Successfully linked." }
+      enforcingPolicy
+        ? {
+            title: "Import created",
+            description: `The policy ${enforcingPolicy.name} requires approval for imported secrets, so its values arrive as a change request.`
+          }
+        : { title: "Successfully linked." }
     );
     onOpenChange(false);
+  };
+
+  const replicationDescription = () => {
+    if (enforcingPolicy)
+      return "Secrets from the source are sent to the destination as change requests. Nothing is imported until a request is approved.";
+    if (!replication)
+      return "Secrets from the source location will be imported to the selected destination immediately, ignoring any approval policies at the destination.";
+    return destinationPolicy.data
+      ? `Secrets from the source are sent to the destination as change requests for the policy ${destinationPolicy.data.name}. Nothing is imported until a request is approved.`
+      : "Secrets from the source will be automatically sent to the destination. If approval policies exist at the destination, the secrets will be sent as approval requests instead of being applied immediately.";
   };
 
   return (
@@ -286,19 +313,20 @@ export function CreateImportFlow({
               />
             )}
           </Field>
-          {!crossProject && (
+          {!crossProject && replicationChoiceShown && (
             <div className={styles.stackTight}>
               <Select
                 label="Secret approval policies"
                 value={replication ? "true" : "false"}
                 options={replicationOptions}
-                onChange={(value) => setReplication(value === "true")}
+                disabledReason={
+                  enforcingPolicy
+                    ? `The policy ${enforcingPolicy.name} requires approval for imported secrets in this folder.`
+                    : undefined
+                }
+                onChange={(value) => setReplicationSelected(value === "true")}
               />
-              <SmallText muted>
-                {replication
-                  ? "Secrets from the source will be automatically sent to the destination. If approval policies exist at the destination, the secrets will be sent as approval requests instead of being applied immediately."
-                  : "Secrets from the source location will be imported to the selected destination immediately, ignoring any approval policies at the destination."}
-              </SmallText>
+              <SmallText muted>{replicationDescription()}</SmallText>
             </div>
           )}
         </form>
@@ -307,7 +335,11 @@ export function CreateImportFlow({
             Cancel
           </Button>
           <Gate reason={createBlock}>
-            <Button type="submit" form="create-import-flow" disabled={Boolean(createBlock)}>
+            <Button
+              type="submit"
+              form="create-import-flow"
+              disabled={Boolean(createBlock) || destinationPolicy.isPending}
+            >
               Create import
             </Button>
           </Gate>
