@@ -6,9 +6,21 @@ generate:
   models: true
   client: true
 
+compatibility:
+  # Otherwise an enum constant is prefixed with its type only when another constant
+  # collides with it, so adding or removing an operation can rename constants elsewhere.
+  always-prefix-enum-values: true
+
 output-options:
   overlay:
     path: clients/api/overlay.yaml
+  # The per-operation client is generated from our own templates, against the
+  # hand-written runtime.go. See the comment at the top of each template.
+  user-templates:
+    client.tmpl: clients/api/templates/client.tmpl
+    client-with-responses.tmpl: clients/api/templates/client-with-responses.tmpl
+  # Valid() on every enum type; nothing in the suite calls it.
+  skip-enum-validate: true
   # Only what the suite calls. Add an id here when a test reaches for a new endpoint.
   #
   # The route must also be in the spec, which needs OPENAPI_FULL_SPEC *and* a
@@ -23,6 +35,20 @@ output-options:
     - importCertificate
     - listBillableOrganizations
     - getBillingUsageBreakdown
+    - getBillingOverview
+    - refreshBillingOverview
+    - getBillingCatalog
+    - createBillingPortalSession
+    - createBillingPaymentMethodSession
+    - previewBillingSubscriptionChange
+    - buyBillingProduct
+    - upgradeBillingProduct
+    - removeBillingProduct
+    - changeBillingCommitments
+    - startBillingTrial
+    - cancelBillingTrial
+    - confirmBillingTrialPayment
+    - listOrganizationPlans
     - adminBootstrap
     - updateAdminConfig
     - getInstanceStatus
@@ -44,7 +70,6 @@ output-options:
     - createProjectMachineIdentity
     - createProjectIdentityMembership
     - createProjectRole
-    - listProjectMachineIdentities
     - createGitHubAppConnection
     - createServiceNowAppConnection
     - createGitHubSecretSync
@@ -84,8 +109,8 @@ output-options:
     - createSecretApprovalPolicy
     - updateSecretApprovalPolicy
     - deleteSecretApprovalPolicy
-    - getSecretApprovalPolicy
     - getSecretApprovalPolicyBoard
+    - listSecretApprovalPolicyImports
     - listSecretApprovalRequests
     - getSecretApprovalRequestCount
     - getSecretApprovalRequest
@@ -126,14 +151,8 @@ output-options:
     - addMachineIdentityToGroup
     - addTrustedIp
     - assumeProjectPrivileges
-    - backfillSecretReferencesV4
     - bulkDeleteOrgMemberships
     - checkAWSIAMUserSecretRotationCredentials
-    - checkAwsParameterStoreSecretSyncDestination
-    - checkAwsParameterStoreSecretSyncRecursiveConflicts
-    - checkAwsSecretsManagerSecretSyncDestination
-    - checkAwsSecretsManagerSecretSyncRecursiveConflicts
-    - checkFolderMoveCheck
     - checkGitHubSecretSyncDestination
     - checkGitHubSecretSyncRecursiveConflicts
     - checkPostgreSQLCredentialsRotationCredentials
@@ -148,16 +167,11 @@ output-options:
     - createDynamicSecretLease
     - createEnvironment
     - createHoneyToken
-    - createIdentityProjectAdditionalPrivilege
-    - createIdentityProjectPermanentPrivilegeV1
-    - createIdentityProjectTemporaryPrivilegeV1
     - createOciVaultSecretSync
     - createOrganizationGroupMembership
     - createOrganizationIdentityMembership
-    - createOrganizationMachineIdentity
     - createPostgreSQLCredentialsRotation
     - createPostgresAppConnection
-    - createProjectRoleV1
     - createProjectTemplate
     - createPublicSharedSecret
     - createSecretReminder
@@ -166,134 +180,78 @@ output-options:
     - createSharedSecret
     - createStaticSecretsValidationRule
     - createUserFolderAccess
-    - createUserProjectAdditionalPrivilege
     - createWebhook
-    - deepSearchSecrets
     - deleteAWSIAMUserSecretRotation
     - deleteAccessApprovalPolicy
     - deleteAssumedProjectPrivileges
     - deleteAwsAppConnection
-    - deleteAwsParameterStoreSecretSync
-    - deleteAwsSecretsManagerSecretSync
     - deleteDynamicSecret
     - deleteEnvironment
     - deleteGroup
+    - deleteHoneyToken
     - deleteIdentityFolderAccess
-    - deleteIdentityProjectAdditionalPrivilege
-    - deleteIdentityProjectAdditionalPrivilegeV1
     - deleteMachineIdentity
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
-    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
-    - deletePostgresAppConnection
     - deleteProject
     - deleteProjectIdentityMembership
-    - deleteProjectMachineIdentity
     - deleteProjectMembership
     - deleteProjectRole
-    - deleteProjectRoleV1
     - deleteProjectTemplate
     - deleteSecretFolder
     - deleteSecretImport
     - deleteSecretReminder
-    - deleteSecretRequest
     - deleteSecretTag
-    - deleteServiceToken
     - deleteSharedSecret
-    - deleteStaticSecretsValidationRule
     - deleteTrustedIp
     - deleteUserFolderAccess
-    - deleteUserProjectAdditionalPrivilege
     - deleteWebhook
     - enableOrgWideSecretValueTracking
     - enableProjectSecretBlindIndex
     - getAWSIAMUserSecretRotation
-    - getAWSIAMUserSecretRotationByName
-    - getAWSIAMUserSecretRotationGeneratedCredentials
-    - getAccessApprovalPolicyCount
     - getAccessApprovalRequestCount
-    - getAccessibleSecretMetadata
-    - getAwsAppConnection
-    - getAwsAppConnectionByName
-    - getAwsHoneyTokenConfig
     - getAwsParameterStoreSecretSync
-    - getAwsParameterStoreSecretSyncByName
     - getAwsSecretsManagerSecretSync
-    - getAwsSecretsManagerSecretSyncByName
     - getDynamicSecret
     - getDynamicSecretLease
-    - getEnvironmentById
     - getEnvironmentBySlug
     - getFolderCommitChanges
     - getFolderCommitsCount
-    - getFolderStateAtCommit
     - getGitHubAppConnection
-    - getGitHubAppConnectionByName
-    - getGitHubSecretSyncByName
     - getGroupById
     - getHoneyToken
-    - getHoneyTokenCredentials
-    - getHoneyTokenLimits
-    - getIdentityProjectAdditionalPrivilege
-    - getIdentityProjectAdditionalPrivilegeBySlug
-    - getIdentityProjectAdditionalPrivilegeBySlugV1
     - getInsightsCounts
     - getInsightsSecretsDuplication
     - getInsightsSummary
     - getMachineIdentityById
     - getMachineIdentityDetails
-    - getMachineIdentityMemberships
-    - getMyPendingProjectAccessRequests
-    - getOrgInsightsSecretsDuplication
     - getOrgWideSecretValueTrackingStatus
     - getOrganizationAuditLogSettings
-    - getOrganizationGroupMembership
-    - getOrganizationIdentityMembershipById
-    - getOrganizationMachineIdentityById
     - getPostgreSQLCredentialsRotation
-    - getPostgreSQLCredentialsRotationByName
     - getPostgreSQLCredentialsRotationGeneratedCredentials
     - getPostgresAppConnection
-    - getPostgresAppConnectionByName
-    - getProjectAuditLogSettings
     - getProjectById
-    - getProjectBySlug
-    - getProjectEnvironmentFolderTree
     - getProjectFolderGrantUsage
-    - getProjectGroup
-    - getProjectGroupMembership
-    - getProjectIdentityMembershipById
     - getProjectMachineIdentityById
-    - getProjectMembership
     - getProjectMembershipByUserId
-    - getProjectMembershipByUsername
     - getProjectMembershipPermissionAudit
     - getProjectPermissionsV1
-    - getProjectRoleByIdV1
     - getProjectRoleBySlug
-    - getProjectRoleBySlugV1
     - getProjectSecretBlindIndexStatus
     - getProjectTemplateById
-    - getRawSecretsFromImports
-    - getSecretAccessList
     - getSecretFolderById
     - getSecretImport
     - getSecretImports
     - getSecretReminder
-    - getSecretRequest
     - getSecretTagById
     - getSecretTagBySlug
-    - getSecretValue
     - getSecretVersionValue
-    - getSecretsByKeys
     - getSecretsProjects
     - getSecretsSummary
-    - getServiceToken
     - getSharedSecretById
     - getStaticSecretsUsage
-    - getStaticSecretsValidationRule
     - getUserProjectAdditionalPrivilege
     - getWebhookById
     - grantOrganizationAdminProjectAccess
@@ -301,14 +259,7 @@ output-options:
     - importAwsSecretsManagerSecretSyncSecrets
     - importGitHubSecretSyncSecrets
     - leaveProject
-    - listAWSIAMUserSecretRotations
-    - listAccessibleOrganizationsWithSubOrgs
-    - listAccessibleProjectsWithSubOrgs
     - listAvailableOrganizationGroups
-    - listAvailableOrganizationIdentities
-    - listAvailableOrganizationMachineIdentities
-    - listAvailableOrganizationUsers
-    - listAvailableProjectIdentities
     - listAwsAppConnections
     - listAwsParameterStoreSecretSyncs
     - listAwsSecretsManagerSecretSyncs
@@ -316,51 +267,31 @@ output-options:
     - listDynamicSecrets
     - listFolderAccessIdentities
     - listFolderAccessUsers
-    - listFolderCommitAuthors
     - listFolderCommits
     - listGitHubAppConnections
     - listGitHubSecretSyncs
     - listGroupMachineIdentities
-    - listGroupProjects
     - listGroupUsers
     - listGroups
     - listHoneyTokenEvents
     - listIdentityFolderAccess
-    - listIdentityProjectAdditionalPrivileges
-    - listIdentityProjectAdditionalPrivilegesV1
-    - listMachineIdentities
     - listOrgIdentityMemberships
-    - listOrgProjects
     - listOrganizationAuditLogs
-    - listOrganizationGroupMemberships
-    - listOrganizationGroups
-    - listOrganizationIdentityMemberships
-    - listOrganizationMachineIdentities
     - listOrganizationProjects
-    - listOrganizationUsers
     - listPostgreSQLCredentialsRotations
     - listPostgresAppConnections
     - listProjectFolderGrants
     - listProjectGroupMemberships
-    - listProjectGroupUsers
-    - listProjectGroups
     - listProjectIdentityMemberships
     - listProjectMemberships
-    - listProjectMembershipsByOrgMembership
     - listProjectRoles
-    - listProjectRolesV1
-    - listProjectSecretsOverview
     - listProjectServiceTokens
     - listProjectTemplates
-    - listProjectUsers
     - listProjects
     - listReceivedProjectFolderGrants
-    - listSecretApprovalPolicies
     - listSecretFolders
     - listSecretImports
-    - listSecretRequests
     - listSecretTags
-    - listSecretValidationRules
     - listSecretVersions
     - listSecretVersionsById
     - listSharedSecrets
@@ -369,18 +300,14 @@ output-options:
     - listUserFolderAccess
     - listUserProjectAdditionalPrivileges
     - listWebhooks
-    - moveAWSIAMUserSecretRotation
     - movePostgreSQLCredentialsRotation
     - moveSecretFolder
     - redactSecretVersionValue
     - removeAwsParameterStoreSecretSyncSecrets
     - removeAwsSecretsManagerSecretSyncSecrets
-    - removeGroupFromProject
     - removeMachineIdentityFromGroup
     - removeProjectGroupMembership
     - renewDynamicSecretLease
-    - requestProjectAccess
-    - resetHoneyToken
     - restoreEnvironment
     - restoreProject
     - resyncSecretImportReplication
@@ -393,61 +320,42 @@ output-options:
     - rollbackFolderCommit
     - rotateAWSIAMUserSecretRotation
     - rotatePostgreSQLCredentialsRotation
-    - searchMachineIdentities
     - searchOrgInsightsSecretsByValue
-    - searchProjects
     - searchSecretsByMetadata
     - setSecretRequestValue
     - subscribeToProjectEvents
     - syncAwsParameterStoreSecretSync
     - syncAwsSecretsManagerSecretSync
-    - testAwsHoneyTokenConfigConnection
     - testWebhook
     - triggerAwsHoneyToken
-    - updateAWSIAMUserSecretRotation
     - updateAccessApprovalRequest
-    - updateAwsAppConnection
     - updateAwsParameterStoreSecretSync
     - updateAwsSecretsManagerSecretSync
     - updateDynamicSecret
     - updateEnvironment
-    - updateGitHubAppConnection
     - updateGitHubSecretSync
     - updateGroup
-    - updateHoneyToken
     - updateIdentityFolderAccess
-    - updateIdentityProjectAdditionalPrivilege
-    - updateIdentityProjectAdditionalPrivilegeV1
     - updateMachineIdentity
     - updateOrganizationAuditLogSettings
-    - updateOrganizationGroupMembership
-    - updateOrganizationIdentityMembership
-    - updateOrganizationMachineIdentity
     - updatePostgreSQLCredentialsRotation
     - updatePostgresAppConnection
     - updateProject
     - updateProjectAuditLogSettings
     - updateProjectAuditLogsRetention
-    - updateProjectGroup
-    - updateProjectGroupMembership
     - updateProjectIdentityMembership
-    - updateProjectMachineIdentity
     - updateProjectMembership
     - updateProjectRole
-    - updateProjectRoleV1
     - updateProjectTemplate
     - updateSecretFolder
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
-    - updateStaticSecretsValidationRule
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege
     - updateWebhook
     - upgradePrivilegeSystem
-    - upgradeProject
-    - uploadProjectKey
     - upsertAwsHoneyTokenConfig
     - deleteUser
     - createScimToken
@@ -470,6 +378,9 @@ output-options:
     - createOidcConfig
     - updateOidcConfig
     - getOidcConfig
+    - deleteOidcConfig
+    - getOrganizationSsoSettings
+    - updateOrganizationSsoSettings
     - redirectOidcLogin
     - oidcCallback
     - listExternalGroupOrgRoleMappings
@@ -477,7 +388,6 @@ output-options:
     - requestEmailChangeOtp
     - activateUserMfa
     - addGatewayToPool
-    - adminSignUp
     - attachAlicloudAuth
     - attachAwsAuth
     - attachAzureAuth
@@ -490,15 +400,9 @@ output-options:
     - attachSpiffeAuth
     - attachTlsCertAuth
     - attachTokenAuth
-    - checkAuth
-    - checkTotpMfa
-    - clearLdapAuthLockouts
     - clearUniversalAuthLockouts
     - connectGateway
     - connectRelay
-    - countMachineIdentitiesV2
-    - createAdminEmailDomain
-    - createAdminOrganization
     - createAlert
     - createAzureAuditLogStream
     - createCriblAuditLogStream
@@ -516,46 +420,23 @@ output-options:
     - createSubOrganizationMembership
     - createTokenAuthToken
     - deactivateUserMfa
-    - deleteAdminEmailDomain
     - deleteAdminOrganization
-    - deleteAdminOrganizationMembership
     - deleteAdminUser
-    - deleteAdminUsers
     - deleteAlert
-    - deleteAlicloudAuth
-    - deleteAwsAuth
-    - deleteAzureAuth
     - deleteCustomAuditLogStream
     - deleteEmailDomain
     - deleteGateway
     - deleteGatewayPool
-    - deleteGcpAuth
-    - deleteIdentityAuthTemplate
-    - deleteIdentityAuthTemplateUsage
-    - deleteJwtAuth
-    - deleteKubernetesAuth
-    - deleteLdapAuth
-    - deleteOciAuth
     - deleteOidcAuth
     - deleteOrganizationIncidentContact
     - deleteOrganizationRole
     - deleteRelay
-    - deleteSpiffeAuth
     - deleteSubOrganization
-    - deleteTlsCertAuth
-    - deleteTokenAuth
     - deleteUniversalAuth
     - deleteUserNotification
-    - deleteUserNotifications
-    - deleteUserTotpConfig
-    - enableEmailAuthForUser
     - gatewayHeartbeat
-    - gatewayMetricsReport
     - getAdminConfig
     - getAlertById
-    - getAlicloudAuth
-    - getAwsAuth
-    - getAzureAuth
     - getCurrentUserV1
     - getAzureAuditLogStream
     - getCriblAuditLogStream
@@ -567,59 +448,35 @@ output-options:
     - getGatewayConnectedResources
     - getGatewayPoolById
     - getGatewayPoolConnectedResources
-    - getGcpAuth
-    - getIdentityAuthTemplate
     - getIdentityAuthTemplateUsage
-    - getJwtAuth
-    - getKubernetesAuth
-    - getLdapAuth
     - getMfaSessionStatus
-    - getOciAuth
     - getOidcAuth
     - getOidcIssuerDiscoveryDocument
     - getOidcIssuerJwks
-    - getOrganizationAuditLogPostgresStorageStatus
     - getOrganizationPermissions
-    - getOrganizationRoleById
     - getOrganizationRoleBySlug
     - getRelay
     - getRelays
-    - getSpiffeAuth
-    - getTlsCertAuth
-    - getTokenAuth
-    - getTokenAuthTokenById
-    - getTokenAuthTokenByIdDeprecated
     - getTokenAuthTokens
     - getUniversalAuth
     - getUniversalAuthClientSecret
-    - getUserMfaRecoveryCodes
     - getUserTotpConfig
     - githubLoginCallback
     - gitlabLoginCallback
     - googleLoginCallback
-    - grantAdminAccessToUser
-    - heartbeatInstanceRelay
-    - heartbeatOrgRelay
-    - joinAdminOrganization
-    - listAdminEmailDomains
-    - listAdminIdentities
     - listAdminOrganizations
     - listAdminUsers
     - listAlerts
-    - listAuditLogStreamOptions
     - listAuditLogStreams
-    - listAvailableProjectUsers
     - listGatewayPools
     - listGateways
     - listIdentityAuthTemplates
     - listOrganizationIncidentContacts
     - listOrganizationRoles
-    - listOrganizationUserAccess
     - listOrganizations
     - listRelayGateways
     - listSubOrganizations
     - listUniversalAuthClientSecrets
-    - listUserGroups
     - listUserNotifications
     - listUserOrganizations
     - listUserSessions
@@ -643,64 +500,38 @@ output-options:
     - redirectGitHubSSO
     - redirectGitLabSSO
     - redirectGoogleSSO
-    - refreshSpiffeBundle
-    - regenerateUserMfaRecoveryCodes
     - registerGateway
     - registerInstanceRelay
-    - registerOrgRelay
     - registerUserTotp
     - relayHeartbeat
     - removeGatewayFromPool
     - renewIdentityAccessToken
-    - resendAdminOrganizationInvite
-    - resendMfaToken
     - resendOrganizationMemberInvitation
     - resetPassword
     - resetUserPassword
-    - revokeAdminAccessFromUser
     - revokeAllUserSessions
     - revokeGatewayAccess
     - revokeIdentityAccessToken
-    - revokeIdentitySuperAdminAccess
     - revokeRelayAccess
     - revokeTokenAuthToken
     - revokeUniversalAuthClientSecret
     - revokeUserSession
-    - searchIdentityAuthTemplates
-    - searchMachineIdentitiesV2
     - sendAccountRecoveryEmail
-    - sendEmailVerificationCode
     - sendPasswordSetupEmail
     - setupPassword
-    - testAlertChannel
     - triggerGatewayHeartbeat
     - unlockUser
     - updateAlert
-    - updateAlicloudAuth
-    - updateAwsAuth
-    - updateAzureAuth
     - updateCustomAuditLogStream
     - updateGateway
     - updateGatewayPool
-    - updateGcpAuth
     - updateIdentityAuthTemplate
     - updateJwtAuth
-    - updateKubernetesAuth
-    - updateLdapAuth
-    - updateOciAuth
-    - updateOidcAuth
     - updateOrganizationRole
-    - updateRelay
-    - updateSpiffeAuth
     - updateSubOrganization
-    - updateTlsCertAuth
-    - updateTokenAuth
-    - updateTokenAuthToken
     - updateUniversalAuth
     - updateUserAuthMethods
     - updateUserEmail
-    - updateUserMfaMethod
-    - updateUserName
     - updateUserNotification
     - verifyAccountRecoveryEmail
     - verifyCurrentEmailOtp
@@ -708,40 +539,25 @@ output-options:
     - verifyMfaRecoveryCode
     - verifyMfaSession
     - verifyUserTotpConfig
-    - enrollUserMfa
     - loginWithLdapSso
     - getLdapConfig
     - createLdapConfig
-    - updateLdapConfig
-    - listLdapGroupMaps
-    - createLdapGroupMap
-    - deleteLdapGroupMap
     - testLdapConnection
-    - createExternalKms
-    - updateExternalKms
-    - deleteExternalKms
-    - getExternalKmsById
     - listExternalKms
-    - getExternalKmsByName
     - createAwsExternalKms
     - getAwsExternalKms
     - updateAwsExternalKms
-    - deleteAwsExternalKms
     - createGithubOrgSyncConfig
-    - updateGithubOrgSyncConfig
-    - deleteGithubOrgSyncConfig
     - getGithubOrgSyncConfig
-    - syncAllGithubOrgTeams
     - listWorkflowIntegrations
-    - listSlackIntegrations
     - getSlackInstallUrl
-    - getSlackIntegration
-    - deleteSlackIntegration
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
     - createAzureKeyVaultAppConnection
     - updateAzureKeyVaultAppConnection
-    - deleteAzureKeyVaultAppConnection
+    - createGcpAppConnection
+    - updateGcpAppConnection
+    - getGcpAppConnection
     - createKmsKey
     - updateKmsKey
     - rotateKmsKey
@@ -766,7 +582,6 @@ output-options:
     - getKmipClient
     - listKmipClients
     - createKmipClientCertificate
-    - registerKmipServer
     - createKmipServer
     - getKmipServer
     - listKmipServers
@@ -800,6 +615,7 @@ output-options:
     - getCertManagerInstanceState
     - createAcmeCertificateAuthorityV1
     - createCertificatePolicy
+    - updateCertificatePolicy
     - createCertificateProfile
     - createPkiApplication
     - attachPkiApplicationProfiles
@@ -808,3 +624,277 @@ output-options:
     - setPkiApplicationScepEnrollment
     - createCloudflareAppConnection
     - createDnsMadeEasyAppConnection
+    - createCertificate
+    - getCertificateRequest
+    - triggerCertificateRequestValidation
+    - renewCertificate
+    - updateCertificateRenewalConfig
+    - getCertificateRenewalPreview
+    - revokeCertificate
+    - getCertificate
+    - getCertificateBundle
+    - getCertificatePrivateKey
+    - exportCertificatePkcs12
+    - deleteCertificate
+    - listCertificateRequests
+    - getCaCsr
+    - signIntermediateCa
+    - importCaCertificate
+    - renewCaCertificate
+    - getCaCertificate
+    - getCaCertificates
+    - importCaCrossSignedCertificate
+    - getCaCrossSignedCertificate
+    - getCaCrls
+    - getCaAutoRenewalConfig
+    - updateCaAutoRenewalConfig
+    - getInternalCertificateAuthorityV1
+    - updateInternalCertificateAuthorityV1
+    - getCrlDer
+    - postOcspRequest
+    - postEstApplicationSimpleEnroll
+    - postEstApplicationSimpleReenroll
+    - getEstApplicationCaCerts
+    - setPkiApplicationApiEnrollment
+    - setPkiApplicationEstEnrollment
+    - clearPkiApplicationEstEnrollment
+    - addPkiApplicationUserMembers
+    - addPkiApplicationIdentityMember
+    - addPkiApplicationGroupMember
+    - removePkiApplicationUserMember
+    - createCertRequestApprovalPolicy
+    - listCertRequestApprovalRequests
+    - approveCertRequestApprovalRequest
+    - rejectCertRequestApprovalRequest
+    - createAwsPcaCertificateAuthorityV1
+    - createAwsAcmPublicCaCertificateAuthorityV1
+    - createDigicertCertificateAuthorityV1
+    - createGodaddyCertificateAuthorityV1
+    - createVenafiTppCertificateAuthorityV1
+    - createAzureAdCsCertificateAuthorityV1
+    - listPkiSyncCertificates
+    - addCertificatesToPkiSync
+    - createAwsCertificateManagerPkiSync
+    - getAwsCertificateManagerPkiSync
+    - deleteAwsCertificateManagerPkiSync
+    - syncAwsCertificateManagerPkiSync
+    - removeAwsCertificateManagerPkiSyncCertificates
+    - createAwsElasticLoadBalancerPkiSync
+    - getAwsElasticLoadBalancerPkiSync
+    - createAwsSecretsManagerPkiSync
+    - getAwsSecretsManagerPkiSync
+    - createAzureKeyVaultPkiSync
+    - getAzureKeyVaultPkiSync
+    - createChefPkiSync
+    - getChefPkiSync
+    - createCloudflareCustomCertificatePkiSync
+    - getCloudflareCustomCertificatePkiSync
+    - syncCloudflareCustomCertificatePkiSync
+    - createF5BigIpPkiSync
+    - getF5BigIpPkiSync
+    - createGcpCertificateManagerPkiSync
+    - getGcpCertificateManagerPkiSync
+    - createImpervaPkiSync
+    - getImpervaPkiSync
+    - createKempLoadmasterPkiSync
+    - getKempLoadmasterPkiSync
+    - createLinuxServerPkiSync
+    - getLinuxServerPkiSync
+    - createNetscalerPkiSync
+    - getNetscalerPkiSync
+    - createNutanixPrismCentralPkiSync
+    - getNutanixPrismCentralPkiSync
+    - createPaloAltoNetworksPkiSync
+    - getPaloAltoNetworksPkiSync
+    - createPaloAltoNetworksSslTlsProfilePkiSync
+    - getPaloAltoNetworksSslTlsProfilePkiSync
+    - createGcpAppConnection
+    - createAzureAdcsAppConnection
+    - createChefAppConnection
+    - createSshAppConnection
+    - createVenafiTppAppConnection
+    - createNetscalerAppConnection
+    - createPaloAltoNetworksAppConnection
+    - createKempLoadmasterAppConnection
+    - createImpervaAppConnection
+    - createDigicertAppConnection
+    - createGodaddyAppConnection
+    - createF5BigIpAppConnection
+    - createNutanixPrismCentralAppConnection
+    - createPkiDiscovery
+    - triggerPkiDiscoveryScan
+    - getPkiDiscoveryLatestScan
+    - getPkiDiscovery
+    - listPkiInstallations
+    - getPkiInstallation
+    - createSigner
+    - signData
+    - listSigningOperations
+    - getSignerById
+    - exportSignerCertificate
+    - listCertificateAuthoritiesV1General
+    - deleteInternalCertificateAuthorityV1
+    - listInternalCertificateAuthoritiesV1
+    - generateCaCertificate
+    - getCaCertificateById
+    - listCertificateProfiles
+    - getCertificateProfile
+    - getCertificateProfileBySlug
+    - updateCertificateProfile
+    - deleteCertificateProfile
+    - listCertificateProfileCertificates
+    - getCertificateProfileLatestActiveBundle
+    - listCertificatePolicies
+    - getCertificatePolicy
+    - deleteCertificatePolicy
+    - listPkiApplications
+    - getPkiApplication
+    - getPkiApplicationByName
+    - updatePkiApplication
+    - deletePkiApplication
+    - detachPkiApplicationProfile
+    - listPkiApplicationProfiles
+    - getPkiApplicationPermissions
+    - listCertManagerUsers
+    - inviteCertManagerUsers
+    - getCertManagerUser
+    - updateCertManagerUser
+    - removeCertManagerUser
+    - listCertManagerIdentities
+    - addCertManagerIdentity
+    - getCertManagerIdentity
+    - updateCertManagerIdentity
+    - removeCertManagerIdentity
+    - listCertManagerGroups
+    - addCertManagerGroup
+    - getCertManagerGroup
+    - updateCertManagerGroup
+    - removeCertManagerGroup
+    - listCertManagerRoles
+    - getCertManagerRoleBySlug
+    - createCertManagerRole
+    - updateCertManagerRole
+    - deleteCertManagerRole
+    - listCertificateInventoryViews
+    - createCertificateInventoryView
+    - updateCertificateInventoryView
+    - deleteCertificateInventoryView
+    - searchProjectCertificates
+    - listProjectCertificateAuthorities
+    - getCertificateDashboardStats
+    - getCertificateActivityTrend
+    - getCertificatePqcTrend
+    - searchCertificateRequests
+    - getDigicertCertificateAuthorityV1
+    - updateDigicertCertificateAuthorityV1
+    - deleteDigicertCertificateAuthorityV1
+    - cancelCertificateRequest
+    - getAwsPcaCertificateAuthorityV1
+    - updateAwsPcaCertificateAuthorityV1
+    - getAwsAcmPublicCaCertificateAuthorityV1
+    - updateAwsAcmPublicCaCertificateAuthorityV1
+    - getAzureAdcsTemplates
+    - createCaSigningConfig
+    - installCaCertificateVenafi
+    - installCaCertificateAdcs
+    - createVenafiAppConnection
+    - triggerAdminCronJob
+    - listAppConnections
+    - getDigicertAppConnection
+    - updateDigicertAppConnection
+    - deleteDigicertAppConnection
+    - getCertificateCleanupConfig
+    - updateCertificateCleanupConfig
+    - listSigners
+    - updateSigner
+    - deleteSigner
+    - updateSignerStatus
+    - reissueSignerCertificate
+    - renewSignerCertificate
+    - revokeSignerCertificate
+    - getSignerApprovalPolicy
+    - updateSignerApprovalPolicy
+    - listSignerRequests
+    - requestToSign
+    - preApproveSigning
+    - revokeSignerRequest
+    - listSignerUserMembers
+    - addSignerUserMembers
+    - updateSignerUserRole
+    - removeSignerUserMember
+    - listSignerIdentityMembers
+    - addSignerIdentityMember
+    - updateSignerIdentityRole
+    - removeSignerIdentityMember
+    - listSignerGroupMembers
+    - addSignerGroupMember
+    - updateSignerGroupRole
+    - removeSignerGroupMember
+    - listPkiDiscoveries
+    - updatePkiDiscovery
+    - deletePkiDiscovery
+    - updatePkiInstallation
+    - deletePkiInstallation
+    - updateAwsCertificateManagerPkiSync
+    - listPkiSyncOptions
+    - removeCloudflareCustomCertificatePkiSyncCertificates
+    - syncNutanixPrismCentralPkiSync
+    - testLinuxServerPkiSyncHealthCheck
+    - runLinuxServerPkiSyncHealthCheck
+    - updatePaloAltoNetworksPkiSync
+    - syncAzureKeyVaultPkiSync
+    - removeAzureKeyVaultPkiSyncCertificates
+    - syncAwsSecretsManagerPkiSync
+    - removeAwsSecretsManagerPkiSyncCertificates
+    - syncAwsElasticLoadBalancerPkiSync
+    - removeAwsElasticLoadBalancerPkiSyncCertificates
+    - syncChefPkiSync
+    - removeChefPkiSyncCertificates
+    - syncGcpCertificateManagerPkiSync
+    - removeGcpCertificateManagerPkiSyncCertificates
+    - syncNetscalerPkiSync
+    - removeNetscalerPkiSyncCertificates
+    - syncPaloAltoNetworksPkiSync
+    - removePaloAltoNetworksPkiSyncCertificates
+    - syncPaloAltoNetworksSslTlsProfilePkiSync
+    - removePaloAltoNetworksSslTlsProfilePkiSyncCertificates
+    - syncF5BigIpPkiSync
+    - removeF5BigIpPkiSyncCertificates
+    - syncKempLoadmasterPkiSync
+    - removeKempLoadmasterPkiSyncCertificates
+    - syncImpervaPkiSync
+    - removeImpervaPkiSyncCertificates
+    - syncLinuxServerPkiSync
+    - removeLinuxServerPkiSyncCertificates
+    - listCertRequestApprovalPolicies
+    - getCertRequestApprovalPolicy
+    - updateCertRequestApprovalPolicy
+    - deleteCertRequestApprovalPolicy
+    - breakGlassCertRequestApprovalRequest
+    - getCertRequestApprovalRequest
+    - approveCertCodeSigningApprovalRequest
+    - updatePkiApplicationUserMemberRole
+    - updatePkiApplicationIdentityMemberRole
+    - updatePkiApplicationGroupMemberRole
+    - removePkiApplicationIdentityMember
+    - removePkiApplicationGroupMember
+    - clearPkiApplicationApiEnrollment
+    - clearPkiApplicationAcmeEnrollment
+    - clearPkiApplicationScepEnrollment
+    - getPkiApplicationEnrollment
+    - rotatePkiApplicationAcmeEabSecret
+    - cancelCertRequestApprovalRequest
+    - regenerateCaCrl
+    - deleteCaCrossSignedCertificate
+    - getCaSigningConfig
+    - updateCaSigningConfig
+    - getOcspRequest
+    - generateScepDynamicChallenge
+    - postScepOperation
+    - generateScepApplicationDynamicChallenge
+    - getSignerPublicKey
+    - updateCertificate
+    - previewPkiAlertCertificatesV1
+    - createAzureDnsAppConnection
+    - createPowerdnsAppConnection
+    - createUltradnsAppConnection

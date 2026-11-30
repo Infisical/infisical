@@ -9,28 +9,33 @@ import {
   TMembershipRolesInsert,
   TUsers
 } from "@app/db/schemas";
+import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
+import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TEventEmitter } from "@app/services/event-outbox/event-outbox-types";
+import { invalidateFolderAccessCache } from "@app/services/folder-permission/folder-permission-fns";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgInviteQuota } from "@app/services/org/org-invite-quota";
 
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
 import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
-import { AuthMethod } from "../auth/auth-type";
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { lockMembershipsById } from "../membership/membership-dal";
 import { assertProductWillRetainAdmin, assertSecretsTemporaryAccessAllowed } from "../membership/membership-fns";
@@ -44,8 +49,6 @@ import { TProjectAccessRequestDALFactory } from "../project/project-access-reque
 import { TProjectDALFactory } from "../project/project-dal";
 import { TRoleDALFactory } from "../role/role-dal";
 import { TSmtpService } from "../smtp/smtp-service";
-import { getServerCfg } from "../super-admin/super-admin-service";
-import { LoginMethod } from "../super-admin/super-admin-types";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { resolveUsersBySsoExternalId } from "../user-alias/user-alias-fns";
 import { TUserDALFactory } from "../user/user-dal";
@@ -62,6 +65,7 @@ import { newOrgMembershipUserFactory } from "./org/org-membership-user-factory";
 import { newProjectMembershipUserFactory } from "./project/project-membership-user-factory";
 
 type TMembershipUserServiceFactoryDep = {
+  instanceConfigService: TInstanceConfigService;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "delete">;
   orgDAL: Pick<
@@ -75,14 +79,9 @@ type TMembershipUserServiceFactoryDep = {
   >;
   roleDAL: Pick<TRoleDALFactory, "find">;
   userDAL: TUserDALFactory;
-  permissionService: Pick<
-    TPermissionServiceFactory,
-    | "getProjectPermission"
-    | "getProjectPermissionByRoles"
-    | "getOrgPermission"
-    | "getOrgPermissionByRoles"
-    | "getResourcePermission"
-  >;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
+  secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   userAliasDAL: TUserAliasDALFactory;
@@ -101,6 +100,7 @@ type TMembershipUserServiceFactoryDep = {
   emailDomainDAL: Pick<TEmailDomainDALFactory, "find">;
   oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
   samlConfigDAL: Pick<TSamlConfigDALFactory, "findOne">;
+  keyStore: Pick<TKeyStoreFactory, "incrementSeededWithExpiry">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   eventEmitter: TEventEmitter;
   orgInviteQuota: Pick<TOrgInviteQuota, "admit" | "getSeatPlan" | "assertSeatsForInvites">;
@@ -109,11 +109,14 @@ type TMembershipUserServiceFactoryDep = {
 export type TMembershipUserServiceFactory = ReturnType<typeof membershipUserServiceFactory>;
 
 export const membershipUserServiceFactory = ({
+  instanceConfigService,
   membershipUserDAL,
   roleDAL,
   membershipRoleDAL,
   userDAL,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
+  secretsPermissionService,
   orgDAL,
   userAliasDAL,
   licenseService,
@@ -130,14 +133,16 @@ export const membershipUserServiceFactory = ({
   emailDomainDAL,
   oidcConfigDAL,
   samlConfigDAL,
+  keyStore,
   alertChannelRecipientDAL,
   eventEmitter,
   orgInviteQuota
 }: TMembershipUserServiceFactoryDep) => {
   const scopeFactory = {
     [AccessScope.Organization]: newOrgMembershipUserFactory({
-      permissionService,
+      orgPermissionService,
       licenseService,
+      instanceConfigService,
       smtpService,
       orgDAL,
       tokenService,
@@ -151,7 +156,8 @@ export const membershipUserServiceFactory = ({
     }),
     [AccessScope.Project]: newProjectMembershipUserFactory({
       orgDAL,
-      permissionService,
+      projectPermissionService,
+      secretsPermissionService,
       membershipUserDAL,
       projectDAL,
       smtpService,
@@ -255,8 +261,8 @@ export const membershipUserServiceFactory = ({
     const { scopeData, data } = dto;
     const factory = scopeFactory[scopeData.scope];
 
-    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.permission.orgId), () =>
-      orgDAL.findById(dto.permission.orgId)
+    const orgDetails = await requestMemoize(requestMemoKeys.orgFindById(dto.actor.org.id), () =>
+      orgDAL.findById(dto.actor.org.id)
     );
 
     // If roles array is empty and scope is Organization, use org's default role
@@ -268,7 +274,7 @@ export const membershipUserServiceFactory = ({
       if (isCustomOrgRole(defaultMembershipRole)) {
         const customRoles = await roleDAL.find({
           id: defaultMembershipRole,
-          orgId: dto.permission.orgId
+          orgId: dto.actor.org.id
         });
         if (customRoles.length === 0) {
           throw new NotFoundError({ message: "Default custom role not found" });
@@ -312,7 +318,7 @@ export const membershipUserServiceFactory = ({
       roles: rolesToUse
     });
 
-    const isEmailInvalid = await isDisposableEmail(data.usernames);
+    const isEmailInvalid = isDisposableEmail(data.usernames);
     if (isEmailInvalid) {
       throw new BadRequestError({
         message: "Disposable emails are not allowed"
@@ -322,7 +328,7 @@ export const membershipUserServiceFactory = ({
     const sanitizedEmails = dto.data.usernames.map((el) => sanitizeEmail(el));
     const { existingUsers: users, newUserEmails } = await $resolveUsers(
       sanitizedEmails,
-      dto.permission.orgId,
+      dto.actor.org.id,
       orgDetails.rootOrgId
     );
     const existingMemberships = await membershipUserDAL.find({
@@ -345,9 +351,7 @@ export const membershipUserServiceFactory = ({
     if (!newUserEmails.length && users.every((user) => existingUserIds.has(user.id))) return { memberships: [] };
     const isSubOrganization = Boolean(orgDetails.rootOrgId);
 
-    const serverCfg = await getServerCfg();
-    const isEmailLoginEnabled =
-      !serverCfg.enabledLoginMethods || serverCfg.enabledLoginMethods.includes(LoginMethod.EMAIL);
+    const isEmailLoginEnabled = (await instanceConfigService.getLoginPolicy()).allows(LoginMethod.EMAIL);
 
     const newExistingUsers = users.filter((user) => !existingUserIds.has(user.id));
     await factory.onCreateMembershipUserGuard(dto, newExistingUsers, newUserEmails);
@@ -476,6 +480,7 @@ export const membershipUserServiceFactory = ({
     if (scopeData.scope === AccessScope.Project) {
       usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
       usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
+      await invalidateFolderAccessCache(keyStore, scopeData.projectId);
     }
     return { memberships: membershipDoc, signUpTokens };
   };
@@ -641,7 +646,7 @@ export const membershipUserServiceFactory = ({
         message: "User doesn't have membership"
       });
 
-    if (existingMembership.actorUserId === dto.permission.id)
+    if (existingMembership.actorUserId === dto.actor.principal.id)
       throw new BadRequestError({
         message: "You can't delete your own membership"
       });
@@ -652,11 +657,11 @@ export const membershipUserServiceFactory = ({
         // advisory lock and count are race-safe with the delete itself.
         const [doc] = await deleteOrgMembershipsFn({
           orgMembershipIds: [existingMembership.id],
-          orgId: dto.permission.orgId,
+          orgId: dto.actor.org.id,
           orgDAL,
           userAliasDAL,
           usageMeteringService,
-          userId: dto.permission.id,
+          userId: dto.actor.principal.id,
           membershipUserDAL,
           userGroupMembershipDAL,
           projectAccessRevokeService,
@@ -712,6 +717,9 @@ export const membershipUserServiceFactory = ({
     // project + group memberships. Either way the secret-manager and PAM identity meters change.
     usageMeteringService.emit(scopeData.orgId, Meter.SecretIdentities);
     usageMeteringService.emit(scopeData.orgId, Meter.PamIdentities);
+    if (scopeData.scope === AccessScope.Project) {
+      await invalidateFolderAccessCache(keyStore, scopeData.projectId);
+    }
     return { membership: membershipDoc };
   };
 

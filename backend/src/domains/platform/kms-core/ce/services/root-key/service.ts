@@ -67,7 +67,6 @@ export class KmsRootKeyService implements TKmsRootKeyService {
     private readonly stores: TKmsCoreStores,
     private readonly rootKey: RootKey,
     private readonly env: TKmsCoreEnv,
-    private readonly isFipsEnabled: () => boolean,
     private readonly rootKeyWrappings: RootKeyWrappings
   ) {}
 
@@ -153,9 +152,8 @@ export class KmsRootKeyService implements TKmsRootKeyService {
       ring.assertStagedNotApplied(ringBefore);
       if (ring.staged) await stores.rootKeyConfigStore.deleteAllStaged();
 
-      const isFipsEnabled = this.isFipsEnabled();
-      const key = isFipsEnabled ? crypto.randomBytes(32).toString("base64") : crypto.randomBytes(16).toString("hex");
-      const kek = InstanceEncryptionKey.fromRotationValue(key, isFipsEnabled);
+      const key = crypto.randomBytes(32).toString("base64");
+      const kek = InstanceEncryptionKey.fromRotationValue(key);
       const row = RootKeyConfig.stage({ encryptedRootKey: kek.wrapRootKey(this.rootKey), kekLabel: kek.label });
       await stores.rootKeyConfigStore.insert(row);
       return { row, retained: ring.retained, key, label: kek.label };

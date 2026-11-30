@@ -22,7 +22,6 @@ export const OrganizationsSchema = z.object({
   kmsEncryptedDataKey: zodBuffer.nullable().optional(),
   defaultMembershipRole: z.string().default("member"),
   enforceMfa: z.boolean().default(false),
-  selectedMfaMethod: z.string().nullable().optional(),
   allowSecretSharingOutsideOrganization: z.boolean().default(true).nullable().optional(),
   shouldUseNewPrivilegeSystem: z.boolean().default(true),
   privilegeUpgradeInitiatedByUsername: z.string().nullable().optional(),
@@ -50,7 +49,8 @@ export const OrganizationsSchema = z.object({
   ssoMfaTrust: z.string().default("none"),
   aiConnectionId: z.string().uuid().nullable().optional(),
   aiModel: z.string().nullable().optional(),
-  allowedMfaMethods: z.string().array().nullable().optional()
+  allowedMfaMethods: z.string().array().nullable().optional(),
+  mcpEnabled: z.boolean().default(true)
 });
 
 export type TOrganizations = z.infer<typeof OrganizationsSchema>;

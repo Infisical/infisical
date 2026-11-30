@@ -1,17 +1,11 @@
-import { isAuthMethodSaml } from "@app/ee/services/permission/permission-fns";
+import { LoginMethod, LoginPolicy } from "@app/domains/platform/instance-config-core/ce/module";
+import { SsoPolicy } from "@app/domains/platform/organizations/ce/module";
+import { AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
 
-import { LoginMethod } from "../super-admin/super-admin-types";
-import {
-  AuthMethod,
-  AuthModeAccountRecoveryTokenPayload,
-  AuthModeSignUpTokenPayload,
-  AuthTokenType,
-  MfaMethod,
-  SsoMfaTrust
-} from "./auth-type";
+import { AuthModeAccountRecoveryTokenPayload, AuthModeSignUpTokenPayload, SsoMfaTrust } from "./auth-type";
 
 const oauthLoginMethods = {
   [AuthMethod.GITHUB]: {
@@ -30,21 +24,21 @@ const oauthLoginMethods = {
 
 export type OAuthAuthMethod = keyof typeof oauthLoginMethods;
 
-export const isOAuthLoginMethodDisabled = (
-  authMethod: OAuthAuthMethod,
-  enabledLoginMethods?: readonly string[] | null
-) => Boolean(enabledLoginMethods && !enabledLoginMethods.includes(oauthLoginMethods[authMethod].loginMethod));
+type TLoginMethodPolicy = Pick<LoginPolicy, "allows">;
+
+export const isOAuthLoginMethodDisabled = (authMethod: OAuthAuthMethod, loginPolicy: TLoginMethodPolicy) =>
+  !loginPolicy.allows(oauthLoginMethods[authMethod].loginMethod);
 
 export const assertOAuthLoginMethodEnabled = ({
   authMethod,
-  enabledLoginMethods,
+  loginPolicy,
   canBypass = false
 }: {
   authMethod: OAuthAuthMethod;
-  enabledLoginMethods?: readonly string[] | null;
+  loginPolicy: TLoginMethodPolicy;
   canBypass?: boolean;
 }) => {
-  if (!isOAuthLoginMethodDisabled(authMethod, enabledLoginMethods) || canBypass) return;
+  if (!isOAuthLoginMethodDisabled(authMethod, loginPolicy) || canBypass) return;
 
   throw new BadRequestError({
     message: oauthLoginMethods[authMethod].disabledMessage,
@@ -93,7 +87,7 @@ export const resolveMfaChallenge = ({
 };
 
 export const isSsoAuthMethod = (authMethod: AuthMethod) =>
-  isAuthMethodSaml(authMethod) || authMethod === AuthMethod.OIDC || authMethod === AuthMethod.LDAP;
+  SsoPolicy.isSamlMethod(authMethod) || authMethod === AuthMethod.OIDC || authMethod === AuthMethod.LDAP;
 
 /**
  * Whether a session counts as this root org's own SSO. The method alone is not enough: a SAML
@@ -126,7 +120,7 @@ export const isIdpMfaTrusted = ({
   idpMfaOrgId?: string;
 }): boolean => {
   if (!org.enforceMfa) return false;
-  if (!isAuthMethodSaml(authMethod) && authMethod !== AuthMethod.OIDC) return false;
+  if (!SsoPolicy.isSamlMethod(authMethod) && authMethod !== AuthMethod.OIDC) return false;
   return org.ssoMfaTrust === SsoMfaTrust.Signal && idpMfaOrgId === org.id;
 };
 

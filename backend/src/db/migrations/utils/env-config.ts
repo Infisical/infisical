@@ -1,9 +1,11 @@
+import { Knex } from "knex";
 import { z } from "zod";
 
+import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { zpStr } from "@app/lib/zod";
-import { TSuperAdminDALFactory } from "@app/services/super-admin/super-admin-dal";
 
 const envSchema = z
   .object({
@@ -44,7 +46,7 @@ const envSchema = z
 
 export type TMigrationEnvConfig = z.infer<typeof envSchema>;
 
-export const getMigrationEnvConfig = async (superAdminDAL: TSuperAdminDALFactory) => {
+export const getMigrationEnvConfig = async (db: Knex) => {
   const parsedEnv = envSchema.safeParse(process.env);
   if (!parsedEnv.success) {
     // eslint-disable-next-line no-console
@@ -58,24 +60,11 @@ export const getMigrationEnvConfig = async (superAdminDAL: TSuperAdminDALFactory
     process.exit(-1);
   }
 
-  let envCfg = Object.freeze(parsedEnv.data);
+  const fipsEnabled = await crypto.initialize(() => InstanceConfigCoreModule.readFipsSetting(db));
 
-  const fipsEnabled = await crypto.initialize(superAdminDAL);
-
-  // Fix for 128-bit entropy encryption key expansion issue:
-  // In FIPS it is not ideal to expand a 128-bit key into 256-bit. We solved this issue in the past by creating the ROOT_ENCRYPTION_KEY.
-  // If FIPS mode is enabled, we set the value of ROOT_ENCRYPTION_KEY to the value of ENCRYPTION_KEY.
-  // ROOT_ENCRYPTION_KEY is expected to be a 256-bit base64-encoded key, unlike the 32-byte key of ENCRYPTION_KEY.
-  // When ROOT_ENCRYPTION_KEY is set, our cryptography will always use a 256-bit entropy encryption key. So for the sake of FIPS we should just roll over the value of ENCRYPTION_KEY to ROOT_ENCRYPTION_KEY.
-  if (fipsEnabled) {
-    const newEnvCfg = {
-      ...envCfg,
-      ROOT_ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY
-    };
-    delete newEnvCfg.ENCRYPTION_KEY;
-
-    envCfg = Object.freeze(newEnvCfg);
-  }
+  // Mirrors env.ts: FIPS, or a base64 256-bit ENCRYPTION_KEY, moves the key to ROOT_ENCRYPTION_KEY. A fresh database
+  // bootstraps its root key inside a migration, so this has to agree with boot.
+  const envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
 
   return envCfg;
 };

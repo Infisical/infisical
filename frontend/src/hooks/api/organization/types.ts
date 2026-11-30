@@ -26,7 +26,6 @@ export type Organization = {
   slug: string;
   defaultMembershipRole: string;
   enforceMfa: boolean;
-  selectedMfaMethod?: MfaMethod;
   allowedMfaMethods?: MfaMethod[] | null;
   ssoMfaTrust: SsoMfaTrust;
   shouldUseNewPrivilegeSystem: boolean;
@@ -44,26 +43,37 @@ export type Organization = {
   blockDuplicateSecretSyncDestinations: boolean;
   allowCrossProjectSecretSharing: boolean;
   requireGatewayPools: boolean;
+  mcpEnabled: boolean;
   parentOrgId: string | null;
   rootOrgId: string | null;
   secretShareBrandConfig?: TSecretShareBrandConfig;
   pamProjectId: string | null;
 };
 
+export type TOrgSsoSettings = {
+  orgId: string;
+  authEnforced: boolean;
+  googleSsoAuthEnforced: boolean;
+  bypassOrgAuthEnabled: boolean;
+  ssoMfaTrust: SsoMfaTrust;
+};
+
+export type UpdateOrgSsoSettingsDTO = {
+  authEnforced?: boolean;
+  googleSsoAuthEnforced?: boolean;
+  bypassOrgAuthEnabled?: boolean;
+  ssoMfaTrust?: SsoMfaTrust;
+};
+
 export type UpdateOrgDTO = {
   orgId: string;
   name?: string;
-  authEnforced?: boolean;
-  googleSsoAuthEnforced?: boolean;
   scimEnabled?: boolean;
   slug?: string;
   defaultMembershipRoleSlug?: string;
   enforceMfa?: boolean;
-  selectedMfaMethod?: MfaMethod;
   allowedMfaMethods?: MfaMethod[];
-  ssoMfaTrust?: SsoMfaTrust;
   allowSecretSharingOutsideOrganization?: boolean;
-  bypassOrgAuthEnabled?: boolean;
   userTokenExpiration?: string;
   secretsProductEnabled?: boolean;
   pkiProductEnabled?: boolean;
@@ -75,6 +85,7 @@ export type UpdateOrgDTO = {
   blockDuplicateSecretSyncDestinations?: boolean;
   allowCrossProjectSecretSharing?: boolean;
   requireGatewayPools?: boolean;
+  mcpEnabled?: boolean;
   secretShareBrandConfig?: TSecretShareBrandConfig;
 };
 
