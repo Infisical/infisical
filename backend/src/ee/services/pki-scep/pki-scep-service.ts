@@ -57,7 +57,8 @@ import { EnrollmentType } from "@app/services/certificate-profile/certificate-pr
 import {
   assertNoRenewalAwaitingApproval,
   holdCertificateRequestForApproval,
-  matchCertificateRequestApprovalPolicy
+  matchCertificateRequestApprovalPolicy,
+  RenewalAwaitingApprovalError
 } from "@app/services/certificate-request/certificate-request-approval-fns";
 import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TCertificateRequestServiceFactory } from "@app/services/certificate-request/certificate-request-service";
@@ -114,7 +115,13 @@ type TPkiScepServiceFactoryDep = {
   scepTransactionDAL: TScepTransactionDALFactory;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "findOne" | "findOneLiveFirst" | "findByIdForUpdate" | "transaction" | "primaryNode" | "hasRenewalAwaitingApproval"
+    | "findOne"
+    | "findOneLiveFirst"
+    | "findByIdForUpdate"
+    | "transaction"
+    | "primaryNode"
+    | "hasRenewalAwaitingApproval"
+    | "findCertificateRequestIdsOfRenewalsAwaitingApproval"
   >;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
@@ -911,15 +918,12 @@ export const pkiScepServiceFactory = ({
     applicationId?: string,
     { awaitingApproval = false }: { awaitingApproval?: boolean } = {}
   ) => {
-    const existingTx = await scepTransactionDAL.findByProfileAndTransactionId(profileId, parsed.transactionId);
-    if (existingTx) return;
-
     const expiresAt = new Date();
     expiresAt.setHours(
       expiresAt.getHours() + (awaitingApproval ? SCEP_APPROVAL_TRANSACTION_EXPIRY_HOURS : SCEP_TRANSACTION_EXPIRY_HOURS)
     );
 
-    await scepTransactionDAL.create({
+    await scepTransactionDAL.createIfAbsent({
       profileId,
       transactionId: parsed.transactionId,
       senderNonce: parsed.senderNonce,
@@ -1167,15 +1171,68 @@ export const pkiScepServiceFactory = ({
     return { status: ScepIssuanceStatus.Pending };
   };
 
+  // A device that sends a renewal again while it waits for approval is still asking for the same certificate. It's
+  // read from the primary, since the device can send again before a replica shows the held request.
+  const $findHeldRenewalOfSameKey = async ({
+    projectId,
+    originalCertificateId,
+    csrPem
+  }: {
+    projectId: string;
+    originalCertificateId: string;
+    csrPem: string;
+  }) => {
+    const primary = certificateDAL.primaryNode();
+    const heldRequestIds = await certificateDAL.findCertificateRequestIdsOfRenewalsAwaitingApproval(
+      { certificateId: originalCertificateId, projectId },
+      primary
+    );
+    const publicKey = Buffer.from(new x509.Pkcs10CertificateRequest(csrPem).publicKey.rawData);
+
+    for (const heldRequestId of heldRequestIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const heldRequest = await certificateRequestDAL.findById(heldRequestId, primary);
+      if (
+        !heldRequest?.csr ||
+        heldRequest.status !== CertificateRequestStatus.PENDING_APPROVAL ||
+        heldRequest.enrollmentType !== EnrollmentType.SCEP
+      ) {
+        continue;
+      }
+      try {
+        const heldPublicKey = Buffer.from(new x509.Pkcs10CertificateRequest(heldRequest.csr).publicKey.rawData);
+        if (heldPublicKey.equals(publicKey)) return heldRequest.id;
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  };
+
   const issueOrQueueCertificate = async ({
     isRenewal,
     clientIp,
     ...params
-  }: Omit<Parameters<typeof $issueOrQueueCertificate>[0], "ttl"> & { clientIp: string }) => {
+  }: Omit<Parameters<typeof $issueOrQueueCertificate>[0], "ttl"> & { clientIp: string }): Promise<TIssuanceResult> => {
     try {
       const { ttl } = await resolveIssuanceParams(params.profile);
       return await $issueOrQueueCertificate({ ...params, isRenewal, ttl });
     } catch (error) {
+      if (error instanceof RenewalAwaitingApprovalError && params.originalCertificateId) {
+        const heldRequestId = await $findHeldRenewalOfSameKey({
+          projectId: params.profile.projectId,
+          originalCertificateId: params.originalCertificateId,
+          csrPem: params.csrPem
+        });
+        if (heldRequestId) {
+          // The device may have sent this under a new transaction ID, which it then polls with.
+          await $recordScepTransaction(params.profile.id, params.parsed, heldRequestId, params.applicationId, {
+            awaitingApproval: true
+          });
+          return { status: ScepIssuanceStatus.Pending };
+        }
+      }
+
       let operation =
         params.caType === CaType.INTERNAL ? CertificateIssuanceOperation.SIGN : CertificateIssuanceOperation.ORDER;
       if (isRenewal) operation = CertificateIssuanceOperation.RENEW;

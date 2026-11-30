@@ -1045,25 +1045,45 @@ export const certificateDALFactory = (db: TDbClient) => {
     }
   };
 
-  const hasRenewalAwaitingApproval = async (
+  const $renewalsAwaitingApproval = (
     { certificateId, projectId }: { certificateId: string; projectId: string },
     tx?: Knex
-  ) => {
+  ) =>
+    (tx || db)(TableName.ApprovalRequests)
+      .where({ projectId, type: ApprovalPolicyType.CertRequest, status: ApprovalRequestStatus.Pending })
+      .where((unexpiredQb) => {
+        void unexpiredQb.whereNull("expiresAt").orWhere("expiresAt", ">", new Date());
+      })
+      .where((renewalQb) => {
+        void renewalQb
+          .whereRaw(`${PENDING_RENEWAL_CERTIFICATE_ID} = ?`, [certificateId])
+          .orWhereRaw(`${PENDING_RE_ENROLLMENT_CERTIFICATE_ID} = ?`, [certificateId]);
+      });
+
+  const hasRenewalAwaitingApproval = async (certificate: { certificateId: string; projectId: string }, tx?: Knex) => {
     try {
-      const row = await (tx || db)(TableName.ApprovalRequests)
-        .where({ projectId, type: ApprovalPolicyType.CertRequest, status: ApprovalRequestStatus.Pending })
-        .where((unexpiredQb) => {
-          void unexpiredQb.whereNull("expiresAt").orWhere("expiresAt", ">", new Date());
-        })
-        .where((renewalQb) => {
-          void renewalQb
-            .whereRaw(`${PENDING_RENEWAL_CERTIFICATE_ID} = ?`, [certificateId])
-            .orWhereRaw(`${PENDING_RE_ENROLLMENT_CERTIFICATE_ID} = ?`, [certificateId]);
-        })
-        .first("id");
+      const row = await $renewalsAwaitingApproval(certificate, tx).first("id");
       return Boolean(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "Check renewal awaiting approval" });
+    }
+  };
+
+  // One renewal of a certificate waits at a time, but requests raised before that rule can still be pending together.
+  const findCertificateRequestIdsOfRenewalsAwaitingApproval = async (
+    certificate: { certificateId: string; projectId: string },
+    tx?: Knex
+  ) => {
+    try {
+      const rows = await $renewalsAwaitingApproval(certificate, tx)
+        .orderBy("createdAt", "desc")
+        .limit(10)
+        .select<{ certificateRequestId: string | null }[]>(
+          db.raw(`"requestData"->'requestData'->>'certificateRequestId' as "certificateRequestId"`)
+        );
+      return rows.flatMap((row) => (row.certificateRequestId ? [row.certificateRequestId] : []));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find renewals awaiting approval" });
     }
   };
 
@@ -1815,6 +1835,7 @@ export const certificateDALFactory = (db: TDbClient) => {
     findLatestCertificatesByOrderIds,
     findCertificatesEligibleForRenewal,
     hasRenewalAwaitingApproval,
+    findCertificateRequestIdsOfRenewalsAwaitingApproval,
     findPendingRevocationApprovalRequest,
     getRequestEnrollmentTypeByCertId,
     getOriginatingRequestByCertId,
