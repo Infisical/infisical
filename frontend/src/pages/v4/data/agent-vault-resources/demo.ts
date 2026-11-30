@@ -699,16 +699,20 @@ const query =
 
 const mutation =
   <TVariables, TData>(
-    run: (variables: TVariables, state: State) => { state: State; result: TData }
+    run: (variables: TVariables, state: State, projectId: string) => { state: State; result: TData }
   ) =>
   (projectId: string) => ({
     isPending: false,
     mutateAsync: async (variables: TVariables) => {
       const root = agentVaultDemoStore.get();
-      const { state, result } = run(variables, {
-        ...demoProject(root, projectId),
-        counter: root.counter
-      });
+      const { state, result } = run(
+        variables,
+        {
+          ...demoProject(root, projectId),
+          counter: root.counter
+        },
+        projectId
+      );
       const { counter, ...project } = state;
       agentVaultDemoStore.update((current) => ({
         counter,
@@ -1792,23 +1796,25 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       ReturnType<typeof hookOf>
     >;
   }),
-  useCreateHook: mutation(({ secret: _secret, ...dto }: TCreateAgentVaultHookDTO, state) => {
-    if (state.hooks.some((hook) => hook.name === dto.name))
-      throw new Error(`A hook named "${dto.name}" already exists in this project.`);
-    const now = new Date().toISOString();
-    const hook: TDemoHook = {
-      id: nextId(state, "c9"),
-      name: dto.name,
-      description: dto.description ?? null,
-      url: dto.url,
-      createdAt: now,
-      updatedAt: now
-    };
-    const next = bump({ ...state, hooks: [...state.hooks, hook] });
-    return { state: next, result: hookOf(next, "", hook) };
-  }),
+  useCreateHook: mutation(
+    ({ secret: _secret, ...dto }: TCreateAgentVaultHookDTO, state, projectId) => {
+      if (state.hooks.some((hook) => hook.name === dto.name))
+        throw new Error(`A hook named "${dto.name}" already exists in this project.`);
+      const now = new Date().toISOString();
+      const hook: TDemoHook = {
+        id: nextId(state, "c9"),
+        name: dto.name,
+        description: dto.description ?? null,
+        url: dto.url,
+        createdAt: now,
+        updatedAt: now
+      };
+      const next = bump({ ...state, hooks: [...state.hooks, hook] });
+      return { state: next, result: hookOf(next, projectId, hook) };
+    }
+  ),
   useUpdateHook: mutation(
-    ({ hookId, secret: _secret, ...dto }: TUpdateAgentVaultHookDTO, state) => {
+    ({ hookId, secret: _secret, ...dto }: TUpdateAgentVaultHookDTO, state, projectId) => {
       const current = state.hooks.find((hook) => hook.id === hookId) ?? notFound("Hook");
       if (dto.name && state.hooks.some((hook) => hook.id !== hookId && hook.name === dto.name))
         throw new Error(`A hook named "${dto.name}" already exists in this project.`);
@@ -1828,12 +1834,12 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
             : service
         )
       };
-      return { state: next, result: hookOf(next, "", updated) };
+      return { state: next, result: hookOf(next, projectId, updated) };
     }
   ),
-  useDeleteHook: mutation((hookId: string, state) => {
+  useDeleteHook: mutation((hookId: string, state, projectId) => {
     const hook = state.hooks.find((entry) => entry.id === hookId) ?? notFound("Hook");
-    const result = hookOf(state, "", hook);
+    const result = hookOf(state, projectId, hook);
     return {
       state: {
         ...state,

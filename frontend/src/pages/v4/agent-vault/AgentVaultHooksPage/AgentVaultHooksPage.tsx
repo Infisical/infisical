@@ -66,7 +66,12 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   };
   useAgentVaultCreateIntent(startCreate, canCreate && Boolean(subscription));
 
-  const { data, isPending } = resources.useHooks(projectId, {
+  const {
+    data,
+    isPending,
+    error: loadError,
+    refetch
+  } = resources.useHooks(projectId, {
     search: searchTerm || undefined,
     limit: perPage,
     offset: (page - 1) * perPage
@@ -149,6 +154,53 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       />
     );
   };
+  let empty = (
+    <EmptyState
+      size="sm"
+      media="bare"
+      icon="webhook"
+      title="No hooks yet"
+      description="A hook lets your server allow or refuse each request before the proxy sends it. Pick one on a service."
+      actions={
+        canCreate ? (
+          <Button variant="outline" icon="plus" onClick={startCreate}>
+            Create hook
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+  if (loadError && !data)
+    empty = (
+      <EmptyState
+        ghost={false}
+        size="sm"
+        media="bare"
+        icon="alert"
+        title="Couldn't load hooks"
+        actions={
+          refetch ? (
+            <Button variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  else if (searchTerm)
+    empty = (
+      <EmptyState
+        size="sm"
+        media="bare"
+        icon="search"
+        title="No hooks match your search"
+        actions={
+          <Button variant="outline" onClick={() => setSearch("")}>
+            Clear search
+          </Button>
+        }
+      />
+    );
 
   return (
     <>
@@ -189,36 +241,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           onRowActivate={(hook) => openSheet(hook.id)}
           focusedRowId={hookId}
           stackBelow={640}
-          empty={
-            searchTerm ? (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="search"
-                title="No hooks match your search"
-                actions={
-                  <Button variant="outline" onClick={() => setSearch("")}>
-                    Clear search
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                size="sm"
-                media="bare"
-                icon="webhook"
-                title="No hooks yet"
-                description="A hook lets your server allow or refuse each request before the proxy sends it. Pick one on a service."
-                actions={
-                  canCreate ? (
-                    <Button variant="outline" icon="plus" onClick={startCreate}>
-                      Create hook
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )
-          }
+          empty={empty}
           pagination={
             totalCount > 0 ? (
               <Pagination

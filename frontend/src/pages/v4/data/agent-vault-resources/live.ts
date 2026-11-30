@@ -633,8 +633,8 @@ const useDeleteAgentVaultAccessBundle = (projectId: string) => {
   });
 };
 
-// A service can be in any number of bundles, so a change to one refreshes every bundle, the service lists and the
-// variables whose Used By names it.
+// A service can be in any number of bundles, so a change to one refreshes every bundle, the service lists, and the
+// variables and hooks whose Used By names it.
 const invalidateServices = (
   queryClient: ReturnType<typeof useQueryClient>,
   orgId: string,
@@ -649,6 +649,9 @@ const invalidateServices = (
     }),
     queryClient.invalidateQueries({
       queryKey: agentVaultKeys.variables(orgId, projectId)
+    }),
+    queryClient.invalidateQueries({
+      queryKey: agentVaultKeys.hooks(orgId, projectId)
     })
   ]);
 
