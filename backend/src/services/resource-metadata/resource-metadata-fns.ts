@@ -142,7 +142,7 @@ export const copyMetadataFromCertificate = async (
   }
 };
 
-// Gives a certificate the metadata of the one it replaced, unless its own request already set some.
+// Gives a certificate the metadata of the one it replaced. A key its own request already set keeps that value.
 export const inheritMetadataFromReplacedCertificate = async (
   resourceMetadataDAL: TResourceMetadataDAL,
   {
@@ -152,13 +152,14 @@ export const inheritMetadataFromReplacedCertificate = async (
   }: { replacedCertificateId: string; renewedCertificateId: string; tx?: Knex }
 ) => {
   const ownMetadata = await resourceMetadataDAL.find({ certificateId: renewedCertificateId }, { tx });
-  if (ownMetadata.length > 0) return;
+  const ownKeys = new Set(ownMetadata.map(({ key }) => key));
 
   const replacedMetadata = await resourceMetadataDAL.find({ certificateId: replacedCertificateId }, { tx });
-  if (replacedMetadata.length === 0) return;
+  const inherited = replacedMetadata.filter(({ key }) => !ownKeys.has(key));
+  if (inherited.length === 0) return;
 
   await resourceMetadataDAL.insertMany(
-    replacedMetadata.map(({ key, value, orgId }) => ({
+    inherited.map(({ key, value, orgId }) => ({
       key,
       value: value || "",
       certificateId: renewedCertificateId,

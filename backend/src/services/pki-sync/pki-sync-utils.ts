@@ -64,10 +64,11 @@ export const triggerAutoSyncForCertificate = async (
     certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId">;
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
     pkiSyncQueue: TPkiSyncRunQueue;
-  }
+  },
+  tx?: Knex
 ) => {
   try {
-    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId);
+    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId, tx);
 
     if (pkiSyncIds.length === 0) {
       return;
@@ -113,10 +114,16 @@ export const syncRenewedCertificate = async (
     applicationId
   }: { renewedCertificateId: string; replacedCertificateId: string; applicationId?: string | null },
   dependencies: Parameters<typeof triggerAutoSyncForCertificate>[1] & {
+    certificateSyncDAL: Pick<TCertificateSyncDALFactory, "primaryNode">;
     pkiSyncQueue: Pick<TPkiSyncQueueForReconcile, "queuePkiSyncLinkMatchingCertificates">;
   }
 ) => {
-  await triggerAutoSyncForCertificate(renewedCertificateId, dependencies);
+  // The new certificate's sync links were written a moment ago, so a replica may not have them yet.
+  await triggerAutoSyncForCertificate(
+    renewedCertificateId,
+    dependencies,
+    dependencies.certificateSyncDAL.primaryNode()
+  );
   if (applicationId) {
     await queueCertificateFilterReconcile(replacedCertificateId, applicationId, dependencies.pkiSyncQueue);
   }

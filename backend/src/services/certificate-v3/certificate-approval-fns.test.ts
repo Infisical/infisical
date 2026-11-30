@@ -223,7 +223,7 @@ describe("certificateApprovalService issuing an approved request", () => {
         findByIdForUpdate: vi.fn().mockResolvedValue(oldCertificate)
       };
       deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
-      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]) };
+      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]), primaryNode: vi.fn() };
       deps.certificateAlertEventEmitter = { emit: vi.fn() };
       deps.internalCaService.signCertFromCa.mockImplementation(
         async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {
@@ -292,7 +292,7 @@ describe("certificateApprovalService issuing an approved request", () => {
         })
       };
       deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
-      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]) };
+      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]), primaryNode: vi.fn() };
       deps.certificateAlertEventEmitter = { emit: vi.fn() };
       deps.internalCaService.signCertFromCa.mockImplementation(
         async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {
