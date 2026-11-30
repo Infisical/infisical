@@ -26,7 +26,7 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { EraserIcon } from "lucide-react";
+import { BanIcon, EraserIcon } from "lucide-react";
 
 import { ProjectPermissionSecretSyncActions } from "@app/context/ProjectPermissionContext/types";
 import { SECRET_SYNC_IMPORT_BEHAVIOR_MAP } from "@app/helpers/secretSyncs";
@@ -59,7 +59,7 @@ const StatusLabel = ({
   ...props
 }: ComponentPropsWithRef<"span"> & {
   tone?: "neutral" | "ok" | "bad";
-  icon: "clock" | "check-c" | "alert" | "x";
+  icon: "clock" | "check-c" | "alert";
   size?: StatusSize;
 }) =>
   size ? (
@@ -171,11 +171,16 @@ export const SyncJobs = ({ sync, size }: { sync: TSecretSync; size?: StatusSize 
 );
 
 export const AutoSyncOff = ({ size }: { size?: StatusSize }) => (
-  <Tooltip content="Changes to the source aren't synced until you turn auto-sync back on.">
-    <StatusLabel icon="x" size={size} tabIndex={0} data-row-interactive>
-      Auto-sync off
-    </StatusLabel>
-  </Tooltip>
+  <Badge
+    tone="outline"
+    icon={BanIcon}
+    size={size}
+    collapse
+    reason="Changes to the source aren't synced until you turn auto-sync back on."
+    data-row-interactive
+  >
+    Auto-sync off
+  </Badge>
 );
 
 export type SyncDialogKind = "import" | "remove" | "delete";

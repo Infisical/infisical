@@ -67,7 +67,7 @@ export const AttentionList = ({ stats }: { stats: TDashboardStats }) => {
     <List
       label="Needs attention"
       title="Needs attention"
-      count={items.reduce((sum, item) => sum + item.count, 0)}
+      count={items.reduce((sum, item) => sum + item.count, 0).toLocaleString()}
     >
       {items.map((item) => (
         <ListRow
@@ -76,7 +76,7 @@ export const AttentionList = ({ stats }: { stats: TDashboardStats }) => {
           label={item.label}
           title={item.label}
           link={{ to: inventory, params: { orgId }, search: item.filters }}
-          meta={item.count}
+          meta={item.count.toLocaleString()}
           badge={
             item.badges.length > 0 && (
               <Inline gap={8} wrap={false}>

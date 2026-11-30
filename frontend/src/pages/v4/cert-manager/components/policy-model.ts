@@ -812,11 +812,17 @@ export const applyPreset = (draft: PolicyDraft, presetId: string): PolicyDraft =
 };
 
 export type PolicyErrors = Partial<
-  Record<
-    "name" | "description" | "subject" | "sans" | "signature" | "keyAlgorithm" | "extensions",
-    string
-  >
->;
+  Record<"name" | "description" | "signature" | "keyAlgorithm" | "extensions", string>
+> & { rules?: Record<string, string> };
+
+const ruleValueError = (value: string) =>
+  value.trim() ? undefined : "Enter a value, or * for any value.";
+
+const subjectRuleError = (rule: { type: SubjectType; value: string }) =>
+  ruleValueError(rule.value) ??
+  (rule.type === "domain_component" && !isValidDomainComponentSequence(rule.value.trim())
+    ? "Every component must be non-empty, for example corp,example,com."
+    : undefined);
 
 export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors => {
   const errors: PolicyErrors = {};
@@ -830,20 +836,17 @@ export const policyStepErrors = (draft: PolicyDraft, step: number): PolicyErrors
       errors.description = "Description must be less than 255 characters";
   }
   if (step === 1) {
-    if (draft.restrict.subject) {
-      if (draft.attributes.some((rule) => !rule.value.trim()))
-        errors.subject = "Every subject attribute needs a value (use * for any).";
-      else if (
-        draft.attributes.some(
-          (rule) =>
-            rule.type === "domain_component" && !isValidDomainComponentSequence(rule.value.trim())
-        )
-      )
-        errors.subject =
-          "Every domain component in a sequence must be non-empty, for example corp,example,com.";
-    }
-    if (draft.restrict.sans && draft.sans.some((rule) => !rule.value.trim()))
-      errors.sans = "Every subject alternative name needs a value (use * for any).";
+    const rules = Object.fromEntries(
+      [
+        ...(draft.restrict.subject
+          ? draft.attributes.map((rule) => [rule.key, subjectRuleError(rule)])
+          : []),
+        ...(draft.restrict.sans
+          ? draft.sans.map((rule) => [rule.key, ruleValueError(rule.value)])
+          : [])
+      ].filter(([, message]) => message)
+    );
+    if (Object.keys(rules).length) errors.rules = rules;
   }
   if (step === 2) {
     if (draft.restrict.signature && !draft.signatureAlgorithms.length)
