@@ -125,6 +125,29 @@ describe("LicenseServerClient.getEntitlements", () => {
     expect(result).toBeNull();
     await expect(client.deleteOrganization(ORG_ID)).rejects.toThrow("the License Server is not configured");
   });
+
+  test("should give up on a stalled License Server and return null", async () => {
+    // Setup
+    const controller = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    const fetchMock = vi.fn(
+      (_url: URL, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          if (init?.signal?.aborted) reject(init.signal.reason);
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Action
+    const call = new LicenseServerClient(cloud()).getEntitlements({ id: ORG_ID });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+    // Assert
+    await expect(call).resolves.toBeNull();
+    expect(timeoutSpy).toHaveBeenCalledWith(5_000);
+  });
 });
 
 describe("LicenseServerClient on a self-hosted license", () => {
@@ -522,5 +545,70 @@ describe("LicenseServerClient.reportEvents", () => {
 
     // Assert
     await expect(result).rejects.toThrow("usage report failed with 503");
+  });
+});
+
+describe("LicenseServerClient.getBlocklist", () => {
+  test("should read the cloud blocklist and skip entries it can't read", async () => {
+    // Setup
+    const fetchMock = stubFetch(200, {
+      entries: [
+        { id: "e1", type: "email_domain", value: "Acme.test", message: null, expires_at: "2026-12-01T00:00:00Z" },
+        { id: "e2", type: "ip_range", value: "10.0.0.0/8", message: null, expires_at: null },
+        { id: "e3", type: "org_id", value: "", message: null, expires_at: null },
+        { id: "e4", type: "org_id", value: ORG_ID, message: "Unpaid", expires_at: null }
+      ],
+      request_id: "req-1"
+    });
+
+    // Action
+    const entries = await new LicenseServerClient(cloud()).getBlocklist();
+
+    // Assert
+    expect(sent(fetchMock).url.pathname).toBe("/v1/cloud/blocklist");
+    expect(entries).toEqual([
+      {
+        id: "e1",
+        type: "email_domain",
+        value: "acme.test",
+        message: null,
+        expiresAt: new Date("2026-12-01T00:00:00Z")
+      },
+      { id: "e4", type: "org_id", value: ORG_ID, message: "Unpaid", expiresAt: null }
+    ]);
+  });
+
+  test("should throw when the License Server fails, so the caller keeps its list", async () => {
+    // Setup
+    stubFetch(503, { message: "unavailable" });
+
+    // Action
+    const read = new LicenseServerClient(cloud()).getBlocklist();
+
+    // Assert
+    await expect(read).rejects.toThrow();
+  });
+
+  test("should throw on a reply without entries, so the caller keeps its list", async () => {
+    // Setup
+    stubFetch(200, {});
+
+    // Action
+    const read = new LicenseServerClient(cloud()).getBlocklist();
+
+    // Assert
+    await expect(read).rejects.toThrow();
+  });
+
+  test("should not ask a self-hosted license or an unconfigured instance for the blocklist", async () => {
+    // Setup
+    const fetchMock = stubFetch(200, { entries: [] });
+
+    // Action
+    const results = [await selfHosted().getBlocklist(), await new LicenseServerClient(null).getBlocklist()];
+
+    // Assert
+    expect(results).toEqual([null, null]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
