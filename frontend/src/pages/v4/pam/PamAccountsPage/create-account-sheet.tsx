@@ -332,9 +332,11 @@ export const CreateAccountSheet = ({
 
   const detailsStep = template && metadata && (
     <Stack gap={24}>
-      <Inset>
-        <Inline gap={12} align="center" wrap={false}>
-          <ProviderIcon icon={metadata.icon} alt="" size="md" />
+      <Inset hang>
+        <Inline gap={12} align="start" wrap={false}>
+          <span className="cipher-lead-block">
+            <ProviderIcon icon={metadata.icon} alt="" size="md" />
+          </span>
           <Stack gap={2}>
             <Inline gap={8} align="center">
               <Text>{template.name}</Text>
