@@ -256,9 +256,10 @@ export const tokenServiceFactory = ({
 
   const getUserTokenSession = async (
     { userId, ip, userAgent }: TIssueAuthTokenDTO,
-    tx?: Knex
+    tx?: Knex,
+    { skipMcpSessions = false }: { skipMcpSessions?: boolean } = {}
   ): Promise<TAuthTokenSessions | undefined> => {
-    let session = await tokenDAL.findOneTokenSession({ userId, ip, userAgent }, tx);
+    let session = await tokenDAL.findOneTokenSession({ userId, ip, userAgent }, tx, { skipMcpSessions });
     if (!session) {
       session = await tokenDAL.insertTokenSession(userId, ip, userAgent, tx);
     }

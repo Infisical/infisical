@@ -193,12 +193,16 @@ describe("Recording MCP connections", () => {
     expect(tokenService.getUserTokenSession).not.toHaveBeenCalled();
   });
 
-  test("a REST consent to an organization's own application reuses the user's session for it", async () => {
+  test("a REST consent to an organization's own application reuses the user's session for it, but never an MCP one", async () => {
     const { service, tokenService } = createService({ mcpEnabled: true });
 
     await service.authorizeConsent(consent());
 
-    expect(tokenService.getUserTokenSession).toHaveBeenCalled();
+    expect(tokenService.getUserTokenSession).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-id", userAgent: "Infisical OAuth - registered-client" }),
+      undefined,
+      { skipMcpSessions: true }
+    );
     expect(tokenService.createUserTokenSession).not.toHaveBeenCalled();
   });
 

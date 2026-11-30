@@ -739,7 +739,8 @@ export const oauthClientServiceFactory = ({
     // Each consent to a public client or to the MCP server gets its own session. Sessions are otherwise shared per user, IP
     // and client, so a second connection (another org, another config) would rotate the first one's refresh token, and
     // its next refresh would look like token reuse and end both. It also gives each MCP connection its own row on the
-    // organization's connections list, with its own access level.
+    // organization's connections list, with its own access level, and the shared lookup skips MCP sessions so a REST
+    // consent can't land on one.
     const sessionDetails = {
       userId: dto.userId,
       ip: dto.ip,
@@ -747,7 +748,7 @@ export const oauthClientServiceFactory = ({
     };
     const tokenSession =
       client.orgId && !resource
-        ? await tokenService.getUserTokenSession(sessionDetails)
+        ? await tokenService.getUserTokenSession(sessionDetails, undefined, { skipMcpSessions: true })
         : await tokenService.createUserTokenSession(sessionDetails);
     if (!tokenSession) throw new BadRequestError({ message: "Failed to create user token session" });
 
@@ -938,11 +939,11 @@ export const oauthClientServiceFactory = ({
       });
     }
 
-    const tokenSession = await tokenService.getUserTokenSession({
-      userId: user.id,
-      ip: dto.ip,
-      userAgent: getOauthClientSessionUserAgent(client.clientId)
-    });
+    const tokenSession = await tokenService.getUserTokenSession(
+      { userId: user.id, ip: dto.ip, userAgent: getOauthClientSessionUserAgent(client.clientId) },
+      undefined,
+      { skipMcpSessions: true }
+    );
     if (!tokenSession)
       throw new OauthTokenError({
         code: OauthTokenErrorCode.ServerError,
