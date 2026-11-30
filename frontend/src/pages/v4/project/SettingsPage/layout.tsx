@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@infisical/cipher/ui/empty";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
@@ -17,11 +17,13 @@ export type ProjectSettingsTab = {
 export const ProjectSettingsLayout = ({
   tabs,
   selectedTab,
-  generalHref
+  generalHref,
+  actions
 }: {
   tabs: readonly ProjectSettingsTab[];
   selectedTab?: string;
   generalHref: string;
+  actions?: ReactNode;
 }) => {
   const visible = tabs.filter((tab) => !tab.hidden);
   const active = visible.find((tab) => tab.key === selectedTab) ?? visible[0];
@@ -29,7 +31,7 @@ export const ProjectSettingsLayout = ({
     <TooltipProvider>
       <PageTitle title={visible.length > 1 ? `${active.name} - Settings` : "Settings"} />
       <Stack gap={24}>
-        <PageHeader title={active.name} description={active.description} />
+        <PageHeader title={active.name} description={active.description} actions={actions} />
         {active.Body ? (
           <active.Body />
         ) : (

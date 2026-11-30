@@ -58,21 +58,13 @@ import { useV4Session } from "../../data/session/contract";
 import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
+import { AUDIT_LOG_RANGE_PRESETS, DEFAULT_AUDIT_LOG_RANGE } from "./date-range-presets";
 import { EventClassesCard } from "./event-classes";
 import { AuditLogStreamsTab } from "./streams/streams";
 
 const PAGE_SIZE = 500;
 const EMBEDDED_PAGE_SIZE = 10;
 const rowHeight = 48;
-const hour = 3600 * 1000;
-const day = 24 * hour;
-
-const ranges = [
-  { value: "1h", label: "1h", ms: hour, title: "last hour" },
-  { value: "24h", label: "24h", ms: day, title: "last 24 hours" },
-  { value: "7d", label: "7d", ms: 7 * day, title: "last 7 days" },
-  { value: "30d", label: "30d", ms: 30 * day, title: "last 30 days" }
-] as const;
 
 const tabs = [
   { value: "audit-logs", label: "Audit logs" },
@@ -298,14 +290,14 @@ const LogsTable = ({
   const org = useV4Adapter("org");
   const access = useV4Adapter("access");
   const { data: storage } = useV4Adapter("auditLogs").useStorage();
-  const [range, setRange] = useState<string>("30d");
+  const [range, setRange] = useState<string>(DEFAULT_AUDIT_LOG_RANGE.value);
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const columns = useMemo(() => makeColumns(setOpened, !project, !actorId), [project, actorId]);
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
-  const preset = ranges.find((item) => item.value === range);
+  const preset = AUDIT_LOG_RANGE_PRESETS.find((item) => item.value === range);
   const active =
     !preset && custom?.from && custom.to
       ? {
@@ -313,7 +305,11 @@ const LogsTable = ({
           to: Math.min(endOfMinute(custom.to).getTime(), anchor),
           title: `${formatMoment(custom.from)} to ${formatMoment(custom.to)}`
         }
-      : { from: anchor - (preset ?? ranges[3]).ms, to: anchor, title: (preset ?? ranges[3]).title };
+      : {
+          from: anchor - (preset ?? DEFAULT_AUDIT_LOG_RANGE).ms,
+          to: anchor,
+          title: (preset ?? DEFAULT_AUDIT_LOG_RANGE).title
+        };
 
   const value = (field: string) => filters.find((filter) => filter.field === field)?.values ?? [];
   const projectId = project?.id ?? value("project")[0] ?? null;
@@ -360,7 +356,7 @@ const LogsTable = ({
   };
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
     org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
-  const pages = error ? [] : (data?.pages ?? []);
+  const pages = error || onUpgrade ? [] : (data?.pages ?? []);
   const rows = pages.flat();
   const canLoadMore = hasNextPage && pages[pages.length - 1]?.length === pageSize;
   const filtered = filters.some((filter) => filter.values.length > 0);
@@ -537,13 +533,13 @@ const LogsTable = ({
             aria-label="Date range"
             value={range}
             onValueChange={(next) => {
-              const item = ranges.find((entry) => entry.value === next);
+              const item = AUDIT_LOG_RANGE_PRESETS.find((entry) => entry.value === next);
               if (!item) return;
               setRange(item.value);
               reset();
             }}
           >
-            {ranges.map((item) => (
+            {AUDIT_LOG_RANGE_PRESETS.map((item) => (
               <ToggleGroupItem key={item.value} value={item.value}>
                 {item.label}
               </ToggleGroupItem>

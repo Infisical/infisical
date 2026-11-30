@@ -63,6 +63,7 @@ export const secretsPlanDemo: SecretsPlanAdapter = {
       enterprise: destination === SecretSync.OCIVault || destination === SecretSync.Chef
     })),
     isPending: false,
-    error: null
+    error: null,
+    refetch: () => undefined
   })
 };

@@ -274,15 +274,16 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
   },
   useChangePolicies: (_projectId, { enabled }) => useListQuery((state) => state.change, enabled),
   useFolderChangePolicy: ({ environment, secretPath, enabled }) =>
-    useListQuery(
-      (state) =>
-        state.change.find(
-          (policy) =>
-            policy.environments.some((entry) => entry.slug === environment) &&
-            picomatch.isMatch(secretPath, policy.secretPath || "/")
-        ) ?? null,
-      enabled
-    ),
+    useListQuery((state) => {
+      const inEnvironment = state.change.filter((policy) =>
+        policy.environments.some((entry) => entry.slug === environment)
+      );
+      return (
+        inEnvironment.find((policy) => (policy.secretPath || "/") === secretPath) ??
+        inEnvironment.find((policy) => picomatch.isMatch(secretPath, policy.secretPath || "/")) ??
+        null
+      );
+    }, enabled),
   useAccessPolicies: (_projectSlug, { enabled }) => useListQuery((state) => state.access, enabled),
   useApproverOptions: (projectId, { members: readMembers, groups: readGroups }) => {
     const members = accessDemo.useProjectUsers(projectId, true);

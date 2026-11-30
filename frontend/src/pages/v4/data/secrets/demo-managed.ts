@@ -429,7 +429,8 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       canRemoveSecretsOnDeletion: true
     })),
     isPending: false,
-    error: null
+    error: null,
+    refetch: () => undefined
   }),
   useSecretSyncRecursiveConflicts: ({ projectId, environment, secretPath }, options) => {
     const state = useStore().use();

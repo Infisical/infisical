@@ -27,6 +27,7 @@ import { Card } from "@infisical/cipher/ui/card";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { EmptyState } from "@infisical/cipher/ui/empty";
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
@@ -163,7 +164,7 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
   const { organization } = useV4Session();
   const adapter = useV4Adapter("secrets");
   const plan = adapter.useOverviewPlan(organization.id).data;
-  const { data: syncOptions, isPending } = adapter.useSecretSyncOptions();
+  const { data: syncOptions, isPending, error, refetch } = adapter.useSecretSyncOptions();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const choose = (destination: SecretSync) => {
     const isEnterprise = syncOptions?.some(
@@ -179,6 +180,21 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
     onSelect(destination);
   };
   if (isPending) return <Loader label="Loading providers" />;
+  if (error)
+    return (
+      <EmptyState
+        ghost={false}
+        size="sm"
+        media="bare"
+        icon="alert"
+        title="Couldn't load providers"
+        actions={
+          <Button variant="outline" onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   const items = (syncOptions ?? [])
     .map((option) => option.destination)
     .filter((destination) => SECRET_SYNC_MAP[destination])

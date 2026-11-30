@@ -8,10 +8,10 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 import {
+  canAssignIdentityRole,
   canModifyByGrantConditions,
   filterByGrantConditions,
   getGroupAssignRoleConditions,
-  getIdentityAssignRoleGrant,
   getMemberAssignRoleConditions
 } from "@app/lib/fn/permission";
 
@@ -83,24 +83,15 @@ export const useIdentityRoleAccess = (projectId: string, identityId: string) => 
   const scope = useProjectScope();
   const { permission } = useProjectPermission(projectId);
   const roles = useV4Adapter("access").useProjectRoles(projectId, scope.projectType);
-  const grant = useMemo(
-    () => getIdentityAssignRoleGrant(permission, identityId),
-    [permission, identityId]
-  );
   const all = useMemo(() => roles.data ?? [], [roles.data]);
   const assignable = useMemo(
-    () =>
-      filterByGrantConditions(all, {
-        getKey: (role) => role.slug,
-        allowed: grant.roles,
-        forbidden: grant.forbiddenRoles
-      }),
-    [all, grant]
+    () => all.filter((role) => canAssignIdentityRole(permission, identityId, role.slug)),
+    [all, permission, identityId]
   );
   return {
     assignable,
     optionsFor: (slug: string) => withCurrent(assignable, all, slug),
-    targetAllowed: grant.canAssign
+    targetAllowed: assignable.length > 0
   };
 };
 
