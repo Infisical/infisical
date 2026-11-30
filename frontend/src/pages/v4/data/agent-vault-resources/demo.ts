@@ -831,7 +831,7 @@ const updateBundle = (state: State, id: string, change: (bundle: TDemoBundle) =>
 });
 
 const oauthVariableCredentialOf = (
-  state: State,
+  state: Pick<State, "variables">,
   key: string
 ): TAgentVaultOauthCredentialSummary => {
   const variable =
@@ -849,6 +849,21 @@ const oauthVariableCredentialOf = (
     requiredScopes: variable.oauth?.connection?.requiredScopes ?? []
   };
 };
+
+export const withVariableCredentials = <T extends TDemoProject>(
+  state: T,
+  variable: TAgentVaultVariable
+): T => ({
+  ...state,
+  services: state.services.map((service) =>
+    "variable" in service.credential && service.credential.variable?.id === variable.id
+      ? ({
+          ...service,
+          credential: oauthVariableCredentialOf(state, variable.key)
+        } as TAgentVaultService)
+      : service
+  )
+});
 
 const httpCredentialOf = (
   state: State,
@@ -1579,13 +1594,14 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       oauth,
       updatedAt: new Date().toISOString()
     };
-    return {
-      state: {
+    const next = withVariableCredentials(
+      {
         ...state,
         variables: state.variables.map((seed) => (seed.id === dto.variableId ? updated : seed))
       },
-      result: withUsedBy(state, updated)
-    };
+      updated
+    );
+    return { state: next, result: withUsedBy(next, updated) };
   }),
   useDeleteVariable: mutation((variableId: string, state) => {
     const variable = state.variables.find((seed) => seed.id === variableId) ?? notFound("Variable");

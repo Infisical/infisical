@@ -2,7 +2,7 @@ import { AgentVaultOauthStatus, AgentVaultVariableType } from "@app/hooks/api/ag
 import type { TStartAgentVaultOauthVariableSignInDTO } from "@app/hooks/api/agentVault/types";
 
 import { agentVaultDemoStore, updateDemoProject } from "../agent-vault-demo-store";
-import { demoAuthorization } from "../agent-vault-resources/demo";
+import { demoAuthorization, withVariableCredentials } from "../agent-vault-resources/demo";
 import { fixtureMutation } from "../fixture-store";
 import type { AgentVaultOauthVariablesAdapter } from "./contract";
 
@@ -14,9 +14,8 @@ const connect = (variableId: string): string[] => {
   const scopes =
     entry[1].variables.find((variable) => variable.id === variableId)?.oauth?.scopes ?? [];
   const now = new Date().toISOString();
-  updateDemoProject(entry[0], (project) => ({
-    ...project,
-    variables: project.variables.map((variable) =>
+  updateDemoProject(entry[0], (project) => {
+    const variables = project.variables.map((variable) =>
       variable.id === variableId && variable.type === AgentVaultVariableType.OAuth && variable.oauth
         ? {
             ...variable,
@@ -35,8 +34,11 @@ const connect = (variableId: string): string[] => {
             }
           }
         : variable
-    )
-  }));
+    );
+    const connected = variables.find((variable) => variable.id === variableId);
+    const next = { ...project, variables };
+    return connected ? withVariableCredentials(next, connected) : next;
+  });
   return scopes;
 };
 
