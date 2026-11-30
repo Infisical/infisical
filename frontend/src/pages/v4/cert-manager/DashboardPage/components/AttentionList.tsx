@@ -30,12 +30,14 @@ const attentionItems = (stats: TDashboardStats): AttentionItem[] => {
       count: stats.totals.expiringSoon,
       filters: { filterStatus: "active", filterExpiresDays: "30" },
       badges: [
-        ...(withinWeek > 0 ? [{ tone: "bad" as const, label: `${withinWeek} within 7 days` }] : []),
+        ...(withinWeek > 0
+          ? [{ tone: "bad" as const, label: `${withinWeek.toLocaleString()} within 7 days` }]
+          : []),
         ...(stats.expiringSoonNoAutoRenewal > 0
           ? [
               {
                 tone: "warn" as const,
-                label: `${stats.expiringSoonNoAutoRenewal} without auto-renewal`
+                label: `${stats.expiringSoonNoAutoRenewal.toLocaleString()} without auto-renewal`
               }
             ]
           : [])
