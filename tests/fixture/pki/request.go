@@ -46,9 +46,9 @@ func WaitRequest(tt *testing.T, as *harness.Principal, requestID string, want []
 	reqID, err := uuid.Parse(requestID)
 	require.NoError(tt, err)
 	res := Poll(tt, "reading the certificate request", func(ctx context.Context) (*api.GetCertificateRequestResponse, int, []byte, error) {
-		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return as.API.GetCertificateRequest(ctx, reqID)
-		}, api.ParseGetCertificateRequestResponse)
+		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*api.GetCertificateRequestResponse, error) {
+			return as.API.GetCertificateRequestWithResponse(ctx, reqID)
+		})
 		if err == nil && status == http.StatusOK && res.JSON200 == nil {
 			err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 		}
