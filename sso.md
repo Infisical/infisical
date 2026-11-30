@@ -432,8 +432,9 @@ curl -X POST http://localhost:8080/api/v1/sso/oidc/config \
 
 **Create the LDAP config:**
 
-An organization holds one SSO config at a time (SAML, OIDC or LDAP), so creating a second one returns
-409. Delete the OIDC config first, or use another organization:
+An organization has one active SSO method at a time (SAML, OIDC or LDAP), so creating or activating a
+second one while another is active returns 409. Delete or deactivate the OIDC config first, or use
+another organization:
 
 ```bash
 curl -X DELETE http://localhost:8080/api/v1/sso/oidc/config -H "Authorization: Bearer $JWT"

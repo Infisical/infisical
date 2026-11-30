@@ -137,7 +137,7 @@ func TestLDAPConfig_OneSsoMethod(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should refuse an LDAP config while the organization has a SAML config and create nothing", func(t *testing.T) {
+	t.Run("should refuse an active LDAP config while the organization has an active SAML config and create nothing", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -150,11 +150,32 @@ func TestLDAPConfig_OneSsoMethod(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusConflict, res.StatusCode(), "%s", apierr.Body(res.Body))
-		require.Contains(t, string(res.Body), "already has SAML configured")
+		require.Contains(t, string(res.Body), "SAML SSO is active")
 		require.Equal(t, http.StatusNotFound, storedConfig(t, tn).StatusCode())
 	})
 
-	t.Run("should refuse a SAML config while the organization has an LDAP config and create nothing", func(t *testing.T) {
+	t.Run("should refuse activating the LDAP config while the SAML config is active and keep it inactive", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sso.NewSAML(t, tn, sso.Okta)
+		body := newDirectory(t, tn).configBody()
+		body.IsActive = false
+		created := createConfig(t, tn.Admin.API, body)
+		require.Equalf(t, http.StatusOK, created.StatusCode(), "%s", apierr.Body(created.Body))
+
+		// Action
+		res, err := tn.Admin.API.UpdateLdapConfigWithResponse(t.Context(), api.UpdateLdapConfigJSONRequestBody{IsActive: new(true)})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusConflict, res.StatusCode(), "%s", apierr.Body(res.Body))
+		require.Contains(t, string(res.Body), "SAML SSO is active")
+		require.False(t, storedConfig(t, tn).JSON200.IsActive)
+	})
+
+	t.Run("should refuse an active SAML config while the organization has an active LDAP config and create nothing", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -167,7 +188,7 @@ func TestLDAPConfig_OneSsoMethod(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusConflict, res.StatusCode(), "%s", apierr.Body(res.Body))
-		require.Contains(t, string(res.Body), "already has LDAP configured")
+		require.Contains(t, string(res.Body), "LDAP SSO is active")
 		saml, err := tn.Admin.API.GetSamlConfigWithResponse(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNotFound, saml.StatusCode())

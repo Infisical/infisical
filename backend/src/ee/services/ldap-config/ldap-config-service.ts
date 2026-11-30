@@ -36,7 +36,7 @@ import { TOidcConfigDALFactory } from "@app/ee/services/oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
-import { assertNoOtherSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
+import { assertNoOtherActiveSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -240,11 +240,13 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    await assertNoOtherSsoMethod({
-      orgId,
-      method: SsoProvider.Ldap,
-      otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Oidc]: oidcConfigDAL }
-    });
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Ldap,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Oidc]: oidcConfigDAL }
+      });
+    }
 
     await blockLocalAndPrivateIpAddresses(url);
 
@@ -407,8 +409,17 @@ export const ldapConfigServiceFactory = ({
       });
     }
 
-    if (!(await ldapConfigDAL.findOne({ orgId }))) {
+    const existingCfg = await ldapConfigDAL.findOne({ orgId });
+    if (!existingCfg) {
       throw new NotFoundError({ message: `LDAP configuration for organization with ID '${orgId}' not found` });
+    }
+
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Ldap,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Oidc]: oidcConfigDAL }
+      });
     }
 
     if (url) {

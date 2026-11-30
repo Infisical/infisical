@@ -375,7 +375,7 @@ func TestOIDCConfig_OneSsoMethod(t *testing.T) {
 	t.Parallel()
 	h := harness.From(t)
 
-	t.Run("should refuse an OIDC config while the organization has a SAML config and create nothing", func(t *testing.T) {
+	t.Run("should refuse an active OIDC config while the organization has an active SAML config and create nothing", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -388,8 +388,32 @@ func TestOIDCConfig_OneSsoMethod(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusConflict, res.StatusCode(), "%s", apierr.Body(res.Body))
-		require.Contains(t, string(res.Body), "already has SAML configured")
+		require.Contains(t, string(res.Body), "SAML SSO is active")
 		requireNoConfig(t, tn)
+	})
+
+	t.Run("should refuse activating the OIDC config while the SAML config is active and keep it inactive", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		sso.NewSAML(t, tn, sso.Okta)
+		body := configBody(t, tn)
+		body.IsActive = false
+		created, err := tn.Admin.API.CreateOidcConfigWithResponse(t.Context(), body)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, created.StatusCode(), "%s", apierr.Body(created.Body))
+
+		// Action
+		res, err := tn.Admin.API.UpdateOidcConfigWithResponse(t.Context(), api.UpdateOidcConfigJSONRequestBody{
+			IsActive: new(true),
+		})
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusConflict, res.StatusCode(), "%s", apierr.Body(res.Body))
+		require.Contains(t, string(res.Body), "SAML SSO is active")
+		require.False(t, readConfig(t, tn.Admin).IsActive)
 	})
 
 	t.Run("should create an OIDC config once the SAML config is deleted", func(t *testing.T) {

@@ -83,7 +83,7 @@ import { TLdapConfigDALFactory } from "../ldap-config/ldap-config-dal";
 import { TOidcConfigDALFactory } from "../oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
-import { assertNoOtherSsoMethod } from "../sso-config/sso-config-fns";
+import { assertNoOtherActiveSsoMethod } from "../sso-config/sso-config-fns";
 import { getSamlAssertionReplayDetails, getSamlAssertionReplayWindow } from "./saml-assertion-fns";
 import { TSamlConfigDALFactory } from "./saml-config-dal";
 import { buildSamlAcsUrl, getSamlSpEntityId } from "./saml-config-fns";
@@ -402,11 +402,13 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    await assertNoOtherSsoMethod({
-      orgId,
-      method: SsoProvider.Saml,
-      otherMethods: { [SsoProvider.Oidc]: oidcConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
-    });
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Saml,
+        otherMethods: { [SsoProvider.Oidc]: oidcConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
+      });
+    }
 
     if (enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
       throw new BadRequestError({
@@ -493,6 +495,14 @@ export const samlConfigServiceFactory = ({
       throw new BadRequestError({
         message:
           "Cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
+      });
+    }
+
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Saml,
+        otherMethods: { [SsoProvider.Oidc]: oidcConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
       });
     }
 

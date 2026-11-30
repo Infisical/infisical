@@ -2,11 +2,12 @@ import { ConflictError } from "@app/lib/errors";
 import { SsoProvider } from "@app/lib/types";
 
 type TSsoConfigLookup = {
-  findOne: (filter: { orgId: string }) => Promise<unknown>;
+  findOne: (filter: { orgId: string; isActive: boolean }) => Promise<unknown>;
 };
 
-// An organization has one SSO config at a time (SAML, OIDC or LDAP), guards against api clients, terraform etc
-export const assertNoOtherSsoMethod = async ({
+// An organization signs in through one SSO method at a time (SAML, OIDC or LDAP). Inactive configs of
+// other methods are allowed, so a method can be prepared before it replaces the active one.
+export const assertNoOtherActiveSsoMethod = async ({
   orgId,
   method,
   otherMethods
@@ -16,15 +17,15 @@ export const assertNoOtherSsoMethod = async ({
   otherMethods: Partial<Record<SsoProvider, TSsoConfigLookup>>;
 }) => {
   const lookups = Object.entries(otherMethods) as [SsoProvider, TSsoConfigLookup][];
-  const existingConfigs = await Promise.all(lookups.map(([, dal]) => dal.findOne({ orgId })));
+  const activeConfigs = await Promise.all(lookups.map(([, dal]) => dal.findOne({ orgId, isActive: true })));
 
-  const existingIndex = existingConfigs.findIndex(Boolean);
-  if (existingIndex === -1) return;
+  const activeIndex = activeConfigs.findIndex(Boolean);
+  if (activeIndex === -1) return;
 
-  const [existingProvider] = lookups[existingIndex];
+  const [activeProvider] = lookups[activeIndex];
   const newName = method.toUpperCase();
-  const existingName = existingProvider.toUpperCase();
+  const activeName = activeProvider.toUpperCase();
   throw new ConflictError({
-    message: `Cannot create the ${newName} configuration because this organization already has ${existingName} configured. Delete the ${existingName} configuration first.`
+    message: `Cannot activate ${newName} SSO because ${activeName} SSO is active for this organization. Deactivate ${activeName} SSO first.`
   });
 };

@@ -30,7 +30,7 @@ import { TLdapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { TSamlConfigDALFactory } from "@app/ee/services/saml-config/saml-config-dal";
-import { assertNoOtherSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
+import { assertNoOtherActiveSsoMethod } from "@app/ee/services/sso-config/sso-config-fns";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -709,6 +709,14 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId: org.id,
+        method: SsoProvider.Oidc,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
+      });
+    }
+
     const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: org.id
@@ -849,11 +857,13 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
-    await assertNoOtherSsoMethod({
-      orgId: org.id,
-      method: SsoProvider.Oidc,
-      otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
-    });
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId: org.id,
+        method: SsoProvider.Oidc,
+        otherMethods: { [SsoProvider.Saml]: samlConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
+      });
+    }
 
     if (discoveryURL) {
       await blockLocalAndPrivateIpAddresses(discoveryURL);
