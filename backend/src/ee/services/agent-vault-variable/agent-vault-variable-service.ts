@@ -10,7 +10,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
-import { isOauthScopeNarrowed } from "@app/services/oauth-client/oauth-scope";
+import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
 import {
@@ -155,7 +155,7 @@ export const agentVaultVariableServiceFactory = ({
       permission.assert({ action, subject: ProjectPermissionSub.AgentVaultVariables });
       return { projectId, owner: null };
     }
-    if (isOauthScopeNarrowed(ctx)) throw personalVariablesOutOfScope();
+    if (isScopeNarrowedRequest()) throw personalVariablesOutOfScope();
     return { projectId, owner: ownerOf(ctx) };
   };
 
@@ -178,7 +178,7 @@ export const agentVaultVariableServiceFactory = ({
       owners.push(null);
     }
     const owner = ownerOrNullOf(ctx);
-    if (owner && !isOauthScopeNarrowed(ctx)) owners.push(owner);
+    if (owner && !isScopeNarrowedRequest()) owners.push(owner);
     if (!owners.length) {
       permission.assert({
         action: ProjectPermissionAgentVaultVariableActions.Read,
@@ -202,7 +202,7 @@ export const agentVaultVariableServiceFactory = ({
     if (!variable) throw notFound(variableId);
     if (isPersonal(variable)) {
       const owner = ownerOf(ctx);
-      if (!isOwnedBy(variable, owner) || isOauthScopeNarrowed(ctx)) throw notFound(variableId);
+      if (!isOwnedBy(variable, owner) || isScopeNarrowedRequest()) throw notFound(variableId);
       return { variable, scope: { projectId, owner } };
     }
     if (permission.cannot({ action, subject: ProjectPermissionSub.AgentVaultVariables })) {

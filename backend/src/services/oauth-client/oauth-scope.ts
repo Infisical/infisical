@@ -1,9 +1,7 @@
-import type { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleSet, TRuleLike } from "@app/domains/platform/access-control/ce/module";
 import { ORG_OAUTH_SCOPE_RULES } from "@app/domains/platform/organizations/ce/module";
 import { narrowToProjectOauthScopes, PROJECT_OAUTH_SCOPE_RULES } from "@app/domains/platform/projects/ce/module";
 import { OauthScope } from "@app/lib/auth/oauth-scopes";
-import { delegatedOauthOf } from "@app/lib/auth/principal";
 
 // Coarse, named OAuth delegation scopes. A delegated OAuth access token can never do more than the
 // underlying user; scopes only *narrow* that ability (effective = userPermissions ∩ grantedScopes).
@@ -89,8 +87,3 @@ export const applyOauthScopeToOrgRules = <T extends TRuleLike>(rules: T[], scope
 
 export const applyOauthScopeToProjectRules = <T extends TRuleLike>(rules: T[], scopes: OauthScope[]): T[] =>
   narrowToProjectOauthScopes(RuleSet.of(rules), scopes).rules;
-
-// Whether the actor is a delegated OAuth token whose scopes narrow what it can do (a scope list, even an empty one;
-// none means fully delegated). Access that comes from a membership rather than a permission rule has no rule for the
-// scopes to narrow, so it checks this instead.
-export const isOauthScopeNarrowed = (actor: TActorContext) => delegatedOauthOf(actor.principal)?.scopes !== undefined;

@@ -2,13 +2,12 @@ import { Knex } from "knex";
 
 import { TAgentVaultPersonalValueReferencesInsert } from "@app/db/schemas";
 import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
-import type { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { isOauthScopeNarrowed } from "@app/services/oauth-client/oauth-scope";
+import { isScopeNarrowedRequest } from "@app/lib/request-context/oauth-delegation";
 
 import { TAgentVaultProjectScoped } from "../agent-vault-access-bundle/agent-vault-access-bundle-types";
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -240,8 +239,8 @@ export const agentVaultPersonalValueServiceFactory = ({
    */
   // Personal values come with the membership, which no OAuth scope narrows, and no scope grants Agent Vault access, so a
   // delegated token that carries scopes can't change them.
-  const assertNotScopeNarrowed = (ctx: TActorContext) => {
-    if (isOauthScopeNarrowed(ctx)) {
+  const assertNotScopeNarrowed = () => {
+    if (isScopeNarrowedRequest()) {
       throw new ForbiddenRequestError({
         message: "This token's OAuth scopes don't cover Agent Vault, so it can't change your personal values."
       });
@@ -249,7 +248,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   const connectOauth = async ({ authorizationId, credentialType, ...dto }: TConnectPersonalOauthDTO) => {
-    assertNotScopeNarrowed(dto.ctx);
+    assertNotScopeNarrowed();
     const { owner, service } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
@@ -341,7 +340,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   const setPersonalValues = async (input: TSetPersonalValuesDTO) => {
-    assertNotScopeNarrowed(input.ctx);
+    assertNotScopeNarrowed();
     const { values, credentialType, ...dto } = input;
 
     const { owner, service } = await findReachableService(dto);
@@ -496,7 +495,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   // Values outlive the caller's access to the service, so they can delete their own for a service they can no longer
   // use. Without values of theirs, such a service still reads like one that does not exist.
   const deletePersonalValues = async (dto: TPersonalValuesByServiceDTO) => {
-    assertNotScopeNarrowed(dto.ctx);
+    assertNotScopeNarrowed();
     const { owner, service, canUse } = await findServiceForCaller(dto);
 
     return agentVaultPersonalValueDAL.transaction(async (tx) => {

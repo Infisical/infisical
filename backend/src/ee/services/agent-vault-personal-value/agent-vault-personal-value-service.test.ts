@@ -17,6 +17,9 @@ import { usableServiceIdsOf } from "../agent-vault/agent-vault-permission";
 import { agentVaultPersonalValueServiceFactory } from "./agent-vault-personal-value-service";
 
 // The caller can use the one bundle these tests use, which holds the service.
+// isScopeNarrowedRequest reads the request's OAuth scopes, which a unit test has no request to carry.
+const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
+vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => oauthScopes.narrowed }));
 vi.mock("../agent-vault/agent-vault-permission", () => ({
   getAgentVaultReachability: vi.fn(async () => ({
     accessBundleIds: ["22222222-2222-4222-8222-222222222222"],
@@ -40,10 +43,10 @@ const BUNDLE_ID = "22222222-2222-4222-8222-222222222222";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
 const USER_ID = "44444444-4444-4444-8444-444444444444";
 
-// The caller's actor context. A delegated OAuth token's scopes, when it has any, narrow what it can do.
-const memberCtx = (oauth?: { clientId: string; scopes?: string[] }) =>
+// The caller's actor context.
+const memberCtx = () =>
   ({
-    principal: { type: ActorType.USER, id: USER_ID, authMethod: null, ...(oauth ? { oauth } : {}) },
+    principal: { type: ActorType.USER, id: USER_ID, authMethod: null },
     org: { id: "org" }
   }) as unknown as TActorContext;
 
@@ -184,9 +187,12 @@ describe("deletePersonalValues", () => {
 
   test("refuses a delegated OAuth token that carries scopes, which don't cover Agent Vault", async () => {
     const { deleteOwn, deleteValues } = setup({ savedValues: [{ id: "value" }] });
-    await expect(deleteOwn(memberCtx({ clientId: "client-1", scopes: ["secrets:read"] }))).rejects.toThrow(
-      "can't change your personal values"
-    );
+    oauthScopes.narrowed = true;
+    try {
+      await expect(deleteOwn()).rejects.toThrow("can't change your personal values");
+    } finally {
+      oauthScopes.narrowed = false;
+    }
     expect(deleteValues).not.toHaveBeenCalled();
   });
 

@@ -901,7 +901,7 @@ sign-in rather than text and is never expanded into a field; see [OAuth variable
   (`read-value`) returns one. That route is a GET with no-store headers and one audit event per read.
 - Personal variables need nothing but a project membership, like personal values: they are the caller's own, so a
   member who lost every role that uses something can still list and delete theirs. A delegated OAuth token that carries
-  scopes can't reach them (`isOauthScopeNarrowed`): they come with the membership, which no scope narrows, and no
+  scopes can't reach them (`isScopeNarrowedRequest`): they come with the membership, which no scope narrows, and no
   scope grants Agent Vault access.
 
 ## Member-provided values
@@ -922,7 +922,7 @@ personal values can reference.
   `memberProvidedFields` first.
 - **A member can delete their own values for a service they can no longer use** (`deletePersonalValues`): losing
   access keeps them until the member leaves the project. Without values of theirs, such a service still answers 404.
-  A delegated OAuth token that carries scopes can't set, connect or delete personal values (`isOauthScopeNarrowed`).
+  A delegated OAuth token that carries scopes can't set, connect or delete personal values (`isScopeNarrowedRequest`).
 - **One variables resource, two scopes.** `scope` on `/agent-vault/variables` (`global` or `personal`) picks the list
   and is required for a new one; a list without it returns everything the caller can see (their own, plus the global
   ones for an admin), and the service sheet's picker asks for `global` explicitly. Every variable read and lock by

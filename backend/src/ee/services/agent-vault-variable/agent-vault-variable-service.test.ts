@@ -28,6 +28,9 @@ import { TAgentVaultVariable } from "./agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "./agent-vault-variable-service";
 import { TAgentVaultOauthVariableConfig, TAgentVaultOauthVariableConnection } from "./agent-vault-variable-types";
 
+// isScopeNarrowedRequest reads the request's OAuth scopes, which a unit test has no request to carry.
+const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
+vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => oauthScopes.narrowed }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const PROJECT_ID = "project-1";
@@ -653,15 +656,16 @@ describe("personal variables under a scope-narrowed OAuth token", () => {
     const { value } = await service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID });
     expect(value).toBe("ghp_1");
 
-    const scopedCtx = {
-      ...ctx,
-      principal: { ...ctx.principal, oauth: { clientId: "client-1", scopes: ["secrets:read"] } }
-    } as TActorContext;
-    await expect(
-      service.getVariableValue({ projectId: PROJECT_ID, ctx: scopedCtx, variableId: TEXT_ID })
-    ).rejects.toThrow(`Variable with ID '${TEXT_ID}' not found`);
-    await expect(
-      service.listVariables({ projectId: PROJECT_ID, ctx: scopedCtx, scope: AgentVaultVariableScope.Personal } as never)
-    ).rejects.toThrow("OAuth scopes don't cover Agent Vault variables");
+    oauthScopes.narrowed = true;
+    try {
+      await expect(service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID })).rejects.toThrow(
+        `Variable with ID '${TEXT_ID}' not found`
+      );
+      await expect(
+        service.listVariables({ projectId: PROJECT_ID, ctx, scope: AgentVaultVariableScope.Personal } as never)
+      ).rejects.toThrow("OAuth scopes don't cover Agent Vault variables");
+    } finally {
+      oauthScopes.narrowed = false;
+    }
   });
 });
