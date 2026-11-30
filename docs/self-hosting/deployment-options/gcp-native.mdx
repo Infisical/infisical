@@ -271,7 +271,7 @@ For production deployments with many users or secrets, increase these values acc
   Generate and store the required secrets:
 
   <Note>
-    `ENCRYPTION_KEY` used to be a 32-character hex key, generated with `openssl rand -hex 16`. If your instance already uses a key in that format, it keeps working. To move it to a 256-bit key, [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key).
+    Infisical v0.168.0 and later accept a base64 256-bit `ENCRYPTION_KEY`. On earlier versions, generate a 32-character key with `openssl rand -hex 16` instead. If your instance already uses a 32-character key, it keeps working, and you can [rotate the encryption key](/self-hosting/guides/rotating-the-encryption-key) to move it to the 256-bit format.
   </Note>
 
   **Generate secrets:**
