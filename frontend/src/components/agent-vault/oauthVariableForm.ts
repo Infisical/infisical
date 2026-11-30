@@ -245,7 +245,7 @@ export const buildOAuthVariableSettingsUpdate = (
 
 // The settings the API binds a variable's sign-in to. Saving a change to one disconnects the variable and drops its
 // client secret.
-const SIGN_IN_FIELDS = [
+export const SIGN_IN_FIELDS = [
   "serverUrl",
   "authorizationEndpoint",
   "tokenEndpoint",

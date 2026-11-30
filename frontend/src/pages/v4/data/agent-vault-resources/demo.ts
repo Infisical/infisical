@@ -1,3 +1,4 @@
+import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
 import {
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
@@ -1562,14 +1563,14 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
         Object.entries(dto.oauth).filter(([field, value]) => value !== undefined && field in oauth!)
       );
       const clientId = "clientId" in settings ? (dto.oauth.clientId ?? null) : oauth.clientId;
+      const isSignInChanged = SIGN_IN_FIELDS.some((field) => field in settings);
       oauth = {
         ...oauth,
         ...settings,
         scopes: dto.oauth.scopes ?? oauth.scopes,
         clientId,
         registration: clientId ? "manual" : "dynamic",
-        status: AgentVaultOauthStatus.NotConnected,
-        connection: null
+        ...(isSignInChanged && { status: AgentVaultOauthStatus.NotConnected, connection: null })
       };
     }
     const updated = {
