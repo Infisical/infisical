@@ -180,7 +180,7 @@ const schema = z
     authProvider: z.string().min(1, "SSO Type is required"),
     entryPoint: z.string().trim().min(1, "URL required"),
     issuer: z.string().trim().min(1, "Issuer required"),
-    cert: z.string().default(""),
+    cert: z.string().trim().min(1, "Certificate required"),
     mfaSignalAttribute: z.string().trim().max(512, "Attribute name is too long").default(""),
     mfaAuthnContexts: z
       .array(z.string().trim().min(1).max(512, "Context value is too long"))
@@ -218,6 +218,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
   const { control, handleSubmit, reset, watch, setValue, getValues } = useForm<AddSSOFormData>({
     defaultValues: {
       authProvider: AuthProvider.OKTA_SAML,
+      cert: "",
       mfaSignalAttribute: "",
       mfaAuthnContexts: [],
       mfaAttributeValues: []
@@ -441,7 +442,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                   name="cert"
                   render={({ field, fieldState: { error } }) => (
                     <Field>
-                      <FieldLabel htmlFor="sso-cert">X.509 Certificate (Optional)</FieldLabel>
+                      <FieldLabel htmlFor="sso-cert">X.509 Certificate</FieldLabel>
                       <TextArea
                         id="sso-cert"
                         className="font-mono"

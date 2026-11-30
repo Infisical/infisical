@@ -188,6 +188,7 @@ export const registerLdapRouter = async (
       response: {
         200: z.object({
           id: z.string(),
+          orgId: z.string(),
           organization: z.string(),
           isActive: z.boolean(),
           url: z.string(),

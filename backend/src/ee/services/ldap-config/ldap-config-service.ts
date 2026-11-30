@@ -524,6 +524,7 @@ export const ldapConfigServiceFactory = ({
     const { clientKeyCertificate, ...rest } = ldap;
     return {
       ...rest,
+      orgId: rest.organization,
       hasClientKeyCertificate: Boolean(clientKeyCertificate)
     };
   };
