@@ -244,6 +244,7 @@ export const RequestsTab = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Request filters"
+        editor="batched"
         fields={[statusField]}
         value={filters}
         onChange={(next) => {

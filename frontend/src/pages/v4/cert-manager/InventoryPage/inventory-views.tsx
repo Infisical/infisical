@@ -13,6 +13,7 @@ import {
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { ButtonGroup } from "@infisical/cipher/ui/button-group";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -282,7 +283,7 @@ const APPLICATION_VIEW_ACTIONS: Record<ProjectPermissionActions, PkiApplicationR
   [ProjectPermissionActions.Delete]: PkiApplicationResourceActions.Delete
 };
 
-export const InventoryViewsMenu = ({
+export const useInventoryViewBand = ({
   projectId,
   applicationId,
   applicationPermission,
@@ -312,11 +313,12 @@ export const InventoryViewsMenu = ({
         )
       : permission.can(action, ProjectPermissionSub.CertificateInventoryViews);
 
-  if (!can(ProjectPermissionActions.Read)) return null;
+  if (!can(ProjectPermissionActions.Read)) return { bar: {}, dialogs: null };
 
   const { systemViews, sharedViews, customViews, all } = groupViews(data);
   const active = all.find((view) => view.id === activeViewId);
   const owned = savedOwned(all, activeViewId, user.id);
+  const savedView = active ? viewToFilters(active.id, active.filters as ViewFilters) : undefined;
   const saveReason = saveBlock(can(ProjectPermissionActions.Create), current);
 
   const select = (viewId: string) => {
@@ -335,6 +337,15 @@ export const InventoryViewsMenu = ({
     }
   };
 
+  const saveOwned = async (view: TCertificateInventoryView) => {
+    try {
+      await update.mutateAsync({ viewId: view.id, filters: filtersToView(current) });
+      saved(`View ${view.name} saved`);
+    } catch (failure) {
+      failed(`Couldn't save ${view.name}`, failure);
+    }
+  };
+
   const group = (label: string, views: { id: string; name: string }[]) =>
     views.length ? (
       <>
@@ -348,64 +359,101 @@ export const InventoryViewsMenu = ({
       </>
     ) : null;
 
-  return (
-    <>
+  const view = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" layout="trigger" icon="layers" style={{ maxWidth: 320 }}>
+          {active?.name ?? "Views"}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" style={{ maxWidth: 360 }}>
+        <DropdownMenuRadioGroup value={activeViewId ?? ""} onValueChange={select}>
+          <DropdownMenuLabel>System views</DropdownMenuLabel>
+          {systemViews.map((entry) => (
+            <DropdownMenuRadioItem key={entry.id} value={entry.id} closeOnSelect>
+              {entry.name}
+            </DropdownMenuRadioItem>
+          ))}
+          {group("Shared views", sharedViews)}
+          {group("My views", customViews)}
+        </DropdownMenuRadioGroup>
+        {owned && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabledReason={can(ProjectPermissionActions.Edit) ? undefined : RESTRICTED}
+              onSelect={() => toggleShare(owned)}
+            >
+              <Icon name="globe" />
+              {owned.isShared ? "Make personal" : "Share with team"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              disabledReason={can(ProjectPermissionActions.Delete) ? undefined : RESTRICTED}
+              onSelect={() => setDeleting(owned)}
+            >
+              <Icon name="trash" />
+              Delete view
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const saveAction = owned ? (
+    <ButtonGroup label="Save view">
+      <Button
+        variant="outline"
+
+        loading={update.isPending}
+        disabledReason={can(ProjectPermissionActions.Edit) ? undefined : RESTRICTED}
+        onClick={() => saveOwned(owned)}
+      >
+        Save view
+      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" layout="trigger" icon="layout-grid" style={{ maxWidth: 280 }}>
-            {active?.name ?? "Views"}
+          <Button variant="outline" icon="chev-down" iconOnly>
+            More save options
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" style={{ maxWidth: 360 }}>
-          <DropdownMenuRadioGroup value={activeViewId ?? ""} onValueChange={select}>
-            <DropdownMenuLabel>System views</DropdownMenuLabel>
-            {systemViews.map((view) => (
-              <DropdownMenuRadioItem key={view.id} value={view.id} closeOnSelect>
-                {view.name}
-              </DropdownMenuRadioItem>
-            ))}
-            {group("Shared views", sharedViews)}
-            {group("My views", customViews)}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
+        <DropdownMenuContent align="end">
           <DropdownMenuItem disabledReason={saveReason} onSelect={() => setSaving(true)}>
-            <Icon name="plus" />
-            Save as view
+            Save as new view
           </DropdownMenuItem>
-          {owned && (
-            <>
-              <DropdownMenuItem
-                disabledReason={can(ProjectPermissionActions.Edit) ? undefined : RESTRICTED}
-                onSelect={() => toggleShare(owned)}
-              >
-                <Icon name="globe" />
-                {owned.isShared ? "Make personal" : "Share with team"}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                disabledReason={can(ProjectPermissionActions.Delete) ? undefined : RESTRICTED}
-                onSelect={() => setDeleting(owned)}
-              >
-                <Icon name="trash" />
-                Delete view
-              </DropdownMenuItem>
-            </>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {saving && (
-        <SaveViewDialog
-          applicationId={applicationId}
-          current={current}
-          onClose={() => setSaving(false)}
-          onSaved={(viewId) => onSelect(viewId, current)}
-        />
-      )}
-      <DeleteViewDialog
-        view={deleting}
-        onClose={() => setDeleting(undefined)}
-        onDeleted={() => onSelect("system-default", { filters: [], includeDeleted: false })}
-      />
-    </>
+    </ButtonGroup>
+  ) : (
+    <Button variant="outline" disabledReason={saveReason} onClick={() => setSaving(true)}>
+      Save as view
+    </Button>
   );
+
+  return {
+    bar: {
+      view,
+      baseline: savedView?.filters,
+      onRevert: savedView ? () => onSelect(activeViewId, savedView) : undefined,
+      saveAction
+    },
+    dialogs: (
+      <>
+        {saving && (
+          <SaveViewDialog
+            applicationId={applicationId}
+            current={current}
+            onClose={() => setSaving(false)}
+            onSaved={(viewId) => onSelect(viewId, current)}
+          />
+        )}
+        <DeleteViewDialog
+          view={deleting}
+          onClose={() => setDeleting(undefined)}
+          onDeleted={() => onSelect("system-default", { filters: [], includeDeleted: false })}
+        />
+      </>
+    )
+  };
 };

@@ -34,7 +34,7 @@ import {
   CertificateRowMenu
 } from "../components/certificate-row-menu";
 import { filterParams, inventoryFields } from "../InventoryPage/inventory-filters";
-import { type InventoryView, InventoryViewsMenu } from "../InventoryPage/inventory-views";
+import { type InventoryView, useInventoryViewBand } from "../InventoryPage/inventory-views";
 import { ExportCsvButton } from "../InventoryPage/InventoryPage";
 import { appCan, plural } from "./shared";
 
@@ -59,7 +59,7 @@ export const CertificatesTab = ({
   const [query, setQuery] = useState(initialSearch ?? "");
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [activeViewId, setActiveViewId] = useState<string | null>("system-default");
   const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
     columnId: "expires",
     direction: "asc"
@@ -157,7 +157,7 @@ export const CertificatesTab = ({
     setQuery("");
     setFilters([]);
     setIncludeDeleted(false);
-    setActiveViewId(null);
+    setActiveViewId("system-default");
     setPage(1);
   };
   const applyView = (viewId: string | null, view: InventoryView) => {
@@ -166,11 +166,20 @@ export const CertificatesTab = ({
     setIncludeDeleted(view.includeDeleted);
     setPage(1);
   };
+  const band = useInventoryViewBand({
+    projectId,
+    applicationId: application.id,
+    applicationPermission: access.permission,
+    activeViewId,
+    current: { filters, includeDeleted },
+    onSelect: applyView
+  });
 
   return (
     <Stack gap="toolbar">
       <FilterBar
         label="Certificate filters"
+        editor="batched"
         fields={inventoryFields(
           authorities,
           profiles.map((profile) => ({ value: profile.profileId, label: profile.profileSlug }))
@@ -178,9 +187,9 @@ export const CertificatesTab = ({
         value={filters}
         onChange={(next) => {
           setFilters(next);
-          setActiveViewId(null);
           setPage(1);
         }}
+        {...band.bar}
         search={
           <Input
             icon="search"
@@ -196,14 +205,6 @@ export const CertificatesTab = ({
         }
         actions={
           <>
-            <InventoryViewsMenu
-              projectId={projectId}
-              applicationId={application.id}
-              applicationPermission={access.permission}
-              activeViewId={activeViewId}
-              current={{ filters, includeDeleted }}
-              onSelect={applyView}
-            />
             <ExportCsvButton rows={rows} />
             <Button
               variant="outline"
@@ -216,6 +217,7 @@ export const CertificatesTab = ({
           </>
         }
       />
+      {band.dialogs}
       {importing && (
         <ImportCertificatesSheet
           applicationId={application.id}
