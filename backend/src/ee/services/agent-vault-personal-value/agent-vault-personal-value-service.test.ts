@@ -1,8 +1,9 @@
-import { createMongoAbility } from "@casl/ability";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError, NotFoundError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { memberOauthSetupOf } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
 import { AgentVaultOauthRegistration } from "../agent-vault-oauth/agent-vault-oauth-types";
@@ -16,24 +17,20 @@ import { usableServiceIdsOf } from "../agent-vault/agent-vault-permission";
 import { agentVaultPersonalValueServiceFactory } from "./agent-vault-personal-value-service";
 
 // The caller can use the one bundle these tests use, which holds the service.
-const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
-vi.mock("@app/services/oauth-client/oauth-scope", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/oauth-client/oauth-scope")>()),
-  isOauthScopeNarrowedRequest: () => oauthScopes.narrowed
-}));
-
 vi.mock("../agent-vault/agent-vault-permission", () => ({
   getAgentVaultReachability: vi.fn(async () => ({
     accessBundleIds: ["22222222-2222-4222-8222-222222222222"],
     serviceIds: [],
     skillIds: [],
-    permission: createMongoAbility([
-      {
-        action: "use",
-        subject: "agent-vault-access-bundles",
-        conditions: { accessBundleId: "22222222-2222-4222-8222-222222222222" }
-      }
-    ])
+    permission: Permission.fromRules({
+      rules: [
+        {
+          action: "use",
+          subject: "agent-vault-access-bundles",
+          conditions: { accessBundleId: "22222222-2222-4222-8222-222222222222" }
+        }
+      ]
+    })
   })),
   usableServiceIdsOf: vi.fn(async () => ["33333333-3333-4333-8333-333333333333"])
 }));
@@ -42,6 +39,14 @@ const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const BUNDLE_ID = "22222222-2222-4222-8222-222222222222";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
 const USER_ID = "44444444-4444-4444-8444-444444444444";
+
+// The caller's actor context. A delegated OAuth token's scopes, when it has any, narrow what it can do.
+const memberCtx = (oauth?: { clientId: string; scopes?: string[] }) =>
+  ({
+    principal: { type: ActorType.USER, id: USER_ID, authMethod: null, ...(oauth ? { oauth } : {}) },
+    org: { id: "org" }
+  }) as unknown as TActorContext;
+
 const SERVER_URL = "https://mcp.example.com/mcp";
 
 const memberService = (overrides: Record<string, unknown> = {}) => ({
@@ -113,49 +118,34 @@ const setup = ({
         encryptedCredential: Buffer.from("sealed-tokens")
       }))
     } as never,
-    permissionService: {} as never,
+    accessBundlePermissionService: {} as never,
     agentVaultReachDAL: {} as never,
     kmsDataKeyService: {
       createCipherPairWithDataKey: async () => ({ encryptor: () => ({ cipherTextBlob: Buffer.from("sealed") }) })
     } as never
   });
 
-  const connect = () =>
+  const connect = (ctx = memberCtx()) =>
     service.connectOauth({
       projectId: PROJECT_ID,
       serviceId: SERVICE_ID,
       authorizationId: "authorization",
-      ctx: {
-        actor: ActorType.USER,
-        actorId: USER_ID,
-        actorAuthMethod: null,
-        actorOrgId: "org"
-      }
+      ctx
     });
 
-  const deleteOwn = () =>
+  const deleteOwn = (ctx = memberCtx()) =>
     service.deletePersonalValues({
       projectId: PROJECT_ID,
       serviceId: SERVICE_ID,
-      ctx: {
-        actor: ActorType.USER,
-        actorId: USER_ID,
-        actorAuthMethod: null,
-        actorOrgId: "org"
-      }
+      ctx
     });
 
-  const save = (value: string) =>
+  const save = (value: string, ctx = memberCtx()) =>
     service.setPersonalValues({
       projectId: PROJECT_ID,
       serviceId: SERVICE_ID,
       values: [{ field: AgentVaultVariableReferenceField.CredentialValue, value }],
-      ctx: {
-        actor: ActorType.USER,
-        actorId: USER_ID,
-        actorAuthMethod: null,
-        actorOrgId: "org"
-      }
+      ctx
     });
 
   return { connect, create, restore, claimAuthorization, deleteOwn, deleteValues, save };
@@ -193,14 +183,11 @@ describe("deletePersonalValues", () => {
   });
 
   test("refuses a delegated OAuth token that carries scopes, which don't cover Agent Vault", async () => {
-    oauthScopes.narrowed = true;
-    try {
-      const { deleteOwn, deleteValues } = setup({ savedValues: [{ id: "value" }] });
-      await expect(deleteOwn()).rejects.toThrow("can't change your personal values");
-      expect(deleteValues).not.toHaveBeenCalled();
-    } finally {
-      oauthScopes.narrowed = false;
-    }
+    const { deleteOwn, deleteValues } = setup({ savedValues: [{ id: "value" }] });
+    await expect(deleteOwn(memberCtx({ clientId: "client-1", scopes: ["secrets:read"] }))).rejects.toThrow(
+      "can't change your personal values"
+    );
+    expect(deleteValues).not.toHaveBeenCalled();
   });
 
   test("deletes the caller's values for a service they can no longer use", async () => {
@@ -327,7 +314,7 @@ describe("findStatusesForOwner", () => {
       agentVaultVariableDAL: {} as never,
       agentVaultServiceDAL: {} as never,
       agentVaultOauthService: {} as never,
-      permissionService: {} as never,
+      accessBundlePermissionService: {} as never,
       agentVaultReachDAL: {} as never,
       kmsDataKeyService: {} as never
     }).findStatusesForOwner({

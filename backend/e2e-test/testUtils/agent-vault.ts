@@ -4,7 +4,7 @@ import {
   AGENT_VAULT_MEMBER_ROLE_SLUG,
   agentVaultMemberRoleIdOf
 } from "@app/ee/services/agent-vault-member/agent-vault-member-role-fns";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
+import { clearPermissionCaches } from "e2e-test/testUtils/permission-cache";
 
 type TMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -83,17 +83,12 @@ export const scopeAgentVaultRequest = (
 
 // A role change reaches a cached project permission once the cache's 10-second marker lapses. Dropping the project's
 // markers makes the next request check the roles again, so a test can act on a role change at once.
-export const expireProjectPermissionMarkers = async (projectId: string) => {
-  const keys = await testRedis.keys(KeyStorePrefixes.ProjectPermissionMarker(projectId, "*", "*", "*"));
-  if (keys.length) await testRedis.del(...keys);
-};
-
 // A request helper bound to one bearer token and one Agent Vault project. Each request sees the project's roles as
 // they are now.
 export const agentVaultRequester =
   (token: string, projectId: () => string) => async (method: TMethod, url: string, body?: Record<string, unknown>) => {
     const scoped = scopeAgentVaultRequest(projectId(), method, url, body);
-    await expireProjectPermissionMarkers(projectId());
+    await clearPermissionCaches([projectId()]);
     return testServer.inject({
       method,
       url: scoped.url,

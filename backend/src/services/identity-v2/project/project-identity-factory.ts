@@ -1,9 +1,10 @@
-import { ForbiddenError, subject } from "@casl/ability";
-
-import { AccessScope, ActionProjectType, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { assertRoleSetBoundary } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionIdentityActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import {
+  ProjectPermissionIdentityActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { InternalServerError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -12,23 +13,23 @@ import {
   assertAgentVaultAdminOnlyChange,
   checkedRoleSlugsOf,
   readTargetForAgentVaultRecheck,
-  resolveMembershipRoleSlugs
+  resolveMembershipRoleSlugs,
+  toBoundsTargets
 } from "@app/services/membership/membership-fns";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { TIdentityV2Factory } from "../identity-types";
 
 type TProjectIdentityFactoryDep = {
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getProjectPermissionByRoles">;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
+  projectPermissionService: TProjectPermissionService;
+  secretsPermissionService: TSecretsPermissionService;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "getIdentityById" | "transaction">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
 };
 
 export const newProjectIdentityFactory = ({
-  permissionService,
-  orgDAL,
+  projectPermissionService,
+  secretsPermissionService,
   membershipIdentityDAL,
   projectDAL
 }: TProjectIdentityFactoryDep): TIdentityV2Factory => {
@@ -41,50 +42,37 @@ export const newProjectIdentityFactory = ({
 
   const onCreateIdentityGuard: TIdentityV2Factory["onCreateIdentityGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionIdentityActions.Create,
-      ProjectPermissionSub.Identity
-    );
+    permission.assert({ action: ProjectPermissionIdentityActions.Create, subject: ProjectPermissionSub.Identity });
   };
 
   const onUpdateIdentityGuard: TIdentityV2Factory["onUpdateIdentityGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionIdentityActions.Edit,
-      subject(ProjectPermissionSub.Identity, { identityId: dto.selector.identityId })
-    );
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Edit,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId }
+    });
   };
 
   const onDeleteIdentityGuard: TIdentityV2Factory["onDeleteIdentityGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionIdentityActions.Delete,
-      subject(ProjectPermissionSub.Identity, { identityId: dto.selector.identityId })
-    );
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Delete,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId }
+    });
 
     const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
       projectDAL.findById(scope.value)
@@ -96,26 +84,22 @@ export const newProjectIdentityFactory = ({
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
     assertAgentVaultAdminOnlyChange({
       project,
-      hasRole,
+      hasRole: (slug) => permission.hasRole({ slug }),
       givesAdmin: false,
       touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
     });
-    const targetPermissions = await permissionService.getProjectPermissionByRoles(targetRoles, scope.value, {
+    const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
 
-    assertRoleSetBoundary({
-      shouldUseNewPrivilegeSystem,
-      opActions: ProjectPermissionIdentityActions.Delete,
-      opSubject: ProjectPermissionSub.Identity,
-      actorPermission: permission,
-      targetPermissions,
-      baseMessage: "Failed to remove a more privileged identity from the project",
-      subjectFields: { identityId: dto.selector.identityId }
+    permission.assertBounds({
+      actions: ProjectPermissionIdentityActions.Delete,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged identity from the project"
     });
 
     return isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : undefined;
@@ -123,40 +107,31 @@ export const newProjectIdentityFactory = ({
 
   const onListIdentityGuard: TIdentityV2Factory["onListIdentityGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionIdentityActions.Read,
-      ProjectPermissionSub.Identity
-    );
+    permission.assert({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity });
 
     return (arg) =>
-      permission.can(
-        ProjectPermissionIdentityActions.Read,
-        subject(ProjectPermissionSub.Identity, { identityId: arg.identityId })
-      );
+      permission.can({
+        action: ProjectPermissionIdentityActions.Read,
+        subject: ProjectPermissionSub.Identity,
+        fields: { identityId: arg.identityId }
+      });
   };
 
   const onGetIdentityByIdGuard: TIdentityV2Factory["onGetIdentityByIdGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionIdentityActions.Read,
-      subject(ProjectPermissionSub.Identity, { identityId: dto.selector.identityId })
-    );
+    permission.assert({
+      action: ProjectPermissionIdentityActions.Read,
+      subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId }
+    });
   };
 
   return {

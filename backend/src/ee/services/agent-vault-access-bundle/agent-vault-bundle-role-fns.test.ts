@@ -6,7 +6,7 @@ import { ProjectMembershipRole } from "@app/db/schemas";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { slugSchema } from "@app/server/lib/schemas";
 
 import {

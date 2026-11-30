@@ -1,9 +1,12 @@
-import { MongoAbility, subject } from "@casl/ability";
+import { MongoAbility, subject as caslSubject } from "@casl/ability";
 import { Knex } from "knex";
 
-import { ActionProjectType } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import type { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
+  ProjectPermission,
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultSessionActions,
@@ -11,19 +14,30 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import { TGenericPermission } from "@app/lib/types";
-import { ActorType } from "@app/services/auth/auth-type";
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { delegatedOauthOf, TUserPrincipal } from "@app/lib/auth/principal";
+import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import type { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
 import type { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
 import { TAgentVaultReachDALFactory } from "./agent-vault-reach-dal";
 
-type TProjectPermissionResult = Awaited<ReturnType<TPermissionServiceFactory["getProjectPermission"]>>;
-type TAbility = MongoAbility<ProjectPermissionSet>;
+// The rule-reading helpers need only the rules, so they also take a permission built from a group's roles.
+type TAgentVaultRules = Permission<ProjectPermissionSet>;
+type TAgentVaultCheck = Parameters<TAgentVaultRules["can"]>[0];
+
+// The rule-reading helpers below need CASL's rule lists, which the permission keeps behind toAbility.
+const abilityOf = (permission: TAgentVaultRules) => permission.toAbility() as unknown as MongoAbility;
+
+export type TAgentVaultGrantActor = {
+  type: ActorType.USER | ActorType.IDENTITY;
+  id: string;
+};
 
 export type TAgentVaultPermission = {
-  permission: TProjectPermissionResult["permission"];
+  permission: ProjectPermission;
 };
 
 /**
@@ -47,25 +61,33 @@ export type TAgentVaultReachDep = Pick<
   "findAccessBundleIds" | "findServiceIds" | "findSkillIds"
 >;
 
-type TPermissionDep = Pick<TPermissionServiceFactory, "getProjectPermission">;
+type TPermissionDep = Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
 
 export const REACHES_NOTHING: TAgentVaultReach = { accessBundleIds: [], serviceIds: [], skillIds: [] };
 
 // Postgres matches a uuid in any case, but CASL compares condition values exactly, and roles store ids in lowercase. An
 // id from a request can arrive in capitals, so a subject built from one is lowercased, or it would slip past a rule
 // that denies that id.
-export const agentVaultAccessBundleSubject = (accessBundleId: string) =>
-  subject(ProjectPermissionSub.AgentVaultAccessBundles, { accessBundleId: accessBundleId.toLowerCase() });
+export const agentVaultAccessBundleSubject = (accessBundleId: string) => ({
+  subject: ProjectPermissionSub.AgentVaultAccessBundles as const,
+  fields: { accessBundleId: accessBundleId.toLowerCase() }
+});
 
-export const agentVaultServiceSubject = (serviceId: string) =>
-  subject(ProjectPermissionSub.AgentVaultServices, { serviceId: serviceId.toLowerCase() });
+export const agentVaultServiceSubject = (serviceId: string) => ({
+  subject: ProjectPermissionSub.AgentVaultServices as const,
+  fields: { serviceId: serviceId.toLowerCase() }
+});
 
-export const agentVaultSkillSubject = (skillId: string) =>
-  subject(ProjectPermissionSub.AgentVaultSkills, { skillId: skillId.toLowerCase() });
+export const agentVaultSkillSubject = (skillId: string) => ({
+  subject: ProjectPermissionSub.AgentVaultSkills as const,
+  fields: { skillId: skillId.toLowerCase() }
+});
 
 // A session's subject is who started it, null once that user or identity is deleted.
-export const agentVaultSessionSubject = (actorId: string | null) =>
-  subject(ProjectPermissionSub.AgentVaultSessions, { actorId: actorId?.toLowerCase() ?? null });
+export const agentVaultSessionSubject = (actorId: string | null) => ({
+  subject: ProjectPermissionSub.AgentVaultSessions as const,
+  fields: { actorId: actorId?.toLowerCase() ?? null }
+});
 
 // A session started on a user's behalf is the machine identity's alone, so it is never the user's own session.
 export const agentVaultSessionActorIdOf = (session: { userId?: string | null; identityId?: string | null }) =>
@@ -82,36 +104,32 @@ export type TAgentVaultSessionReach = { own: boolean; others: boolean };
 
 // Whose sessions an action reaches for the caller: the ones they started, everyone else's, both or neither.
 export const agentVaultSessionReachOf = (
-  permission: TAbility,
+  permission: TAgentVaultRules,
   action: ProjectPermissionAgentVaultSessionActions,
   callerId: string
 ): TAgentVaultSessionReach => ({
-  own: permission.can(action, agentVaultSessionSubject(callerId)),
-  others: permission.can(action, agentVaultOtherActorSessionSubject())
+  own: permission.can({ action, ...agentVaultSessionSubject(callerId) }),
+  others: permission.can({ action, ...agentVaultOtherActorSessionSubject() })
 });
 
 // A bundle gives everything it holds whatever a role says on the item, so a deny on a service or skill only stops it
 // being named on its own. True when a role explicitly denies `use` on this one.
-export const deniesUseOnItsOwn = (permission: TAbility, kind: "service" | "skill", id: string) =>
-  kind === "service"
-    ? Boolean(
-        permission.relevantRuleFor(ProjectPermissionAgentVaultServiceActions.Use, agentVaultServiceSubject(id))
-          ?.inverted
-      )
-    : Boolean(
-        permission.relevantRuleFor(ProjectPermissionAgentVaultSkillActions.Use, agentVaultSkillSubject(id))?.inverted
-      );
+export const deniesUseOnItsOwn = (permission: TAgentVaultRules, kind: "service" | "skill", id: string) => {
+  const { subject: subjectType, fields } =
+    kind === "service" ? agentVaultServiceSubject(id) : agentVaultSkillSubject(id);
+  return Boolean(abilityOf(permission).relevantRuleFor("use", caslSubject(subjectType, { ...fields }))?.inverted);
+};
 
 // rulesFor's typing pairs each subject with its own actions; the action here is checked by the callers.
-const rulesOf = (permission: TAbility, action: string, subjectType: ProjectPermissionSub) =>
-  (permission as unknown as MongoAbility).rulesFor(action, subjectType);
+const rulesOf = (permission: TAgentVaultRules, action: string, subjectType: ProjectPermissionSub) =>
+  abilityOf(permission).rulesFor(action, subjectType);
 
 /**
  * The ids a session can name on their own: those no namer's roles deny using directly, as mint checks
  * (`deniesUseOnItsOwn`). Null is every one in the project, loaded only when some role denies one of them.
  */
 export const withoutDeniedOnItsOwn = async (
-  permissions: TAbility[],
+  permissions: TAgentVaultRules[],
   kind: "service" | "skill",
   ids: string[] | null,
   loadAllIds: () => Promise<string[]>
@@ -128,7 +146,7 @@ export const withoutDeniedOnItsOwn = async (
 
 // Whether the rules for this action cover every id without checking one: an unconditioned allow and no deny. CASL
 // keeps the last matching rule, so any deny among them can take an id back and the ids have to be checked one by one.
-const coverageOf = (permission: TAbility, action: string, subjectType: ProjectPermissionSub) => {
+const coverageOf = (permission: TAgentVaultRules, action: string, subjectType: ProjectPermissionSub) => {
   const rules = rulesOf(permission, action, subjectType);
   if (!rules.some((rule) => !rule.inverted)) return "none" as const;
   if (rules.every((rule) => !rule.inverted) && rules.some((rule) => !rule.conditions)) return "all" as const;
@@ -164,7 +182,11 @@ type TIdRules = { action: string; subjectType: ProjectPermissionSub; field: stri
  * own order (rulesFor lists the most relevant first, and the first rule that matches an id decides it). Anything else
  * falls back to a check per id.
  */
-export const allowedAmong = (permission: TAbility, { action, subjectType, field }: TIdRules, candidates: string[]) => {
+export const allowedAmong = (
+  permission: TAgentVaultRules,
+  { action, subjectType, field }: TIdRules,
+  candidates: string[]
+) => {
   const rules = rulesOf(permission, action, subjectType);
   const namedByRule = rules.map((rule) => (rule.conditions ? idsNamedBy(rule, field) : null));
   const isPlain = rules.every(
@@ -173,7 +195,9 @@ export const allowedAmong = (permission: TAbility, { action, subjectType, field 
       (!rule.conditions || (Object.keys(rule.conditions as object).length === 1 && namedByRule[index] !== null))
   );
   if (!isPlain) {
-    return candidates.filter((id) => permission.can(action as never, subject(subjectType, { [field]: id }) as never));
+    return candidates.filter((id) =>
+      permission.can({ action, subject: subjectType, fields: { [field]: id } } as TAgentVaultCheck)
+    );
   }
   const undecided = new Set(candidates);
   const allowed = new Set<string>();
@@ -189,7 +213,7 @@ export const allowedAmong = (permission: TAbility, { action, subjectType, field 
 };
 
 const idsAllowed = async (
-  permission: TAbility,
+  permission: TAgentVaultRules,
   {
     action,
     subjectType,
@@ -215,7 +239,7 @@ const idsAllowed = async (
 
 // The machine identities a member list may show, null for every one: a role can limit identity read to some
 // identities, and the platform's own identity list filters by the same check. loadIds lists the candidates.
-export const readableIdentityIdsOf = (permission: TAbility, loadIds: () => Promise<string[]>) =>
+export const readableIdentityIdsOf = (permission: TAgentVaultRules, loadIds: () => Promise<string[]>) =>
   idsAllowed(permission, {
     action: ProjectPermissionIdentityActions.Read,
     subjectType: ProjectPermissionSub.Identity,
@@ -247,7 +271,7 @@ export type TAgentVaultReachKinds = { services?: boolean; skills?: boolean };
  * user's and a group's are all worked out the same way.
  */
 export const reachOf = async (
-  permission: TProjectPermissionResult["permission"],
+  permission: TAgentVaultRules,
   { agentVaultReachDAL }: { agentVaultReachDAL: TAgentVaultReachDep },
   projectId: string,
   tx?: Knex,
@@ -279,7 +303,7 @@ export const reachOf = async (
  * Unlike reachOf, a rule that covers every id picks out none, so it tells what a role gives its holder by name from
  * what it gives them along with everything else.
  */
-export const idsPickedOutFor = (permission: TProjectPermissionResult["permission"], rules: TIdRules) => {
+export const idsPickedOutFor = (permission: TAgentVaultRules, rules: TIdRules) => {
   const picked = new Set(
     rulesOf(permission, rules.action, rules.subjectType)
       .filter((rule) => !rule.inverted)
@@ -294,7 +318,7 @@ export const idsPickedOutFor = (permission: TProjectPermissionResult["permission
  * action's rules most relevant first.
  */
 export const canUseNewItem = (
-  permission: TProjectPermissionResult["permission"],
+  permission: TAgentVaultRules,
   subjectType: ProjectPermissionSub.AgentVaultServices | ProjectPermissionSub.AgentVaultSkills
 ) => {
   const decidingRule = rulesOf(permission, "use", subjectType).find((rule) => !rule.conditions);
@@ -367,7 +391,7 @@ export const usableSkillIdsOf = async (
  * creator can't find. Services and skills a usable bundle holds are added by the callers that list them.
  */
 export const visibleIdsOf = (
-  permission: TProjectPermissionResult["permission"],
+  permission: TAgentVaultRules,
   {
     subjectType,
     field,
@@ -382,8 +406,11 @@ export const visibleIdsOf = (
   }
 ) =>
   ids.filter((id) => {
-    const target = subject(subjectType, { [field]: id }) as never;
-    return permission.can("read" as never, target) || permission.can("use" as never, target);
+    const target = { subject: subjectType, fields: { [field]: id } };
+    return (
+      permission.can({ action: "read", ...target } as TAgentVaultCheck) ||
+      permission.can({ action: "use", ...target } as TAgentVaultCheck)
+    );
   });
 
 /**
@@ -391,7 +418,7 @@ export const visibleIdsOf = (
  * later.
  */
 export const visibleIdsWithin = async (
-  permission: TProjectPermissionResult["permission"],
+  permission: TAgentVaultRules,
   {
     subjectType,
     field,
@@ -411,42 +438,69 @@ export const visibleIdsWithin = async (
   return visibleIdsOf(permission, { subjectType, field, ids: await loadIds() });
 };
 
-const $loadAgentVaultPermission = async (
-  { permissionService }: { permissionService: TPermissionDep },
-  { projectId, ctx }: { projectId: string; ctx: TGenericPermission }
-) =>
-  permissionService.getProjectPermission({
-    actor: ctx.actor,
-    actorId: ctx.actorId,
-    projectId,
-    actorAuthMethod: ctx.actorAuthMethod,
-    actorOrgId: ctx.actorOrgId,
-    actionProjectType: ActionProjectType.AgentVault
-  });
-
-export const getAgentVaultPermission = async (
-  deps: { permissionService: TPermissionDep },
-  args: { projectId: string; ctx: TGenericPermission }
-): Promise<TAgentVaultPermission> => {
-  const { permission } = await $loadAgentVaultPermission(deps, args);
-  return { permission };
-};
+export const getAgentVaultPermission = (
+  { accessBundlePermissionService }: { accessBundlePermissionService: TPermissionDep },
+  { projectId, ctx }: { projectId: string; ctx: TActorContext }
+): Promise<TAgentVaultPermission> => accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
 // A service-layer filter rather than a CASL condition on each query: SQL can't evaluate a role's rules, so the ids a
 // role covers are worked out here and the queries filter on them.
 export const getAgentVaultReachability = async (
   {
-    permissionService,
+    accessBundlePermissionService,
     agentVaultReachDAL
-  }: { permissionService: TPermissionDep; agentVaultReachDAL: TAgentVaultReachDep },
-  { projectId, ctx }: { projectId: string; ctx: TGenericPermission },
+  }: { accessBundlePermissionService: TPermissionDep; agentVaultReachDAL: TAgentVaultReachDep },
+  { projectId, ctx }: { projectId: string; ctx: TActorContext },
   tx?: Knex
 ): Promise<TAgentVaultReachability> => {
-  const { permission } = await $loadAgentVaultPermission({ permissionService }, { projectId, ctx });
+  const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
   // Only a user or machine identity can hold a session.
-  if (ctx.actor !== ActorType.USER && ctx.actor !== ActorType.IDENTITY) {
+  const { type } = ctx.principal;
+  if (type !== ActorType.USER && type !== ActorType.IDENTITY) {
     return { ...REACHES_NOTHING, permission };
   }
   const reach = await reachOf(permission, { agentVaultReachDAL }, projectId, tx);
   return { ...reach, permission };
+};
+
+export const agentVaultUserPrincipal = (
+  user: { id: string; username: string; email?: string | null; superAdmin?: boolean | null } | undefined,
+  userId: string
+): TUserPrincipal => ({
+  type: ActorType.USER,
+  id: userId,
+  username: user?.username ?? "",
+  email: user?.email ?? null,
+  authMethod: null,
+  isSuperAdmin: Boolean(user?.superAdmin)
+});
+
+// For checking another actor's access (session owner, user an identity acts for, member a delegation covers).
+// Carries the requester's delegated OAuth scopes but never its assumed privilege, and no auth method (the session
+// row stores none).
+export const agentVaultActorContext = async (
+  {
+    actorContextService,
+    userDAL,
+    identityDAL
+  }: {
+    actorContextService: Pick<TActorContextService, "forPrincipal">;
+    userDAL: Pick<TUserDALFactory, "findById">;
+    identityDAL: Pick<TIdentityDALFactory, "findById">;
+  },
+  { actor, orgId, requester }: { actor: TAgentVaultGrantActor; orgId: string; requester?: TActorContext }
+): Promise<TActorContext> => {
+  const oauth = delegatedOauthOf(requester?.principal);
+  if (actor.type === ActorType.USER) {
+    const user = await userDAL.findById(actor.id);
+    return actorContextService.forPrincipal({
+      principal: { ...agentVaultUserPrincipal(user, actor.id), oauth },
+      orgId
+    });
+  }
+  const identity = await identityDAL.findById(actor.id);
+  return actorContextService.forPrincipal({
+    principal: { type: ActorType.IDENTITY, id: actor.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
+    orgId
+  });
 };

@@ -1,13 +1,10 @@
-import { createMongoAbility, subject } from "@casl/ability";
-
-import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { buildProjectPermissionRules } from "@app/ee/services/permission/permission-service";
+import { ProjectMembershipRole } from "@app/db/schemas";
+import { Grant, Permission } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import { conditionsMatcher } from "@app/lib/casl";
+} from "@app/domains/platform/projects/ce/module";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
 
 import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/agent-vault-access-bundle-dal";
@@ -46,17 +43,15 @@ export const findRolesThatCanUse = async (
   ]);
   // Bundles, services and skills all name the action `use`.
   const canUseAny = (permissions: unknown) => {
-    const ability = createMongoAbility<ProjectPermissionSet>(
-      buildProjectPermissionRules(
-        [{ role: ProjectMembershipRole.Custom, permissions: permissions ?? [] }],
-        ProjectType.AgentVault
-      ),
-      { conditionsMatcher }
-    );
-    const subjectOf = (target: TAgentVaultUseTarget) =>
-      subject(target.subjectType, { [target.field]: target.id }) as never;
+    const permission = Permission.fromRules<ProjectPermissionSet>({
+      rules: Grant.custom(permissions ?? []).customRules()
+    });
     return targets.some((target) =>
-      ability.can(ProjectPermissionAgentVaultAccessBundleActions.Use as never, subjectOf(target))
+      permission.can({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+        subject: target.subjectType,
+        fields: { [target.field]: target.id }
+      })
     );
   };
 

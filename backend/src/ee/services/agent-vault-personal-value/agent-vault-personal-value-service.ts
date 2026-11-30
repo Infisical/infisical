@@ -1,13 +1,14 @@
 import { Knex } from "knex";
 
 import { TAgentVaultPersonalValueReferencesInsert } from "@app/db/schemas";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
-import { ActorType } from "@app/services/auth/auth-type";
-import { isOauthScopeNarrowedRequest } from "@app/services/oauth-client/oauth-scope";
+import { isOauthScopeNarrowed } from "@app/services/oauth-client/oauth-scope";
 
 import { TAgentVaultProjectScoped } from "../agent-vault-access-bundle/agent-vault-access-bundle-types";
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
@@ -62,7 +63,7 @@ type TAgentVaultPersonalValueServiceFactoryDep = {
     TAgentVaultOauthServiceFactory,
     "claimAuthorization" | "buildCredentialFromAuthorization"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   agentVaultReachDAL: Pick<
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
@@ -103,7 +104,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   agentVaultVariableDAL,
   agentVaultServiceDAL,
   agentVaultOauthService,
-  permissionService,
+  accessBundlePermissionService,
   agentVaultReachDAL,
   kmsDataKeyService
 }: TAgentVaultPersonalValueServiceFactoryDep) => {
@@ -112,7 +113,10 @@ export const agentVaultPersonalValueServiceFactory = ({
 
   // Personal values are the caller's own, so what decides is whether they can use the service, not any permission.
   const resolveCaller = async ({ projectId, ctx }: TAgentVaultProjectScoped) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     return { ...reachability, owner: ownerOf(ctx) };
   };
 
@@ -236,8 +240,8 @@ export const agentVaultPersonalValueServiceFactory = ({
    */
   // Personal values come with the membership, which no OAuth scope narrows, and no scope grants Agent Vault access, so a
   // delegated token that carries scopes can't change them.
-  const assertNotScopeNarrowed = () => {
-    if (isOauthScopeNarrowedRequest()) {
+  const assertNotScopeNarrowed = (ctx: TActorContext) => {
+    if (isOauthScopeNarrowed(ctx)) {
       throw new ForbiddenRequestError({
         message: "This token's OAuth scopes don't cover Agent Vault, so it can't change your personal values."
       });
@@ -245,7 +249,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   const connectOauth = async ({ authorizationId, credentialType, ...dto }: TConnectPersonalOauthDTO) => {
-    assertNotScopeNarrowed();
+    assertNotScopeNarrowed(dto.ctx);
     const { owner, service } = await findReachableService(dto);
     if (credentialType && credentialType !== service.credentialType) {
       throw new ConflictError({ message: SERVICE_CHANGED_DURING_SAVE_MESSAGE });
@@ -255,7 +259,7 @@ export const agentVaultPersonalValueServiceFactory = ({
         message: `The service '${service.name}' doesn't leave its OAuth sign-in to members, so there is no account of your own to connect.`
       });
     }
-    if (dto.ctx.actor !== ActorType.USER) {
+    if (dto.ctx.principal.type !== ActorType.USER) {
       throw new BadRequestError({
         message:
           "Only a user can connect an OAuth account, because it needs a browser sign-in. To use this service from a machine identity, start the session on behalf of a user who has connected their account."
@@ -337,7 +341,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   };
 
   const setPersonalValues = async (input: TSetPersonalValuesDTO) => {
-    assertNotScopeNarrowed();
+    assertNotScopeNarrowed(input.ctx);
     const { values, credentialType, ...dto } = input;
 
     const { owner, service } = await findReachableService(dto);
@@ -492,7 +496,7 @@ export const agentVaultPersonalValueServiceFactory = ({
   // Values outlive the caller's access to the service, so they can delete their own for a service they can no longer
   // use. Without values of theirs, such a service still reads like one that does not exist.
   const deletePersonalValues = async (dto: TPersonalValuesByServiceDTO) => {
-    assertNotScopeNarrowed();
+    assertNotScopeNarrowed(dto.ctx);
     const { owner, service, canUse } = await findServiceForCaller(dto);
 
     return agentVaultPersonalValueDAL.transaction(async (tx) => {

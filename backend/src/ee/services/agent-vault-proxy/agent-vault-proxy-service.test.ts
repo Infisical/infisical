@@ -1,14 +1,14 @@
-import { createMongoAbility } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { RuleViolationError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
+  agentVaultAdminTestRules,
   agentVaultMemberTestRules,
   agentVaultTestReachDAL
 } from "@app/ee/services/agent-vault/testing/agent-vault-test-roles";
-import { agentVaultProjectAdminPermissions } from "@app/ee/services/permission/default-roles";
-import { ConflictError, ForbiddenRequestError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { ConflictError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "../agent-vault-oauth/agent-vault-oauth-service";
@@ -200,15 +200,17 @@ const setup = (
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
-    permissionService: {
-      getProjectPermission: async ({ actorId }: { actorId: string }) =>
-        ({
-          permission: createMongoAbility(
-            isOwnerAdmin ? agentVaultProjectAdminPermissions : agentVaultMemberTestRules([], actorId)
-          ),
-          hasRole: () => isOwnerAdmin,
-          memberships: []
+    identityDAL: { findById: async () => undefined as never },
+    projectPermissionService: { getProjectPermission: async () => undefined as never },
+    accessBundlePermissionService: {
+      getAgentVaultPermission: async ({ actor: actorCtx }) => ({
+        permission: Permission.fromRules({
+          rules: isOwnerAdmin ? agentVaultAdminTestRules : agentVaultMemberTestRules([], actorCtx.principal.id)
         }) as never
+      })
+    },
+    actorContextService: {
+      forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
     },
     kmsDataKeyService: { createCipherPairWithDataKey } as never,
     licenseService,
@@ -650,22 +652,26 @@ describe("resolve for a session on a user's behalf", () => {
         findEffectiveOrgMembership: async ({ actorId }: { actorId: string }) =>
           ({ isActive: actor(actorId).isActive ?? true }) as never
       },
-      permissionService: {
-        getProjectPermission: async ({ actorId }: { actorId: string }) => {
-          if (actor(actorId).isMember === false) {
-            throw new ForbiddenRequestError({
+      identityDAL: { findById: async () => undefined as never },
+      projectPermissionService: { getProjectPermission: async () => undefined as never },
+      actorContextService: {
+        forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
+      },
+      accessBundlePermissionService: {
+        getAgentVaultPermission: async ({ actor: actorCtx }) => {
+          const subject = actor(actorCtx.principal.id);
+          if (subject.isMember === false) {
+            throw new PermissionDeniedError({
               name: "ProjectMembershipNotFound",
               message: "Not a member of the project"
             });
           }
-          const roleRules = actor(actorId).isAdmin
-            ? agentVaultProjectAdminPermissions
-            : agentVaultMemberTestRules(actor(actorId).grants, actorId);
+          const roleRules = subject.isAdmin
+            ? agentVaultAdminTestRules
+            : agentVaultMemberTestRules(subject.grants, actorCtx.principal.id);
           return {
-            permission: createMongoAbility(actor(actorId).canRead === false ? [] : roleRules),
-            hasRole: () => Boolean(actor(actorId).isAdmin),
-            memberships: []
-          } as never;
+            permission: Permission.fromRules({ rules: subject.canRead === false ? [] : roleRules }) as never
+          };
         }
       },
       kmsDataKeyService: {

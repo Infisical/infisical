@@ -7,7 +7,15 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+
+/**
+ * For tests: every action, standing in for the built-in Admin set. That set is EE domain code, which tests outside the
+ * domain can't import; AgentVaultProjectRoles' own tests check the real one.
+ */
+export const agentVaultAdminTestRules = [{ action: "manage", subject: "all" }] as unknown as RawRuleOf<
+  MongoAbility<ProjectPermissionSet>
+>[];
 
 /**
  * For tests: the rules of the "Member" role the role migrations make, plus the role of each bundle in `accessBundleIds`,

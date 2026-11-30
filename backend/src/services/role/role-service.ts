@@ -1,15 +1,11 @@
-import { packRules } from "@casl/ability/extra";
 import { requestContext } from "@fastify/request-context";
 
-import {
-  AccessScope,
-  ActionProjectType,
-  OrganizationActionScope,
-  ProjectMembershipRole,
-  ProjectType,
-  TableName
-} from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType, TableName } from "@app/db/schemas";
+import { Membership } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import {
   AGENT_VAULT_MAX_ROLE_IDS,
   AGENT_VAULT_MAX_ROLE_RULES,
@@ -17,18 +13,16 @@ import {
   normalizeAgentVaultRoleName,
   sessionActionsOutsideActorCondition
 } from "@app/ee/services/agent-vault-member/agent-vault-member-role-fns";
-import { isActiveRole } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { UnpackedPermissionSchema, unpackPermissions } from "@app/lib/casl/permission-schemas";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
-import { UnpackedPermissionSchema, unpackPermissions } from "@app/server/routes/sanitizedSchema/permission";
-import { customRolesNeedRbacPlan, lockProjectRoleChanges } from "@app/services/membership/membership-fns";
+import { customRolesNeedRbacPlan, isActiveRole, lockProjectRoleChanges } from "@app/services/membership/membership-fns";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 
-import { ActorType } from "../auth/auth-type";
 import { TExternalGroupOrgRoleMappingDALFactory } from "../external-group-org-role-mapping/external-group-org-role-mapping-dal";
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TProjectDALFactory } from "../project/project-dal";
@@ -47,27 +41,22 @@ import {
   TUpdateRoleDTO
 } from "./role-types";
 
-const stripExpiredTemporaryRoles = <
-  M extends {
-    roles: Array<{
-      role: string;
-      isTemporary?: boolean;
-      temporaryAccessEndTime?: Date | null;
-    }>;
-  }
->(
-  memberships: M[]
-): M[] =>
-  memberships.map((m) => ({
-    ...m,
-    roles: m.roles.filter((r) => !r.isTemporary || (r.temporaryAccessEndTime && new Date() < r.temporaryAccessEndTime))
+// Expired temporary roles are left out.
+const membershipRows = (memberships: Membership[]) =>
+  memberships.map((membership) => ({
+    id: membership.id,
+    actorUserId: membership.actor.type === ActorType.USER ? membership.actor.id : null,
+    actorGroupId: membership.viaGroupId,
+    roles: membership.activeRoles().map((role) => ({ role: role.role }))
   }));
 
 type TRoleServiceFactoryDep = {
   roleDAL: TRoleDALFactory;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
+  secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   externalGroupOrgRoleMappingDAL: Pick<TExternalGroupOrgRoleMappingDALFactory, "findOne">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find" | "delete" | "insertMany">;
@@ -78,7 +67,9 @@ export type TRoleServiceFactory = ReturnType<typeof roleServiceFactory>;
 
 export const roleServiceFactory = ({
   roleDAL,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
+  secretsPermissionService,
   projectDAL,
   identityDAL,
   userDAL,
@@ -87,11 +78,11 @@ export const roleServiceFactory = ({
   licenseService
 }: TRoleServiceFactoryDep) => {
   const orgRoleFactory = newOrgRoleFactory({
-    permissionService,
+    orgPermissionService,
     externalGroupOrgRoleMappingDAL
   });
   const projectRoleFactory = newProjectRoleFactory({
-    permissionService,
+    projectPermissionService,
     projectDAL
   });
   const scopeFactory = {
@@ -167,7 +158,7 @@ export const roleServiceFactory = ({
     await assertAgentVaultRuleCount(scopeData, data.permissions);
     assertSessionConditions(data.permissions);
 
-    const plan = await licenseService.getPlan(dto.permission.orgId);
+    const plan = await licenseService.getPlan(dto.actor.org.id);
     if (!plan?.has(PlanFeature.Rbac) && (await customRolesNeedRbacPlan(projectDAL, scopeData))) {
       throw new BadRequestError({
         message:
@@ -210,7 +201,7 @@ export const roleServiceFactory = ({
     await assertAgentVaultRuleCount(scopeData, data?.permissions);
     assertSessionConditions(data?.permissions);
 
-    const plan = await licenseService.getPlan(dto.permission.orgId);
+    const plan = await licenseService.getPlan(dto.actor.org.id);
     if (!plan?.has(PlanFeature.Rbac) && (await customRolesNeedRbacPlan(projectDAL, scopeData))) {
       throw new BadRequestError({
         message:
@@ -367,7 +358,7 @@ export const roleServiceFactory = ({
   };
 
   const getProjectRoleById = async (dto: TGetProjectRoleByIdDTO) => {
-    const { permission, selector } = dto;
+    const { actor, selector } = dto;
 
     const [role] = await roleDAL.find({ id: selector.id, $notNull: ["projectId"] }, { limit: 1 });
     if (!role) {
@@ -379,18 +370,18 @@ export const roleServiceFactory = ({
     }
 
     const project = await projectDAL.findById(role.projectId);
-    if (!project || project.orgId !== permission.orgId) {
+    if (!project || project.orgId !== actor.org.id) {
       throw new NotFoundError({ message: `Role with id ${selector.id} not found` });
     }
 
     const scopeData = {
       scope: AccessScope.Project,
-      orgId: permission.orgId,
+      orgId: actor.org.id,
       projectId: role.projectId
     } as const;
 
     const roleResult = await getRoleById({
-      permission,
+      actor,
       scopeData,
       selector: { id: role.id }
     });
@@ -424,29 +415,18 @@ export const roleServiceFactory = ({
 
   const getUserPermission = async (dto: TGetUserPermissionDTO) => {
     if (dto.scopeData.scope === AccessScope.Organization) {
-      const { permission, memberships } = await permissionService.getOrgPermission({
-        actorId: dto.permission.id,
-        actor: dto.permission.type,
-        orgId: dto.permission.orgId,
-        actorOrgId: dto.permission.orgId,
-        actorAuthMethod: dto.permission.authMethod,
-        scope: OrganizationActionScope.Any
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor: dto.actor });
       return {
-        permissions: packRules(permission.rules),
-        memberships: stripExpiredTemporaryRoles(memberships),
+        permissions: permission.pack(),
+        memberships: membershipRows(permission.memberships),
         assumedPrivilegeDetails: undefined
       };
     }
 
     if (dto.scopeData.scope === AccessScope.Project) {
-      const { permission, memberships } = await permissionService.getProjectPermission({
-        actor: dto.permission.type,
-        actorId: dto.permission.id,
-        actionProjectType: ActionProjectType.Any,
-        actorAuthMethod: dto.permission.authMethod,
-        projectId: dto.scopeData.projectId,
-        actorOrgId: dto.permission.orgId
+      const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+        actor: dto.actor,
+        projectId: dto.scopeData.projectId
       });
 
       const assumedPrivilegeDetailsCtx = requestContext.get(RequestContextKey.AssumedPrivilegeDetails);
@@ -479,8 +459,8 @@ export const roleServiceFactory = ({
       }
 
       return {
-        permissions: packRules(permission.rules),
-        memberships: stripExpiredTemporaryRoles(memberships),
+        permissions: permission.pack(),
+        memberships: membershipRows(permission.memberships),
         assumedPrivilegeDetails
       };
     }

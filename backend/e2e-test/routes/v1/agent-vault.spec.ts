@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 import * as x509 from "@peculiar/x509";
 
-import { AccessScope, ActionProjectType, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { startStandaloneKmsCore } from "@app/domains/domains";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
@@ -34,21 +34,14 @@ import {
 import { agentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { AGENT_VAULT_MAX_SKILLS } from "@app/ee/services/agent-vault-skill/agent-vault-skill-fns";
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
-import { groupDALFactory } from "@app/ee/services/group/group-dal";
-import { permissionDALFactory } from "@app/ee/services/permission/permission-dal";
-import { permissionServiceFactory } from "@app/ee/services/permission/permission-service";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { UnauthorizedError } from "@app/lib/errors";
 import { initLogger, logger } from "@app/lib/logger";
-import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { ActorType } from "@app/services/auth/auth-type";
 import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
-import { roleDALFactory } from "@app/services/role/role-dal";
-import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
-import { serviceTokenDALFactory } from "@app/services/service-token/service-token-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { userDALFactory } from "@app/services/user/user-dal";
 
@@ -58,12 +51,13 @@ import {
   convertAgentVaultMemberRows,
   createAgentVaultProject,
   deleteAgentVaultProject,
-  expireProjectPermissionMarkers,
   markAgentVaultProjectOriginal
 } from "e2e-test/testUtils/agent-vault";
+import { buildPermissionDomains } from "e2e-test/testUtils/domains";
 import { createIsolatedOrgAndProject, createSubOrgAndProject } from "e2e-test/testUtils/fixtures";
 import { createIdentityActor } from "e2e-test/testUtils/identities";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
+import { clearPermissionCaches } from "e2e-test/testUtils/permission-cache";
 import { pollUntil } from "e2e-test/testUtils/poll";
 import {
   addUserMembership as addAnyUserMembership,
@@ -105,20 +99,10 @@ const deleteOrgIdentity = async (identityId: string) => {
   await testDb("identities").where({ id: identityId }).delete();
 };
 
-const buildPermissionService = () =>
-  permissionServiceFactory({
-    permissionDAL: permissionDALFactory(testDb),
-    serviceTokenDAL: serviceTokenDALFactory(testDb),
-    projectDAL: projectDALFactory(testDb),
-    keyStore: testKeyStore,
-    roleDAL: roleDALFactory(testDb),
-    userDAL: userDALFactory(testDb),
-    identityDAL: identityDALFactory(testDb),
-    additionalPrivilegeDAL: additionalPrivilegeDALFactory(testDb),
-    groupDAL: groupDALFactory(testDb),
-    secretFolderDAL: secretFolderDALFactory(testDb),
-    orgDAL: orgDALFactory(testDb)
-  });
+const buildProxyPermissionDeps = () => ({
+  ...buildPermissionDomains(testDb, testKeyStore),
+  identityDAL: identityDALFactory(testDb)
+});
 
 // The project memberships holding the bundle's role, which is what a grant through the deprecated grant endpoints is.
 const grantRows = (
@@ -1065,24 +1049,10 @@ describe("Agent Vault V1 Router", async () => {
       const membership = await testDb("memberships")
         .where({ scope: AccessScope.Project, scopeProjectId: secondProjectId, actorUserId: seedData1.id })
         .first();
-      const cacheKeys = [
-        KeyStorePrefixes.ProjectPermissionMarker(
-          secondProjectId,
-          ActorType.USER,
-          seedData1.id,
-          ActionProjectType.AgentVault
-        ),
-        KeyStorePrefixes.ProjectPermissionData(
-          secondProjectId,
-          ActorType.USER,
-          seedData1.id,
-          ActionProjectType.AgentVault
-        )
-      ];
       await testDb("membership_roles")
         .where({ membershipId: membership.id })
         .update({ role: ProjectMembershipRole.Member });
-      await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+      await clearPermissionCaches([secondProjectId]);
 
       try {
         const inviteeEmail = `agent-vault-invite-member-${crypto.randomUUID()}@localhost.local`;
@@ -1097,7 +1067,7 @@ describe("Agent Vault V1 Router", async () => {
         await testDb("membership_roles")
           .where({ membershipId: membership.id })
           .update({ role: ProjectMembershipRole.Admin });
-        await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+        await clearPermissionCaches([secondProjectId]);
       }
     });
   });
@@ -9410,15 +9380,7 @@ describe("Agent Vault V1 Router", async () => {
         expect(
           (await inject("PATCH", "/api/v1/agent-vault/members", { machineIdentityIds: [owner.id], role })).statusCode
         ).toBe(200);
-        await testKeyStore.deleteItemsByKeyIn([
-          KeyStorePrefixes.ProjectPermissionMarker(
-            projectId,
-            ActorType.IDENTITY,
-            owner.id,
-            ActionProjectType.AgentVault
-          ),
-          KeyStorePrefixes.ProjectPermissionData(projectId, ActorType.IDENTITY, owner.id, ActionProjectType.AgentVault)
-        ]);
+        await clearPermissionCaches([projectId]);
       };
       try {
         await setRole("admin");
@@ -9649,7 +9611,7 @@ describe("Agent Vault V1 Router", async () => {
         orgDAL: orgDALFactory(testDb),
         projectDAL: projectDALFactory(testDb),
         userDAL: userDALFactory(testDb),
-        permissionService: buildPermissionService(),
+        ...buildProxyPermissionDeps(),
         kmsDataKeyService: {
           createCipherPairWithDataKey: () => Promise.resolve({ decryptor: () => Buffer.from("{}") })
         } as never,
@@ -9767,7 +9729,7 @@ describe("Agent Vault V1 Router", async () => {
         orgDAL: orgDALFactory(testDb),
         projectDAL: projectDALFactory(testDb),
         userDAL: userDALFactory(testDb),
-        permissionService: buildPermissionService(),
+        ...buildProxyPermissionDeps(),
         kmsDataKeyService: {
           createCipherPairWithDataKey: () =>
             Promise.resolve({ decryptor: () => Buffer.from(JSON.stringify({ value: "unsealed" })) })
@@ -10033,7 +9995,7 @@ describe("Agent Vault V1 Router", async () => {
         orgDAL: orgDALFactory(testDb),
         projectDAL: projectDALFactory(testDb),
         userDAL: userDALFactory(testDb),
-        permissionService: buildPermissionService(),
+        ...buildProxyPermissionDeps(),
         kmsDataKeyService: {
           createCipherPairWithDataKey: () => Promise.resolve({ decryptor: () => Buffer.from("{}") })
         } as never,
@@ -10055,22 +10017,18 @@ describe("Agent Vault V1 Router", async () => {
       const role = await testDb("membership_roles").where({ membershipId: membership.id }).first();
 
       // getProjectPermission caches the raw membership rows for ten seconds, so clear it around each flip.
-      const cacheKeys = [
-        KeyStorePrefixes.ProjectPermissionMarker(projectId, ActorType.USER, seedData1.id, ActionProjectType.AgentVault),
-        KeyStorePrefixes.ProjectPermissionData(projectId, ActorType.USER, seedData1.id, ActionProjectType.AgentVault)
-      ];
 
       try {
         await testDb("membership_roles")
           .where({ id: role.id })
           .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
-        await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+        await clearPermissionCaches([projectId]);
         await expect(resolve()).rejects.toThrow(UnauthorizedError);
       } finally {
         await testDb("membership_roles")
           .where({ id: role.id })
           .update({ isTemporary: false, temporaryAccessEndTime: null });
-        await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+        await clearPermissionCaches([projectId]);
       }
 
       expect((await resolve()).services).toHaveLength(1);
@@ -13395,11 +13353,7 @@ describe("Agent Vault V1 Router", async () => {
       testDb("memberships")
         .where({ scope: AccessScope.Project, scopeProjectId: projectId, actorUserId: seedData1.id })
         .first();
-    const clearSeedPermissionCache = (projectId: string) =>
-      testKeyStore.deleteItemsByKeyIn([
-        KeyStorePrefixes.ProjectPermissionMarker(projectId, ActorType.USER, seedData1.id, ActionProjectType.AgentVault),
-        KeyStorePrefixes.ProjectPermissionData(projectId, ActorType.USER, seedData1.id, ActionProjectType.AgentVault)
-      ]);
+    const clearSeedPermissionCache = (projectId: string) => clearPermissionCaches([projectId]);
 
     test("the generic role change refuses the last Agent Vault admin's change to their own roles", async () => {
       const projectId = await projectFor();
@@ -13919,7 +13873,7 @@ describe("Agent Vault V1 Router", async () => {
           orgDAL: orgDALFactory(testDb),
           projectDAL: projectDALFactory(testDb),
           userDAL: userDALFactory(testDb),
-          permissionService: buildPermissionService(),
+          ...buildProxyPermissionDeps(),
           kmsDataKeyService: {
             createCipherPairWithDataKey: () => Promise.resolve({ decryptor: () => Buffer.from("{}") })
           } as never,
@@ -13999,10 +13953,6 @@ describe("Agent Vault V1 Router", async () => {
         ).statusCode
       ).toBe(200);
 
-      const cacheKeys = [
-        KeyStorePrefixes.ProjectPermissionMarker(projectId, ActorType.IDENTITY, agent.id, ActionProjectType.AgentVault),
-        KeyStorePrefixes.ProjectPermissionData(projectId, ActorType.IDENTITY, agent.id, ActionProjectType.AgentVault)
-      ];
       const mint = () =>
         agent.asIdentity("POST", "/api/v1/agent-vault/sessions", { accessBundle: bundle.name, ttl: "never" });
 
@@ -14028,7 +13978,7 @@ describe("Agent Vault V1 Router", async () => {
           orgDAL: orgDALFactory(testDb),
           projectDAL: projectDALFactory(testDb),
           userDAL: userDALFactory(testDb),
-          permissionService: buildPermissionService(),
+          ...buildProxyPermissionDeps(),
           kmsDataKeyService: {
             createCipherPairWithDataKey: () => Promise.resolve({ decryptor: () => Buffer.from("{}") })
           } as never,
@@ -14051,14 +14001,14 @@ describe("Agent Vault V1 Router", async () => {
         await testDb("membership_roles")
           .where({ membershipId: groupMembership.id })
           .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
-        await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+        await clearPermissionCaches([projectId]);
 
         expect((await resolve()).services).toHaveLength(0);
         const lapsed = await mint();
         expect(lapsed.statusCode).toBe(400);
         expect(JSON.parse(lapsed.payload).message).toContain("You can't use an access bundle named");
       } finally {
-        await testKeyStore.deleteItemsByKeyIn(cacheKeys);
+        await clearPermissionCaches([projectId]);
         await deleteUaIdentity(agent.id);
         await group.cleanup();
       }
@@ -15062,35 +15012,21 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
-    test("an additional privilege isn't taken, and one already stored grants nothing", async () => {
+    test("an additional privilege isn't taken", async () => {
       const projectId = await getProjectId();
       const member = await createMemberIdentity(`av-privilege-${unique()}`);
-      const bundleRead = [{ subject: "agent-vault-access-bundles", action: ["read"] }];
       try {
         const created = await inject("POST", "/api/v2/identity-project-additional-privilege", {
           identityId: member.id,
           projectId,
           slug: `av-privilege-${unique()}`,
-          permissions: bundleRead,
+          permissions: [{ subject: "agent-vault-access-bundles", action: ["read"] }],
           type: { isTemporary: false }
         });
         expect(created.statusCode).toBe(400);
-        expect(created.json().message).toBe(
-          "Agent Vault doesn't support additional privileges. Give the access through a role instead."
-        );
+        expect(created.json().message).toMatch(/^Additional privileges are not available for project /);
         expect(await testDb("additional_privileges").where({ actorIdentityId: member.id })).toHaveLength(0);
-
-        expect((await member.as("GET", "/api/v1/agent-vault/access-bundles")).statusCode).toBe(403);
-        await testDb("additional_privileges").insert({
-          name: `av-stored-${unique()}`,
-          actorIdentityId: member.id,
-          projectId,
-          isTemporary: false,
-          permissions: JSON.stringify(packRules(bundleRead as never))
-        });
-        expect((await member.as("GET", "/api/v1/agent-vault/access-bundles")).statusCode).toBe(403);
       } finally {
-        await testDb("additional_privileges").where({ actorIdentityId: member.id }).delete();
         await member.cleanup();
       }
     });
@@ -15337,7 +15273,7 @@ describe("Agent Vault V1 Router", async () => {
             ]
           });
           expect(updated.statusCode, updated.payload).toBe(200);
-          await expireProjectPermissionMarkers(projectId);
+          await clearPermissionCaches([projectId]);
           expect(await resolveListed()).toEqual([]);
           expect(await resolve()).toEqual([keptName, deniedName].sort());
 

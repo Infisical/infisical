@@ -1,10 +1,9 @@
-import { createMongoAbility, ForbiddenError, subject as caslSubject } from "@casl/ability";
+import { AbilityTuple } from "@casl/ability";
 import { unpackRules } from "@casl/ability/extra";
 import { Knex } from "knex";
 
 import {
   AccessScope,
-  ActionProjectType,
   ProjectMembershipRole,
   ProjectType,
   TAgentVaultServiceCustomHeaders,
@@ -12,12 +11,11 @@ import {
   TAgentVaultServiceSubstitutions,
   TAgentVaultServiceVariableReferencesInsert
 } from "@app/db/schemas";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
-import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { assertRoleSetBoundary, isActiveRole } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
@@ -27,10 +25,13 @@ import {
   ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
+import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { PgSqlLock } from "@app/keystore/keystore";
-import { conditionsMatcher } from "@app/lib/casl";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import {
   BadRequestError,
@@ -41,15 +42,14 @@ import {
 } from "@app/lib/errors";
 import { hasPostgresConstraintViolation, hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { shake } from "@app/lib/fn";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import {
   assertAgentVaultAdminOnlyChange,
+  isActiveRole,
   lockProjectRoleChanges,
   roleNeedsPrivilegeBoundary
 } from "@app/services/membership/membership-fns";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
 
 import { findOnBehalfOfListScope, TOnBehalfOfDeps } from "../agent-vault-delegation/agent-vault-on-behalf-of-fns";
@@ -250,7 +250,9 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
   agentVaultServiceVariableReferenceDAL: TAgentVaultServiceVariableReferenceDALFactory;
   agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "delete" | "deleteForServiceExceptFields">;
   agentVaultPersonalValueService: Pick<TAgentVaultPersonalValueServiceFactory, "findStatusesForOwner">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getProjectPermissionByRoles">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermissionByRoles">;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultHookDAL: Pick<TAgentVaultHookDALFactory, "findByNameInProject" | "findByNameForService" | "findNamesByIds">;
@@ -265,7 +267,7 @@ type TAgentVaultAccessBundleServiceFactoryDep = {
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   agentVaultDelegationDAL: TOnBehalfOfDeps["agentVaultDelegationDAL"];
-  orgDAL: TOnBehalfOfDeps["orgDAL"] & Pick<TOrgDALFactory, "findById">;
+  orgDAL: TOnBehalfOfDeps["orgDAL"];
   userDAL: TOnBehalfOfDeps["userDAL"];
   agentVaultOauthService: Pick<
     TAgentVaultOauthServiceFactory,
@@ -307,7 +309,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     agentVaultServiceVariableReferenceDAL,
     agentVaultPersonalValueDAL,
     agentVaultPersonalValueService,
-    permissionService,
+    accessBundlePermissionService,
+    projectPermissionService,
+    actorContextService,
     kmsDataKeyService,
     licenseService,
     agentVaultHookDAL,
@@ -331,8 +335,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // A role with `read` or `use` on the bundle lets the actor see it.
   const canSeeBundle = (permission: TAgentVaultPermission["permission"], accessBundleId: string) =>
-    permission.can(ProjectPermissionAgentVaultAccessBundleActions.Read, bundleSubject(accessBundleId)) ||
-    permission.can(ProjectPermissionAgentVaultAccessBundleActions.Use, bundleSubject(accessBundleId));
+    permission.can({ action: ProjectPermissionAgentVaultAccessBundleActions.Read, ...bundleSubject(accessBundleId) }) ||
+    permission.can({ action: ProjectPermissionAgentVaultAccessBundleActions.Use, ...bundleSubject(accessBundleId) });
 
   const visibleBundleIdsOf = (permission: TAgentVaultPermission["permission"], projectId: string) =>
     visibleIdsWithin(permission, {
@@ -653,13 +657,16 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // canSeeSetup is per service: a role can let the caller edit some services and not others.
   const serviceFieldVisibilityOf = (permission: TAgentVaultPermission["permission"]) => ({
-    canReadVariables: permission.can(
-      ProjectPermissionAgentVaultVariableActions.Read,
-      ProjectPermissionSub.AgentVaultVariables
-    ),
+    canReadVariables: permission.can({
+      action: ProjectPermissionAgentVaultVariableActions.Read,
+      subject: ProjectPermissionSub.AgentVaultVariables
+    }),
     canSeeSetup: (serviceId: string) =>
-      permission.can(ProjectPermissionAgentVaultServiceActions.Edit, serviceSubject(serviceId)),
-    canReadHooks: permission.can(ProjectPermissionAgentVaultHookActions.Read, ProjectPermissionSub.AgentVaultHooks)
+      permission.can({ action: ProjectPermissionAgentVaultServiceActions.Edit, ...serviceSubject(serviceId) }),
+    canReadHooks: permission.can({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    })
   });
 
   // A service's variable references and its OAuth variable's key are variable reads, so a caller without Read on
@@ -683,7 +690,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     scoped: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] },
     service: T
   ) => {
-    const { accessBundleIds } = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, scoped);
+    const { accessBundleIds } = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      scoped
+    );
     return accessBundleIds === null
       ? service
       : { ...service, accessBundles: service.accessBundles.filter((bundle) => accessBundleIds.includes(bundle.id)) };
@@ -818,10 +828,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       return { idOfKey: new Map<string, string>(), variableIds: new Set<string>() };
     }
     if (typesReferences) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultVariableActions.ReadValue,
-        ProjectPermissionSub.AgentVaultVariables
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultVariableActions.ReadValue,
+        subject: ProjectPermissionSub.AgentVaultVariables
+      });
     }
 
     const variables = await agentVaultVariableDAL.findKeys({ projectId, owner: null });
@@ -945,7 +955,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     if (
       credential?.type === AgentVaultCredentialType.OAuth &&
       credential.authorizationId &&
-      ctx.actor !== ActorType.USER
+      ctx.principal.type !== ActorType.USER
     ) {
       throw new BadRequestError({ message: "OAuth services can only be connected by a user in the Infisical UI." });
     }
@@ -975,10 +985,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     { projectId, permission }: { projectId: string; permission: TAgentVaultPermission["permission"] },
     key: string
   ) => {
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultVariableActions.ReadValue,
-      ProjectPermissionSub.AgentVaultVariables
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultVariableActions.ReadValue,
+      subject: ProjectPermissionSub.AgentVaultVariables
+    });
     const variable = (await agentVaultVariableDAL.findKeys({ projectId, owner: null })).find((row) => row.key === key);
     if (!variable) {
       throw new BadRequestError({
@@ -1049,7 +1059,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // A bundle the caller cannot see is a 404, never a 403, which would confirm the id exists.
   const resolveReachableBundle = async ({ projectId, ctx, accessBundleId }: TGetAccessBundleDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
 
     const bundle = await agentVaultAccessBundleDAL.findByIdInProject({ id: accessBundleId, projectId });
     if (!bundle || !canSeeBundle(reachability.permission, bundle.id)) {
@@ -1061,7 +1074,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // What a session on the user's behalf could use, counted against the user's personal values.
   const $onBehalfOfListScope = (scope: Parameters<typeof findOnBehalfOfListScope>[1]) =>
-    findOnBehalfOfListScope({ agentVaultDelegationDAL, userDAL, orgDAL, permissionService, agentVaultReachDAL }, scope);
+    findOnBehalfOfListScope(
+      {
+        agentVaultDelegationDAL,
+        userDAL,
+        orgDAL,
+        accessBundlePermissionService,
+        actorContextService,
+        agentVaultReachDAL
+      },
+      scope
+    );
 
   // The bundles the caller can see. `assigned=true` keeps the ones their roles give them one by one, and `assigned=false`
   // the rest: a role that can use every bundle gives none by name, so the sidebar doesn't ask whoever holds it to set up
@@ -1074,22 +1097,25 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     onBehalfOf,
     ...page
   }: TListAccessBundlesDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const { permission } = reachability;
     if (
-      permission.cannot(
-        ProjectPermissionAgentVaultAccessBundleActions.Read,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ) &&
-      permission.cannot(
-        ProjectPermissionAgentVaultAccessBundleActions.Use,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      )
+      permission.cannot({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      })
     ) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultAccessBundleActions.Read,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      });
     }
 
     let scopeIds: string[] | null;
@@ -1202,13 +1228,13 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const createAccessBundle = async ({ projectId, ctx, name, description }: TCreateAccessBundleDTO) => {
     const { permission } = await getAgentVaultReachability(
-      { permissionService, agentVaultReachDAL },
+      { accessBundlePermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Create,
-      ProjectPermissionSub.AgentVaultAccessBundles
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Create,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
+    });
 
     const existing = await agentVaultAccessBundleDAL.findOne({ projectId, name });
     if (existing) {
@@ -1216,8 +1242,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     }
 
     let creatorColumn: TGrantActorColumn | null = null;
-    if (ctx.actor === ActorType.USER) creatorColumn = "actorUserId";
-    else if (ctx.actor === ActorType.IDENTITY) creatorColumn = "actorIdentityId";
+    if (ctx.principal.type === ActorType.USER) creatorColumn = "actorUserId";
+    else if (ctx.principal.type === ActorType.IDENTITY) creatorColumn = "actorIdentityId";
 
     // A creator whose roles don't already let them use the new bundle gets its role, so whoever builds a bundle can try
     // it. One who already holds the most roles a member can, or holds No Access, goes without. Returns the role it made,
@@ -1228,7 +1254,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
         if (
           !creatorColumn ||
-          permission.can(ProjectPermissionAgentVaultAccessBundleActions.Use, bundleSubject(accessBundle.id))
+          permission.can({
+            action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+            ...bundleSubject(accessBundle.id)
+          })
         ) {
           return { accessBundle, role: null };
         }
@@ -1236,7 +1265,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         // other adds one and take them past the limit together.
         await lockProjectRoleChanges(projectId, tx);
         const direct = await membershipDAL.findOne(
-          { scope: AccessScope.Project, scopeProjectId: projectId, [creatorColumn]: ctx.actorId },
+          { scope: AccessScope.Project, scopeProjectId: projectId, [creatorColumn]: ctx.principal.id },
           tx
         );
         if (!direct) return { accessBundle, role: null };
@@ -1249,7 +1278,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         const role = await ensureBundleRole({ roleDAL, agentVaultAccessBundleDAL }, accessBundle, tx);
         await giveBundleRole(
           { membershipDAL, membershipRoleDAL },
-          { projectId, roleId: role.id, actors: [{ actorColumn: creatorColumn, actorId: ctx.actorId }] },
+          { projectId, roleId: role.id, actors: [{ actorColumn: creatorColumn, actorId: ctx.principal.id }] },
           tx
         );
         return { accessBundle, role: { id: role.id, slug: role.slug } };
@@ -1273,10 +1302,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const updateAccessBundle = async ({ accessBundleId, name, description, ...rest }: TUpdateAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      bundleSubject(bundle.id)
-    );
+    permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
 
     if (name && name !== bundle.name) {
       const existing = await agentVaultAccessBundleDAL.findOne({ projectId: rest.projectId, name });
@@ -1309,10 +1335,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   const deleteAccessBundle = async ({ accessBundleId, ...rest }: TDeleteAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Delete,
-      bundleSubject(bundle.id)
-    );
+    permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Delete, ...bundleSubject(bundle.id) });
 
     // Locks in the order every path takes them: the project's role-change lock as a grant takes it, then the bundle row,
     // then its services, so this can't deadlock with a grant, a link or a personal values save. The services stay in the
@@ -1412,21 +1435,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] },
     action: ProjectPermissionAgentVaultServiceActions
   ) => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, dto);
-    ForbiddenError.from(permission).throwUnlessCan(action, ProjectPermissionSub.AgentVaultServices);
+    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, dto);
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultServices });
     return permission;
   };
 
   // For a write by id: no subject-wide check, since a caller with no rule on services would get a 403 for an id that
   // exists and a 404 for one that doesn't. requireOnFoundService decides once the service is found.
   const servicePermissionOf = async (dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) =>
-    (await getAgentVaultPermission({ permissionService }, dto)).permission;
+    (await getAgentVaultPermission({ accessBundlePermissionService }, dto)).permission;
 
   const requireOnService = (
     permission: TAgentVaultPermission["permission"],
     action: ProjectPermissionAgentVaultServiceActions,
     serviceId: string
-  ) => ForbiddenError.from(permission).throwUnlessCan(action, serviceSubject(serviceId));
+  ) => permission.assert({ action, ...serviceSubject(serviceId) });
 
   // What the caller can see: services they can read or use, and those a bundle they can use holds. null for all of them.
   const $visibleServiceIds = async (
@@ -1449,7 +1472,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   ) => ({
     permission,
     visibleServiceIds: await $visibleServiceIds(
-      await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, dto),
+      await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, dto),
       dto.projectId
     )
   });
@@ -1462,8 +1485,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     action: ProjectPermissionAgentVaultServiceActions,
     { serviceId, requestedId }: { serviceId: string; requestedId: string }
   ) => {
-    if (permission.can(action, serviceSubject(serviceId))) return;
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, dto);
+    if (permission.can({ action, ...serviceSubject(serviceId) })) return;
+    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, dto);
     const visibleIds = await $visibleServiceIds(reachability, dto.projectId);
     if (visibleIds !== null && !visibleIds.includes(serviceId)) {
       throw new NotFoundError({ message: `Service with ID '${requestedId}' not found` });
@@ -1476,11 +1499,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   const requireBundleEdits = (permission: TAgentVaultPermission["permission"], bundles: { id: string }[]) =>
     bundles.forEach((bundle) => {
       const subject = bundleSubject(bundle.id);
-      if (permission.can(ProjectPermissionAgentVaultAccessBundleActions.Edit, subject)) return;
+      if (permission.can({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...subject })) return;
       if (!canSeeBundle(permission, bundle.id)) {
         throw new NotFoundError({ message: `Access bundle with ID '${bundle.id}' not found` });
       }
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionAgentVaultAccessBundleActions.Edit, subject);
+      permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...subject });
     });
 
   // Setting a hook on a service is like using a variable in it: Edit on services, plus Read on hooks to name one. The
@@ -1501,10 +1524,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       current?: Pick<TAgentVaultServices, "hookId" | "hookMethods" | "hookPaths" | "hookTools">;
     }
   ) => {
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultHookActions.Read,
-      ProjectPermissionSub.AgentVaultHooks
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    });
     assertHookNarrowingFitsService(hook, service);
     const found = await agentVaultHookDAL.findByNameInProject({ name: hook.name, projectId });
     if (!found) throw hookNotFoundByName(hook.name);
@@ -1566,7 +1589,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       await $checkServiceHook(hook, {
         permission,
         projectId: rest.projectId,
-        orgId: rest.ctx.actorOrgId,
+        orgId: rest.ctx.org.id,
         service: { name, type: serviceType.type }
       });
     }
@@ -1882,7 +1905,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       await $checkServiceHook(hook, {
         permission,
         projectId: rest.projectId,
-        orgId: rest.ctx.actorOrgId,
+        orgId: rest.ctx.org.id,
         service: { name: name ?? service.name, type: serviceType.type },
         current: service
       });
@@ -3061,20 +3084,26 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // Someone who can't read or use any service, or use any bundle, gets a 403 rather than an empty list.
   const $readServicesAccess = async (dto: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, dto);
+    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, dto);
     const { permission } = reachability;
     if (
-      permission.cannot(ProjectPermissionAgentVaultServiceActions.Read, ProjectPermissionSub.AgentVaultServices) &&
-      permission.cannot(ProjectPermissionAgentVaultServiceActions.Use, ProjectPermissionSub.AgentVaultServices) &&
-      permission.cannot(
-        ProjectPermissionAgentVaultAccessBundleActions.Use,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      )
+      permission.cannot({
+        action: ProjectPermissionAgentVaultServiceActions.Read,
+        subject: ProjectPermissionSub.AgentVaultServices
+      }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultServiceActions.Use,
+        subject: ProjectPermissionSub.AgentVaultServices
+      }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      })
     ) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultServiceActions.Read,
-        ProjectPermissionSub.AgentVaultServices
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultServiceActions.Read,
+        subject: ProjectPermissionSub.AgentVaultServices
+      });
     }
     return { reachability, visibility: serviceFieldVisibilityOf(permission) };
   };
@@ -3174,7 +3203,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   };
 
   const getService = async ({ projectId, ctx, serviceId }: TServiceByIdDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const visibility = serviceFieldVisibilityOf(reachability.permission);
     const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
     const visibleIds = service ? await $visibleServiceIds(reachability, projectId) : [];
@@ -3191,10 +3223,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   const addServicesToBundle = async ({ accessBundleId, serviceIds, ...rest }: TAddBundleServicesDTO) => {
     const { bundle, ...reachability } = await resolveReachableBundle({ ...rest, accessBundleId });
     const { permission } = reachability;
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      bundleSubject(bundle.id)
-    );
+    permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
     const requestedIds = [...new Set(serviceIds.map((id) => id.toLowerCase()))];
     // Everyone who can use the bundle gets every service in it, so adding a service takes a role that lets the caller
     // use it directly. Using it through another bundle doesn't count: that bundle may hand it out only beside services
@@ -3216,7 +3245,9 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           // eslint-disable-next-line no-await-in-loop
           const service = await agentVaultServiceDAL.lockByIdInProject({ id, projectId: rest.projectId }, tx);
           if (!service) throw new NotFoundError({ message: `Service with ID '${id}' not found` });
-          if (permission.cannot(ProjectPermissionAgentVaultServiceActions.Use, serviceSubject(service.id))) {
+          if (
+            permission.cannot({ action: ProjectPermissionAgentVaultServiceActions.Use, ...serviceSubject(service.id) })
+          ) {
             // One the caller can't see answers as a missing one would, so the request can't confirm the id exists.
             if (visibleIds !== null && !visibleIds.includes(service.id)) {
               throw new NotFoundError({ message: `Service with ID '${id}' not found` });
@@ -3279,10 +3310,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   const removeServiceFromBundle = async ({ accessBundleId, serviceId, ...rest }: TBundleServiceDTO) => {
     const { bundle, ...reachability } = await resolveReachableBundle({ ...rest, accessBundleId });
     const { permission } = reachability;
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      bundleSubject(bundle.id)
-    );
+    permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
 
     // Bundle, then service, the order every path takes them.
     const service = await agentVaultServiceDAL.transaction(async (tx) => {
@@ -3315,7 +3343,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
    */
   const listBundleRoles = async ({ accessBundleId, ...rest }: TGetAccessBundleDTO) => {
     const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.Role);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Role });
     return {
       roles: await findRolesThatCanUse(
         { roleDAL, agentVaultAccessBundleDAL },
@@ -3327,16 +3355,16 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   // Who can put a service in a session: roles that use it, or use a bundle that holds it. A service the caller can't
   // see is a 404, as on a read.
   const listServiceRoles = async ({ projectId, ctx, serviceId }: TServiceByIdDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
     const visibleIds = service ? await $visibleServiceIds(reachability, projectId) : [];
     if (!service || (visibleIds !== null && !visibleIds.includes(service.id))) {
       throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
     }
-    ForbiddenError.from(reachability.permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      ProjectPermissionSub.Role
-    );
+    reachability.permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Role });
 
     const bundles = (await agentVaultServiceDAL.findBundlesForServices([service.id], null)).get(service.id) ?? [];
     return {
@@ -3362,35 +3390,29 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     accessBundleId: string,
     named: { users: boolean; groups: boolean; identityIds: string[] }
   ) => {
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      bundleSubject(accessBundleId)
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
+      ...bundleSubject(accessBundleId)
+    });
     if (named.users) {
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Edit, ProjectPermissionSub.Member);
+      permission.assert({ action: ProjectPermissionMemberActions.Edit, subject: ProjectPermissionSub.Member });
     }
     if (named.groups) {
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionGroupActions.Edit, ProjectPermissionSub.Groups);
+      permission.assert({ action: ProjectPermissionGroupActions.Edit, subject: ProjectPermissionSub.Groups });
     }
     named.identityIds.forEach((identityId) =>
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionIdentityActions.Edit,
-        caslSubject(ProjectPermissionSub.Identity, { identityId })
-      )
+      permission.assert({
+        action: ProjectPermissionIdentityActions.Edit,
+        subject: ProjectPermissionSub.Identity,
+        fields: { identityId }
+      })
     );
   };
 
   const isProjectAdmin = async ({ projectId, ctx }: { projectId: string; ctx: TGetAccessBundleDTO["ctx"] }) =>
-    (
-      await permissionService.getProjectPermission({
-        actor: ctx.actor,
-        actorId: ctx.actorId,
-        projectId,
-        actorAuthMethod: ctx.actorAuthMethod,
-        actorOrgId: ctx.actorOrgId,
-        actionProjectType: ActionProjectType.AgentVault
-      })
-    ).hasRole(ProjectMembershipRole.Admin);
+    (await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId })).permission.hasRole({
+      slug: ProjectMembershipRole.Admin
+    });
 
   // A bundle's role is a role an admin can extend, with more access or with denies, so giving it to yourself or taking it
   // away could raise what you can do. As on the members API, which refuses any change to your own roles, only an admin,
@@ -3449,29 +3471,28 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     baseMessage: string;
     heldBaseMessage: string;
   }) => {
-    const [org, role] = await Promise.all([
-      orgDAL.findById(ctx.actorOrgId),
-      bundle.grantRoleId ? roleDAL.findById(bundle.grantRoleId) : undefined
-    ]);
-    const shouldUseNewPrivilegeSystem = Boolean(org?.shouldUseNewPrivilegeSystem);
+    const role = bundle.grantRoleId ? await roleDAL.findById(bundle.grantRoleId) : undefined;
+    const { shouldUseNewPrivilegeSystem } = ctx.org;
+    const rolePermissionsOf = async (slugs: string[], ignoreUnresolvedRoles = false) =>
+      (
+        await projectPermissionService.getProjectPermissionByRoles({ projectId, roles: slugs, ignoreUnresolvedRoles })
+      ).map(({ permission: target, role: targetRole }) => ({ permission: target, roleSlug: targetRole.slug }));
     const targets = role
-      ? await permissionService.getProjectPermissionByRoles([role.slug], projectId)
-      : [{ permission: createMongoAbility(unpackRules(bundleRolePermissions(bundle.id)), { conditionsMatcher }) }];
+      ? await rolePermissionsOf([role.slug])
+      : [{ permission: Permission.fromRules({ rules: unpackRules(bundleRolePermissions(bundle.id)) }) }];
     const assertWithin = (
       actor: TGrantActor,
-      targetPermissions: Parameters<typeof assertRoleSetBoundary>[0]["targetPermissions"],
+      targetPermissions: { permission: Permission<AbilityTuple>; roleSlug?: string }[],
       message: string
     ) => {
       const ref = toActorRefFromGrant(actor);
       const op = AGENT_VAULT_ROLE_ASSIGNMENT[ref.type];
-      assertRoleSetBoundary({
-        shouldUseNewPrivilegeSystem,
-        opActions: [...op.actions],
-        opSubject: op.subject,
-        actorPermission: permission,
-        targetPermissions,
-        baseMessage: message,
-        subjectFields: op.fields(ref.id, nameByKey.get(agentVaultActorKey(ref)))
+      permission.assertBounds({
+        message,
+        actions: [...op.actions],
+        subject: op.subject,
+        fields: op.fields(ref.id, nameByKey.get(agentVaultActorKey(ref))),
+        targets: targetPermissions
       });
     };
     actors.forEach((actor) => assertWithin(actor, targets, baseMessage));
@@ -3481,13 +3502,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       heldRolesOf({ membershipDAL, membershipRoleDAL }, { projectId, actors }, tx)
     );
     const slugs = [...new Set(held.flatMap(({ roles }) => roles))].filter(roleNeedsPrivilegeBoundary);
-    const abilities = slugs.length
-      ? await permissionService.getProjectPermissionByRoles(slugs, projectId, { ignoreUnresolvedRoles: true })
-      : [];
+    const heldPermissions = slugs.length ? await rolePermissionsOf(slugs, true) : [];
     held.forEach(({ actor, roles }) =>
       assertWithin(
         actor,
-        abilities.filter((ability) => ability.role && roles.includes(ability.role.slug)),
+        heldPermissions.filter((target) => roles.includes(target.roleSlug)),
         heldBaseMessage
       )
     );
@@ -3515,16 +3534,16 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   ) => {
     const readOn = (type: AgentVaultMemberType) => {
       if (type === AgentVaultMemberType.User) {
-        return [ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member] as const;
+        return { action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member };
       }
       if (type === AgentVaultMemberType.Group) {
-        return [ProjectPermissionGroupActions.Read, ProjectPermissionSub.Groups] as const;
+        return { action: ProjectPermissionGroupActions.Read, subject: ProjectPermissionSub.Groups };
       }
-      return [ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity] as const;
+      return { action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity };
     };
     const asked = actorType ? [actorType] : ALL_GRANTEE_ACTOR_TYPES;
-    const readable = asked.filter((type) => permission.can(...readOn(type)));
-    if (!readable.length) ForbiddenError.from(permission).throwUnlessCan(...readOn(asked[0]));
+    const readable = asked.filter((type) => permission.can(readOn(type)));
+    if (!readable.length) permission.assert(readOn(asked[0]));
     return readable;
   };
 
@@ -3549,7 +3568,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const identityIds = await readableProjectIdentitiesOf(permission, actorTypes, rest.projectId);
     return agentVaultAccessBundleDAL.findMembers({
       projectId: rest.projectId,
-      orgId: rest.ctx.actorOrgId,
+      orgId: rest.ctx.org.id,
       roleId: bundle.grantRoleId,
       actorTypes,
       identityIds: identityIds ?? undefined,
@@ -3574,7 +3593,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     const identityIds = await readableProjectIdentitiesOf(permission, actorTypes, rest.projectId);
     return agentVaultMemberDAL.findProductMembers({
       projectId: rest.projectId,
-      orgId: rest.ctx.actorOrgId,
+      orgId: rest.ctx.org.id,
       actorTypes,
       identityIds: identityIds ?? undefined,
       search,

@@ -1,35 +1,22 @@
-import { ForbiddenError } from "@casl/ability";
-
 import {
   AccessScope,
-  ActionProjectType,
   getAdminMemberOnlyProductLabel,
   OrgMembershipStatus,
   ProjectMembershipRole,
   ProjectType
 } from "@app/db/schemas";
 import {
-  assertRoleSetBoundary,
-  constructPermissionErrorMessage,
-  validatePrivilegeChangeOperation
-} from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
   isCustomProjectRole,
   ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import {
-  BadRequestError,
-  ForbiddenRequestError,
-  InternalServerError,
-  NotFoundError,
-  PermissionBoundaryError
-} from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { ActorType } from "@app/services/auth/auth-type";
 import {
   assertAgentVaultAdminOnlyChange,
   assertAgentVaultRoleLimits,
@@ -37,7 +24,8 @@ import {
   filterRolesNeedingPrivilegeBoundary,
   readTargetForAgentVaultRecheck,
   resolveMembershipRoleSlugs,
-  rolesGiveAdmin
+  rolesGiveAdmin,
+  toBoundsTargets
 } from "@app/services/membership/membership-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectAccessRequestDALFactory } from "@app/services/project/project-access-request-dal";
@@ -49,8 +37,9 @@ import { TMembershipUserDALFactory } from "../membership-user-dal";
 import { TMembershipUserScopeFactory } from "../membership-user-types";
 
 type TProjectMembershipUserScopeFactoryDep = {
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getProjectPermissionByRoles">;
-  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess">;
+  projectPermissionService: TProjectPermissionService;
+  secretsPermissionService: TSecretsPermissionService;
+  orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "getUserById" | "transaction">;
   smtpService: Pick<TSmtpService, "sendMail">;
@@ -59,7 +48,8 @@ type TProjectMembershipUserScopeFactoryDep = {
 };
 
 export const newProjectMembershipUserFactory = ({
-  permissionService,
+  projectPermissionService,
+  secretsPermissionService,
   orgDAL,
   projectDAL,
   membershipUserDAL,
@@ -90,25 +80,21 @@ export const newProjectMembershipUserFactory = ({
     newUserEmails
   ) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Create, ProjectPermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Create, subject: ProjectPermissionSub.Member });
 
     const withOrgAccess = await orgDAL.findActorsWithActiveOrgAccess({
-      orgId: dto.permission.orgId,
+      orgId: dto.actor.org.id,
       userIds: newUsers.map((el) => el.id),
       identityIds: []
     });
     const withoutActiveAccess = newUsers.filter((el) => !withOrgAccess.userIds.has(el.id));
     if (withoutActiveAccess.length || newUserEmails.length) {
       const withAnyAccess = await orgDAL.findActorsWithOrgAccess({
-        orgId: dto.permission.orgId,
+        orgId: dto.actor.org.id,
         userIds: withoutActiveAccess.map((el) => el.id),
         identityIds: []
       });
@@ -149,45 +135,29 @@ export const newProjectMembershipUserFactory = ({
     assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
     assertAgentVaultAdminOnlyChange({
       project,
-      hasRole,
+      hasRole: (slug) => permission.hasRole({ slug }),
       givesAdmin: rolesGiveAdmin(dto.data.roles),
       touchesAdmin: false
     });
 
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
-    const permissionRoles = await permissionService.getProjectPermissionByRoles(
-      filterRolesNeedingPrivilegeBoundary(dto.data.roles).map((el) => el.role),
-      scope.value
-    );
+    const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: filterRolesNeedingPrivilegeBoundary(dto.data.roles).map((el) => el.role)
+    });
 
     for (const permissionRole of permissionRoles) {
       // Per-user checks
       for (const newUser of newUsers) {
-        const permissionBoundary = validatePrivilegeChangeOperation(
-          shouldUseNewPrivilegeSystem,
-          [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
-          ProjectPermissionSub.Member,
-          permission,
-          permissionRole.permission,
-          {
+        permission.assertBounds({
+          actions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
+          subject: ProjectPermissionSub.Member,
+          fields: {
             userEmail: newUser.email ?? undefined,
             assignableRole: permissionRole.role?.slug
-          }
-        );
-
-        if (!permissionBoundary.isValid)
-          throw new PermissionBoundaryError({
-            message: constructPermissionErrorMessage(
-              "Failed to create user project membership",
-              shouldUseNewPrivilegeSystem,
-              ProjectPermissionMemberActions.AssignRole,
-              ProjectPermissionSub.Member
-            ),
-            details: { missingPermissions: permissionBoundary.missingPermissions }
-          });
+          },
+          targets: [{ permission: permissionRole.permission }],
+          message: "Failed to create user project membership"
+        });
       }
     }
   };
@@ -209,13 +179,13 @@ export const newProjectMembershipUserFactory = ({
     const newMemberIds = newMembers.map((el) => el.id);
     const directOrgMemberships = await membershipUserDAL.find({
       scope: AccessScope.Organization,
-      scopeOrgId: dto.permission.orgId,
+      scopeOrgId: dto.actor.org.id,
       $in: {
         actorUserId: newMemberIds
       }
     });
     const withOrgAccess = await orgDAL.findActorsWithActiveOrgAccess({
-      orgId: dto.permission.orgId,
+      orgId: dto.actor.org.id,
       userIds: newMemberIds,
       identityIds: []
     });
@@ -252,22 +222,18 @@ export const newProjectMembershipUserFactory = ({
 
   const onUpdateMembershipUserGuard: TMembershipUserScopeFactory["onUpdateMembershipUserGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Edit, ProjectPermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Edit, subject: ProjectPermissionSub.Member });
 
     const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
       projectDAL.findById(scope.value)
     );
     const isAgentVault = project?.type === ProjectType.AgentVault;
     // As on Agent Vault's own members routes: nobody changes their own roles there, an admin included.
-    if (isAgentVault && dto.permission.type === ActorType.USER && dto.selector.userId === dto.permission.id) {
+    if (isAgentVault && dto.actor.principal.type === ActorType.USER && dto.selector.userId === dto.actor.principal.id) {
       throw new ForbiddenRequestError({ message: "You cannot change your own role" });
     }
     const adminMemberOnlyLabel = getAdminMemberOnlyProductLabel(project?.type);
@@ -295,11 +261,6 @@ export const newProjectMembershipUserFactory = ({
       throw new NotFoundError({ message: `User not found for project membership update` });
     }
 
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
-
     const targetMembership = await readTargetForAgentVaultRecheck(membershipUserDAL, isAgentVault, (tx) =>
       membershipUserDAL.getUserById({ scopeData: dto.scopeData, userId: dto.selector.userId, tx })
     );
@@ -307,51 +268,39 @@ export const newProjectMembershipUserFactory = ({
     assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
     assertAgentVaultAdminOnlyChange({
       project,
-      hasRole,
+      hasRole: (slug) => permission.hasRole({ slug }),
       givesAdmin: rolesGiveAdmin(dto.data.roles),
       touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
     });
-    const targetPermissions = await permissionService.getProjectPermissionByRoles(targetRoles, scope.value, {
+    const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
-    assertRoleSetBoundary({
-      shouldUseNewPrivilegeSystem,
-      opActions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
-      opSubject: ProjectPermissionSub.Member,
-      actorPermission: permission,
-      targetPermissions,
-      baseMessage: "Failed to change the roles of a more privileged member",
-      subjectFields: { userEmail: targetUser.email || undefined }
+    permission.assertBounds({
+      actions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
+      subject: ProjectPermissionSub.Member,
+      fields: { userEmail: targetUser.email || undefined },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to change the roles of a more privileged member"
     });
 
-    const permissionRoles = await permissionService.getProjectPermissionByRoles(
-      filterRolesNeedingPrivilegeBoundary(dto.data.roles).map((el) => el.role),
-      scope.value
-    );
+    const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: filterRolesNeedingPrivilegeBoundary(dto.data.roles).map((el) => el.role)
+    });
 
     for (const permissionRole of permissionRoles) {
-      const permissionBoundary = validatePrivilegeChangeOperation(
-        shouldUseNewPrivilegeSystem,
-        [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
-        ProjectPermissionSub.Member,
-        permission,
-        permissionRole.permission,
-        {
+      permission.assertBounds({
+        actions: [ProjectPermissionMemberActions.AssignRole, ProjectPermissionMemberActions.GrantPrivileges],
+        subject: ProjectPermissionSub.Member,
+        fields: {
           userEmail: targetUser.email || undefined,
           assignableRole: permissionRole.role?.slug
-        }
-      );
-
-      if (!permissionBoundary.isValid)
-        throw new PermissionBoundaryError({
-          message: constructPermissionErrorMessage(
-            "Failed to update user project membership",
-            shouldUseNewPrivilegeSystem,
-            ProjectPermissionMemberActions.AssignRole,
-            ProjectPermissionSub.Member
-          ),
-          details: { missingPermissions: permissionBoundary.missingPermissions }
-        });
+        },
+        targets: [{ permission: permissionRole.permission }],
+        message: "Failed to update user project membership"
+      });
     }
 
     return isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : undefined;
@@ -359,15 +308,11 @@ export const newProjectMembershipUserFactory = ({
 
   const onDeleteMembershipUserGuard: TMembershipUserScopeFactory["onDeleteMembershipUserGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Delete, ProjectPermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Delete, subject: ProjectPermissionSub.Member });
 
     const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
       projectDAL.findById(scope.value)
@@ -379,26 +324,22 @@ export const newProjectMembershipUserFactory = ({
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
     assertAgentVaultAdminOnlyChange({
       project,
-      hasRole,
+      hasRole: (slug) => permission.hasRole({ slug }),
       givesAdmin: false,
       touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
     });
-    const targetPermissions = await permissionService.getProjectPermissionByRoles(targetRoles, scope.value, {
+    const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
+      projectId: scope.value,
+      roles: targetRoles,
       ignoreUnresolvedRoles: true
     });
-    const { shouldUseNewPrivilegeSystem } = await requestMemoize(
-      requestMemoKeys.orgFindById(dto.permission.orgId),
-      () => orgDAL.findById(dto.permission.orgId)
-    );
 
-    assertRoleSetBoundary({
-      shouldUseNewPrivilegeSystem,
-      opActions: ProjectPermissionMemberActions.Delete,
-      opSubject: ProjectPermissionSub.Member,
-      actorPermission: permission,
-      targetPermissions,
-      baseMessage: "Failed to remove a more privileged member from the project",
-      subjectFields: { userEmail: targetMembership?.user.email || undefined }
+    permission.assertBounds({
+      actions: ProjectPermissionMemberActions.Delete,
+      subject: ProjectPermissionSub.Member,
+      fields: { userEmail: targetMembership?.user.email || undefined },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged member from the project"
     });
 
     return isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : undefined;
@@ -406,30 +347,22 @@ export const newProjectMembershipUserFactory = ({
 
   const onListMembershipUserGuard: TMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
   };
 
   const onGetMembershipUserByUserIdGuard: TMembershipUserScopeFactory["onGetMembershipUserByUserIdGuard"] = async (
     dto
   ) => {
     const scope = getScopeField(dto.scopeData);
-    const { permission } = await permissionService.getProjectPermission({
-      actor: dto.permission.type,
-      actorId: dto.permission.id,
-      actionProjectType: ActionProjectType.Any,
-      actorAuthMethod: dto.permission.authMethod,
-      projectId: scope.value,
-      actorOrgId: dto.permission.orgId
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({
+      actor: dto.actor,
+      projectId: scope.value
     });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+    permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
   };
 
   return {

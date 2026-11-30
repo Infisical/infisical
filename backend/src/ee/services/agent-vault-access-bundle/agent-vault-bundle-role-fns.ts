@@ -2,11 +2,11 @@ import { packRules, unpackRules } from "@casl/ability/extra";
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, TAgentVaultAccessBundles } from "@app/db/schemas";
-import { isActiveRole } from "@app/ee/services/permission/permission-fns";
+import { TemporaryAccess, TTemporaryAccessRecord } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
@@ -21,6 +21,9 @@ import { TAgentVaultAccessBundleDALFactory } from "./agent-vault-access-bundle-d
  * holds it. Deleting the bundle deletes the role too, unless it was changed to grant something else. Drop these with
  * the endpoints after 2027-01-04.
  */
+
+// A role whose time limit has ended grants nothing.
+const isActiveRole = (row: TTemporaryAccessRecord) => TemporaryAccess.restore(row).isActive();
 
 export type TBundleRoleActorColumn = "actorUserId" | "actorIdentityId" | "actorGroupId";
 export type TBundleRoleActor = { actorColumn: TBundleRoleActorColumn; actorId: string };

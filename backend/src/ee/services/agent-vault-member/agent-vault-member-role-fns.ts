@@ -3,16 +3,16 @@ import RE2 from "re2";
 import { v5 as uuidv5 } from "uuid";
 
 import { ProjectMembershipRole } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   AGENT_VAULT_SESSION_ACTOR_ACTIONS,
   ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
-import { TGenericPermission } from "@app/lib/types";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
 
 import { TAgentVaultActorName } from "../agent-vault/agent-vault-actor-name-fns";
@@ -43,9 +43,16 @@ export const AGENT_VAULT_ROLE_ASSIGNMENT = {
   }
 } as const;
 
-export const isAgentVaultSelf = (actor: { type: AgentVaultMemberType; id: string }, ctx: TGenericPermission) =>
-  (actor.type === AgentVaultMemberType.User && ctx.actor === ActorType.USER && actor.id === ctx.actorId) ||
-  (actor.type === AgentVaultMemberType.MachineIdentity && ctx.actor === ActorType.IDENTITY && actor.id === ctx.actorId);
+export const isAgentVaultSelf = (
+  actor: { type: AgentVaultMemberType; id: string },
+  ctx: Pick<TActorContext, "principal">
+) =>
+  (actor.type === AgentVaultMemberType.User &&
+    ctx.principal.type === ActorType.USER &&
+    actor.id === ctx.principal.id) ||
+  (actor.type === AgentVaultMemberType.MachineIdentity &&
+    ctx.principal.type === ActorType.IDENTITY &&
+    actor.id === ctx.principal.id);
 
 // `member` names the project's custom "Member" role, the one the role migration made, so older clients that add members
 // as `member` keep working. Drop with the alias after 2027-01-04.

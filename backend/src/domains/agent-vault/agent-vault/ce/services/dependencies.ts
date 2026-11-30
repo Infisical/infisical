@@ -1,3 +1,6 @@
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ProjectPermission } from "@app/domains/platform/projects/ce/module";
+
 import {
   AgentVaultAccessState,
   AgentVaultFreeUsageThreshold,
@@ -48,4 +51,21 @@ export type TAgentVaultUsageService = {
   recordProxyUsage(input: TRecordProxyUsageInput): Promise<TAgentVaultFreeUsageCrossing[]>;
   completeNotice(crossing: TAgentVaultFreeUsageCrossing): Promise<void>;
   releaseNotice(crossing: TAgentVaultFreeUsageCrossing): Promise<void>;
+};
+
+export type TGetAccessBundlePermissionInput = {
+  actor: TActorContext;
+  projectId: string;
+};
+
+export type TAgentVaultPermission = {
+  permission: ProjectPermission;
+};
+
+// What an actor can reach (bundles, services, skills) comes from the id conditions on its roles' rules, worked out by
+// the Agent Vault services against the project's ids (`src/ee/services/agent-vault/agent-vault-permission.ts`), since
+// that needs the project's tables and this domain reads none.
+export type TAccessBundlePermissionService = {
+  // Refuses a project of another type and a non-member.
+  getAgentVaultPermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultPermission>;
 };

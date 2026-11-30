@@ -1,20 +1,20 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -133,7 +133,8 @@ type TAgentVaultSessionServiceFactoryDep = {
   agentVaultReachDAL: TAgentVaultReachDALFactory;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: TAccessBundlePermissionService;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
@@ -165,15 +166,16 @@ export const agentVaultSessionServiceFactory = ({
   agentVaultReachDAL,
   userDAL,
   orgDAL,
-  permissionService,
+  accessBundlePermissionService,
+  actorContextService,
   kmsDataKeyService,
   licenseService
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
-    if (ctx.actor !== ActorType.USER && ctx.actor !== ActorType.IDENTITY) {
+    if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
       throw new BadRequestError({ message: "Only a user or machine identity can hold an Agent Vault session" });
     }
-    return { type: ctx.actor, id: ctx.actorId };
+    return { type: ctx.principal.type, id: ctx.principal.id };
   };
 
   const toSessionView = ({
@@ -281,14 +283,14 @@ export const agentVaultSessionServiceFactory = ({
 
   // An inline service's OAuth variable key is a variable read, as on a bundle's services.
   const findSessionServices = (sessionIds: string[], reader: TSessionReader) => {
-    const canReadVariables = reader.permission.can(
-      ProjectPermissionAgentVaultVariableActions.Read,
-      ProjectPermissionSub.AgentVaultVariables
-    );
-    const canReadHooks = reader.permission.can(
-      ProjectPermissionAgentVaultHookActions.Read,
-      ProjectPermissionSub.AgentVaultHooks
-    );
+    const canReadVariables = reader.permission.can({
+      action: ProjectPermissionAgentVaultVariableActions.Read,
+      subject: ProjectPermissionSub.AgentVaultVariables
+    });
+    const canReadHooks = reader.permission.can({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    });
     // Filled once the inline rows are loaded, which findSessionEntries awaits before it maps any of them.
     let oauthVariables: TInlineOauthVariableKeys = new Map();
     let hookNames: ReadonlyMap<string, string> | undefined;
@@ -370,11 +372,11 @@ export const agentVaultSessionServiceFactory = ({
     const accessBundles = accessBundle ? [accessBundle] : [];
     const ttl = resolveSessionTtl(requestedTtl, Boolean(onBehalfOf));
 
-    const { permission } = await getAgentVaultPermission({ permissionService }, { projectId, ctx });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultSessionActions.Create,
-      ProjectPermissionSub.AgentVaultSessions
-    );
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    permission.assert({
+      action: ProjectPermissionAgentVaultSessionActions.Create,
+      subject: ProjectPermissionSub.AgentVaultSessions
+    });
 
     if (!accessBundles.length && !services.length && !skills.length) {
       throw new BadRequestError({
@@ -394,10 +396,10 @@ export const agentVaultSessionServiceFactory = ({
     // An inline service names its own hosts and credentials, the same call as writing a bundle's services.
     if (
       inlineEntries.length &&
-      permission.cannot(
-        ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-        ProjectPermissionSub.AgentVaultSessions
-      )
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
+        subject: ProjectPermissionSub.AgentVaultSessions
+      })
     ) {
       throw new ForbiddenRequestError({
         message: `You are not allowed to ${ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices} on ${ProjectPermissionSub.AgentVaultSessions}. Use an access bundle or list the project's services by name instead.`
@@ -413,10 +415,10 @@ export const agentVaultSessionServiceFactory = ({
     );
     if (
       inlineSkillEntries.length &&
-      permission.cannot(
-        ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
-        ProjectPermissionSub.AgentVaultSessions
-      )
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
+        subject: ProjectPermissionSub.AgentVaultSessions
+      })
     ) {
       throw new ForbiddenRequestError({
         message: `You are not allowed to ${ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills} on ${ProjectPermissionSub.AgentVaultSessions}. Use an access bundle or list the project's skills by name instead.`
@@ -431,10 +433,10 @@ export const agentVaultSessionServiceFactory = ({
     // naming one takes ReadValue too, checked before the lookup so a missing key can't be told from one the caller may
     // not read.
     if (preparedInlineServices.some((service) => service.oauthVariableKey)) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultVariableActions.ReadValue,
-        ProjectPermissionSub.AgentVaultVariables
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultVariableActions.ReadValue,
+        subject: ProjectPermissionSub.AgentVaultVariables
+      });
       preparedInlineServices = bindInlineOauthVariables(
         preparedInlineServices,
         await agentVaultVariableDAL.findKeys({ projectId, owner: null })
@@ -445,16 +447,16 @@ export const agentVaultSessionServiceFactory = ({
       ...new Set(preparedInlineServices.flatMap((service) => (service.hook ? [service.hook.name] : [])))
     ];
     if (inlineHookNames.length) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultHookActions.Read,
-        ProjectPermissionSub.AgentVaultHooks
-      );
-      await assertAgentVaultHooksOnPlan(licenseService, ctx.actorOrgId);
+      permission.assert({
+        action: ProjectPermissionAgentVaultHookActions.Read,
+        subject: ProjectPermissionSub.AgentVaultHooks
+      });
+      await assertAgentVaultHooksOnPlan(licenseService, ctx.org.id);
     }
-    const canReadHooks = permission.can(
-      ProjectPermissionAgentVaultHookActions.Read,
-      ProjectPermissionSub.AgentVaultHooks
-    );
+    const canReadHooks = permission.can({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    });
     const preparedInlineSkills = prepareInlineSkills(
       inlineSkillEntries.map(({ input }) => input),
       inlineSkillEntries.map(({ position }) => position)
@@ -526,7 +528,7 @@ export const agentVaultSessionServiceFactory = ({
       // admin has delegated it and given it a role that can use what it asks for.
       const delegation = await findCallerDelegation({ agentVaultDelegationDAL }, { projectId, ctx });
       const identityReachability = await getAgentVaultReachability(
-        { permissionService, agentVaultReachDAL },
+        { accessBundlePermissionService, agentVaultReachDAL },
         { projectId, ctx }
       );
       const notUsableByIdentity = firstUnreachable(identityReachability);
@@ -567,12 +569,19 @@ export const agentVaultSessionServiceFactory = ({
       }
 
       onBehalfOfUser = await resolveOnBehalfOfUser(
-        { agentVaultDelegationDAL, userDAL, orgDAL, permissionService, agentVaultReachDAL },
+        {
+          agentVaultDelegationDAL,
+          userDAL,
+          orgDAL,
+          accessBundlePermissionService,
+          actorContextService,
+          agentVaultReachDAL
+        },
         { projectId, ctx, onBehalfOf, delegation }
       );
       // getProjectPermission leaves the last actor it ran for in the request context, where the audit log reads the
       // caller's permission metadata. Running the caller's check again, memoized so it costs no query, puts it back.
-      await getAgentVaultPermission({ permissionService }, { projectId, ctx });
+      await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
       const userReach = onBehalfOfUser.reach;
       const notUsableByUser = firstUnreachable(userReach);
@@ -615,7 +624,7 @@ export const agentVaultSessionServiceFactory = ({
       }
     } else {
       const ownerReachability = await getAgentVaultReachability(
-        { permissionService, agentVaultReachDAL },
+        { accessBundlePermissionService, agentVaultReachDAL },
         { projectId, ctx }
       );
       ownerReach = ownerReachability;
@@ -908,7 +917,7 @@ export const agentVaultSessionServiceFactory = ({
           tx
         );
 
-        await insertSessionMetadata({ orgId: ctx.actorOrgId, sessionId: created.id, metadata }, tx);
+        await insertSessionMetadata({ orgId: ctx.org.id, sessionId: created.id, metadata }, tx);
 
         return {
           session: created,
@@ -977,7 +986,10 @@ export const agentVaultSessionServiceFactory = ({
     limit,
     offset
   }: TListSessionsDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const { permission } = reachability;
     const reader = { permission, reach: reachability, projectId };
     const caller = requireSessionActor(ctx);
@@ -986,10 +998,10 @@ export const agentVaultSessionServiceFactory = ({
     // Mine is the caller's own sessions. All is every session the caller can read, and is refused when they can read no
     // one else's, since it would then list only what Mine does.
     const isAll = scope === AgentVaultSessionScope.All;
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAgentVaultSessionActions.Read,
-      isAll ? agentVaultOtherActorSessionSubject() : agentVaultSessionSubject(caller.id)
-    );
+    permission.assert({
+      action: ProjectPermissionAgentVaultSessionActions.Read,
+      ...(isAll ? agentVaultOtherActorSessionSubject() : agentVaultSessionSubject(caller.id))
+    });
 
     const { sessions, totalCount } = await agentVaultSessionDAL.findForList({
       projectId,
@@ -1016,15 +1028,18 @@ export const agentVaultSessionServiceFactory = ({
       sessions: [session]
     } = await agentVaultSessionDAL.findForList({ projectId, sessionId, limit: 1, offset: 0 });
     const target = session && agentVaultSessionSubject(agentVaultSessionActorIdOf(session));
-    if (!target || permission.cannot(ProjectPermissionAgentVaultSessionActions.Read, target)) {
+    if (!target || permission.cannot({ action: ProjectPermissionAgentVaultSessionActions.Read, ...target })) {
       throw new NotFoundError({ message: `Session with ID '${sessionId}' not found` });
     }
-    ForbiddenError.from(permission).throwUnlessCan(action, target);
+    permission.assert({ action, ...target });
     return session;
   };
 
   const getSessionById = async ({ projectId, ctx, sessionId }: TGetSessionByIdDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const { permission } = reachability;
     const reader = { permission, reach: reachability, projectId };
     const found = await findSessionFor(permission, ProjectPermissionAgentVaultSessionActions.Read, {
@@ -1037,7 +1052,7 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   const revokeSession = async ({ projectId, ctx, sessionId }: TRevokeSessionDTO) => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, { projectId, ctx });
+    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, { projectId, ctx });
     const session = await findSessionFor(permission, ProjectPermissionAgentVaultSessionActions.Revoke, {
       projectId,
       sessionId
@@ -1089,7 +1104,10 @@ export const agentVaultSessionServiceFactory = ({
   };
 
   const updateSession = async ({ projectId, ctx, sessionId, label, metadata }: TUpdateSessionDTO) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     const { permission } = reachability;
     const reader = { permission, reach: reachability, projectId };
     const session = await findSessionFor(permission, ProjectPermissionAgentVaultSessionActions.Edit, {
@@ -1118,7 +1136,7 @@ export const agentVaultSessionServiceFactory = ({
         return { written, metadataChanged: false, currentMetadata: previousMetadata };
       }
       await resourceMetadataDAL.delete({ agentVaultSessionId: session.id }, tx);
-      await insertSessionMetadata({ orgId: ctx.actorOrgId, sessionId: session.id, metadata }, tx);
+      await insertSessionMetadata({ orgId: ctx.org.id, sessionId: session.id, metadata }, tx);
       return { written, metadataChanged: true, currentMetadata: metadata };
     });
 

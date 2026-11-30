@@ -1,14 +1,13 @@
-import { ForbiddenError } from "@casl/ability";
-
 import { TAgentVaultSkillVersions } from "@app/db/schemas";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -71,7 +70,8 @@ type TAgentVaultSkillServiceFactoryDep = {
     "findByIdInProject" | "lockByIdInProject" | "countRoleHolders"
   >;
   roleDAL: Pick<TRoleDALFactory, "find">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
   agentVaultReachDAL: Pick<
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findSkillIdsInAnyBundle"
@@ -89,7 +89,8 @@ export const agentVaultSkillServiceFactory = ({
   agentVaultSkillVersionDAL,
   agentVaultSkillBundleDAL,
   agentVaultAccessBundleDAL,
-  permissionService,
+  accessBundlePermissionService,
+  actorContextService,
   agentVaultReachDAL,
   kmsDataKeyService,
   agentVaultDelegationDAL,
@@ -101,15 +102,12 @@ export const agentVaultSkillServiceFactory = ({
     kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const $getPermission = async (scoped: TAgentVaultSkillScoped) =>
-    (await getAgentVaultPermission({ permissionService }, scoped)).permission;
+    (await getAgentVaultPermission({ accessBundlePermissionService }, scoped)).permission;
 
   const $authorize = async (scoped: TAgentVaultSkillScoped, action: ProjectPermissionAgentVaultSkillActions) => {
     const permission = await $getPermission(scoped);
-    ForbiddenError.from(permission).throwUnlessCan(action, ProjectPermissionSub.AgentVaultSkills);
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultSkills });
   };
-
-  const skillSubject = agentVaultSkillSubject;
-  const bundleSubject = agentVaultAccessBundleSubject;
 
   const skillNotFound = (skillId: string) => new NotFoundError({ message: `Skill with ID '${skillId}' not found` });
 
@@ -120,7 +118,7 @@ export const agentVaultSkillServiceFactory = ({
   // them). A read by id uses it as is, so a skill the caller can't see is a 404 whatever their roles, never a 403 that
   // would confirm the id exists.
   const $readScope = async (scoped: TAgentVaultSkillScoped) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, scoped);
+    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped);
     const { permission } = reachability;
     const visibleSkillIds = unionWithin(
       await visibleIdsWithin(permission, {
@@ -142,10 +140,11 @@ export const agentVaultSkillServiceFactory = ({
     skillId: string
   ) => {
     const permission = await $getPermission(scoped);
-    if (permission.cannot(action, skillSubject(skillId))) {
+    const check = { action, ...agentVaultSkillSubject(skillId) };
+    if (permission.cannot(check)) {
       const { visibleSkillIds } = await $readScope(scoped);
       if (visibleSkillIds !== null && !visibleSkillIds.includes(skillId.toLowerCase())) throw skillNotFound(skillId);
-      ForbiddenError.from(permission).throwUnlessCan(action, skillSubject(skillId));
+      permission.assert(check);
     }
     return permission;
   };
@@ -155,17 +154,23 @@ export const agentVaultSkillServiceFactory = ({
     const scope = await $readScope(scoped);
     const { permission } = scope.reachability;
     if (
-      permission.cannot(ProjectPermissionAgentVaultSkillActions.Read, ProjectPermissionSub.AgentVaultSkills) &&
-      permission.cannot(ProjectPermissionAgentVaultSkillActions.Use, ProjectPermissionSub.AgentVaultSkills) &&
-      permission.cannot(
-        ProjectPermissionAgentVaultAccessBundleActions.Use,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      )
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSkillActions.Read,
+        subject: ProjectPermissionSub.AgentVaultSkills
+      }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSkillActions.Use,
+        subject: ProjectPermissionSub.AgentVaultSkills
+      }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+        subject: ProjectPermissionSub.AgentVaultAccessBundles
+      })
     ) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultSkillActions.Read,
-        ProjectPermissionSub.AgentVaultSkills
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultSkillActions.Read,
+        subject: ProjectPermissionSub.AgentVaultSkills
+      });
     }
     return scope;
   };
@@ -175,15 +180,16 @@ export const agentVaultSkillServiceFactory = ({
   // A bundle the caller can't see answers 404, as a missing one does, so the refusal can't confirm it exists.
   const $authorizeBundleLink = async (scoped: TAgentVaultSkillScoped, accessBundleId: string) => {
     const permission = await $getPermission(scoped);
-    const target = bundleSubject(accessBundleId);
-    if (permission.cannot(ProjectPermissionAgentVaultAccessBundleActions.Edit, target)) {
+    const target = agentVaultAccessBundleSubject(accessBundleId);
+    const edit = { action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...target };
+    if (permission.cannot(edit)) {
       if (
-        permission.cannot(ProjectPermissionAgentVaultAccessBundleActions.Read, target) &&
-        permission.cannot(ProjectPermissionAgentVaultAccessBundleActions.Use, target)
+        permission.cannot({ action: ProjectPermissionAgentVaultAccessBundleActions.Read, ...target }) &&
+        permission.cannot({ action: ProjectPermissionAgentVaultAccessBundleActions.Use, ...target })
       ) {
         throw bundleNotFound(accessBundleId);
       }
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionAgentVaultAccessBundleActions.Edit, target);
+      permission.assert(edit);
     }
   };
 
@@ -489,7 +495,14 @@ export const agentVaultSkillServiceFactory = ({
     let skillIds = visibleSkillIds;
     if (onBehalfOf) {
       const scope = await findOnBehalfOfListScope(
-        { agentVaultDelegationDAL, userDAL, orgDAL, permissionService, agentVaultReachDAL },
+        {
+          agentVaultDelegationDAL,
+          userDAL,
+          orgDAL,
+          accessBundlePermissionService,
+          actorContextService,
+          agentVaultReachDAL
+        },
         { ...scoped, onBehalfOf, callerReach: reachability }
       );
       scopeReach = scope.reach;
@@ -542,10 +555,7 @@ export const agentVaultSkillServiceFactory = ({
     const { reachability, visibleSkillIds } = await $readScope(scoped);
     const skill = await $findSkill({ skillId, projectId: scoped.projectId });
     if (visibleSkillIds && !visibleSkillIds.includes(skill.id)) throw skillNotFound(skillId);
-    ForbiddenError.from(reachability.permission).throwUnlessCan(
-      ProjectPermissionActions.Read,
-      ProjectPermissionSub.Role
-    );
+    reachability.permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Role });
 
     const bundles = await agentVaultSkillBundleDAL.findBundlesForSkill(skill.id, null);
     return {
@@ -588,7 +598,10 @@ export const agentVaultSkillServiceFactory = ({
     if (visibleSkillIds && !visibleSkillIds.includes(skill.id)) throw skillNotFound(skillId);
     if (
       version !== skill.latestVersion &&
-      reachability.permission.cannot(ProjectPermissionAgentVaultSkillActions.Edit, skillSubject(skill.id))
+      reachability.permission.cannot({
+        action: ProjectPermissionAgentVaultSkillActions.Edit,
+        ...agentVaultSkillSubject(skill.id)
+      })
     ) {
       throw new NotFoundError({ message: `Version ${version} of skill '${skill.name}' not found` });
     }
@@ -639,8 +652,14 @@ export const agentVaultSkillServiceFactory = ({
     });
     const canSee =
       bundle &&
-      (permission.can(ProjectPermissionAgentVaultAccessBundleActions.Read, bundleSubject(bundle.id)) ||
-        permission.can(ProjectPermissionAgentVaultAccessBundleActions.Use, bundleSubject(bundle.id)));
+      (permission.can({
+        action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+        ...agentVaultAccessBundleSubject(bundle.id)
+      }) ||
+        permission.can({
+          action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+          ...agentVaultAccessBundleSubject(bundle.id)
+        }));
     if (!bundle || !canSee) throw bundleNotFound(accessBundleId);
 
     return { skills: await agentVaultSkillBundleDAL.findSkillsForBundle(bundle.id) };
@@ -672,7 +691,12 @@ export const agentVaultSkillServiceFactory = ({
           // eslint-disable-next-line no-await-in-loop
           const skill = await agentVaultSkillDAL.lockByIdInProject({ id, projectId: scoped.projectId }, tx);
           if (!skill) throw skillNotFound(id);
-          if (reachability.permission.cannot(ProjectPermissionAgentVaultSkillActions.Use, skillSubject(skill.id))) {
+          if (
+            reachability.permission.cannot({
+              action: ProjectPermissionAgentVaultSkillActions.Use,
+              ...agentVaultSkillSubject(skill.id)
+            })
+          ) {
             // One the caller can't see answers as a missing one would, so the request can't confirm the id exists.
             if (visibleSkillIds !== null && !visibleSkillIds.includes(skill.id)) throw skillNotFound(id);
             throw new ForbiddenRequestError({

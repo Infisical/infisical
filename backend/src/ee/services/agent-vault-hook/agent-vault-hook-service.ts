@@ -1,13 +1,9 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ProjectPermissionAgentVaultHookActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionAgentVaultHookActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ConflictError, NotFoundError } from "@app/lib/errors";
 
@@ -36,7 +32,7 @@ import {
 
 type TAgentVaultHookServiceFactoryDep = {
   agentVaultHookDAL: TAgentVaultHookDALFactory;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
   agentVaultReachDAL: TAgentVaultReachDep & Pick<TAgentVaultReachDALFactory, "findServiceIdsInAnyBundle">;
@@ -58,15 +54,18 @@ export const toAgentVaultHook = (row: TAgentVaultHookRow, usedBy: THookServiceRe
 
 export const agentVaultHookServiceFactory = ({
   agentVaultHookDAL,
-  permissionService,
+  accessBundlePermissionService,
   kmsDataKeyService,
   licenseService,
   agentVaultReachDAL,
   agentVaultServiceDAL
 }: TAgentVaultHookServiceFactoryDep) => {
   const $authorize = async (scoped: TAgentVaultHookScoped, action: ProjectPermissionAgentVaultHookActions) => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, scoped);
-    ForbiddenError.from(permission).throwUnlessCan(action, ProjectPermissionSub.AgentVaultHooks);
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({
+      actor: scoped.ctx,
+      projectId: scoped.projectId
+    });
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultHooks });
   };
 
   // Sealed before any transaction: with an external KMS this is a network call.
@@ -84,7 +83,8 @@ export const agentVaultHookServiceFactory = ({
     scoped: TAgentVaultHookScoped,
     reachability?: Awaited<ReturnType<typeof getAgentVaultReachability>>
   ) => {
-    const reach = reachability ?? (await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, scoped));
+    const reach =
+      reachability ?? (await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped));
     return unionWithin(
       await visibleIdsWithin(reach.permission, {
         subjectType: ProjectPermissionSub.AgentVaultServices,
@@ -96,11 +96,11 @@ export const agentVaultHookServiceFactory = ({
   };
 
   const $authorizeRead = async (scoped: TAgentVaultHookScoped) => {
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, scoped);
-    ForbiddenError.from(reachability.permission).throwUnlessCan(
-      ProjectPermissionAgentVaultHookActions.Read,
-      ProjectPermissionSub.AgentVaultHooks
-    );
+    const reachability = await getAgentVaultReachability({ accessBundlePermissionService, agentVaultReachDAL }, scoped);
+    reachability.permission.assert({
+      action: ProjectPermissionAgentVaultHookActions.Read,
+      subject: ProjectPermissionSub.AgentVaultHooks
+    });
     return $visibleServiceIds(scoped, reachability);
   };
 
@@ -122,14 +122,19 @@ export const agentVaultHookServiceFactory = ({
     hookId: string,
     action: ProjectPermissionAgentVaultHookActions
   ) => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, scoped);
-    if (permission.can(action, ProjectPermissionSub.AgentVaultHooks)) return;
-    if (permission.cannot(ProjectPermissionAgentVaultHookActions.Read, ProjectPermissionSub.AgentVaultHooks)) {
+    const { permission } = await getAgentVaultPermission({ accessBundlePermissionService }, scoped);
+    if (permission.can({ action, subject: ProjectPermissionSub.AgentVaultHooks })) return;
+    if (
+      permission.cannot({
+        action: ProjectPermissionAgentVaultHookActions.Read,
+        subject: ProjectPermissionSub.AgentVaultHooks
+      })
+    ) {
       throw hookNotFound(hookId);
     }
     const hook = await agentVaultHookDAL.findByIdInProject({ id: hookId, projectId: scoped.projectId });
     if (!hook) throw hookNotFound(hookId);
-    ForbiddenError.from(permission).throwUnlessCan(action, ProjectPermissionSub.AgentVaultHooks);
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultHooks });
   };
   const duplicateName = (name: string) => new ConflictError({ message: `A hook named '${name}' already exists.` });
 
@@ -155,7 +160,7 @@ export const agentVaultHookServiceFactory = ({
 
   const createHook = async ({ name, description, url, secret, ...scoped }: TCreateHookDTO) => {
     await $authorize(scoped, ProjectPermissionAgentVaultHookActions.Create);
-    await assertAgentVaultHooksOnPlan(licenseService, scoped.ctx.actorOrgId);
+    await assertAgentVaultHooksOnPlan(licenseService, scoped.ctx.org.id);
 
     const existing = await agentVaultHookDAL.findByNameInProject({ name, projectId: scoped.projectId });
     if (existing) throw duplicateName(name);
@@ -187,7 +192,7 @@ export const agentVaultHookServiceFactory = ({
 
     // The plan gates what the hook does, not how it is labelled, so a downgraded org can still rename one.
     const changesBehaviour = (url !== undefined && url !== current.url) || secret !== undefined;
-    if (changesBehaviour) await assertAgentVaultHooksOnPlan(licenseService, scoped.ctx.actorOrgId);
+    if (changesBehaviour) await assertAgentVaultHooksOnPlan(licenseService, scoped.ctx.org.id);
 
     if (name !== undefined && name.toLowerCase() !== current.name.toLowerCase()) {
       const existing = await agentVaultHookDAL.findByNameInProject({

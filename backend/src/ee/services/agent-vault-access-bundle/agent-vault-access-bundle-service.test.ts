@@ -1,7 +1,11 @@
-import { createMongoAbility, ForbiddenError, MongoAbility, RawRuleOf } from "@casl/ability";
+import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
 import { TAgentVaultServices } from "@app/db/schemas";
+import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -10,10 +14,11 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionMemberActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectRule
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "../agent-vault-hook/agent-vault-hook-fns";
 import { hashAccessToken } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
@@ -46,11 +51,9 @@ const SAVED_HOOK = { id: "00000000-0000-4000-8000-0000000000aa", name: "approval
 type TUpdateServiceInput = Parameters<ReturnType<typeof agentVaultAccessBundleServiceFactory>["updateService"]>[0];
 
 const ctx = {
-  actor: ActorType.USER,
-  actorId: "user-1",
-  actorOrgId: "org-1",
-  actorAuthMethod: null
-} as unknown as TUpdateServiceInput["ctx"];
+  principal: { type: ActorType.USER, id: "user-1", authMethod: null },
+  org: { id: "org-1" }
+} as unknown as TActorContext;
 
 const sshService = ({ hasCertificate, secret }: { hasCertificate: boolean; secret: string }): TAgentVaultServices => ({
   id: SERVICE_ID,
@@ -204,27 +207,23 @@ const buildService = ({
     agentVaultVariableDAL,
     agentVaultOauthService,
     agentVaultPersonalValueDAL,
-    permissionService: {
-      getProjectPermission: vi.fn().mockResolvedValue({
-        permission: createMongoAbility(
-          rules ??
-            (member
-              ? [
-                  {
-                    action: [
-                      ProjectPermissionAgentVaultAccessBundleActions.Read,
-                      ProjectPermissionAgentVaultAccessBundleActions.Use
-                    ],
-                    subject: ProjectPermissionSub.AgentVaultAccessBundles,
-                    conditions: { accessBundleId: BUNDLE_ID }
-                  }
-                ]
-              : [{ action: "manage", subject: "all" }])
-        ),
-        hasRole: () => !member,
-        memberships: []
-      })
-    },
+    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+      actorId: ctx.principal.id,
+      projectId: PROJECT_ID,
+      rules: (rules ??
+        (member
+          ? [
+              {
+                action: [
+                  ProjectPermissionAgentVaultAccessBundleActions.Read,
+                  ProjectPermissionAgentVaultAccessBundleActions.Use
+                ],
+                subject: ProjectPermissionSub.AgentVaultAccessBundles,
+                conditions: { accessBundleId: BUNDLE_ID }
+              }
+            ]
+          : [{ action: "manage", subject: "all" }])) as TProjectRule[]
+    }),
     agentVaultReachDAL: agentVaultTestReachDAL({ accessBundleIds: [BUNDLE_ID], serviceIds: [SERVICE_ID] }),
     agentVaultPersonalValueService: { findStatusesForOwner: vi.fn().mockResolvedValue([]) },
     kmsDataKeyService,
@@ -570,7 +569,7 @@ describe("a service's hook", () => {
   test("naming one takes read on hooks", async () => {
     const { service } = buildService({ firstRead: plainService(), locked: plainService(), rules: noHooksRead });
 
-    await expect(updateSsh(service, { hook: { name: "approvals" } })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateSsh(service, { hook: { name: "approvals" } })).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 
   test("create writes the hook it names", async () => {
@@ -644,7 +643,7 @@ describe("global variable references", () => {
         variableKeys: ["DB_PASSWORD"]
       });
 
-      await expect(create(built.service, password)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(create(built.service, password)).rejects.toBeInstanceOf(PermissionDeniedError);
       expect(built.agentVaultVariableDAL.findKeys).not.toHaveBeenCalled();
       expect(built.agentVaultServiceDAL.create).not.toHaveBeenCalled();
     }
@@ -707,7 +706,7 @@ describe("global variable references", () => {
         username: "agent",
         password: "{{DB_PASSWORD}}"
       })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
   });
 
@@ -727,7 +726,7 @@ describe("global variable references", () => {
         transport: AgentVaultMcpTransport.StreamableHttp,
         credential: { type: AgentVaultCredentialType.Bearer, value: "{{DB_PASSWORD}}" }
       })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(built.agentVaultVariableDAL.findKeys).not.toHaveBeenCalled();
   });
 });
@@ -838,7 +837,7 @@ describe("an OAuth credential from an OAuth variable", () => {
       oauthVariableKeys: ["GDRIVE_A"]
     });
 
-    await expect(createHttp(built.service, "GDRIVE_A")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(createHttp(built.service, "GDRIVE_A")).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(built.agentVaultVariableDAL.findKeys).not.toHaveBeenCalled();
   });
 
@@ -1131,13 +1130,11 @@ describe("createAccessBundle, a write that loses a race", () => {
         findOne: vi.fn().mockResolvedValue(undefined),
         transaction: vi.fn().mockRejectedValue(error)
       },
-      permissionService: {
-        getProjectPermission: vi.fn().mockResolvedValue({
-          permission: createMongoAbility([{ action: "manage", subject: "all" }]),
-          hasRole: () => true,
-          memberships: []
-        })
-      },
+      accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+        actorId: ctx.principal.id,
+        projectId: PROJECT_ID,
+        rules: [{ action: "manage", subject: "all" }] as unknown as TProjectRule[]
+      }),
       agentVaultReachDAL: agentVaultTestReachDAL({ accessBundleIds: [], serviceIds: [] })
     } as unknown as Parameters<typeof agentVaultAccessBundleServiceFactory>[0]);
     return service.createAccessBundle({ projectId: PROJECT_ID, ctx, name: "deploy" } as never);
@@ -1280,9 +1277,9 @@ describe("a service the caller may not act on", () => {
   test("is a 403 to edit or delete when the caller can see it", async () => {
     const { service } = build([...editsOnlyAnother, readsIt]);
     await expect(service.deleteService({ projectId: PROJECT_ID, ctx, serviceId: SERVICE_ID })).rejects.toBeInstanceOf(
-      ForbiddenError
+      PermissionDeniedError
     );
-    await expect(updateSsh(service, { description: "edited" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateSsh(service, { description: "edited" })).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 
   test("creating one in a bundle the caller can't see is a 404, and in one they can only see a 403", async () => {
@@ -1311,7 +1308,7 @@ describe("a service the caller may not act on", () => {
           conditions: { accessBundleId: BUNDLE_ID }
         }
       ])
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 });
 
@@ -1319,6 +1316,15 @@ describe("a service the caller may not act on", () => {
 const BUNDLE_ROLE_ID = "role-bundle";
 const TARGET_USER_ID = "user-2";
 const TARGET_MEMBERSHIP_ID = "membership-user-2";
+
+const grantDTO = {
+  projectId: PROJECT_ID,
+  ctx,
+  accessBundleId: BUNDLE_ID,
+  userIds: [TARGET_USER_ID],
+  groupIds: [],
+  machineIdentityIds: []
+};
 
 const buildBundleService = ({
   rules,
@@ -1382,16 +1388,25 @@ const buildBundleService = ({
     updateById: vi.fn(),
     deleteById: vi.fn()
   };
-  const permissionService = {
-    getProjectPermission: vi.fn().mockResolvedValue({
-      permission: createMongoAbility(rules),
-      hasRole: () => isAdmin,
-      memberships: []
-    }),
-    getProjectPermissionByRoles: vi.fn(async (slugs: string[]) =>
-      slugs.map((slug) => ({
-        permission: createMongoAbility(
-          slug === "infra-users"
+  // The caller's org decides which privilege system bounds the change, as the request's actor context carries it.
+  const callerCtx = { ...ctx, org: { ...ctx.org, shouldUseNewPrivilegeSystem } } as TActorContext;
+  const fakePermissions = new FakeAccessBundlePermissionService().allow({
+    actorId: ctx.principal.id,
+    projectId: PROJECT_ID,
+    rules: rules as unknown as TProjectRule[]
+  });
+  const accessBundlePermissionService = {
+    getAgentVaultPermission: vi.fn(async (input: Parameters<typeof fakePermissions.getAgentVaultPermission>[0]) => {
+      const result = await fakePermissions.getAgentVaultPermission(input);
+      vi.spyOn(result.permission, "hasRole").mockReturnValue(isAdmin);
+      return result;
+    })
+  };
+  const projectPermissionService = {
+    getProjectPermissionByRoles: vi.fn(async ({ roles }: { roles: string[] }) =>
+      roles.map((slug) => ({
+        permission: Permission.fromRules({
+          rules: (slug === "infra-users"
             ? [
                 {
                   action: [
@@ -1402,9 +1417,9 @@ const buildBundleService = ({
                   conditions: { accessBundleId: BUNDLE_ID }
                 }
               ]
-            : (roleRules[slug] ?? [])
-        ),
-        role: { slug }
+            : (roleRules[slug] ?? [])) as TProjectRule[]
+        }),
+        role: { slug, name: slug }
       }))
     )
   };
@@ -1417,14 +1432,21 @@ const buildBundleService = ({
     },
     membershipRoleDAL,
     roleDAL,
-    permissionService,
-    orgDAL: { findById: vi.fn().mockResolvedValue({ shouldUseNewPrivilegeSystem }) },
+    accessBundlePermissionService,
+    projectPermissionService,
     userDAL: { find: vi.fn().mockResolvedValue([{ id: TARGET_USER_ID, username: "dana", email: "dana@example.com" }]) },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },
     identityDAL: { find: vi.fn().mockResolvedValue([]) },
     agentVaultReachDAL: agentVaultTestReachDAL({ accessBundleIds: [BUNDLE_ID] })
   } as unknown as Parameters<typeof agentVaultAccessBundleServiceFactory>[0]);
-  return { service, tx, agentVaultAccessBundleDAL, membershipRoleDAL, roleDAL, permissionService };
+  return {
+    service,
+    tx,
+    agentVaultAccessBundleDAL,
+    membershipRoleDAL,
+    roleDAL,
+    grant: { ...grantDTO, ctx: callerCtx }
+  };
 };
 
 // A non-admin who can change who holds this bundle's role, but holds nothing on sessions.
@@ -1451,43 +1473,35 @@ const GRANTER_RULES: RawRuleOf<MongoAbility>[] = [
 const AUDITOR_RULES: RawRuleOf<MongoAbility>[] = [
   { action: ProjectPermissionAgentVaultSessionActions.Read, subject: ProjectPermissionSub.AgentVaultSessions }
 ];
-const grantDTO = {
-  projectId: PROJECT_ID,
-  ctx,
-  accessBundleId: BUNDLE_ID,
-  userIds: [TARGET_USER_ID],
-  groupIds: [],
-  machineIdentityIds: []
-};
 
 describe("granting or revoking a bundle on the legacy privilege system", () => {
   test("refuses a member whose roles grant more than the caller holds", async () => {
-    const { service } = buildBundleService({
+    const { service, grant } = buildBundleService({
       rules: GRANTER_RULES,
       heldRoleSlugs: [["auditor"]],
       roleRules: { auditor: AUDITOR_RULES }
     });
-    await expect(service.addMembers(grantDTO)).rejects.toThrow(
+    await expect(service.addMembers(grant)).rejects.toThrow(
       "Failed to grant the access bundle to a more privileged member"
     );
-    await expect(service.revokeMembers(grantDTO)).rejects.toThrow(
+    await expect(service.revokeMembers(grant)).rejects.toThrow(
       "Failed to revoke the access bundle from a more privileged member"
     );
   });
 
   test("starts over when the member's roles changed before the write's lock", async () => {
-    const { service, membershipRoleDAL } = buildBundleService({
+    const { service, membershipRoleDAL, grant } = buildBundleService({
       rules: GRANTER_RULES,
       heldRoleSlugs: [[], ["auditor"]],
       roleRules: { auditor: AUDITOR_RULES }
     });
-    await expect(service.addMembers(grantDTO)).rejects.toBeInstanceOf(ConflictError);
+    await expect(service.addMembers(grant)).rejects.toBeInstanceOf(ConflictError);
     expect(membershipRoleDAL.insertMany).not.toHaveBeenCalled();
   });
 
   test("gives the role to a member whose roles the caller covers, and returns it for the audit", async () => {
-    const { service, membershipRoleDAL } = buildBundleService({ rules: GRANTER_RULES, heldRoleSlugs: [[]] });
-    const result = await service.addMembers(grantDTO);
+    const { service, membershipRoleDAL, grant } = buildBundleService({ rules: GRANTER_RULES, heldRoleSlugs: [[]] });
+    const result = await service.addMembers(grant);
     expect(result.role).toEqual({ id: BUNDLE_ROLE_ID, slug: "infra-users" });
     expect(membershipRoleDAL.insertMany).toHaveBeenCalledWith(
       [{ membershipId: TARGET_MEMBERSHIP_ID, role: "custom", customRoleId: BUNDLE_ROLE_ID }],
@@ -1496,20 +1510,20 @@ describe("granting or revoking a bundle on the legacy privilege system", () => {
   });
 
   test("on the new privilege system, reads no roles the member holds", async () => {
-    const { service, membershipRoleDAL } = buildBundleService({
+    const { service, membershipRoleDAL, grant } = buildBundleService({
       rules: GRANTER_RULES,
       shouldUseNewPrivilegeSystem: true,
       heldRoleSlugs: [["auditor"]],
       roleRules: { auditor: AUDITOR_RULES }
     });
-    await service.addMembers(grantDTO);
+    await service.addMembers(grant);
     expect(membershipRoleDAL.findRolesByMembershipIds).not.toHaveBeenCalled();
   });
 });
 
 describe("addMembers, a first grant that loses a race", () => {
   test("whose role loses its slug to a role made at the same moment asks to try again", async () => {
-    const { service } = buildBundleService({
+    const { service, grant } = buildBundleService({
       rules: [{ action: "manage", subject: "all" }],
       isAdmin: true,
       shouldUseNewPrivilegeSystem: true,
@@ -1520,7 +1534,7 @@ describe("addMembers, a first grant that loses a race", () => {
         })
       })
     });
-    const result = service.addMembers(grantDTO);
+    const result = service.addMembers(grant);
     await expect(result).rejects.toBeInstanceOf(ConflictError);
     await expect(result).rejects.toThrow(
       "Another change to this project's roles happened at the same time. Try again."

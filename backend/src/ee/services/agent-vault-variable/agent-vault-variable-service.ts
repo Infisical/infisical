@@ -1,18 +1,16 @@
-import { ForbiddenError } from "@casl/ability";
-
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import {
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
-import { TGenericPermission } from "@app/lib/types";
-import { isOauthScopeNarrowedRequest } from "@app/services/oauth-client/oauth-scope";
+import { isOauthScopeNarrowed } from "@app/services/oauth-client/oauth-scope";
 
 import { TAgentVaultServiceDALFactory } from "../agent-vault-access-bundle/agent-vault-service-dal";
 import {
@@ -30,7 +28,6 @@ import {
 } from "../agent-vault/agent-vault-enums";
 import { ownerOf, ownerOrNullOf, TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import {
-  getAgentVaultPermission,
   getAgentVaultReachability,
   unionWithin,
   usableServiceIdsOf,
@@ -76,7 +73,7 @@ type TAgentVaultVariableServiceFactoryDep = {
     TAgentVaultReachDALFactory,
     "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   agentVaultOauthService: Pick<TAgentVaultOauthServiceFactory, "prepareVariableSignIn" | "saveVariableSignIn">;
 };
@@ -129,7 +126,7 @@ export const agentVaultVariableServiceFactory = ({
   agentVaultPersonalValueDAL,
   agentVaultServiceDAL,
   agentVaultReachDAL,
-  permissionService,
+  accessBundlePermissionService,
   kmsDataKeyService,
   agentVaultOauthService
 }: TAgentVaultVariableServiceFactoryDep) => {
@@ -153,12 +150,12 @@ export const agentVaultVariableServiceFactory = ({
     scope: AgentVaultVariableScope,
     action: ProjectPermissionAgentVaultVariableActions
   ): Promise<TAgentVaultVariableOwnerScope> => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, { projectId, ctx });
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     if (scope === AgentVaultVariableScope.Global) {
-      ForbiddenError.from(permission).throwUnlessCan(action, ProjectPermissionSub.AgentVaultVariables);
+      permission.assert({ action, subject: ProjectPermissionSub.AgentVaultVariables });
       return { projectId, owner: null };
     }
-    if (isOauthScopeNarrowedRequest()) throw personalVariablesOutOfScope();
+    if (isOauthScopeNarrowed(ctx)) throw personalVariablesOutOfScope();
     return { projectId, owner: ownerOf(ctx) };
   };
 
@@ -170,18 +167,23 @@ export const agentVaultVariableServiceFactory = ({
       return [(await resolveScope({ projectId, ctx }, scope, ProjectPermissionAgentVaultVariableActions.Read)).owner];
     }
 
-    const { permission } = await getAgentVaultPermission({ permissionService }, { projectId, ctx });
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const owners: (TAgentVaultOwner | null)[] = [];
-    if (permission.can(ProjectPermissionAgentVaultVariableActions.Read, ProjectPermissionSub.AgentVaultVariables)) {
+    if (
+      permission.can({
+        action: ProjectPermissionAgentVaultVariableActions.Read,
+        subject: ProjectPermissionSub.AgentVaultVariables
+      })
+    ) {
       owners.push(null);
     }
     const owner = ownerOrNullOf(ctx);
-    if (owner && !isOauthScopeNarrowedRequest()) owners.push(owner);
+    if (owner && !isOauthScopeNarrowed(ctx)) owners.push(owner);
     if (!owners.length) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAgentVaultVariableActions.Read,
-        ProjectPermissionSub.AgentVaultVariables
-      );
+      permission.assert({
+        action: ProjectPermissionAgentVaultVariableActions.Read,
+        subject: ProjectPermissionSub.AgentVaultVariables
+      });
     }
     return owners;
   };
@@ -195,15 +197,15 @@ export const agentVaultVariableServiceFactory = ({
     action: ProjectPermissionAgentVaultVariableActions
   ) => {
     const variable = await agentVaultVariableDAL.findByIdInProject({ id: variableId, projectId });
-    const { permission } = await getAgentVaultPermission({ permissionService }, { projectId, ctx });
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
 
     if (!variable) throw notFound(variableId);
     if (isPersonal(variable)) {
       const owner = ownerOf(ctx);
-      if (!isOwnedBy(variable, owner) || isOauthScopeNarrowedRequest()) throw notFound(variableId);
+      if (!isOwnedBy(variable, owner) || isOauthScopeNarrowed(ctx)) throw notFound(variableId);
       return { variable, scope: { projectId, owner } };
     }
-    if (permission.cannot(action, ProjectPermissionSub.AgentVaultVariables)) {
+    if (permission.cannot({ action, subject: ProjectPermissionSub.AgentVaultVariables })) {
       throw notFound(variableId);
     }
     return { variable, scope: { projectId, owner: null } };
@@ -218,11 +220,14 @@ export const agentVaultVariableServiceFactory = ({
     owner
   }: {
     projectId: string;
-    ctx: TGenericPermission;
+    ctx: TActorContext;
     owner: TAgentVaultOwner | null;
   }): Promise<{ serviceIds: string[] | null; accessBundleIds: string[] | null }> => {
     if (!owner) return NO_LIMIT;
-    const reachability = await getAgentVaultReachability({ permissionService, agentVaultReachDAL }, { projectId, ctx });
+    const reachability = await getAgentVaultReachability(
+      { accessBundlePermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
     return {
       serviceIds: await usableServiceIdsOf({ agentVaultServiceDAL, agentVaultReachDAL }, reachability, projectId),
       accessBundleIds: reachability.accessBundleIds
@@ -233,13 +238,13 @@ export const agentVaultVariableServiceFactory = ({
   // services and bundles the caller can see: reading variables doesn't let a role see every service.
   const usedByScopeOf = async (args: {
     projectId: string;
-    ctx: TGenericPermission;
+    ctx: TActorContext;
     owner: TAgentVaultOwner | null;
   }): Promise<{ serviceIds: string[] | null; accessBundleIds: string[] | null }> => {
     if (args.owner) return reachOfOwner(args);
     const { projectId } = args;
     const reachability = await getAgentVaultReachability(
-      { permissionService, agentVaultReachDAL },
+      { accessBundlePermissionService, agentVaultReachDAL },
       { projectId, ctx: args.ctx }
     );
     const [readable, usable, accessBundleIds] = await Promise.all([
@@ -263,7 +268,7 @@ export const agentVaultVariableServiceFactory = ({
     !serviceIds || serviceIds.includes(service.serviceId);
 
   const splitByReach = async (
-    args: { projectId: string; ctx: TGenericPermission; owner: TAgentVaultOwner | null },
+    args: { projectId: string; ctx: TActorContext; owner: TAgentVaultOwner | null },
     services: TAgentVaultServiceUsingVariable[]
   ) => {
     if (!services.length) return { reachable: services, unreachable: [], accessBundleIds: null };
@@ -391,12 +396,12 @@ export const agentVaultVariableServiceFactory = ({
   };
 
   // Saving the sign-in edits the variable and the response shows it, so creating alone isn't enough to start one.
-  const assertCanStartSignIn = async (scoped: TAgentVaultVariableScoped) => {
-    const { permission } = await getAgentVaultPermission({ permissionService }, scoped);
+  const assertCanStartSignIn = async ({ projectId, ctx }: TAgentVaultVariableScoped) => {
+    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const missing = [
       ProjectPermissionAgentVaultVariableActions.Edit,
       ProjectPermissionAgentVaultVariableActions.Read
-    ].some((action) => permission.cannot(action, ProjectPermissionSub.AgentVaultVariables));
+    ].some((action) => permission.cannot({ action, subject: ProjectPermissionSub.AgentVaultVariables }));
     if (missing) {
       throw new ForbiddenRequestError({
         message:

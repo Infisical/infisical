@@ -1,7 +1,7 @@
 import { packRules } from "@casl/ability/extra";
 import { describe, expect, test } from "vitest";
 
-import { ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { bundleUseTargets, findRolesThatCanUse } from "./agent-vault-role-use-fns";
 

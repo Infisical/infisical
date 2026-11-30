@@ -1,8 +1,8 @@
+import { AbilityTuple } from "@casl/ability";
 import { Knex } from "knex";
 
 import {
   AccessScope,
-  ActionProjectType,
   getAdminRequiredProductLabel,
   OrgMembershipRole,
   ProjectMembershipRole,
@@ -10,7 +10,11 @@ import {
   TableName,
   TMembershipRolesInsert
 } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { isCustomProjectRole, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
   AGENT_VAULT_BUILT_IN_ROLES,
   agentVaultNoSuchRoleMessage,
@@ -18,16 +22,16 @@ import {
   assertAgentVaultRoleSetLimits,
   findAgentVaultMemberRole
 } from "@app/ee/services/agent-vault-member/agent-vault-member-role-fns";
-import { isActiveRole } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { isCustomProjectRole } from "@app/ee/services/permission/project-permission";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorAuthMethod, ActorType } from "@app/lib/auth/actor-types";
+import { delegatedOauthOf } from "@app/lib/auth/principal";
 import { BadRequestError, ConflictError, ForbiddenRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { OrgServiceActor } from "@app/lib/types";
+import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TRoleDALFactory } from "@app/services/role/role-dal";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TMembershipRoleDALFactory } from "./membership-role-dal";
 
@@ -84,6 +88,8 @@ export const roleNeedsPrivilegeBoundary = (role: string) =>
 export const filterRolesNeedingPrivilegeBoundary = <T extends { role: string }>(roles: T[]) =>
   roles.filter((el) => roleNeedsPrivilegeBoundary(el.role));
 
+export const isActiveRole = (role: TMembershipRole) => TemporaryAccess.restore(role).isActive();
+
 export const resolveMembershipRoleSlugs = (roles: TMembershipRole[]) => [
   ...new Set(
     roles
@@ -92,6 +98,9 @@ export const resolveMembershipRoleSlugs = (roles: TMembershipRole[]) => [
       .filter((slug) => slug !== OrgMembershipRole.NoAccess && slug !== ProjectMembershipRole.NoAccess)
   )
 ];
+
+export const toBoundsTargets = (rolePermissions: { permission: Permission<AbilityTuple>; role?: { slug: string } }[]) =>
+  rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
 
 type TAssertWillRetainProjectAdminArg = {
   scopeProjectId: string;
@@ -328,12 +337,12 @@ export const assertAgentVaultRoleLimits = ({
 
 type TAgentVaultRoleChangeDeps = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
 };
 
 type TAgentVaultRoleChangeArg = {
   scopeData: { scope: AccessScope; projectId?: string };
-  actor: Pick<OrgServiceActor, "type" | "id" | "authMethod" | "orgId">;
+  actor: TActorContext;
 };
 
 export type TAgentVaultRoleChange = { projectId: string; actorIsAdmin: boolean } | null;
@@ -344,7 +353,7 @@ export type TAgentVaultRoleChange = { projectId: string; actorIsAdmin: boolean }
  * for any other project.
  */
 export const findAgentVaultRoleChange = async (
-  { projectDAL, permissionService }: TAgentVaultRoleChangeDeps,
+  { projectDAL, projectPermissionService }: TAgentVaultRoleChangeDeps,
   { scopeData, actor }: TAgentVaultRoleChangeArg
 ): Promise<TAgentVaultRoleChange> => {
   if (scopeData.scope !== AccessScope.Project || !scopeData.projectId) return null;
@@ -353,15 +362,8 @@ export const findAgentVaultRoleChange = async (
     projectDAL.findById(projectId)
   );
   if (project?.type !== ProjectType.AgentVault) return null;
-  const { hasRole } = await permissionService.getProjectPermission({
-    actor: actor.type,
-    actorId: actor.id,
-    projectId,
-    actorAuthMethod: actor.authMethod,
-    actorOrgId: actor.orgId,
-    actionProjectType: ActionProjectType.Any
-  });
-  return { projectId, actorIsAdmin: hasRole(ProjectMembershipRole.Admin) };
+  const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+  return { projectId, actorIsAdmin: permission.hasRole({ slug: ProjectMembershipRole.Admin }) };
 };
 
 // Takes the project's role-change lock, then refuses if any of these memberships holds Admin now. An expired temporary
@@ -453,4 +455,62 @@ export const customRolesNeedRbacPlan = async (
     projectDAL.findById(projectId)
   );
   return project?.type !== ProjectType.AgentVault;
+};
+
+type TMemberActorContextDeps = {
+  actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
+  userDAL: Pick<TUserDALFactory, "findById">;
+  identityDAL: Pick<TIdentityDALFactory, "findById">;
+};
+
+// For building the member's own permission. The requester's delegated OAuth scopes carry over; for a user target
+// so does its sign-in method (or the stored one, for queued work), which is checked against the org's sign-in policy.
+export const buildMemberActorContext = async (
+  { actorContextService, userDAL, identityDAL }: TMemberActorContextDeps,
+  {
+    target,
+    orgId,
+    requester,
+    authMethod
+  }: {
+    target: { type: ActorType.USER | ActorType.IDENTITY; id: string };
+    orgId: string;
+    requester?: TActorContext;
+    authMethod?: ActorAuthMethod;
+  }
+): Promise<TActorContext> => {
+  if (requester && requester.principal.type === target.type && requester.principal.id === target.id) {
+    return requester;
+  }
+  if (target.type === ActorType.USER) {
+    const requestingUser = requester?.principal.type === ActorType.USER ? requester.principal : undefined;
+    const oauth = delegatedOauthOf(requester?.principal);
+    const user = await requestMemoize(requestMemoKeys.userFindById(target.id), () => userDAL.findById(target.id));
+    const userAuthMethod = requestingUser?.authMethod ?? authMethod ?? null;
+    const principal = {
+      type: ActorType.USER as const,
+      id: target.id,
+      username: user?.username ?? "",
+      email: user?.email ?? null,
+      authMethod: userAuthMethod,
+      isSuperAdmin: Boolean(user?.superAdmin),
+      oauth
+    };
+    return userAuthMethod
+      ? actorContextService.forSession({ principal, orgId })
+      : actorContextService.forPrincipal({ principal, orgId });
+  }
+  const identity = await requestMemoize(requestMemoKeys.identityFindById(target.id), () =>
+    identityDAL.findById(target.id)
+  );
+  return actorContextService.forPrincipal({
+    principal: {
+      type: ActorType.IDENTITY,
+      id: target.id,
+      name: identity?.name ?? "",
+      isInstanceAdmin: false,
+      oauth: delegatedOauthOf(requester?.principal)
+    },
+    orgId
+  });
 };

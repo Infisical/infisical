@@ -1,18 +1,20 @@
 import crypto from "node:crypto";
 
-import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+} from "@app/domains/platform/projects/ce/module";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
@@ -67,12 +69,8 @@ const SERVER_URL = "https://mcp.linear.app/mcp";
 const REDIRECT_URI = "https://app.infisical.test/agent-vault/oauth/callback";
 const DESTINATION = { hostPattern: "mcp.linear.app", serverUrl: SERVER_URL };
 
-const ctxOf = (actorId: string) => ({
-  actor: ActorType.USER,
-  actorId,
-  actorOrgId: "org-1",
-  actorAuthMethod: null
-});
+const ctxOf = (actorId: string, type: ActorType = ActorType.USER) =>
+  ({ principal: { type, id: actorId, authMethod: null }, org: { id: "org-1" } }) as unknown as TActorContext;
 
 const json = (status: number, body: unknown): TOauthHttpResponse => ({
   status,
@@ -158,7 +156,52 @@ const setup = ({
     ...structuredClone({ ...row, encryptedValue: null }),
     encryptedValue: row.encryptedValue ? Buffer.from(row.encryptedValue) : null
   });
-  const permissions = { canEditVariables, canReadVariables };
+  const permissions = { canEditVariables, canReadVariables, isProjectMember: true };
+  // Rebuilt per call since a test can take a variable permission away after setup.
+  const permissionOf = () =>
+    Permission.fromRules({
+      rules: [
+        ...(permissions.canEditVariables
+          ? [
+              {
+                action: ProjectPermissionAgentVaultVariableActions.Edit,
+                subject: ProjectPermissionSub.AgentVaultVariables
+              }
+            ]
+          : []),
+        ...(permissions.canReadVariables
+          ? [
+              {
+                action: ProjectPermissionAgentVaultVariableActions.Read,
+                subject: ProjectPermissionSub.AgentVaultVariables
+              }
+            ]
+          : []),
+        ...(isAdmin
+          ? [
+              {
+                action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+                subject: ProjectPermissionSub.AgentVaultAccessBundles
+              }
+            ]
+          : grantedBundleIds.map((accessBundleId) => ({
+              action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+              subject: ProjectPermissionSub.AgentVaultAccessBundles,
+              conditions: { accessBundleId }
+            }))),
+        ...(canEditBundles
+          ? [
+              {
+                action: [
+                  ProjectPermissionAgentVaultServiceActions.Edit,
+                  ProjectPermissionAgentVaultServiceActions.Create
+                ],
+                subject: ProjectPermissionSub.AgentVaultServices
+              }
+            ]
+          : [])
+      ]
+    }) as never;
   const tokenRequests: URLSearchParams[] = [];
   const registrations: unknown[] = [];
   const lockKeys: string[][] = [];
@@ -492,53 +535,16 @@ const setup = ({
       addOauthRequiredScopes: async () => undefined
     },
     projectDAL: { findById: async () => ({ name: "Acme Support" }) as never },
-    permissionService: {
-      getProjectPermission: async () =>
-        ({
-          permission: createMongoAbility([
-            ...(permissions.canEditVariables
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultVariableActions.Edit,
-                    subject: ProjectPermissionSub.AgentVaultVariables
-                  }
-                ]
-              : []),
-            ...(permissions.canReadVariables
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultVariableActions.Read,
-                    subject: ProjectPermissionSub.AgentVaultVariables
-                  }
-                ]
-              : []),
-            ...(isAdmin
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultAccessBundleActions.Use,
-                    subject: ProjectPermissionSub.AgentVaultAccessBundles
-                  }
-                ]
-              : grantedBundleIds.map((accessBundleId) => ({
-                  action: ProjectPermissionAgentVaultAccessBundleActions.Use,
-                  subject: ProjectPermissionSub.AgentVaultAccessBundles,
-                  conditions: { accessBundleId }
-                }))),
-            ...(canEditBundles
-              ? [
-                  {
-                    action: [
-                      ProjectPermissionAgentVaultServiceActions.Edit,
-                      ProjectPermissionAgentVaultServiceActions.Create
-                    ],
-                    subject: ProjectPermissionSub.AgentVaultServices
-                  }
-                ]
-              : [])
-          ]),
-          hasRole: () => isAdmin,
-          memberships: []
-        }) as never
+    accessBundlePermissionService: {
+      getAgentVaultPermission: async () => {
+        if (!permissions.isProjectMember) {
+          throw new PermissionDeniedError({
+            name: "ProjectMembershipNotFound",
+            message: "You are not a member of this project"
+          });
+        }
+        return { permission: permissionOf() };
+      }
     },
     // Every service is in the one bundle these tests use.
     agentVaultReachDAL: {
@@ -825,7 +831,7 @@ describe("starting an authorization", () => {
 
   test("a caller who can't edit access bundles is refused before any request to the server", async () => {
     const env = setup({ canEditBundles: false });
-    await expect(createAuthorization(env)).rejects.toThrow(ForbiddenError);
+    await expect(createAuthorization(env)).rejects.toThrow(PermissionDeniedError);
     expect(env.registrations).toHaveLength(0);
   });
 
@@ -834,7 +840,7 @@ describe("starting an authorization", () => {
     await expect(
       env.service.createAuthorization({
         projectId: PROJECT_ID,
-        ctx: { ...ctxOf(USER_ID), actor: ActorType.IDENTITY },
+        ctx: ctxOf(USER_ID, ActorType.IDENTITY),
         serverUrl: SERVER_URL
       })
     ).rejects.toThrow("Only a user can authorize an OAuth connection");
@@ -2001,7 +2007,7 @@ describe("a member's own sign-in", () => {
     const env = setup({ canEditBundles: false });
     env.rows.set(SERVICE_ID, memberService());
 
-    await expect(createAuthorization(env, { serviceId: SERVICE_ID })).rejects.toThrow(ForbiddenError);
+    await expect(createAuthorization(env, { serviceId: SERVICE_ID })).rejects.toThrow(PermissionDeniedError);
   });
 
   test("a personal sign-in is claimed only as a personal value, and an admin's only for the service", async () => {
@@ -2356,12 +2362,7 @@ const IDENTITY_ID = "88888888-8888-4888-8888-888888888888";
 const API_REDIRECT_URI = "https://app.acme.test/oauth/callback";
 const AUTHORIZATION_KEY = (id: string) => `agent-vault-oauth-authorization:${id}`;
 
-const identityCtx = {
-  actor: ActorType.IDENTITY,
-  actorId: IDENTITY_ID,
-  actorOrgId: "org-1",
-  actorAuthMethod: null
-};
+const identityCtx = ctxOf(IDENTITY_ID, ActorType.IDENTITY);
 
 const addVariable = (
   env: ReturnType<typeof setup>,
@@ -2385,7 +2386,7 @@ const addVariable = (
 
 const startVariableSignIn = (
   env: ReturnType<typeof setup>,
-  ctx: typeof identityCtx | ReturnType<typeof ctxOf> = identityCtx,
+  ctx: TActorContext = identityCtx,
   extra: { clientSecret?: string; variableId?: string } = {}
 ) => env.service.startVariableAuthorization({ projectId: PROJECT_ID, ctx, variableId: VARIABLE_ID, ...extra });
 
@@ -2399,7 +2400,7 @@ const completeVariableSignIn = (
     variableId = VARIABLE_ID,
     ...rest
   }: {
-    ctx?: typeof identityCtx | ReturnType<typeof ctxOf>;
+    ctx?: TActorContext;
     variableId?: string;
     code?: string;
     error?: string;
@@ -2873,7 +2874,7 @@ describe("completing an OAuth variable's sign-in", () => {
 
     await expect(completeVariableSignIn(env, state, { ctx: ctxOf(USER_ID) })).rejects.toThrow(NotFoundError);
     await expect(
-      completeVariableSignIn(env, state, { ctx: { ...identityCtx, actorId: "99999999-9999-4999-8999-999999999999" } })
+      completeVariableSignIn(env, state, { ctx: ctxOf("99999999-9999-4999-8999-999999999999", ActorType.IDENTITY) })
     ).rejects.toThrow(NotFoundError);
     await expect(completeVariableSignIn(env, "not-a-sign-in.abc")).rejects.toThrow(NotFoundError);
     await expect(completeVariableSignIn(env, `${authorization!.id}.forged`)).rejects.toThrow(BadRequestError);
@@ -2967,6 +2968,20 @@ describe("completing an OAuth variable's sign-in", () => {
     await expect(refused).rejects.toThrow(/no longer read variables/);
     expect(env.variableRows.get(VARIABLE_ID)!.encryptedValue).toBeNull();
     await expect(completeVariableSignIn(env, state)).rejects.toThrow(ForbiddenRequestError);
+  });
+
+  test("an actor no longer in the project is refused, and a repeat is still refused without writing", async () => {
+    const env = setup();
+    addVariable(env, { serverUrl: SERVER_URL, redirectUri: API_REDIRECT_URI });
+    const { authorization } = await startVariableSignIn(env);
+    env.permissions.isProjectMember = false;
+    const state = stateOf(authorization!.authorizeUrl);
+
+    await expect(completeVariableSignIn(env, state)).rejects.toThrow(/not a member of this project/);
+    env.permissions.isProjectMember = true;
+
+    await expect(completeVariableSignIn(env, state)).rejects.toThrow(ForbiddenRequestError);
+    expect(env.variableRows.get(VARIABLE_ID)!.encryptedValue).toBeNull();
   });
 
   test("the provider's refusal is a 400 with its reason", async () => {
@@ -3200,7 +3215,7 @@ describe("completing an OAuth variable's sign-in", () => {
     await expect(
       env.service.getAuthorization({
         projectId: PROJECT_ID,
-        ctx: { ...identityCtx, actorId: USER_ID },
+        ctx: ctxOf(USER_ID, ActorType.IDENTITY),
         authorizationId: authorization!.id
       })
     ).rejects.toThrow(NotFoundError);

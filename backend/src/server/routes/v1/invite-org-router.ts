@@ -6,13 +6,13 @@ import { auditActorFields } from "@app/ee/services/agent-vault/agent-vault-actor
 import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PamProductRole } from "@app/ee/services/pam/pam-enums";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { sanitizeEmail } from "@app/lib/validator";
 import { inviteUserRateLimit, smtpRateLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry, getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
@@ -62,13 +62,13 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.actor !== ActorType.USER) return;
+      if (req.auth.actorType !== ActorType.USER) return;
 
       const { signUpTokens: completeInviteLinks } = await server.services.membershipUser.createMembership({
-        permission: req.permission,
+        actor: req.actor,
         scopeData: {
           scope: AccessScope.Organization,
-          orgId: req.permission.orgId
+          orgId: req.actor.orgId
         },
         data: {
           usernames: req.body.inviteeEmails,
@@ -78,13 +78,13 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
 
       const projects = req.body.projectIds?.length
         ? await server.services.project.getProjectNamesByIds({
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectIds: req.body.projectIds
           })
         : undefined;
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.INVITE_ORG_MEMBERS,
           metadata: {
@@ -104,7 +104,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
         // Agent Vault projects go through its own member service, as its Access Control page does, so invitees are
         // audited and metered as Agent Vault members.
         const agentVaultProjectIds = await server.services.agentVaultProjectResolver.filterAgentVaultProjectIds(
-          req.permission.orgId,
+          req.actor.orgId,
           req.body.projectIds
         );
 
@@ -113,12 +113,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
             if (agentVaultProjectIds.has(projectId)) {
               const { members } = await server.services.agentVaultMembership.addProductMembers({
                 projectId,
-                ctx: {
-                  actorId: req.permission.id,
-                  actor: req.permission.type,
-                  actorOrgId: req.permission.orgId,
-                  actorAuthMethod: req.permission.authMethod
-                },
+                ctx: req.actor,
                 userIds: [],
                 groupIds: [],
                 machineIdentityIds: [],
@@ -131,7 +126,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
               for await (const member of members) {
                 await server.services.auditLog.createAuditLog({
                   ...req.auditLogInfo,
-                  orgId: req.permission.orgId,
+                  orgId: req.actor.orgId,
                   projectId,
                   event: {
                     type: EventType.AGENT_VAULT_MEMBER_ADD,
@@ -156,10 +151,10 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
             }
 
             const { memberships } = await server.services.membershipUser.createMembership({
-              permission: req.permission,
+              actor: req.actor,
               scopeData: {
                 scope: AccessScope.Project,
-                orgId: req.permission.orgId,
+                orgId: req.actor.orgId,
                 projectId
               },
               data: {
@@ -171,7 +166,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
             if (memberships.length) {
               await server.services.auditLog.createAuditLog({
                 ...req.auditLogInfo,
-                orgId: req.permission.orgId,
+                orgId: req.actor.orgId,
                 projectId,
                 event: {
                   type: EventType.ADD_BATCH_PROJECT_MEMBER,
@@ -196,13 +191,10 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
       // and access-request cleanup apply.
       if (req.body.grantPamAccess) {
         try {
-          const pamProjectId = await server.services.pamProjectResolver.resolve(req.permission.orgId);
+          const pamProjectId = await server.services.pamProjectResolver.resolve(req.actor.orgId);
           const { memberships } = await server.services.pamMembership.addProductUserMembers({
             projectId: pamProjectId,
-            actorId: req.permission.id,
-            actor: req.permission.type,
-            actorOrgId: req.permission.orgId,
-            actorAuthMethod: req.permission.authMethod,
+            actor: req.actor,
             userIds: [],
             emails: req.body.inviteeEmails,
             role: PamProductRole.Member
@@ -211,7 +203,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
           for await (const membership of memberships) {
             await server.services.auditLog.createAuditLog({
               ...req.auditLogInfo,
-              orgId: req.permission.orgId,
+              orgId: req.actor.orgId,
               projectId: pamProjectId,
               event: {
                 type: EventType.PAM_PRODUCT_MEMBER_ADD,
@@ -221,8 +213,8 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
             void server.services.telemetry.sendPostHogEvents({
               event: PostHogEventTypes.PamProductMemberAdded,
               distinctId: getTelemetryDistinctId(req),
-              organizationId: req.permission.orgId,
-              properties: { orgId: req.permission.orgId }
+              organizationId: req.actor.orgId,
+              properties: { orgId: req.actor.orgId }
             });
           }
         } catch (err) {
@@ -234,7 +226,7 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.UserOrgInvitation,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           inviteeEmails: req.body.inviteeEmails,
           organizationRoleSlug: req.body.organizationRoleSlug,
@@ -286,11 +278,8 @@ export const registerInviteOrgRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       return server.services.org.resendOrgMemberInvitation({
-        orgId: req.permission.orgId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        orgId: req.actor.orgId,
+        actor: req.actor,
         membershipId: req.body.membershipId
       });
     }

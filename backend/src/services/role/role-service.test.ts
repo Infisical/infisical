@@ -1,9 +1,10 @@
-import { createMongoAbility } from "@casl/ability";
 import { packRules } from "@casl/ability/extra";
 import { Knex } from "knex";
 import { describe, expect, test, vi } from "vitest";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { PgSqlLock } from "@app/keystore/keystore";
 
@@ -14,7 +15,10 @@ const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
 const ROLE_ID = "role-1";
 
-const actor = { type: "user", id: "actor-1", authMethod: null, orgId: ORG_ID };
+const actor = {
+  principal: { type: "user", id: "actor-1" },
+  org: { id: ORG_ID, shouldUseNewPrivilegeSystem: true }
+} as unknown as TActorContext;
 const scopeData = { scope: AccessScope.Project, orgId: ORG_ID, projectId: PROJECT_ID } as const;
 
 // The test plan has no RBAC, the free tier's case. A role to delete exists; one to create doesn't yet.
@@ -46,11 +50,13 @@ const build = ({
   };
   const service = roleServiceFactory({
     roleDAL: roleDAL as never,
-    permissionService: {
+    orgPermissionService: {} as never,
+    projectPermissionService: {
       getProjectPermission: vi
         .fn()
-        .mockResolvedValue({ permission: createMongoAbility([{ action: "manage", subject: "all" }]) })
+        .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
     } as never,
+    secretsPermissionService: {} as never,
     projectDAL: { findById: vi.fn().mockResolvedValue({ id: PROJECT_ID, type: projectType }) } as never,
     identityDAL: {} as never,
     userDAL: {} as never,
@@ -62,12 +68,12 @@ const build = ({
 };
 
 const createDto = {
-  permission: actor,
+  actor,
   scopeData,
   data: { name: "Release Engineers", slug: "release-engineers", permissions: [] }
 } as unknown as TCreateRoleDTO;
 
-const deleteDto = { permission: actor, scopeData, selector: { id: ROLE_ID } } as unknown as TDeleteRoleDTO;
+const deleteDto = { actor, scopeData, selector: { id: ROLE_ID } } as unknown as TDeleteRoleDTO;
 
 describe("custom roles without the RBAC plan", () => {
   test("an Agent Vault project creates them, since its access comes from custom roles", async () => {

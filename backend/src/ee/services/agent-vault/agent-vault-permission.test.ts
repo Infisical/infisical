@@ -1,18 +1,16 @@
-import { createMongoAbility, subject } from "@casl/ability";
-import { packRules } from "@casl/ability/extra";
 import { describe, expect, test, vi } from "vitest";
 
-import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { agentVaultProjectAdminPermissions } from "@app/ee/services/permission/default-roles";
-import { interpolatePermissionRules } from "@app/ee/services/permission/permission-fns";
-import { buildProjectPermissionRules } from "@app/ee/services/permission/permission-service";
+import { ProjectType } from "@app/db/schemas";
+import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import {
   AGENT_VAULT_SESSION_SELF,
+  Project,
+  ProjectPermission,
+  ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultSessionActions,
-  ProjectPermissionSet,
   ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
-import { conditionsMatcher } from "@app/lib/casl";
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import {
   agentVaultSessionActorIdOf,
@@ -27,19 +25,30 @@ import {
   visibleIdsWithin,
   withoutDeniedOnItsOwn
 } from "./agent-vault-permission";
-import { agentVaultMemberTestRules, agentVaultTestReachDAL } from "./testing/agent-vault-test-roles";
+import {
+  agentVaultAdminTestRules,
+  agentVaultMemberTestRules,
+  agentVaultTestReachDAL
+} from "./testing/agent-vault-test-roles";
 
 type TRule = { subject: string; action: string[]; conditions?: Record<string, unknown>; inverted?: boolean };
 
-// The permission of a member who holds these custom roles, built the way the permission service builds it.
-const permissionOfRoles = (...roles: TRule[][]) =>
-  createMongoAbility<ProjectPermissionSet>(
-    buildProjectPermissionRules(
-      roles.map((rules) => ({ role: ProjectMembershipRole.Custom, permissions: packRules(rules as never) })),
-      ProjectType.AgentVault
-    ),
-    { conditionsMatcher }
-  );
+const HOLDER_ID = "0b6e2c8d-4f1a-4e3b-9c7d-5a2f8e1b3c4d";
+
+// The permission of an actor whose roles hold these rules, built the way the permission service builds one:
+// {{identity.id}} is filled in with the holder's id.
+const permissionFrom = (rules: object[], holderId = HOLDER_ID) =>
+  ProjectPermission.build({
+    rules: RuleSet.of(rules as never),
+    project: Project.restore({ id: "p", name: "p", slug: "p", orgId: "org-1", type: ProjectType.AgentVault }),
+    grants: ActorGrants.empty(),
+    principal: { type: ActorType.USER, id: holderId, username: "", email: null, authMethod: null, isSuperAdmin: false },
+    identity: RuleIdentity.create({ id: holderId, username: "", metadata: {} }),
+    usesNewPrivilegeSystem: true
+  });
+
+// The permission of a member who holds these custom roles.
+const permissionOfRoles = (...roles: TRule[][]) => permissionFrom(roles.flat());
 
 const useBundle = (accessBundleId?: string): TRule => ({
   subject: ProjectPermissionSub.AgentVaultAccessBundles,
@@ -59,18 +68,7 @@ describe("whose sessions a role reaches", () => {
   const SOMEONE = "7b1e4f2a-9c3d-4a6b-8e5f-1d2c3b4a5e6f";
   const { Read, Edit, Revoke } = ProjectPermissionAgentVaultSessionActions;
 
-  // Built as the permission service builds a caller's permission: the roles' rules, then {{identity.id}} filled in.
-  const permissionOf = (...rules: TRule[]) =>
-    createMongoAbility<ProjectPermissionSet>(
-      interpolatePermissionRules(
-        buildProjectPermissionRules(
-          [{ role: ProjectMembershipRole.Custom, permissions: packRules(rules as never) }],
-          ProjectType.AgentVault
-        ),
-        { identity: { id: ME, username: "me", metadata: {} } }
-      ),
-      { conditionsMatcher }
-    );
+  const permissionOf = (...rules: TRule[]) => permissionFrom(rules, ME);
   const sessions = (action: string[], operator?: "$eq" | "$ne", inverted = false): TRule => ({
     subject: ProjectPermissionSub.AgentVaultSessions,
     action,
@@ -103,15 +101,15 @@ describe("whose sessions a role reaches", () => {
 
   test("checks a session by who started it, so another actor's session is decided like everyone else's", () => {
     const permission = permissionOf(sessions([Read]), sessions([Edit, Revoke], "$eq"));
-    expect(permission.can(Edit, agentVaultSessionSubject(ME))).toBe(true);
-    expect(permission.can(Edit, agentVaultSessionSubject(SOMEONE))).toBe(false);
-    expect(permission.can(Revoke, agentVaultSessionSubject(SOMEONE))).toBe(false);
-    expect(permission.can(Read, agentVaultSessionSubject(SOMEONE))).toBe(true);
+    expect(permission.can({ action: Edit, ...agentVaultSessionSubject(ME) })).toBe(true);
+    expect(permission.can({ action: Edit, ...agentVaultSessionSubject(SOMEONE) })).toBe(false);
+    expect(permission.can({ action: Revoke, ...agentVaultSessionSubject(SOMEONE) })).toBe(false);
+    expect(permission.can({ action: Read, ...agentVaultSessionSubject(SOMEONE) })).toBe(true);
     // A session whose actor was deleted is no one's own.
-    expect(permission.can(Edit, agentVaultSessionSubject(null))).toBe(false);
-    expect(permission.can(Read, agentVaultSessionSubject(null))).toBe(true);
+    expect(permission.can({ action: Edit, ...agentVaultSessionSubject(null) })).toBe(false);
+    expect(permission.can({ action: Read, ...agentVaultSessionSubject(null) })).toBe(true);
     // Ids from a request can arrive in capitals.
-    expect(permission.can(Edit, agentVaultSessionSubject(ME.toUpperCase()))).toBe(true);
+    expect(permission.can({ action: Edit, ...agentVaultSessionSubject(ME.toUpperCase()) })).toBe(true);
   });
 
   test("a session started on a user's behalf is the machine identity's, never the user's own", () => {
@@ -165,9 +163,7 @@ describe("reachOf", () => {
   const reachDAL = agentVaultTestReachDAL({ accessBundleIds: ["b1", "b2"], serviceIds: ["s1"], skillIds: ["k1"] });
 
   test("admin reaches everything without listing anything", async () => {
-    expect(
-      await reachOf(createMongoAbility(agentVaultProjectAdminPermissions), { agentVaultReachDAL: reachDAL }, "p")
-    ).toEqual({
+    expect(await reachOf(permissionFrom(agentVaultAdminTestRules), { agentVaultReachDAL: reachDAL }, "p")).toEqual({
       accessBundleIds: null,
       serviceIds: null,
       skillIds: null
@@ -176,7 +172,7 @@ describe("reachOf", () => {
 
   test("a role naming bundles reaches only those, and nothing directly", async () => {
     expect(
-      await reachOf(createMongoAbility(agentVaultMemberTestRules(["b2"])), { agentVaultReachDAL: reachDAL }, "p")
+      await reachOf(permissionFrom(agentVaultMemberTestRules(["b2"])), { agentVaultReachDAL: reachDAL }, "p")
     ).toEqual({
       accessBundleIds: ["b2"],
       serviceIds: [],
@@ -185,7 +181,7 @@ describe("reachOf", () => {
   });
 
   test("a deny takes an id back from an unconditioned allow", async () => {
-    const ability = createMongoAbility([
+    const ability = permissionFrom([
       { action: "use", subject: ProjectPermissionSub.AgentVaultAccessBundles },
       {
         action: "use",
@@ -194,7 +190,7 @@ describe("reachOf", () => {
         conditions: { accessBundleId: "b1" }
       }
     ]);
-    expect((await reachOf(ability as never, { agentVaultReachDAL: reachDAL }, "p")).accessBundleIds).toEqual(["b2"]);
+    expect((await reachOf(ability, { agentVaultReachDAL: reachDAL }, "p")).accessBundleIds).toEqual(["b2"]);
   });
 
   test("a session on a user's behalf reaches what both reach, list by list", () => {
@@ -209,12 +205,12 @@ describe("reachOf", () => {
 
 describe("visibleIdsWithin", () => {
   test("read or use on an id lets the actor see it", async () => {
-    const ability = createMongoAbility([
+    const ability = permissionFrom([
       { action: "read", subject: ProjectPermissionSub.AgentVaultServices, conditions: { serviceId: "s1" } },
       { action: "use", subject: ProjectPermissionSub.AgentVaultServices, conditions: { serviceId: "s2" } }
     ]);
     expect(
-      await visibleIdsWithin(ability as never, {
+      await visibleIdsWithin(ability, {
         subjectType: ProjectPermissionSub.AgentVaultServices,
         field: "serviceId",
         loadIds: async () => ["s1", "s2", "s3"]
@@ -274,7 +270,7 @@ describe("a deny in one role holds against another", () => {
   });
 
   test("a deny that a later allow overrides takes nothing back", async () => {
-    const ability = createMongoAbility([
+    const ability = permissionFrom([
       { action: "use", subject: ProjectPermissionSub.AgentVaultAccessBundles },
       {
         action: "use",
@@ -284,7 +280,7 @@ describe("a deny in one role holds against another", () => {
       },
       { action: "use", subject: ProjectPermissionSub.AgentVaultServices, conditions: { serviceId: "s1" } }
     ]);
-    const reach = await reachOf(ability as never, { agentVaultReachDAL: reachDAL }, "p");
+    const reach = await reachOf(ability, { agentVaultReachDAL: reachDAL }, "p");
     expect(reach.serviceIds).toEqual(["s1"]);
   });
 });
@@ -336,7 +332,11 @@ describe("allowedAmong", () => {
   const ids = Array.from({ length: 40 }, (_, n) => idOf(n));
   const perIdCheck = (permission: ReturnType<typeof permissionOfRoles>) =>
     ids.filter((id) =>
-      permission.can("use" as never, subject(ProjectPermissionSub.AgentVaultServices, { serviceId: id }) as never)
+      permission.can({
+        action: ProjectPermissionAgentVaultServiceActions.Use,
+        subject: ProjectPermissionSub.AgentVaultServices,
+        fields: { serviceId: id }
+      })
     );
   const service = (conditions?: Record<string, unknown>, inverted = false): TRule => ({
     subject: ProjectPermissionSub.AgentVaultServices,
@@ -385,7 +385,11 @@ describe("allowedAmong", () => {
       many
         .slice(0, 2000)
         .filter((id) =>
-          permission.can("use" as never, subject(ProjectPermissionSub.AgentVaultServices, { serviceId: id }) as never)
+          permission.can({
+            action: ProjectPermissionAgentVaultServiceActions.Use,
+            subject: ProjectPermissionSub.AgentVaultServices,
+            fields: { serviceId: id }
+          })
         )
         .slice(0, 50)
     );

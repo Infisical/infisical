@@ -45,7 +45,7 @@ and `packages/agentvault/` in the CLI repo. Frontend: `frontend/src/pages/agent-
   `My first project` when the user picks Agent Vault; a migration renamed every existing project from `Agent Vault`
   to `My first project` (slug kept).
 - There is no limit on how many Agent Vault projects an org holds. The projects stay out of the workspace count
-  (`UNCOUNTED_WORKSPACE_TYPES` in `domains/platform/organizations-projects/ce/data-access/organization-store.ts`);
+  (`UNCOUNTED_WORKSPACE_TYPES` in `domains/platform/projects/ce/data-access/project-store.ts`);
   break the exclusion and every org loses a workspace slot.
 - Each handler resolves its project after zod validation: `resolveRequestedProjectId(req, projectId, "query" | "body")`
   (`ee/routes/v1/agent-vault-routers/agent-vault-router-fns.ts`) for lists, creates, project-level routes and lookups
@@ -130,8 +130,9 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   boundary check compares a granted role's `{{identity.id}}` as text against the granter's filled-in rules, as it does
   for templated roles in Secrets Management, so only someone who can reach every session can grant an own-sessions role.
 - **Admin and No Access are the only built-in roles, and a custom role is exactly its own rules.**
-  `resolveAgentVaultProjectRoleRules` (`permission-service.ts`) gives admin `buildAgentVaultProjectAdminPermissionRules`,
-  unpacks a custom role, and gives any other slug nothing, a leftover `member` row included.
+  `AgentVaultProjectRoles.rulesFor` (`src/domains/agent-vault/agent-vault/ee/models/agent-vault-project-roles.ts`) gives
+  admin `agentVaultProjectAdminPermissions` (`ee/models/permissions/agent-vault-roles.ts` there), reads a custom role as
+  its own rules, and gives any other slug nothing, a leftover `member` row included.
   So a new action goes into the admin rule set and nowhere else built in; anything narrower is a custom role, never a
   branch in a service. When you add an action or subject an Agent Vault role can grant, also add it to a row of the
   frontend's policy editor catalog and to `ADMIN_RULES` in its tests (see
@@ -139,9 +140,10 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   migration (`20261118120000_agent-vault-roles-replace-bundle-grants.ts`) moves every role row in a project but admin
   (Member, Viewer, No Access, any other built-in, and custom roles) onto a per-project custom role, slug `member-role`,
   with Member's rules, so nobody's access changes.
-- **Roles are the only thing that grants access.** `getProjectPermission` leaves a member's additional privileges out of an
-  Agent Vault project's permission, and the project additional privilege factory refuses to create or update one there
-  (`assertProjectTakesAdditionalPrivileges`), so the Who Can Use lists stay complete. A role takes no time limit either:
+- **Roles are the only thing that grants access.** No Agent Vault project has an additional privilege: the additional
+  privilege API refuses a project without `isLegacyAdditionalPrivilegesEnabled`, which every Agent Vault project lacks,
+  and folder grants and secret access approvals run only in Secrets Management projects. So the Who Can Use lists stay
+  complete. A role takes no time limit either:
   the members API takes role slugs only and `assertAgentVaultRoleLimits` refuses a temporary role on the generic routes,
   since nothing in Agent Vault shows when one ends. Member lists, role counts and the checks of who holds a role leave
   out a row that has ended (`isActiveRole`, or `whereRoleRowIsLive` in SQL). Deleting a role (`deleteRole` in
@@ -221,8 +223,11 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   item on its own at mint is refused (`deniesUseOnItsOwn`), for both sides of an on-behalf-of session. A session
   that lists such an item on its own stops getting it at resolve once a role denies it (`isServiceDeniedOnItsOwn`,
   `isSkillDeniedOnItsOwn` on the reach); items its bundle holds stay. `getAgentVaultReachability` (`agent-vault-permission.ts`) turns the permission
-  into a `TAgentVaultReach`: a list of ids per kind, null when the rules cover every one, ones created later included.
-  Mint, resolve, the skills fetch, member-facing reads and delegations all go through it, so they can't disagree.
+  (`accessBundlePermissionService.getAgentVaultPermission`, in the Agent Vault domain) into a `TAgentVaultReach`: a list
+  of ids per kind, null when the rules cover every one, ones created later included. Mint, resolve, the skills fetch,
+  member-facing reads and delegations all go through it, so they can't disagree. To check an actor other than the
+  request's (a session's owner, an on-behalf-of user, a member a delegation covers), build its context with
+  `agentVaultActorContext`, never by hand.
 - **Conditions name ids only** (`accessBundleId`, `serviceId`, `skillId`, with one of `$eq` or `$in`;
   `AGENT_VAULT_ID_CONDITION_SCHEMA`). A condition must name the id, since an empty one would match every id, and
   `create` takes none. `coverageOf` reads one action's rules with `rulesFor`: an unconditioned allow and no deny covers
@@ -394,8 +399,9 @@ is one `agent_vault_delegations` row per identity and project, with a scope of `
   its own live roles, built into rules the way an actor's are (`groupReachOf`), since a group has no permission to load. The list leaves it out, because it reads every covered user's access. The write works
   it out after its transaction commits and after the router writes the audit event, so a failure there can't leave a
   committed save unaudited.
-- **Mint runs `getProjectPermission` for the user, then once more for the caller.** The permission service leaves
-  the last actor it ran for in the request context, where the audit log reads the caller's permission metadata. The
+- **Mint checks the user's access, then the caller's once more.** The permission functions, through
+  `recordProjectAccess` in `server/lib/project-audit-context.ts`, leave the last actor they ran for in the request context,
+  where the audit log reads the caller's permission metadata. The
   second call is memoized, so it costs no query; dropping it attributes the user's metadata to the identity.
 - **The user's Read on sessions is checked with `can()`, not thrown through CASL**, at mint as on every resolve: the
   identity starts the session, so the user only needs a live Agent Vault role. A CASL denial would be recorded against
@@ -895,7 +901,7 @@ sign-in rather than text and is never expanded into a field; see [OAuth variable
   (`read-value`) returns one. That route is a GET with no-store headers and one audit event per read.
 - Personal variables need nothing but a project membership, like personal values: they are the caller's own, so a
   member who lost every role that uses something can still list and delete theirs. A delegated OAuth token that carries
-  scopes can't reach them (`isOauthScopeNarrowedRequest`): they come with the membership, which no scope narrows, and no
+  scopes can't reach them (`isOauthScopeNarrowed`): they come with the membership, which no scope narrows, and no
   scope grants Agent Vault access.
 
 ## Member-provided values
@@ -916,7 +922,7 @@ personal values can reference.
   `memberProvidedFields` first.
 - **A member can delete their own values for a service they can no longer use** (`deletePersonalValues`): losing
   access keeps them until the member leaves the project. Without values of theirs, such a service still answers 404.
-  A delegated OAuth token that carries scopes can't set, connect or delete personal values (`isOauthScopeNarrowedRequest`).
+  A delegated OAuth token that carries scopes can't set, connect or delete personal values (`isOauthScopeNarrowed`).
 - **One variables resource, two scopes.** `scope` on `/agent-vault/variables` (`global` or `personal`) picks the list
   and is required for a new one; a list without it returns everything the caller can see (their own, plus the global
   ones for an admin), and the service sheet's picker asks for `global` explicitly. Every variable read and lock by

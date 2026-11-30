@@ -1,10 +1,13 @@
-import { createMongoAbility, ForbiddenError, MongoAbility, RawRuleOf } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
+import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
+import { TProjectRule } from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError, NotFoundError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { agentVaultTestReachDAL } from "../agent-vault/testing/agent-vault-test-roles";
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "./agent-vault-hook-fns";
@@ -23,11 +26,9 @@ const GITHUB = {
 const LINEAR = { id: "22222222-2222-4222-8222-222222222222", name: "linear", type: "mcp", hostPattern: null };
 
 const ctx = {
-  actor: ActorType.USER,
-  actorId: "user-1",
-  actorOrgId: "org-1",
-  actorAuthMethod: null
-} as unknown as Parameters<ReturnType<typeof agentVaultHookServiceFactory>["createHook"]>[0]["ctx"];
+  principal: { type: ActorType.USER, id: "user-1", authMethod: null },
+  org: { id: "org-1" }
+} as unknown as TActorContext;
 
 const storedHook = {
   id: HOOK_ID,
@@ -39,6 +40,8 @@ const storedHook = {
   updatedAt: new Date()
 };
 
+type TRule = { action: string | string[]; subject: string; inverted?: boolean; conditions?: Record<string, unknown> };
+
 const sealed = (secret: string) =>
   Buffer.concat([Buffer.from("sealed:"), Buffer.from(JSON.stringify({ value: secret }))]);
 
@@ -48,16 +51,14 @@ const buildService = ({
   existingByName,
   stored = storedHook,
   usedBy = [LINEAR, GITHUB],
-  reachesEveryBundle = true,
   projectServiceIds = ["service-in-granted", "service-read", "service-other"]
 }: {
   hooksOnPlan?: boolean;
-  rules?: RawRuleOf<MongoAbility>[];
+  rules?: TRule[];
   existingByName?: typeof storedHook;
   // null for a hook that isn't the project's.
   stored?: typeof storedHook | null;
   usedBy?: { id: string; name: string; type: string; hostPattern: string | null }[];
-  reachesEveryBundle?: boolean;
   projectServiceIds?: string[];
 } = {}) => {
   const tx = { raw: vi.fn() };
@@ -88,13 +89,11 @@ const buildService = ({
     agentVaultHookDAL,
     licenseService,
     kmsDataKeyService,
-    permissionService: {
-      getProjectPermission: vi.fn().mockResolvedValue({
-        permission: createMongoAbility(rules),
-        hasRole: () => reachesEveryBundle,
-        memberships: []
-      })
-    },
+    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+      actorId: ctx.principal.id,
+      projectId: PROJECT_ID,
+      rules: rules as unknown as TProjectRule[]
+    }),
     agentVaultReachDAL: agentVaultTestReachDAL({
       accessBundleIds: ["bundle-granted", "bundle-other"],
       serviceIds: projectServiceIds
@@ -108,7 +107,7 @@ const buildService = ({
 };
 
 // Reads hooks, and can use one bundle, so the services it reaches are that bundle's.
-const memberRules: RawRuleOf<MongoAbility>[] = [
+const memberRules: TRule[] = [
   { action: "read", subject: "agent-vault-hooks" },
   {
     action: ["read", "use"],
@@ -163,7 +162,7 @@ describe("createHook", () => {
 
     await expect(
       service.createHook({ projectId: PROJECT_ID, ctx, name: "approvals", url: HOOK_URL, secret: SECRET })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 });
 
@@ -247,7 +246,6 @@ describe("deleteHook", () => {
         { action: "delete", subject: "agent-vault-hooks" },
         { action: "read", subject: "agent-vault-services", conditions: { serviceId: { $eq: GITHUB.id } } }
       ],
-      reachesEveryBundle: false,
       projectServiceIds: [GITHUB.id, LINEAR.id]
     });
 
@@ -292,12 +290,12 @@ describe("reads", () => {
     expect(licenseService.getPlan).not.toHaveBeenCalled();
 
     await expect(service.deleteHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID })).rejects.toBeInstanceOf(
-      ForbiddenError
+      PermissionDeniedError
     );
   });
 
   test("usedBy lists only the services the caller can see, and every service for one who sees all", async () => {
-    const member = buildService({ rules: memberRules, reachesEveryBundle: false });
+    const member = buildService({ rules: memberRules });
     await member.service.listHooks({ projectId: PROJECT_ID, ctx, limit: 20, offset: 0 });
     expect(member.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["service-in-granted"], undefined);
 
@@ -306,8 +304,7 @@ describe("reads", () => {
       rules: [
         { action: "read", subject: "agent-vault-hooks" },
         { action: "read", subject: "agent-vault-services", conditions: { serviceId: { $in: ["service-read"] } } }
-      ],
-      reachesEveryBundle: false
+      ]
     });
     await reader.service.listHooks({ projectId: PROJECT_ID, ctx, limit: 20, offset: 0 });
     expect(reader.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["service-read"], undefined);
@@ -328,7 +325,7 @@ describe("reads", () => {
 
 describe("a hook the caller can't see", () => {
   const RANDOM_ID = "00000000-0000-4000-8000-0000000000bb";
-  const noHookRules: RawRuleOf<MongoAbility>[] = [{ action: "read", subject: "agent-vault-proxies" }];
+  const noHookRules: TRule[] = [{ action: "read", subject: "agent-vault-proxies" }];
   const byId = (service: ReturnType<typeof buildService>["service"], hookId: string) => [
     service.getHook({ projectId: PROJECT_ID, ctx, hookId }),
     service.updateHook({ projectId: PROJECT_ID, ctx, hookId, name: "renamed" }),
@@ -348,9 +345,9 @@ describe("a hook the caller can't see", () => {
     const { service } = buildService({ rules: [{ action: "read", subject: "agent-vault-hooks" }] });
     await expect(
       service.updateHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID, name: "renamed" })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
     await expect(service.deleteHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID })).rejects.toBeInstanceOf(
-      ForbiddenError
+      PermissionDeniedError
     );
   });
 });

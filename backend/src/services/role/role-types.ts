@@ -1,7 +1,7 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 
 import { AccessScopeData, TRoles } from "@app/db/schemas";
-import { OrgServiceActor } from "@app/lib/types";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 
 export interface TRoleScopeFactory {
   onCreateRoleGuard: (arg: TCreateRoleDTO) => Promise<void>;
@@ -16,7 +16,7 @@ export interface TRoleScopeFactory {
 }
 
 export type TCreateRoleDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   // Subjects the request denied that parsing turned into allows (findDroppedDenySubjects).
   droppedDenySubjects?: string[];
@@ -29,7 +29,7 @@ export type TCreateRoleDTO = {
 };
 
 export type TUpdateRoleDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   droppedDenySubjects?: string[];
   selector: {
@@ -44,7 +44,7 @@ export type TUpdateRoleDTO = {
 };
 
 export type TListRoleDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   data: {
     limit?: number;
@@ -53,7 +53,7 @@ export type TListRoleDTO = {
 };
 
 export type TDeleteRoleDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     id: string;
@@ -61,7 +61,7 @@ export type TDeleteRoleDTO = {
 };
 
 export type TGetRoleByIdDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     id: string;
@@ -69,14 +69,14 @@ export type TGetRoleByIdDTO = {
 };
 
 export type TGetProjectRoleByIdDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   selector: {
     id: string;
   };
 };
 
 export type TGetRoleBySlugDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
   selector: {
     slug: string;
@@ -84,6 +84,6 @@ export type TGetRoleBySlugDTO = {
 };
 
 export type TGetUserPermissionDTO = {
-  permission: OrgServiceActor;
+  actor: TActorContext;
   scopeData: AccessScopeData;
 };

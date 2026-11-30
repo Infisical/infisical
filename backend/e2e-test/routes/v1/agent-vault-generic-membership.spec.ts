@@ -8,12 +8,12 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import {
   convertAgentVaultMemberRows,
   createAgentVaultProject,
-  deleteAgentVaultProject,
-  expireProjectPermissionMarkers
+  deleteAgentVaultProject
 } from "e2e-test/testUtils/agent-vault";
 import { createIsolatedOrgAndProject } from "e2e-test/testUtils/fixtures";
 import { createIdentityActor } from "e2e-test/testUtils/identities";
 import { overrideLicenseFeatures } from "e2e-test/testUtils/license";
+import { clearPermissionCaches } from "e2e-test/testUtils/permission-cache";
 import { addUserMembership, createUser, deleteUsers } from "e2e-test/testUtils/users";
 
 type TMethod = "GET" | "POST" | "PATCH" | "DELETE";
@@ -51,7 +51,7 @@ describe("Agent Vault through the generic membership routes", () => {
   const userIds: string[] = [];
 
   const requester = (token: () => string) => async (method: TMethod, url: string, body?: Record<string, unknown>) => {
-    await expireProjectPermissionMarkers(projectId);
+    await clearPermissionCaches([projectId]);
     return testServer.inject({
       method,
       url,

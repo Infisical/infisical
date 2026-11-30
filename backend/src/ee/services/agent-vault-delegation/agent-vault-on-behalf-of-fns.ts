@@ -1,15 +1,18 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionAgentVaultSessionActions } from "@app/ee/services/permission/project-permission";
+import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
+import { ProjectPermissionAgentVaultSessionActions } from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { TGenericPermission } from "@app/lib/types";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TOnBehalfOfUser } from "../agent-vault-session/agent-vault-session-types";
 import {
   agentVaultSessionSubject,
+  agentVaultUserPrincipal,
   getAgentVaultReachability,
   intersectReach,
   REACHES_NOTHING,
@@ -23,7 +26,8 @@ export type TOnBehalfOfDeps = {
   agentVaultDelegationDAL: Pick<TAgentVaultDelegationDALFactory, "findForIdentity" | "coversUser">;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
+  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
   agentVaultReachDAL: TAgentVaultReachDep;
 };
 
@@ -33,13 +37,13 @@ export const reachesNothing = (reach: TAgentVaultReach) =>
 
 export const findCallerDelegation = async (
   { agentVaultDelegationDAL }: Pick<TOnBehalfOfDeps, "agentVaultDelegationDAL">,
-  { projectId, ctx }: { projectId: string; ctx: TGenericPermission }
+  { projectId, ctx }: { projectId: string; ctx: TActorContext }
 ) => {
-  if (ctx.actor !== ActorType.IDENTITY) {
+  if (ctx.principal.type !== ActorType.IDENTITY) {
     throw new BadRequestError({ message: "Only a machine identity can start a session on behalf of a user" });
   }
 
-  const delegation = await agentVaultDelegationDAL.findForIdentity({ projectId, identityId: ctx.actorId });
+  const delegation = await agentVaultDelegationDAL.findForIdentity({ projectId, identityId: ctx.principal.id });
   if (!delegation) {
     throw new ForbiddenRequestError({
       message:
@@ -51,7 +55,14 @@ export const findCallerDelegation = async (
 
 // A user who doesn't exist reads exactly like one the delegation doesn't cover.
 export const resolveOnBehalfOfUser = async (
-  { agentVaultDelegationDAL, userDAL, orgDAL, permissionService, agentVaultReachDAL }: TOnBehalfOfDeps,
+  {
+    agentVaultDelegationDAL,
+    userDAL,
+    orgDAL,
+    accessBundlePermissionService,
+    actorContextService,
+    agentVaultReachDAL
+  }: TOnBehalfOfDeps,
   {
     projectId,
     ctx,
@@ -59,7 +70,7 @@ export const resolveOnBehalfOfUser = async (
     delegation
   }: {
     projectId: string;
-    ctx: TGenericPermission;
+    ctx: TActorContext;
     onBehalfOf: TOnBehalfOfUser;
     delegation: Awaited<ReturnType<typeof findCallerDelegation>>;
   }
@@ -79,29 +90,26 @@ export const resolveOnBehalfOfUser = async (
   const orgMembership = await orgDAL.findEffectiveOrgMembership({
     actorType: ActorType.USER,
     actorId: user.id,
-    orgId: ctx.actorOrgId,
+    orgId: ctx.org.id,
     status: OrgMembershipStatus.Accepted
   });
   if (!orgMembership?.isActive) throw notCovered();
 
   if (!(await agentVaultDelegationDAL.coversUser({ delegation, userId: user.id }))) throw notCovered();
 
-  // The user's own roles decide what they reach. actorAuthMethod is null as in resolve: the session row
-  // stores no auth method.
-  const userCtx: TGenericPermission = {
-    actor: ActorType.USER,
-    actorId: user.id,
-    actorOrgId: ctx.actorOrgId,
-    actorAuthMethod: null
-  };
+  // The user's own roles decide what they reach, not the delegate's.
   let reachability: Awaited<ReturnType<typeof getAgentVaultReachability>>;
   try {
+    const userCtx = await actorContextService.forPrincipal({
+      principal: agentVaultUserPrincipal(user, user.id),
+      orgId: ctx.org.id
+    });
     reachability = await getAgentVaultReachability(
-      { permissionService, agentVaultReachDAL },
+      { accessBundlePermissionService, agentVaultReachDAL },
       { projectId, ctx: userCtx }
     );
   } catch (error) {
-    if (error instanceof ForbiddenRequestError && error.name === "ProjectMembershipNotFound") {
+    if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") {
       throw new BadRequestError({
         message: `'${identifier}' doesn't have access to this Agent Vault project, so no session can be started on their behalf. An Agent Vault admin can add them under Access Control.`
       });
@@ -110,7 +118,12 @@ export const resolveOnBehalfOfUser = async (
   }
   // Read on their own sessions, the check resolve repeats: the identity starts the session, so the user only needs a
   // live Agent Vault role. Not thrown through CASL: the denial would be recorded against the identity making the request.
-  if (!reachability.permission.can(ProjectPermissionAgentVaultSessionActions.Read, agentVaultSessionSubject(user.id))) {
+  if (
+    !reachability.permission.can({
+      action: ProjectPermissionAgentVaultSessionActions.Read,
+      ...agentVaultSessionSubject(user.id)
+    })
+  ) {
     throw new ForbiddenRequestError({
       message: `'${identifier}' doesn't have an active Agent Vault role, so no session can be started on their behalf. An Agent Vault admin can give them one under Access Control.`
     });
@@ -133,7 +146,7 @@ export const findOnBehalfOfListScope = async (
     callerReach
   }: {
     projectId: string;
-    ctx: TGenericPermission;
+    ctx: TActorContext;
     onBehalfOf: TOnBehalfOfUser;
     callerReach: TAgentVaultReach;
   }

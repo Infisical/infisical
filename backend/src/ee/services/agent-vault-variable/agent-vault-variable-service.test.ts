@@ -1,12 +1,14 @@
-import { createMongoAbility } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
+import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionAgentVaultVariableActions,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermissionSub,
+  TProjectRule
+} from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { hashAccessToken } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
@@ -28,12 +30,6 @@ import { TAgentVaultOauthVariableConfig, TAgentVaultOauthVariableConnection } fr
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
-vi.mock("@app/services/oauth-client/oauth-scope", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/oauth-client/oauth-scope")>()),
-  isOauthScopeNarrowedRequest: () => oauthScopes.narrowed
-}));
-
 const PROJECT_ID = "project-1";
 const OAUTH_ID = "11111111-1111-4111-8111-111111111111";
 const TEXT_ID = "22222222-2222-4222-8222-222222222222";
@@ -41,11 +37,9 @@ const TEXT_ID = "22222222-2222-4222-8222-222222222222";
 type TService = ReturnType<typeof agentVaultVariableServiceFactory>;
 
 const ctx = {
-  actor: ActorType.USER,
-  actorId: "user-1",
-  actorOrgId: "org-1",
-  actorAuthMethod: null
-} as unknown as Parameters<TService["createVariable"]>[0]["ctx"];
+  principal: { type: ActorType.USER, id: "user-1", authMethod: null },
+  org: { id: "org-1" }
+} as unknown as TActorContext;
 
 const settings = toOauthVariableSettings({
   authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -154,14 +148,11 @@ const buildService = ({
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
-    membershipDAL: { findResourceMembershipsForActor: vi.fn().mockResolvedValue([]) },
-    permissionService: {
-      getProjectPermission: vi.fn().mockResolvedValue({
-        permission: createMongoAbility(rules),
-        hasRole: () => true,
-        memberships: []
-      })
-    },
+    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+      actorId: ctx.principal.id,
+      projectId: PROJECT_ID,
+      rules: rules as unknown as TProjectRule[]
+    }),
     kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({
         encryptor: ({ plainText }: { plainText: Buffer }) => ({
@@ -662,16 +653,15 @@ describe("personal variables under a scope-narrowed OAuth token", () => {
     const { value } = await service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID });
     expect(value).toBe("ghp_1");
 
-    oauthScopes.narrowed = true;
-    try {
-      await expect(service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID })).rejects.toThrow(
-        `Variable with ID '${TEXT_ID}' not found`
-      );
-      await expect(
-        service.listVariables({ projectId: PROJECT_ID, ctx, scope: AgentVaultVariableScope.Personal } as never)
-      ).rejects.toThrow("OAuth scopes don't cover Agent Vault variables");
-    } finally {
-      oauthScopes.narrowed = false;
-    }
+    const scopedCtx = {
+      ...ctx,
+      principal: { ...ctx.principal, oauth: { clientId: "client-1", scopes: ["secrets:read"] } }
+    } as TActorContext;
+    await expect(
+      service.getVariableValue({ projectId: PROJECT_ID, ctx: scopedCtx, variableId: TEXT_ID })
+    ).rejects.toThrow(`Variable with ID '${TEXT_ID}' not found`);
+    await expect(
+      service.listVariables({ projectId: PROJECT_ID, ctx: scopedCtx, scope: AgentVaultVariableScope.Personal } as never)
+    ).rejects.toThrow("OAuth scopes don't cover Agent Vault variables");
   });
 });

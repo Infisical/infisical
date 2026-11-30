@@ -1,9 +1,21 @@
 # Agent Vault domain
 
-Holds Agent Vault billing: the free monthly tier, who may broker credentials, and turning proxy usage reports into
-metering events. The rules and services are in `ee/`; `ce/` holds only the types other code imports. Built after
-License in `domains.ts`. The rest of Agent Vault still lives in `src/ee/services/agent-vault-*` (read
-`src/ee/services/agent-vault/AGENTS.md`).
+Holds Agent Vault billing (the free monthly tier, who may broker credentials, and turning proxy usage reports into
+metering events) and the Agent Vault roles and permission. The rules and services are in `ee/`; `ce/` holds only the
+types other code imports (and `ce/testing/` the fakes for them). Built after License in `domains.ts`. The rest of
+Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/services/agent-vault/AGENTS.md`).
+
+- **Project roles** (`AgentVaultProjectRoles` in `ee/models/`, which `domains.ts` passes to Projects in
+  `projectRoles`): the built-in `admin` gets the written-out admin set (never the generic project admin: no CMEKs,
+  service tokens or secret syncs); a custom role is exactly its own rules; any other slug grants nothing, a `member`
+  row the role migration hasn't converted included. A new action goes into the admin set and nowhere else built in.
+- **Every Agent Vault check** loads the permission through `accessBundlePermissionService.getAgentVaultPermission`,
+  which refuses a project of another type and a non-member. What an actor can reach (bundles, services, skills) comes
+  from the id conditions on its roles' rules and is worked out by the Agent Vault services
+  (`src/ee/services/agent-vault/agent-vault-permission.ts`), because that needs the project's ids and this domain reads
+  no tables.
+- **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules; any other slug is
+  `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
 
 - **Access** (`AgentVaultAccess.decide`, cloud only): an org whose root org plan says `agentVault: false` brokers
   for free up to `AGENT_VAULT_FREE_MONTHLY_REQUESTS` a calendar month (UTC), then is refused with a

@@ -5,10 +5,10 @@ import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-e
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
@@ -129,7 +129,7 @@ export const registerAgentVaultMembershipRouter = async (server: FastifyZodProvi
         members.map((member) =>
           server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId,
             event: {
               type: EventType.AGENT_VAULT_MEMBER_ADD,
@@ -192,7 +192,7 @@ export const registerAgentVaultMembershipRouter = async (server: FastifyZodProvi
         members.map((member) =>
           server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId,
             event: {
               type: EventType.AGENT_VAULT_MEMBER_UPDATE,
@@ -253,7 +253,7 @@ export const registerAgentVaultMembershipRouter = async (server: FastifyZodProvi
         members.map((member) =>
           server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             projectId,
             event: {
               type: EventType.AGENT_VAULT_MEMBER_REMOVE,
