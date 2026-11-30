@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useRef, useState } from "react";
+import { Code } from "@infisical/cipher/ui/code";
 import {
   Command,
   CommandEmpty,
@@ -11,6 +12,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@infisical/cipher/ui/popover";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Meta } from "@infisical/cipher/ui/text";
+import { TooltipText } from "@infisical/cipher/ui/tooltip";
 
 import { UNCHANGED_SECRET } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
@@ -31,6 +33,24 @@ const SUGGESTION_LIMIT = 50;
 const CREATE = "create";
 
 type TOpenReference = { start: number; end: number; query: string };
+
+export const StoredVariableKeys = ({ intro, keys }: { intro: string; keys: string[] }) => {
+  const [first, ...rest] = keys;
+  if (!first) return null;
+  return (
+    <>
+      {intro} <Code>{toVariableReference(first)}</Code>
+      {rest.length > 0 && (
+        <>
+          {" "}
+          <TooltipText content={rest.map(toVariableReference).join(", ")}>
+            {`+${rest.length} more`}
+          </TooltipText>
+        </>
+      )}
+    </>
+  );
+};
 
 export const VariableSecretInput = ({
   projectId,

@@ -180,7 +180,7 @@ export const AddMemberDialog = ({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              variant="accent"
               type="submit"
               form="add-application-members"
               loading={pending}

@@ -188,7 +188,7 @@ export const ChangeRoleDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             type="submit"
             form="change-product-role"
             loading={pending}

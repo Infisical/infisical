@@ -689,7 +689,7 @@ const ApprovalsEditor = ({
                   Discard
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="accent"
                   loading={saving}
                   disabledReason={saveBlockedReason}
                   onClick={save}

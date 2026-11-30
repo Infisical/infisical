@@ -196,7 +196,7 @@ export const SaveSkillVersionSheet = ({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Back to editing
           </Button>
-          <Button variant="primary" loading={pending} onClick={onSave}>
+          <Button variant="accent" loading={pending} onClick={onSave}>
             {newerVersion ? "Save anyway" : "Save version"}
           </Button>
         </SheetFooter>

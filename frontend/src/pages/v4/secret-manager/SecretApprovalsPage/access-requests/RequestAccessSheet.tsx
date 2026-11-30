@@ -669,7 +669,7 @@ export const RequestAccessSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="primary" type="submit" form={formId} loading={pending}>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
               Request access
             </Button>
             <Button variant="outline" onClick={requestDiscard} disabled={pending}>

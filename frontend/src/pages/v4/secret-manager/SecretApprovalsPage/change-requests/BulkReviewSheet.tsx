@@ -605,7 +605,7 @@ const ReviewContent = ({
                 Submit reviews
               </Button>
               <Button
-                variant="primary"
+                variant="accent"
                 loading={submitting}
                 disabledReason={
                   submitBlocked ?? (approveCount ? undefined : "Approve a request to merge it")

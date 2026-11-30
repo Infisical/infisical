@@ -123,7 +123,7 @@ const CreateBackupDialog = ({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" loading={pending} onClick={download}>
+          <Button variant="accent" loading={pending} onClick={download}>
             Generate
           </Button>
         </DialogFooter>
@@ -205,7 +205,7 @@ const LoadBackupDialog = ({
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             loading={pending}
             disabled={!content}
             onClick={async () => {

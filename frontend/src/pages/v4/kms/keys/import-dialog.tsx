@@ -456,7 +456,7 @@ export const ImportKeysDialog = ({
                   Back
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="accent"
                   loading={pending}
                   disabledReason={errorCount ? "Fix the errors in the file first" : undefined}
                   onClick={runImport}

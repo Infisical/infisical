@@ -1,5 +1,4 @@
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
@@ -28,6 +27,7 @@ import { AccessRestricted } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
+import { SecretScanningLegacyProjects } from "../components/legacy-projects";
 
 const route = v4Path("/organizations/$orgId/secret-scanning/settings");
 
@@ -43,17 +43,10 @@ const ConfigForm = ({
   canUpdate: boolean;
 }) => {
   const update = useV4Adapter("secretScanning").useUpdateConfig();
-  const {
-    register,
-    reset,
-    handleSubmit,
-    formState: { errors, isDirty }
-  } = useForm<z.infer<typeof configSchema>>({
-    resolver: zodResolver(configSchema),
-    defaultValues: { content: config.content ?? "" },
-    mode: "onChange"
-  });
-  const error = errors.content?.message;
+  const [savedContent, setSavedContent] = useState(config.content ?? "");
+  const [content, setContent] = useState(savedContent);
+  const dirty = content !== savedContent;
+  const error = configSchema.safeParse({ content }).error?.flatten().fieldErrors.content?.[0];
   return (
     <SettingsCard
       title={
@@ -65,30 +58,22 @@ const ConfigForm = ({
           />
         </Inline>
       }
-      dirty={isDirty}
+      dirty={dirty}
       saveDisabledReason={
         canUpdate ? undefined : "You don't have permission to update the configuration"
       }
-      onDiscard={() => reset()}
-      onSave={() =>
-        new Promise<void>((resolve, reject) => {
-          handleSubmit(
-            async ({ content }) => {
-              try {
-                await update.mutateAsync({ projectId: config.projectId, content: content || null });
-              } catch (cause) {
-                failed("Failed to save scanning configuration", cause);
-                reject(cause);
-                return;
-              }
-              reset({ content });
-              saved("Scanning configuration saved");
-              resolve();
-            },
-            () => reject(new Error("Fix the highlighted field, then save again."))
-          )();
-        })
-      }
+      onDiscard={() => setContent(savedContent)}
+      onSave={async () => {
+        if (error) throw new Error("Fix the highlighted field, then save again.");
+        try {
+          await update.mutateAsync({ projectId: config.projectId, content: content || null });
+        } catch (cause) {
+          failed("Failed to save scanning configuration", cause);
+          throw cause;
+        }
+        setSavedContent(content);
+        saved("Scanning configuration saved");
+      }}
     >
       <Field label="Rules and exceptions" description="Gitleaks TOML." error={error} wide>
         <Textarea
@@ -97,7 +82,8 @@ const ConfigForm = ({
           disabled={!canUpdate}
           aria-invalid={Boolean(error) || undefined}
           placeholder={"[extend]\nuseDefault = true"}
-          {...register("content")}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
         />
       </Field>
     </SettingsCard>
@@ -156,9 +142,12 @@ const Settings = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   if (isGeneralRequested && isPending) body = <Loader label="Loading settings" />;
   else if (activeTab === "general")
     body = (
-      <ProductProjectScope value={{ orgId, projectId, projectType: ProjectType.SecretScanning }}>
-        <ProjectGeneralSettings />
-      </ProductProjectScope>
+      <Stack gap={24}>
+        <SecretScanningLegacyProjects title="Projects" />
+        <ProductProjectScope value={{ orgId, projectId, projectType: ProjectType.SecretScanning }}>
+          <ProjectGeneralSettings />
+        </ProductProjectScope>
+      </Stack>
     );
 
   return (

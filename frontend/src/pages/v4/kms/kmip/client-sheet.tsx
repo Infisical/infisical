@@ -138,7 +138,7 @@ export const KmipClientSheet = ({
             <Button variant="outline" disabled={pending} onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" form="kmip-client" loading={pending}>
+            <Button variant="accent" type="submit" form="kmip-client" loading={pending}>
               {`${verb} KMIP client`}
             </Button>
           </Inline>

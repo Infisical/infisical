@@ -1,4 +1,5 @@
 import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
+import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
@@ -1406,11 +1407,21 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       const now = new Date().toISOString();
       const personalValues = {
         isConfigured: true,
-        fields: (service.personalValues?.fields ?? []).map((field) => ({
-          ...field,
-          isSet: field.isSet || values.some((value) => value.field === field.field && value.value),
-          updatedAt: now
-        }))
+        fields: (service.personalValues?.fields ?? []).map((field) => {
+          const typed = values.find((value) => value.field === field.field && value.value)?.value;
+          return {
+            ...field,
+            isSet: field.isSet || Boolean(typed),
+            updatedAt: now,
+            variableReferences: typed
+              ? findVariableReferences(typed).map((key) => ({
+                  variableId: state.variables.find((variable) => variable.key === key)?.id ?? key,
+                  key,
+                  field: field.field
+                }))
+              : field.variableReferences
+          };
+        })
       };
       return {
         state: {
