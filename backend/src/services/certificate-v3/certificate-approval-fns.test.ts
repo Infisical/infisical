@@ -223,6 +223,7 @@ describe("certificateApprovalService issuing an approved request", () => {
         findByIdForUpdate: vi.fn().mockResolvedValue(oldCertificate)
       };
       deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
+      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]) };
       deps.certificateAlertEventEmitter = { emit: vi.fn() };
       deps.internalCaService.signCertFromCa.mockImplementation(
         async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {
@@ -272,6 +273,8 @@ describe("certificateApprovalService issuing an approved request", () => {
         { renewedByCertificateId: "cert-new" },
         issuanceTx
       );
+      expect(deps.certificateSyncDAL.findPkiSyncIdsByCertificateId).toHaveBeenCalledWith("cert-old", issuanceTx);
+      expect(deps.resourceMetadataDAL.find).toHaveBeenCalledWith({ certificateId: "cert-old" }, { tx: issuanceTx });
     });
 
     test("doesn't link an approved re-enrollment to a certificate revoked while it was being signed", async () => {
@@ -289,6 +292,7 @@ describe("certificateApprovalService issuing an approved request", () => {
         })
       };
       deps.resourceMetadataDAL = { find: vi.fn().mockResolvedValue([]), insertMany: vi.fn() };
+      deps.certificateSyncDAL = { findPkiSyncIdsByCertificateId: vi.fn().mockResolvedValue([]) };
       deps.certificateAlertEventEmitter = { emit: vi.fn() };
       deps.internalCaService.signCertFromCa.mockImplementation(
         async ({ onPersisted }: { onPersisted: (cert: unknown, tx: unknown) => Promise<void> }) => {

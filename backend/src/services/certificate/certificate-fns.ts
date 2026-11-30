@@ -670,12 +670,13 @@ export const findEndOfRenewalChain = async (
   }
 };
 
+// Returns the certificate the new one replaced, or null when it was left unlinked.
 export const linkRenewedCertificate = async (
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">,
   originalCertificateId: string,
   renewedCertificateId: string,
   tx?: Knex
-) => {
+): Promise<string | null> => {
   // A certificate has one replacement, so renewing one that's already renewed (an EST or SCEP client that
   // re-enrolls again with its old certificate) links the new certificate to the latest one in that chain.
   const latestCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, {
@@ -687,7 +688,7 @@ export const linkRenewedCertificate = async (
   // A chain that loops stops at a certificate that still has a replacement, which keeps its link.
   if (latestCertificate?.renewedByCertificateId && latestCertificate.renewedByCertificateId !== renewedCertificateId) {
     await certificateDAL.updateById(renewedCertificateId, { renewedFromCertificateId: null }, tx);
-    return;
+    return null;
   }
 
   await certificateDAL.updateById(
@@ -700,4 +701,5 @@ export const linkRenewedCertificate = async (
   );
 
   await certificateDAL.updateById(latestCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
+  return latestCertificateId;
 };

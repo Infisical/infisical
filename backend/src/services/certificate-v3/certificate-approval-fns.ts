@@ -45,6 +45,7 @@ import {
   ISSUER_NAMED_ENROLLMENT_TYPES,
   IssuerType
 } from "@app/services/certificate-profile/certificate-profile-types";
+import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import {
   CertificateApplicationAlertEvent,
   TCertificateAlertEventEmitter,
@@ -52,18 +53,19 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import {
-  assertCertificateNotDeleted,
-  assertCertificateNotRevoked,
-  linkRenewedCertificate
-} from "@app/services/certificate/certificate-fns";
+import { assertCertificateNotDeleted, assertCertificateNotRevoked } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "@app/services/resource-metadata/resource-metadata-fns";
@@ -120,6 +122,11 @@ export type TIssueCertificateFromApprovedRequestDeps = {
     "findById" | "findByIdForUpdate" | "updateById" | "transaction" | "create" | "primaryNode"
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  certificateSyncDAL: Pick<
+    TCertificateSyncDALFactory,
+    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+  >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -262,6 +269,8 @@ export const certificateApprovalServiceFactory = (
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL,
     pkiSyncQueue,
+    pkiSyncDAL,
+    certificateSyncDAL,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     enrollmentPreSignHooks
@@ -508,6 +517,7 @@ export const certificateApprovalServiceFactory = (
       apiEnrollmentConfigDAL
     });
 
+    let replacedCertificateId: string | null = null;
     const certResult = await internalCaService.signCertFromCa({
       isInternal: true,
       caId: ca.id,
@@ -555,6 +565,13 @@ export const certificateApprovalServiceFactory = (
           tx
         );
 
+        // Copy metadata from cert request to newly issued cert
+        await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
+          certificateRequestId,
+          certificateId: newCert.id,
+          tx
+        });
+
         if (renewalOfCertificateId) {
           // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
           const original = await certificateDAL.findByIdForUpdate(renewalOfCertificateId, tx);
@@ -562,15 +579,13 @@ export const certificateApprovalServiceFactory = (
             assertCertificateNotDeleted(original);
             assertCertificateNotRevoked(original);
           }
-          await linkRenewedCertificate(certificateDAL, renewalOfCertificateId, newCert.id, tx);
+          replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+            { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+            renewalOfCertificateId,
+            newCert.id,
+            tx
+          );
         }
-
-        // Copy metadata from cert request to newly issued cert
-        await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
-          certificateRequestId,
-          certificateId: newCert.id,
-          tx
-        });
 
         await $emitIssuanceAlert(
           {
@@ -590,6 +605,17 @@ export const certificateApprovalServiceFactory = (
 
     if (certResult.certificateId && certRequest.applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, certRequest.applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        {
+          renewedCertificateId: certResult.certificateId,
+          replacedCertificateId,
+          applicationId: certRequest.applicationId
+        },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     const certificateString = extractCertificateFromBuffer(certificate as unknown as Buffer);

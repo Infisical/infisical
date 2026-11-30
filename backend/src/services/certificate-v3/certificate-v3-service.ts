@@ -73,8 +73,7 @@ import { TCertificateDALFactory } from "@app/services/certificate/certificate-da
 import {
   assertCertificateNotDeleted,
   assertCertificateNotRevoked,
-  getRenewedCertificateName,
-  linkRenewedCertificate
+  getRenewedCertificateName
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
@@ -82,7 +81,11 @@ import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -1698,6 +1701,7 @@ export const certificateV3ServiceFactory = ({
     });
 
     let certResult: Awaited<ReturnType<typeof internalCaService.signCertFromCa>>;
+    let replacedCertificateId: string | null = null;
     try {
       // No transaction is open across this call. signCertFromCa does its reads, CA key access and
       // signing unwrapped, then opens one short transaction for the writes and invokes onPersisted
@@ -1761,16 +1765,6 @@ export const certificateV3ServiceFactory = ({
           );
           await onCertificateRequestPersisted?.(pendingRequest, tx);
 
-          if (isRenewal && originalCertificateId) {
-            // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
-            const original = await certificateDAL.findByIdForUpdate(originalCertificateId, tx);
-            if (original) {
-              assertCertificateNotDeleted(original);
-              assertCertificateNotRevoked(original);
-            }
-            await linkRenewedCertificate(certificateDAL, originalCertificateId, newCert.id, tx);
-          }
-
           await $emitIssuanceAlert(
             {
               certificateId: newCert.id,
@@ -1795,6 +1789,21 @@ export const certificateV3ServiceFactory = ({
               orgId: actorOrgId,
               tx
             });
+          }
+
+          if (isRenewal && originalCertificateId) {
+            // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
+            const original = await certificateDAL.findByIdForUpdate(originalCertificateId, tx);
+            if (original) {
+              assertCertificateNotDeleted(original);
+              assertCertificateNotRevoked(original);
+            }
+            replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+              { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+              originalCertificateId,
+              newCert.id,
+              tx
+            );
           }
         }
       });
@@ -1829,6 +1838,13 @@ export const certificateV3ServiceFactory = ({
 
     if (certResult.certificateId && applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        { renewedCertificateId: certResult.certificateId, replacedCertificateId, applicationId },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     await $reportCertificateIssued({
