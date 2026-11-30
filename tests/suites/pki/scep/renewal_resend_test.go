@@ -154,13 +154,7 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		tn := h.NewTenant(t)
 		r := newHeldRenewal(t, tn, scep.RenewalReq)
 		_, _ = r.approve(t, tn)
-		second := r
-		second.req = r.p.csrRequest(t, scep.RenewalReq, r.signer, "held-renewal.example.com", "")
-		held := readCertRep(t, r.p.post(t, second.req.msg.Raw), second.req, r.signer)
-		require.Equalf(t, scep.PENDING, held.status, "the second renewal was not held: %s", held)
-		pending := r.heldRequests(t)
-		require.Len(t, pending, 1)
-		second.requestID = pending[0]
+		second := r.holdAgain(t, r.p.csrRequest(t, scep.RenewalReq, r.signer, "held-renewal.example.com", ""), r.signer)
 		issued, _ := second.approve(t, tn)
 		before := r.requests(t)
 
@@ -191,6 +185,48 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 		held := r.heldRequests(t)
 		require.Len(t, held, 1)
 		require.NotEqual(t, r.requestID, held[0])
+	})
+
+	t.Run("should return the latest certificate for the key when the device renewed twice with one key and sends the first renewal again", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		first, _ := r.approve(t, tn)
+		renewed := device{key: r.req.key, cert: first}
+		second := r.holdAgain(t, request{msg: message(t, scep.RenewalReq, r.req.ra, renewed, r.req.msg.CSR), ra: r.req.ra, key: r.req.key}, renewed)
+		latest, _ := second.approve(t, tn)
+		before := r.requests(t)
+
+		// Action
+		got := readCertRep(t, r.p.post(t, r.req.msg.Raw), r.req, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.SUCCESS, got.status, "the first renewal sent again was not answered SUCCESS: %s", got)
+		require.Equal(t, latest.Raw, got.cert.Raw)
+		require.Equal(t, before, r.requests(t))
+	})
+
+	t.Run("should return the certificate that replaced a revoked one when the device sends the renewal again", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		r := newHeldRenewal(t, tn, scep.RenewalReq)
+		_, certID := r.approve(t, tn)
+		revoked := pki.RevokeRequest(t, tn.Admin, certID, api.RevokeCertificateJSONBodyRevocationReasonKEYCOMPROMISE)
+		require.NotNilf(t, revoked.JSON200, "revoking returned %d: %s", revoked.StatusCode(), apierr.Body(revoked.Body))
+		replacement, _ := r.holdAgain(t, r.req, r.signer).approve(t, tn)
+		before := r.requests(t)
+
+		// Action
+		got := readCertRep(t, r.p.post(t, r.req.msg.Raw), r.req, r.signer)
+
+		// Assert
+		require.Equalf(t, scep.SUCCESS, got.status, "the renewal sent again was not answered SUCCESS: %s", got)
+		require.Equal(t, replacement.Raw, got.cert.Raw)
+		require.Equal(t, before, r.requests(t))
 	})
 
 	t.Run("should hold a new request when the device sends a renewal again after a rejection", func(t *testing.T) {
@@ -277,6 +313,19 @@ func (r heldRenewal) approve(t *testing.T, tn *harness.Tenant) (*x509.Certificat
 	require.NotNil(t, issued.JSON200.Certificate)
 	require.NotNil(t, issued.JSON200.CertificateId)
 	return pki.ParseLeaf(t, *issued.JSON200.Certificate), uuid.MustParse(*issued.JSON200.CertificateId)
+}
+
+// holdAgain sends req signed by signer after the held renewal was decided, requires it to be
+// held as a new request, and returns that held renewal.
+func (r heldRenewal) holdAgain(t *testing.T, req request, signer device) heldRenewal {
+	t.Helper()
+	got := readCertRep(t, r.p.post(t, req.msg.Raw), req, signer)
+	require.Equalf(t, scep.PENDING, got.status, "the renewal was not held: %s", got)
+	held := r.heldRequests(t)
+	require.Len(t, held, 1)
+	next := r
+	next.signer, next.req, next.requestID = signer, req, held[0]
+	return next
 }
 
 // heldRequests lists the profile's certificate requests that wait for approval.
