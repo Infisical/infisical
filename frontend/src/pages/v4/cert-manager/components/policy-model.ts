@@ -71,6 +71,36 @@ export const SAN_PLACEHOLDERS: Record<SanType, string> = {
   upn: "e.g. user@example.com"
 };
 
+export const SUBJECT_SHORT_LABELS: Record<SubjectType, string> = {
+  common_name: "CN",
+  organization: "O",
+  organizational_unit: "OU",
+  country: "C",
+  state: "ST",
+  locality: "L",
+  domain_component: "DC"
+};
+
+export const SAN_SHORT_LABELS: Record<SanType, string> = {
+  dns_name: "DNS",
+  ip_address: "IP",
+  email: "Email",
+  uri: "URI",
+  upn: "UPN"
+};
+
+export const ruleTypeOption = <T extends string>(
+  value: T,
+  shortLabels: Record<T, string>,
+  labels: Record<T, string>
+) => {
+  const name = labels[value].replace(/ \(\w+\)$/, "");
+  return { value, label: shortLabels[value], meta: name === shortLabels[value] ? undefined : name };
+};
+
+export const COMMON_NAME_REFERENCE = "{{request.commonName}}";
+export const COMMON_NAME_REFERENCE_LABEL = "Same as common name";
+
 export const EFFECT_OPTIONS: { value: RuleEffect; label: string }[] = [
   { value: "deny", label: "Deny" },
   { value: "allow", label: "Allow" },
