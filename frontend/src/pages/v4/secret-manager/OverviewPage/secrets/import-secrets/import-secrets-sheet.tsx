@@ -915,8 +915,8 @@ function ImportSecretsContent({
                                     <Icon
                                       name="folder"
                                       size="var(--cipher-size-icon-small)"
-                                      {...kindTone("folder")}
-                                      className={styles.closedFolder}
+                                      data-kind="folder"
+                                      className={`${kindTone("folder").className} ${styles.closedFolder}`}
                                     />
                                     <Icon
                                       name="chev-right"
