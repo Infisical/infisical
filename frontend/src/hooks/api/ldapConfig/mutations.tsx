@@ -120,15 +120,14 @@ export const useUpdateLDAPConfig = () => {
 
 export const useDeleteLDAPConfig = () => {
   const queryClient = useQueryClient();
-  return useMutation<object, object, { organizationId: string }>({
+  return useMutation<{ id: string }, object, { organizationId: string }>({
     mutationFn: async () => {
-      const { data } = await apiRequest.delete("/api/v1/sso/ldap/config");
+      const { data } = await apiRequest.delete<{ id: string }>("/api/v1/sso/ldap/config");
       return data;
     },
-    onSuccess(_, { organizationId }) {
+    onSuccess({ id }, { organizationId }) {
       queryClient.invalidateQueries({ queryKey: ldapConfigKeys.getLDAPConfig(organizationId) });
-      queryClient.invalidateQueries({ queryKey: oidcConfigKeys.getOIDCConfig(organizationId) });
-      queryClient.invalidateQueries({ queryKey: ssoConfigKeys.getSSOConfig(organizationId) });
+      queryClient.removeQueries({ queryKey: ldapConfigKeys.getLDAPGroupMaps(id) });
     }
   });
 };

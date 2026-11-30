@@ -475,8 +475,8 @@ export const registerLdapRouter = async (
         configId: z.string().uuid().describe(LdapSso.GROUP_MAP.configId)
       }),
       body: z.object({
-        ldapGroupCN: z.string().trim().min(1).describe(LdapSso.GROUP_MAP.ldapGroupCN),
-        groupSlug: z.string().trim().min(1).describe(LdapSso.GROUP_MAP.groupSlug)
+        ldapGroupCN: z.string().trim().min(1).max(255).describe(LdapSso.GROUP_MAP.ldapGroupCN),
+        groupSlug: z.string().trim().min(1).max(255).describe(LdapSso.GROUP_MAP.groupSlug)
       }),
       response: {
         200: LdapGroupMapsSchema

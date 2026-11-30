@@ -7037,13 +7037,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections13RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections14App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections14AppAzureAppConfiguration ListAppConnections200JSONResponseBodyAppConnections14App = "azure-app-configuration"
+	ListAppConnections200JSONResponseBodyAppConnections14AppAzureDevops ListAppConnections200JSONResponseBodyAppConnections14App = "azure-devops"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections14App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections14App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections14AppAzureAppConfiguration:
+	case ListAppConnections200JSONResponseBodyAppConnections14AppAzureDevops:
 		return true
 	default:
 		return false
@@ -7052,13 +7052,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections14App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections14Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections14MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections14Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections14MethodOauth ListAppConnections200JSONResponseBodyAppConnections14Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections14Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections14Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections14MethodManagedIdentity:
+	case ListAppConnections200JSONResponseBodyAppConnections14MethodOauth:
 		return true
 	default:
 		return false
@@ -7100,13 +7100,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections15App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections15Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections15MethodOauth ListAppConnections200JSONResponseBodyAppConnections15Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections15MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections15Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections15Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections15Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections15MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections15MethodAccessToken:
 		return true
 	default:
 		return false
@@ -7148,13 +7148,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections16App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections16Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections16MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections16Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections16MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections16Method = "client-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections16Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections16Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections16MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections16MethodClientSecret:
 		return true
 	default:
 		return false
@@ -7181,13 +7181,34 @@ func (e ListAppConnections200JSONResponseBodyAppConnections16RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections17App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections17AppAzureDevops ListAppConnections200JSONResponseBodyAppConnections17App = "azure-devops"
+	ListAppConnections200JSONResponseBodyAppConnections17AppDatabricks ListAppConnections200JSONResponseBodyAppConnections17App = "databricks"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections17App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections17App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections17AppAzureDevops:
+	case ListAppConnections200JSONResponseBodyAppConnections17AppDatabricks:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesAuthentication ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes = "authentication"
+	ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesScim           ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes = "scim"
+	ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesSecrets        ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes = "secrets"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes) Valid() bool {
+	switch e {
+	case ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesAuthentication:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesScim:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopesSecrets:
 		return true
 	default:
 		return false
@@ -7196,13 +7217,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections17App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections17Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections17MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections17Method = "client-secret"
+	ServicePrincipal ListAppConnections200JSONResponseBodyAppConnections17Method = "service-principal"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections17Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections17Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections17MethodClientSecret:
+	case ServicePrincipal:
 		return true
 	default:
 		return false
@@ -7229,13 +7250,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections17RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections18App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections18AppAzureDevops ListAppConnections200JSONResponseBodyAppConnections18App = "azure-devops"
+	ListAppConnections200JSONResponseBodyAppConnections18AppHumanitec ListAppConnections200JSONResponseBodyAppConnections18App = "humanitec"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections18App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections18App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections18AppAzureDevops:
+	case ListAppConnections200JSONResponseBodyAppConnections18AppHumanitec:
 		return true
 	default:
 		return false
@@ -7244,13 +7265,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections18App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections18Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections18MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections18Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections18MethodApiToken ListAppConnections200JSONResponseBodyAppConnections18Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections18Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections18Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections18MethodManagedIdentity:
+	case ListAppConnections200JSONResponseBodyAppConnections18MethodApiToken:
 		return true
 	default:
 		return false
@@ -7277,34 +7298,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections18RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections19App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections19AppDatabricks ListAppConnections200JSONResponseBodyAppConnections19App = "databricks"
+	ListAppConnections200JSONResponseBodyAppConnections19AppTerraformCloud ListAppConnections200JSONResponseBodyAppConnections19App = "terraform-cloud"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections19App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections19App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections19AppDatabricks:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesAuthentication ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes = "authentication"
-	ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesScim           ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes = "scim"
-	ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesSecrets        ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes = "secrets"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesAuthentication:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesScim:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopesSecrets:
+	case ListAppConnections200JSONResponseBodyAppConnections19AppTerraformCloud:
 		return true
 	default:
 		return false
@@ -7313,13 +7313,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes) 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections19Method.
 const (
-	ServicePrincipal ListAppConnections200JSONResponseBodyAppConnections19Method = "service-principal"
+	ListAppConnections200JSONResponseBodyAppConnections19MethodApiToken ListAppConnections200JSONResponseBodyAppConnections19Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections19Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections19Method) Valid() bool {
 	switch e {
-	case ServicePrincipal:
+	case ListAppConnections200JSONResponseBodyAppConnections19MethodApiToken:
 		return true
 	default:
 		return false
@@ -7346,13 +7346,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections19RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections20App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections20AppHumanitec ListAppConnections200JSONResponseBodyAppConnections20App = "humanitec"
+	ListAppConnections200JSONResponseBodyAppConnections20AppVercel ListAppConnections200JSONResponseBodyAppConnections20App = "vercel"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections20App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections20App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections20AppHumanitec:
+	case ListAppConnections200JSONResponseBodyAppConnections20AppVercel:
 		return true
 	default:
 		return false
@@ -7394,13 +7394,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections20RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections21App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections21AppTerraformCloud ListAppConnections200JSONResponseBodyAppConnections21App = "terraform-cloud"
+	ListAppConnections200JSONResponseBodyAppConnections21AppPostgres ListAppConnections200JSONResponseBodyAppConnections21App = "postgres"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections21App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections21App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections21AppTerraformCloud:
+	case ListAppConnections200JSONResponseBodyAppConnections21AppPostgres:
 		return true
 	default:
 		return false
@@ -7409,13 +7409,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections21App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections21Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections21MethodApiToken ListAppConnections200JSONResponseBodyAppConnections21Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections21MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections21Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections21Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections21Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections21MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections21MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -7442,13 +7442,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections21RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections22App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections22AppVercel ListAppConnections200JSONResponseBodyAppConnections22App = "vercel"
+	ListAppConnections200JSONResponseBodyAppConnections22AppMssql ListAppConnections200JSONResponseBodyAppConnections22App = "mssql"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections22App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections22App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections22AppVercel:
+	case ListAppConnections200JSONResponseBodyAppConnections22AppMssql:
 		return true
 	default:
 		return false
@@ -7457,13 +7457,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections22App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections22Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections22MethodApiToken ListAppConnections200JSONResponseBodyAppConnections22Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections22MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections22Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections22Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections22Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections22MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections22MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -7490,13 +7490,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections22RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections23App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections23AppPostgres ListAppConnections200JSONResponseBodyAppConnections23App = "postgres"
+	ListAppConnections200JSONResponseBodyAppConnections23AppMysql ListAppConnections200JSONResponseBodyAppConnections23App = "mysql"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections23App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections23App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections23AppPostgres:
+	case ListAppConnections200JSONResponseBodyAppConnections23AppMysql:
 		return true
 	default:
 		return false
@@ -7538,13 +7538,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections23RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections24App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections24AppMssql ListAppConnections200JSONResponseBodyAppConnections24App = "mssql"
+	ListAppConnections200JSONResponseBodyAppConnections24AppCamunda ListAppConnections200JSONResponseBodyAppConnections24App = "camunda"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections24App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections24App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections24AppMssql:
+	case ListAppConnections200JSONResponseBodyAppConnections24AppCamunda:
 		return true
 	default:
 		return false
@@ -7553,13 +7553,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections24App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections24Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections24MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections24Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections24MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections24Method = "client-credentials"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections24Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections24Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections24MethodUsernameAndPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections24MethodClientCredentials:
 		return true
 	default:
 		return false
@@ -7586,13 +7586,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections24RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections25App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections25AppMysql ListAppConnections200JSONResponseBodyAppConnections25App = "mysql"
+	ListAppConnections200JSONResponseBodyAppConnections25AppAuth0 ListAppConnections200JSONResponseBodyAppConnections25App = "auth0"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections25App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections25App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections25AppMysql:
+	case ListAppConnections200JSONResponseBodyAppConnections25AppAuth0:
 		return true
 	default:
 		return false
@@ -7601,13 +7601,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections25App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections25Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections25MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections25Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections25MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections25Method = "client-credentials"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections25Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections25Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections25MethodUsernameAndPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections25MethodClientCredentials:
 		return true
 	default:
 		return false
@@ -7634,13 +7634,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections25RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections26App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections26AppCamunda ListAppConnections200JSONResponseBodyAppConnections26App = "camunda"
+	ListAppConnections200JSONResponseBodyAppConnections26AppHashicorpVault ListAppConnections200JSONResponseBodyAppConnections26App = "hashicorp-vault"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections26App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections26App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections26AppCamunda:
+	case ListAppConnections200JSONResponseBodyAppConnections26AppHashicorpVault:
 		return true
 	default:
 		return false
@@ -7649,13 +7649,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections26App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections26Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections26MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections26Method = "client-credentials"
+	ListAppConnections200JSONResponseBodyAppConnections26MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections26Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections26Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections26Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections26MethodClientCredentials:
+	case ListAppConnections200JSONResponseBodyAppConnections26MethodAccessToken:
 		return true
 	default:
 		return false
@@ -7682,13 +7682,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections26RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections27App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections27AppAuth0 ListAppConnections200JSONResponseBodyAppConnections27App = "auth0"
+	ListAppConnections200JSONResponseBodyAppConnections27AppHashicorpVault ListAppConnections200JSONResponseBodyAppConnections27App = "hashicorp-vault"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections27App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections27App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections27AppAuth0:
+	case ListAppConnections200JSONResponseBodyAppConnections27AppHashicorpVault:
 		return true
 	default:
 		return false
@@ -7697,13 +7697,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections27App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections27Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections27MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections27Method = "client-credentials"
+	AppRole ListAppConnections200JSONResponseBodyAppConnections27Method = "app-role"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections27Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections27Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections27MethodClientCredentials:
+	case AppRole:
 		return true
 	default:
 		return false
@@ -7730,13 +7730,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections27RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections28App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections28AppHashicorpVault ListAppConnections200JSONResponseBodyAppConnections28App = "hashicorp-vault"
+	ListAppConnections200JSONResponseBodyAppConnections28AppAzureClientSecrets ListAppConnections200JSONResponseBodyAppConnections28App = "azure-client-secrets"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections28App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections28App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections28AppHashicorpVault:
+	case ListAppConnections200JSONResponseBodyAppConnections28AppAzureClientSecrets:
 		return true
 	default:
 		return false
@@ -7745,13 +7745,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections28App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections28Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections28MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections28Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections28MethodOauth ListAppConnections200JSONResponseBodyAppConnections28Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections28Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections28Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections28MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections28MethodOauth:
 		return true
 	default:
 		return false
@@ -7778,13 +7778,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections28RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections29App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections29AppHashicorpVault ListAppConnections200JSONResponseBodyAppConnections29App = "hashicorp-vault"
+	ListAppConnections200JSONResponseBodyAppConnections29AppAzureClientSecrets ListAppConnections200JSONResponseBodyAppConnections29App = "azure-client-secrets"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections29App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections29App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections29AppHashicorpVault:
+	case ListAppConnections200JSONResponseBodyAppConnections29AppAzureClientSecrets:
 		return true
 	default:
 		return false
@@ -7793,13 +7793,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections29App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections29Method.
 const (
-	AppRole ListAppConnections200JSONResponseBodyAppConnections29Method = "app-role"
+	ListAppConnections200JSONResponseBodyAppConnections29MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections29Method = "client-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections29Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections29Method) Valid() bool {
 	switch e {
-	case AppRole:
+	case ListAppConnections200JSONResponseBodyAppConnections29MethodClientSecret:
 		return true
 	default:
 		return false
@@ -7841,13 +7841,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections30App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections30Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections30MethodOauth ListAppConnections200JSONResponseBodyAppConnections30Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections30MethodCertificate ListAppConnections200JSONResponseBodyAppConnections30Method = "certificate"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections30Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections30Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections30MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections30MethodCertificate:
 		return true
 	default:
 		return false
@@ -7874,13 +7874,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections30RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections31App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections31AppAzureClientSecrets ListAppConnections200JSONResponseBodyAppConnections31App = "azure-client-secrets"
+	ListAppConnections200JSONResponseBodyAppConnections31AppWindmill ListAppConnections200JSONResponseBodyAppConnections31App = "windmill"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections31App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections31App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections31AppAzureClientSecrets:
+	case ListAppConnections200JSONResponseBodyAppConnections31AppWindmill:
 		return true
 	default:
 		return false
@@ -7889,13 +7889,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections31App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections31Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections31MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections31Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections31MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections31Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections31Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections31Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections31MethodClientSecret:
+	case ListAppConnections200JSONResponseBodyAppConnections31MethodAccessToken:
 		return true
 	default:
 		return false
@@ -7922,13 +7922,28 @@ func (e ListAppConnections200JSONResponseBodyAppConnections31RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections32App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections32AppAzureClientSecrets ListAppConnections200JSONResponseBodyAppConnections32App = "azure-client-secrets"
+	ListAppConnections200JSONResponseBodyAppConnections32AppLdap ListAppConnections200JSONResponseBodyAppConnections32App = "ldap"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections32App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections32App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections32AppAzureClientSecrets:
+	case ListAppConnections200JSONResponseBodyAppConnections32AppLdap:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider.
+const (
+	ActiveDirectory ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider = "active-directory"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider) Valid() bool {
+	switch e {
+	case ActiveDirectory:
 		return true
 	default:
 		return false
@@ -7937,13 +7952,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections32App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections32Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections32MethodCertificate ListAppConnections200JSONResponseBodyAppConnections32Method = "certificate"
+	SimpleBind ListAppConnections200JSONResponseBodyAppConnections32Method = "simple-bind"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections32Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections32Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections32MethodCertificate:
+	case SimpleBind:
 		return true
 	default:
 		return false
@@ -7970,13 +7985,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections32RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections33App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections33AppAzureClientSecrets ListAppConnections200JSONResponseBodyAppConnections33App = "azure-client-secrets"
+	ListAppConnections200JSONResponseBodyAppConnections33AppTeamcity ListAppConnections200JSONResponseBodyAppConnections33App = "teamcity"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections33App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections33App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections33AppAzureClientSecrets:
+	case ListAppConnections200JSONResponseBodyAppConnections33AppTeamcity:
 		return true
 	default:
 		return false
@@ -7985,13 +8000,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections33App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections33Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections33MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections33Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections33MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections33Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections33Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections33Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections33MethodManagedIdentity:
+	case ListAppConnections200JSONResponseBodyAppConnections33MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8018,13 +8033,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections33RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections34App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections34AppWindmill ListAppConnections200JSONResponseBodyAppConnections34App = "windmill"
+	ListAppConnections200JSONResponseBodyAppConnections34AppOci ListAppConnections200JSONResponseBodyAppConnections34App = "oci"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections34App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections34App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections34AppWindmill:
+	case ListAppConnections200JSONResponseBodyAppConnections34AppOci:
 		return true
 	default:
 		return false
@@ -8033,13 +8048,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections34App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections34Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections34MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections34Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections34MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections34Method = "access-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections34Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections34Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections34MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections34MethodAccessKey:
 		return true
 	default:
 		return false
@@ -8066,28 +8081,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections34RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections35App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections35AppLdap ListAppConnections200JSONResponseBodyAppConnections35App = "ldap"
+	ListAppConnections200JSONResponseBodyAppConnections35AppOracledb ListAppConnections200JSONResponseBodyAppConnections35App = "oracledb"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections35App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections35App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections35AppLdap:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider.
-const (
-	ActiveDirectory ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider = "active-directory"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider) Valid() bool {
-	switch e {
-	case ActiveDirectory:
+	case ListAppConnections200JSONResponseBodyAppConnections35AppOracledb:
 		return true
 	default:
 		return false
@@ -8096,13 +8096,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections35Method.
 const (
-	SimpleBind ListAppConnections200JSONResponseBodyAppConnections35Method = "simple-bind"
+	ListAppConnections200JSONResponseBodyAppConnections35MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections35Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections35Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections35Method) Valid() bool {
 	switch e {
-	case SimpleBind:
+	case ListAppConnections200JSONResponseBodyAppConnections35MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -8129,13 +8129,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections35RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections36App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections36AppTeamcity ListAppConnections200JSONResponseBodyAppConnections36App = "teamcity"
+	ListAppConnections200JSONResponseBodyAppConnections36AppN1password ListAppConnections200JSONResponseBodyAppConnections36App = "1password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections36App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections36App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections36AppTeamcity:
+	case ListAppConnections200JSONResponseBodyAppConnections36AppN1password:
 		return true
 	default:
 		return false
@@ -8144,13 +8144,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections36App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections36Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections36MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections36Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections36MethodApiToken ListAppConnections200JSONResponseBodyAppConnections36Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections36Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections36Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections36MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections36MethodApiToken:
 		return true
 	default:
 		return false
@@ -8177,13 +8177,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections36RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections37App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections37AppOci ListAppConnections200JSONResponseBodyAppConnections37App = "oci"
+	ListAppConnections200JSONResponseBodyAppConnections37AppHeroku ListAppConnections200JSONResponseBodyAppConnections37App = "heroku"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections37App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections37App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections37AppOci:
+	case ListAppConnections200JSONResponseBodyAppConnections37AppHeroku:
 		return true
 	default:
 		return false
@@ -8192,13 +8192,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections37App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections37Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections37MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections37Method = "access-key"
+	AuthToken ListAppConnections200JSONResponseBodyAppConnections37Method = "auth-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections37Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections37Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections37MethodAccessKey:
+	case AuthToken:
 		return true
 	default:
 		return false
@@ -8225,13 +8225,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections37RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections38App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections38AppOracledb ListAppConnections200JSONResponseBodyAppConnections38App = "oracledb"
+	ListAppConnections200JSONResponseBodyAppConnections38AppHeroku ListAppConnections200JSONResponseBodyAppConnections38App = "heroku"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections38App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections38App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections38AppOracledb:
+	case ListAppConnections200JSONResponseBodyAppConnections38AppHeroku:
 		return true
 	default:
 		return false
@@ -8240,13 +8240,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections38App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections38Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections38MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections38Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections38MethodOauth ListAppConnections200JSONResponseBodyAppConnections38Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections38Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections38Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections38MethodUsernameAndPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections38MethodOauth:
 		return true
 	default:
 		return false
@@ -8273,13 +8273,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections38RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections39App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections39AppN1password ListAppConnections200JSONResponseBodyAppConnections39App = "1password"
+	ListAppConnections200JSONResponseBodyAppConnections39AppHasuraCloud ListAppConnections200JSONResponseBodyAppConnections39App = "hasura-cloud"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections39App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections39App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections39AppN1password:
+	case ListAppConnections200JSONResponseBodyAppConnections39AppHasuraCloud:
 		return true
 	default:
 		return false
@@ -8288,13 +8288,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections39App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections39Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections39MethodApiToken ListAppConnections200JSONResponseBodyAppConnections39Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections39MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections39Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections39Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections39Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections39MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections39MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8321,13 +8321,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections39RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections40App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections40AppHeroku ListAppConnections200JSONResponseBodyAppConnections40App = "heroku"
+	ListAppConnections200JSONResponseBodyAppConnections40AppRender ListAppConnections200JSONResponseBodyAppConnections40App = "render"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections40App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections40App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections40AppHeroku:
+	case ListAppConnections200JSONResponseBodyAppConnections40AppRender:
 		return true
 	default:
 		return false
@@ -8336,13 +8336,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections40App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections40Method.
 const (
-	AuthToken ListAppConnections200JSONResponseBodyAppConnections40Method = "auth-token"
+	ListAppConnections200JSONResponseBodyAppConnections40MethodApiKey ListAppConnections200JSONResponseBodyAppConnections40Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections40Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections40Method) Valid() bool {
 	switch e {
-	case AuthToken:
+	case ListAppConnections200JSONResponseBodyAppConnections40MethodApiKey:
 		return true
 	default:
 		return false
@@ -8369,13 +8369,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections40RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections41App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections41AppHeroku ListAppConnections200JSONResponseBodyAppConnections41App = "heroku"
+	ListAppConnections200JSONResponseBodyAppConnections41AppFlyio ListAppConnections200JSONResponseBodyAppConnections41App = "flyio"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections41App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections41App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections41AppHeroku:
+	case ListAppConnections200JSONResponseBodyAppConnections41AppFlyio:
 		return true
 	default:
 		return false
@@ -8384,13 +8384,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections41App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections41Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections41MethodOauth ListAppConnections200JSONResponseBodyAppConnections41Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections41MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections41Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections41Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections41Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections41MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections41MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8417,13 +8417,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections41RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections42App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections42AppHasuraCloud ListAppConnections200JSONResponseBodyAppConnections42App = "hasura-cloud"
+	ListAppConnections200JSONResponseBodyAppConnections42AppTriggerDev ListAppConnections200JSONResponseBodyAppConnections42App = "trigger-dev"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections42App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections42App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections42AppHasuraCloud:
+	case ListAppConnections200JSONResponseBodyAppConnections42AppTriggerDev:
 		return true
 	default:
 		return false
@@ -8432,13 +8432,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections42App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections42Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections42MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections42Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections42MethodApiKey ListAppConnections200JSONResponseBodyAppConnections42Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections42Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections42Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections42MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections42MethodApiKey:
 		return true
 	default:
 		return false
@@ -8465,13 +8465,34 @@ func (e ListAppConnections200JSONResponseBodyAppConnections42RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections43App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections43AppRender ListAppConnections200JSONResponseBodyAppConnections43App = "render"
+	ListAppConnections200JSONResponseBodyAppConnections43AppGitlab ListAppConnections200JSONResponseBodyAppConnections43App = "gitlab"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections43App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections43App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections43AppRender:
+	case ListAppConnections200JSONResponseBodyAppConnections43AppGitlab:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypeGroup    ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType = "group"
+	ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypePersonal ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType = "personal"
+	ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypeProject  ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType = "project"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType) Valid() bool {
+	switch e {
+	case ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypeGroup:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypePersonal:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenTypeProject:
 		return true
 	default:
 		return false
@@ -8480,13 +8501,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections43App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections43Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections43MethodApiKey ListAppConnections200JSONResponseBodyAppConnections43Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections43MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections43Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections43Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections43Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections43MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections43MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8513,13 +8534,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections43RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections44App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections44AppFlyio ListAppConnections200JSONResponseBodyAppConnections44App = "flyio"
+	ListAppConnections200JSONResponseBodyAppConnections44AppGitlab ListAppConnections200JSONResponseBodyAppConnections44App = "gitlab"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections44App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections44App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections44AppFlyio:
+	case ListAppConnections200JSONResponseBodyAppConnections44AppGitlab:
 		return true
 	default:
 		return false
@@ -8528,13 +8549,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections44App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections44Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections44MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections44Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections44MethodOauth ListAppConnections200JSONResponseBodyAppConnections44Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections44Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections44Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections44MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections44MethodOauth:
 		return true
 	default:
 		return false
@@ -8561,13 +8582,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections44RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections45App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections45AppTriggerDev ListAppConnections200JSONResponseBodyAppConnections45App = "trigger-dev"
+	ListAppConnections200JSONResponseBodyAppConnections45AppCloudflare ListAppConnections200JSONResponseBodyAppConnections45App = "cloudflare"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections45App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections45App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections45AppTriggerDev:
+	case ListAppConnections200JSONResponseBodyAppConnections45AppCloudflare:
 		return true
 	default:
 		return false
@@ -8576,13 +8597,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections45App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections45Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections45MethodApiKey ListAppConnections200JSONResponseBodyAppConnections45Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections45MethodApiToken ListAppConnections200JSONResponseBodyAppConnections45Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections45Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections45Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections45MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections45MethodApiToken:
 		return true
 	default:
 		return false
@@ -8609,34 +8630,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections45RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections46App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections46AppGitlab ListAppConnections200JSONResponseBodyAppConnections46App = "gitlab"
+	ListAppConnections200JSONResponseBodyAppConnections46AppBitbucket ListAppConnections200JSONResponseBodyAppConnections46App = "bitbucket"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections46App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections46App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections46AppGitlab:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypeGroup    ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType = "group"
-	ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypePersonal ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType = "personal"
-	ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypeProject  ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType = "project"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypeGroup:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypePersonal:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenTypeProject:
+	case ListAppConnections200JSONResponseBodyAppConnections46AppBitbucket:
 		return true
 	default:
 		return false
@@ -8645,13 +8645,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTo
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections46Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections46MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections46Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections46MethodApiToken ListAppConnections200JSONResponseBodyAppConnections46Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections46Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections46Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections46MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections46MethodApiToken:
 		return true
 	default:
 		return false
@@ -8678,13 +8678,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections46RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections47App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections47AppGitlab ListAppConnections200JSONResponseBodyAppConnections47App = "gitlab"
+	ListAppConnections200JSONResponseBodyAppConnections47AppZabbix ListAppConnections200JSONResponseBodyAppConnections47App = "zabbix"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections47App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections47App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections47AppGitlab:
+	case ListAppConnections200JSONResponseBodyAppConnections47AppZabbix:
 		return true
 	default:
 		return false
@@ -8693,13 +8693,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections47App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections47Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections47MethodOauth ListAppConnections200JSONResponseBodyAppConnections47Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections47MethodApiToken ListAppConnections200JSONResponseBodyAppConnections47Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections47Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections47Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections47MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections47MethodApiToken:
 		return true
 	default:
 		return false
@@ -8726,13 +8726,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections47RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections48App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections48AppCloudflare ListAppConnections200JSONResponseBodyAppConnections48App = "cloudflare"
+	ListAppConnections200JSONResponseBodyAppConnections48AppRailway ListAppConnections200JSONResponseBodyAppConnections48App = "railway"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections48App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections48App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections48AppCloudflare:
+	case ListAppConnections200JSONResponseBodyAppConnections48AppRailway:
 		return true
 	default:
 		return false
@@ -8741,13 +8741,19 @@ func (e ListAppConnections200JSONResponseBodyAppConnections48App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections48Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections48MethodApiToken ListAppConnections200JSONResponseBodyAppConnections48Method = "api-token"
+	AccountToken ListAppConnections200JSONResponseBodyAppConnections48Method = "account-token"
+	ProjectToken ListAppConnections200JSONResponseBodyAppConnections48Method = "project-token"
+	TeamToken    ListAppConnections200JSONResponseBodyAppConnections48Method = "team-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections48Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections48Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections48MethodApiToken:
+	case AccountToken:
+		return true
+	case ProjectToken:
+		return true
+	case TeamToken:
 		return true
 	default:
 		return false
@@ -8774,13 +8780,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections48RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections49App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections49AppBitbucket ListAppConnections200JSONResponseBodyAppConnections49App = "bitbucket"
+	ListAppConnections200JSONResponseBodyAppConnections49AppCheckly ListAppConnections200JSONResponseBodyAppConnections49App = "checkly"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections49App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections49App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections49AppBitbucket:
+	case ListAppConnections200JSONResponseBodyAppConnections49AppCheckly:
 		return true
 	default:
 		return false
@@ -8789,13 +8795,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections49App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections49Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections49MethodApiToken ListAppConnections200JSONResponseBodyAppConnections49Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections49MethodApiKey ListAppConnections200JSONResponseBodyAppConnections49Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections49Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections49Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections49MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections49MethodApiKey:
 		return true
 	default:
 		return false
@@ -8822,13 +8828,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections49RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections50App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections50AppZabbix ListAppConnections200JSONResponseBodyAppConnections50App = "zabbix"
+	ListAppConnections200JSONResponseBodyAppConnections50AppCircleci ListAppConnections200JSONResponseBodyAppConnections50App = "circleci"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections50App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections50App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections50AppZabbix:
+	case ListAppConnections200JSONResponseBodyAppConnections50AppCircleci:
 		return true
 	default:
 		return false
@@ -8870,13 +8876,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections50RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections51App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections51AppRailway ListAppConnections200JSONResponseBodyAppConnections51App = "railway"
+	ListAppConnections200JSONResponseBodyAppConnections51AppCloud66 ListAppConnections200JSONResponseBodyAppConnections51App = "cloud-66"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections51App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections51App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections51AppRailway:
+	case ListAppConnections200JSONResponseBodyAppConnections51AppCloud66:
 		return true
 	default:
 		return false
@@ -8885,19 +8891,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections51App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections51Method.
 const (
-	AccountToken ListAppConnections200JSONResponseBodyAppConnections51Method = "account-token"
-	ProjectToken ListAppConnections200JSONResponseBodyAppConnections51Method = "project-token"
-	TeamToken    ListAppConnections200JSONResponseBodyAppConnections51Method = "team-token"
+	ListAppConnections200JSONResponseBodyAppConnections51MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections51Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections51Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections51Method) Valid() bool {
 	switch e {
-	case AccountToken:
-		return true
-	case ProjectToken:
-		return true
-	case TeamToken:
+	case ListAppConnections200JSONResponseBodyAppConnections51MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8924,13 +8924,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections51RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections52App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections52AppCheckly ListAppConnections200JSONResponseBodyAppConnections52App = "checkly"
+	ListAppConnections200JSONResponseBodyAppConnections52AppSupabase ListAppConnections200JSONResponseBodyAppConnections52App = "supabase"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections52App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections52App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections52AppCheckly:
+	case ListAppConnections200JSONResponseBodyAppConnections52AppSupabase:
 		return true
 	default:
 		return false
@@ -8939,13 +8939,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections52App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections52Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections52MethodApiKey ListAppConnections200JSONResponseBodyAppConnections52Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections52MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections52Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections52Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections52Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections52MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections52MethodAccessToken:
 		return true
 	default:
 		return false
@@ -8972,13 +8972,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections52RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections53App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections53AppCircleci ListAppConnections200JSONResponseBodyAppConnections53App = "circleci"
+	ListAppConnections200JSONResponseBodyAppConnections53AppDigitalOcean ListAppConnections200JSONResponseBodyAppConnections53App = "digital-ocean"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections53App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections53App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections53AppCircleci:
+	case ListAppConnections200JSONResponseBodyAppConnections53AppDigitalOcean:
 		return true
 	default:
 		return false
@@ -9020,13 +9020,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections53RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections54App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections54AppCloud66 ListAppConnections200JSONResponseBodyAppConnections54App = "cloud-66"
+	ListAppConnections200JSONResponseBodyAppConnections54AppNetlify ListAppConnections200JSONResponseBodyAppConnections54App = "netlify"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections54App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections54App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections54AppCloud66:
+	case ListAppConnections200JSONResponseBodyAppConnections54AppNetlify:
 		return true
 	default:
 		return false
@@ -9068,13 +9068,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections54RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections55App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections55AppSupabase ListAppConnections200JSONResponseBodyAppConnections55App = "supabase"
+	ListAppConnections200JSONResponseBodyAppConnections55AppNorthflank ListAppConnections200JSONResponseBodyAppConnections55App = "northflank"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections55App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections55App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections55AppSupabase:
+	case ListAppConnections200JSONResponseBodyAppConnections55AppNorthflank:
 		return true
 	default:
 		return false
@@ -9083,13 +9083,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections55App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections55Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections55MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections55Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections55MethodApiToken ListAppConnections200JSONResponseBodyAppConnections55Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections55Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections55Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections55MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections55MethodApiToken:
 		return true
 	default:
 		return false
@@ -9116,13 +9116,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections55RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections56App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections56AppDigitalOcean ListAppConnections200JSONResponseBodyAppConnections56App = "digital-ocean"
+	ListAppConnections200JSONResponseBodyAppConnections56AppOkta ListAppConnections200JSONResponseBodyAppConnections56App = "okta"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections56App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections56App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections56AppDigitalOcean:
+	case ListAppConnections200JSONResponseBodyAppConnections56AppOkta:
 		return true
 	default:
 		return false
@@ -9164,13 +9164,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections56RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections57App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections57AppNetlify ListAppConnections200JSONResponseBodyAppConnections57App = "netlify"
+	ListAppConnections200JSONResponseBodyAppConnections57AppAzureAdcs ListAppConnections200JSONResponseBodyAppConnections57App = "azure-adcs"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections57App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections57App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections57AppNetlify:
+	case ListAppConnections200JSONResponseBodyAppConnections57AppAzureAdcs:
 		return true
 	default:
 		return false
@@ -9179,13 +9179,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections57App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections57Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections57MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections57Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections57MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections57Method = "username-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections57Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections57Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections57MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections57MethodUsernamePassword:
 		return true
 	default:
 		return false
@@ -9212,13 +9212,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections57RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections58App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections58AppNorthflank ListAppConnections200JSONResponseBodyAppConnections58App = "northflank"
+	ListAppConnections200JSONResponseBodyAppConnections58AppAdcs ListAppConnections200JSONResponseBodyAppConnections58App = "adcs"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections58App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections58App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections58AppNorthflank:
+	case ListAppConnections200JSONResponseBodyAppConnections58AppAdcs:
 		return true
 	default:
 		return false
@@ -9227,13 +9227,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections58App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections58Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections58MethodApiToken ListAppConnections200JSONResponseBodyAppConnections58Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections58MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections58Method = "username-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections58Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections58Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections58MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections58MethodUsernamePassword:
 		return true
 	default:
 		return false
@@ -9260,13 +9260,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections58RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections59App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections59AppOkta ListAppConnections200JSONResponseBodyAppConnections59App = "okta"
+	ListAppConnections200JSONResponseBodyAppConnections59AppWinrm ListAppConnections200JSONResponseBodyAppConnections59App = "winrm"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections59App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections59App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections59AppOkta:
+	case ListAppConnections200JSONResponseBodyAppConnections59AppWinrm:
 		return true
 	default:
 		return false
@@ -9275,13 +9275,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections59App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections59Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections59MethodApiToken ListAppConnections200JSONResponseBodyAppConnections59Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections59MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections59Method = "username-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections59Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections59Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections59MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections59MethodUsernamePassword:
 		return true
 	default:
 		return false
@@ -9308,13 +9308,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections59RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections60App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections60AppAzureAdcs ListAppConnections200JSONResponseBodyAppConnections60App = "azure-adcs"
+	ListAppConnections200JSONResponseBodyAppConnections60AppRedis ListAppConnections200JSONResponseBodyAppConnections60App = "redis"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections60App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections60App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections60AppAzureAdcs:
+	case ListAppConnections200JSONResponseBodyAppConnections60AppRedis:
 		return true
 	default:
 		return false
@@ -9323,13 +9323,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections60App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections60Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections60MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections60Method = "username-password"
+	ListAppConnections200JSONResponseBodyAppConnections60MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections60Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections60Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections60Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections60MethodUsernamePassword:
+	case ListAppConnections200JSONResponseBodyAppConnections60MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -9356,13 +9356,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections60RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections61App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections61AppAdcs ListAppConnections200JSONResponseBodyAppConnections61App = "adcs"
+	ListAppConnections200JSONResponseBodyAppConnections61AppMongodb ListAppConnections200JSONResponseBodyAppConnections61App = "mongodb"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections61App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections61App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections61AppAdcs:
+	case ListAppConnections200JSONResponseBodyAppConnections61AppMongodb:
 		return true
 	default:
 		return false
@@ -9371,13 +9371,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections61App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections61Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections61MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections61Method = "username-password"
+	ListAppConnections200JSONResponseBodyAppConnections61MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections61Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections61Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections61Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections61MethodUsernamePassword:
+	case ListAppConnections200JSONResponseBodyAppConnections61MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -9404,13 +9404,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections61RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections62App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections62AppWinrm ListAppConnections200JSONResponseBodyAppConnections62App = "winrm"
+	ListAppConnections200JSONResponseBodyAppConnections62AppLaravelForge ListAppConnections200JSONResponseBodyAppConnections62App = "laravel-forge"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections62App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections62App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections62AppWinrm:
+	case ListAppConnections200JSONResponseBodyAppConnections62AppLaravelForge:
 		return true
 	default:
 		return false
@@ -9419,13 +9419,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections62App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections62Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections62MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections62Method = "username-password"
+	ListAppConnections200JSONResponseBodyAppConnections62MethodApiToken ListAppConnections200JSONResponseBodyAppConnections62Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections62Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections62Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections62MethodUsernamePassword:
+	case ListAppConnections200JSONResponseBodyAppConnections62MethodApiToken:
 		return true
 	default:
 		return false
@@ -9452,13 +9452,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections62RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections63App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections63AppRedis ListAppConnections200JSONResponseBodyAppConnections63App = "redis"
+	ListAppConnections200JSONResponseBodyAppConnections63AppChef ListAppConnections200JSONResponseBodyAppConnections63App = "chef"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections63App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections63App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections63AppRedis:
+	case ListAppConnections200JSONResponseBodyAppConnections63AppChef:
 		return true
 	default:
 		return false
@@ -9467,13 +9467,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections63App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections63Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections63MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections63Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections63MethodUserKey ListAppConnections200JSONResponseBodyAppConnections63Method = "user-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections63Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections63Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections63MethodUsernameAndPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections63MethodUserKey:
 		return true
 	default:
 		return false
@@ -9500,13 +9500,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections63RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections64App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections64AppMongodb ListAppConnections200JSONResponseBodyAppConnections64App = "mongodb"
+	ListAppConnections200JSONResponseBodyAppConnections64AppDnsMadeEasy ListAppConnections200JSONResponseBodyAppConnections64App = "dns-made-easy"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections64App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections64App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections64AppMongodb:
+	case ListAppConnections200JSONResponseBodyAppConnections64AppDnsMadeEasy:
 		return true
 	default:
 		return false
@@ -9515,13 +9515,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections64App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections64Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections64MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections64Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections64MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections64Method = "api-key-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections64Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections64Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections64MethodUsernameAndPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections64MethodApiKeySecret:
 		return true
 	default:
 		return false
@@ -9548,13 +9548,31 @@ func (e ListAppConnections200JSONResponseBodyAppConnections64RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections65App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections65AppLaravelForge ListAppConnections200JSONResponseBodyAppConnections65App = "laravel-forge"
+	ListAppConnections200JSONResponseBodyAppConnections65AppUltradns ListAppConnections200JSONResponseBodyAppConnections65App = "ultradns"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections65App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections65App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections65AppLaravelForge:
+	case ListAppConnections200JSONResponseBodyAppConnections65AppUltradns:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironmentProduction ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment = "production"
+	ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironmentTest       ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment = "test"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment) Valid() bool {
+	switch e {
+	case ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironmentProduction:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironmentTest:
 		return true
 	default:
 		return false
@@ -9563,13 +9581,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections65App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections65Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections65MethodApiToken ListAppConnections200JSONResponseBodyAppConnections65Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections65MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections65Method = "username-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections65Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections65Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections65MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections65MethodUsernamePassword:
 		return true
 	default:
 		return false
@@ -9596,13 +9614,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections65RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections66App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections66AppChef ListAppConnections200JSONResponseBodyAppConnections66App = "chef"
+	ListAppConnections200JSONResponseBodyAppConnections66AppAzureDns ListAppConnections200JSONResponseBodyAppConnections66App = "azure-dns"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections66App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections66App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections66AppChef:
+	case ListAppConnections200JSONResponseBodyAppConnections66AppAzureDns:
 		return true
 	default:
 		return false
@@ -9611,13 +9629,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections66App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections66Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections66MethodUserKey ListAppConnections200JSONResponseBodyAppConnections66Method = "user-key"
+	ListAppConnections200JSONResponseBodyAppConnections66MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections66Method = "client-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections66Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections66Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections66MethodUserKey:
+	case ListAppConnections200JSONResponseBodyAppConnections66MethodClientSecret:
 		return true
 	default:
 		return false
@@ -9644,13 +9662,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections66RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections67App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections67AppDnsMadeEasy ListAppConnections200JSONResponseBodyAppConnections67App = "dns-made-easy"
+	ListAppConnections200JSONResponseBodyAppConnections67AppOctopusDeploy ListAppConnections200JSONResponseBodyAppConnections67App = "octopus-deploy"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections67App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections67App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections67AppDnsMadeEasy:
+	case ListAppConnections200JSONResponseBodyAppConnections67AppOctopusDeploy:
 		return true
 	default:
 		return false
@@ -9659,13 +9677,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections67App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections67Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections67MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections67Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections67MethodApiKey ListAppConnections200JSONResponseBodyAppConnections67Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections67Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections67Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections67MethodApiKeySecret:
+	case ListAppConnections200JSONResponseBodyAppConnections67MethodApiKey:
 		return true
 	default:
 		return false
@@ -9692,31 +9710,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections67RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections68App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections68AppUltradns ListAppConnections200JSONResponseBodyAppConnections68App = "ultradns"
+	ListAppConnections200JSONResponseBodyAppConnections68AppSmb ListAppConnections200JSONResponseBodyAppConnections68App = "smb"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections68App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections68App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections68AppUltradns:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentProduction ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment = "production"
-	ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentTest       ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment = "test"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentProduction:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentTest:
+	case ListAppConnections200JSONResponseBodyAppConnections68AppSmb:
 		return true
 	default:
 		return false
@@ -9725,13 +9725,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironm
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections68Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections68MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections68Method = "username-password"
+	Credentials ListAppConnections200JSONResponseBodyAppConnections68Method = "credentials"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections68Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections68Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections68MethodUsernamePassword:
+	case Credentials:
 		return true
 	default:
 		return false
@@ -9758,13 +9758,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections68RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections69App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections69AppAzureDns ListAppConnections200JSONResponseBodyAppConnections69App = "azure-dns"
+	ListAppConnections200JSONResponseBodyAppConnections69AppSsh ListAppConnections200JSONResponseBodyAppConnections69App = "ssh"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections69App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections69App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections69AppAzureDns:
+	case ListAppConnections200JSONResponseBodyAppConnections69AppSsh:
 		return true
 	default:
 		return false
@@ -9773,13 +9773,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections69App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections69Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections69MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections69Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections69MethodPassword ListAppConnections200JSONResponseBodyAppConnections69Method = "password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections69Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections69Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections69MethodClientSecret:
+	case ListAppConnections200JSONResponseBodyAppConnections69MethodPassword:
 		return true
 	default:
 		return false
@@ -9806,13 +9806,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections69RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections70App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections70AppAzureDns ListAppConnections200JSONResponseBodyAppConnections70App = "azure-dns"
+	ListAppConnections200JSONResponseBodyAppConnections70AppSsh ListAppConnections200JSONResponseBodyAppConnections70App = "ssh"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections70App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections70App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections70AppAzureDns:
+	case ListAppConnections200JSONResponseBodyAppConnections70AppSsh:
 		return true
 	default:
 		return false
@@ -9821,13 +9821,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections70App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections70Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections70MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections70Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections70MethodSshKey ListAppConnections200JSONResponseBodyAppConnections70Method = "ssh-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections70Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections70Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections70MethodManagedIdentity:
+	case ListAppConnections200JSONResponseBodyAppConnections70MethodSshKey:
 		return true
 	default:
 		return false
@@ -9854,13 +9854,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections70RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections71App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections71AppOctopusDeploy ListAppConnections200JSONResponseBodyAppConnections71App = "octopus-deploy"
+	ListAppConnections200JSONResponseBodyAppConnections71AppDbt ListAppConnections200JSONResponseBodyAppConnections71App = "dbt"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections71App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections71App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections71AppOctopusDeploy:
+	case ListAppConnections200JSONResponseBodyAppConnections71AppDbt:
 		return true
 	default:
 		return false
@@ -9869,13 +9869,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections71App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections71Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections71MethodApiKey ListAppConnections200JSONResponseBodyAppConnections71Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections71MethodApiToken ListAppConnections200JSONResponseBodyAppConnections71Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections71Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections71Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections71MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections71MethodApiToken:
 		return true
 	default:
 		return false
@@ -9902,13 +9902,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections71RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections72App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections72AppSmb ListAppConnections200JSONResponseBodyAppConnections72App = "smb"
+	ListAppConnections200JSONResponseBodyAppConnections72AppOpenRouter ListAppConnections200JSONResponseBodyAppConnections72App = "open-router"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections72App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections72App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections72AppSmb:
+	case ListAppConnections200JSONResponseBodyAppConnections72AppOpenRouter:
 		return true
 	default:
 		return false
@@ -9917,13 +9917,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections72App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections72Method.
 const (
-	Credentials ListAppConnections200JSONResponseBodyAppConnections72Method = "credentials"
+	ListAppConnections200JSONResponseBodyAppConnections72MethodApiKey ListAppConnections200JSONResponseBodyAppConnections72Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections72Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections72Method) Valid() bool {
 	switch e {
-	case Credentials:
+	case ListAppConnections200JSONResponseBodyAppConnections72MethodApiKey:
 		return true
 	default:
 		return false
@@ -9950,13 +9950,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections72RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections73App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections73AppSsh ListAppConnections200JSONResponseBodyAppConnections73App = "ssh"
+	ListAppConnections200JSONResponseBodyAppConnections73AppOpenai ListAppConnections200JSONResponseBodyAppConnections73App = "openai"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections73App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections73App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections73AppSsh:
+	case ListAppConnections200JSONResponseBodyAppConnections73AppOpenai:
 		return true
 	default:
 		return false
@@ -9965,13 +9965,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections73App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections73Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections73MethodPassword ListAppConnections200JSONResponseBodyAppConnections73Method = "password"
+	ListAppConnections200JSONResponseBodyAppConnections73MethodApiKey ListAppConnections200JSONResponseBodyAppConnections73Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections73Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections73Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections73MethodPassword:
+	case ListAppConnections200JSONResponseBodyAppConnections73MethodApiKey:
 		return true
 	default:
 		return false
@@ -9998,13 +9998,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections73RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections74App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections74AppSsh ListAppConnections200JSONResponseBodyAppConnections74App = "ssh"
+	ListAppConnections200JSONResponseBodyAppConnections74AppAnthropic ListAppConnections200JSONResponseBodyAppConnections74App = "anthropic"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections74App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections74App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections74AppSsh:
+	case ListAppConnections200JSONResponseBodyAppConnections74AppAnthropic:
 		return true
 	default:
 		return false
@@ -10013,13 +10013,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections74App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections74Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections74MethodSshKey ListAppConnections200JSONResponseBodyAppConnections74Method = "ssh-key"
+	ListAppConnections200JSONResponseBodyAppConnections74MethodApiKey ListAppConnections200JSONResponseBodyAppConnections74Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections74Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections74Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections74MethodSshKey:
+	case ListAppConnections200JSONResponseBodyAppConnections74MethodApiKey:
 		return true
 	default:
 		return false
@@ -10046,13 +10046,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections74RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections75App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections75AppDbt ListAppConnections200JSONResponseBodyAppConnections75App = "dbt"
+	ListAppConnections200JSONResponseBodyAppConnections75AppDevin ListAppConnections200JSONResponseBodyAppConnections75App = "devin"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections75App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections75App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections75AppDbt:
+	case ListAppConnections200JSONResponseBodyAppConnections75AppDevin:
 		return true
 	default:
 		return false
@@ -10061,13 +10061,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections75App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections75Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections75MethodApiToken ListAppConnections200JSONResponseBodyAppConnections75Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections75MethodApiKey ListAppConnections200JSONResponseBodyAppConnections75Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections75Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections75Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections75MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections75MethodApiKey:
 		return true
 	default:
 		return false
@@ -10094,13 +10094,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections75RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections76App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections76AppOpenRouter ListAppConnections200JSONResponseBodyAppConnections76App = "open-router"
+	ListAppConnections200JSONResponseBodyAppConnections76AppAzureEntraId ListAppConnections200JSONResponseBodyAppConnections76App = "azure-entra-id"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections76App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections76App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections76AppOpenRouter:
+	case ListAppConnections200JSONResponseBodyAppConnections76AppAzureEntraId:
 		return true
 	default:
 		return false
@@ -10109,13 +10109,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections76App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections76Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections76MethodApiKey ListAppConnections200JSONResponseBodyAppConnections76Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections76MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections76Method = "client-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections76Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections76Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections76MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections76MethodClientSecret:
 		return true
 	default:
 		return false
@@ -10142,13 +10142,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections76RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections77App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections77AppOpenai ListAppConnections200JSONResponseBodyAppConnections77App = "openai"
+	ListAppConnections200JSONResponseBodyAppConnections77AppMicrosoftIntune ListAppConnections200JSONResponseBodyAppConnections77App = "microsoft-intune"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections77App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections77App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections77AppOpenai:
+	case ListAppConnections200JSONResponseBodyAppConnections77AppMicrosoftIntune:
 		return true
 	default:
 		return false
@@ -10157,13 +10157,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections77App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections77Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections77MethodApiKey ListAppConnections200JSONResponseBodyAppConnections77Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections77MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections77Method = "client-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections77Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections77Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections77MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections77MethodClientSecret:
 		return true
 	default:
 		return false
@@ -10190,13 +10190,43 @@ func (e ListAppConnections200JSONResponseBodyAppConnections77RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections78App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections78AppAnthropic ListAppConnections200JSONResponseBodyAppConnections78App = "anthropic"
+	ListAppConnections200JSONResponseBodyAppConnections78AppVenafi ListAppConnections200JSONResponseBodyAppConnections78App = "venafi"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections78App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections78App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections78AppAnthropic:
+	case ListAppConnections200JSONResponseBodyAppConnections78AppVenafi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionAu ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "au"
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionCa ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "ca"
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "eu"
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionSg ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "sg"
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionUk ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "uk"
+	ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion = "us"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion) Valid() bool {
+	switch e {
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionAu:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionCa:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionEu:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionSg:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionUk:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegionUs:
 		return true
 	default:
 		return false
@@ -10238,13 +10268,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections78RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections79App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections79AppDevin ListAppConnections200JSONResponseBodyAppConnections79App = "devin"
+	ListAppConnections200JSONResponseBodyAppConnections79AppVenafiTpp ListAppConnections200JSONResponseBodyAppConnections79App = "venafi-tpp"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections79App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections79App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections79AppDevin:
+	case ListAppConnections200JSONResponseBodyAppConnections79AppVenafiTpp:
 		return true
 	default:
 		return false
@@ -10253,13 +10283,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections79App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections79Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections79MethodApiKey ListAppConnections200JSONResponseBodyAppConnections79Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections79MethodOauth ListAppConnections200JSONResponseBodyAppConnections79Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections79Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections79Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections79MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections79MethodOauth:
 		return true
 	default:
 		return false
@@ -10286,13 +10316,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections79RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections80App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections80AppAzureEntraId ListAppConnections200JSONResponseBodyAppConnections80App = "azure-entra-id"
+	ListAppConnections200JSONResponseBodyAppConnections80AppExternalInfisical ListAppConnections200JSONResponseBodyAppConnections80App = "external-infisical"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections80App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections80App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections80AppAzureEntraId:
+	case ListAppConnections200JSONResponseBodyAppConnections80AppExternalInfisical:
 		return true
 	default:
 		return false
@@ -10301,13 +10331,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections80App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections80Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections80MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections80Method = "client-secret"
+	MachineIdentityUniversalAuth ListAppConnections200JSONResponseBodyAppConnections80Method = "machine-identity-universal-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections80Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections80Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections80MethodClientSecret:
+	case MachineIdentityUniversalAuth:
 		return true
 	default:
 		return false
@@ -10334,13 +10364,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections80RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections81App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections81AppAzureEntraId ListAppConnections200JSONResponseBodyAppConnections81App = "azure-entra-id"
+	ListAppConnections200JSONResponseBodyAppConnections81AppNetscaler ListAppConnections200JSONResponseBodyAppConnections81App = "netscaler"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections81App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections81App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections81AppAzureEntraId:
+	case ListAppConnections200JSONResponseBodyAppConnections81AppNetscaler:
 		return true
 	default:
 		return false
@@ -10349,13 +10379,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections81App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections81Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections81MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections81Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections81MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections81Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections81Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections81Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections81MethodManagedIdentity:
+	case ListAppConnections200JSONResponseBodyAppConnections81MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -10382,13 +10412,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections81RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections82App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections82AppMicrosoftIntune ListAppConnections200JSONResponseBodyAppConnections82App = "microsoft-intune"
+	ListAppConnections200JSONResponseBodyAppConnections82AppPaloAltoNetworks ListAppConnections200JSONResponseBodyAppConnections82App = "palo-alto-networks"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections82App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections82App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections82AppMicrosoftIntune:
+	case ListAppConnections200JSONResponseBodyAppConnections82AppPaloAltoNetworks:
 		return true
 	default:
 		return false
@@ -10397,13 +10427,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections82App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections82Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections82MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections82Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections82MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections82Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections82Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections82Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections82MethodClientSecret:
+	case ListAppConnections200JSONResponseBodyAppConnections82MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -10430,43 +10460,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections82RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections83App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections83AppVenafi ListAppConnections200JSONResponseBodyAppConnections83App = "venafi"
+	ListAppConnections200JSONResponseBodyAppConnections83AppKempLoadmaster ListAppConnections200JSONResponseBodyAppConnections83App = "kemp-loadmaster"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections83App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections83App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections83AppVenafi:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionAu ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "au"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionCa ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "ca"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "eu"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionSg ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "sg"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUk ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "uk"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "us"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionAu:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionCa:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionEu:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionSg:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUk:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUs:
+	case ListAppConnections200JSONResponseBodyAppConnections83AppKempLoadmaster:
 		return true
 	default:
 		return false
@@ -10475,13 +10475,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion) 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections83Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections83MethodApiKey ListAppConnections200JSONResponseBodyAppConnections83Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections83MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections83Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections83Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections83Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections83MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections83MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -10508,13 +10508,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections83RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections84App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections84AppVenafiTpp ListAppConnections200JSONResponseBodyAppConnections84App = "venafi-tpp"
+	ListAppConnections200JSONResponseBodyAppConnections84AppImperva ListAppConnections200JSONResponseBodyAppConnections84App = "imperva"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections84App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections84App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections84AppVenafiTpp:
+	case ListAppConnections200JSONResponseBodyAppConnections84AppImperva:
 		return true
 	default:
 		return false
@@ -10523,13 +10523,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections84App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections84Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections84MethodOauth ListAppConnections200JSONResponseBodyAppConnections84Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections84MethodApiKey ListAppConnections200JSONResponseBodyAppConnections84Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections84Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections84Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections84MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections84MethodApiKey:
 		return true
 	default:
 		return false
@@ -10556,13 +10556,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections84RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections85App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections85AppExternalInfisical ListAppConnections200JSONResponseBodyAppConnections85App = "external-infisical"
+	ListAppConnections200JSONResponseBodyAppConnections85AppDoppler ListAppConnections200JSONResponseBodyAppConnections85App = "doppler"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections85App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections85App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections85AppExternalInfisical:
+	case ListAppConnections200JSONResponseBodyAppConnections85AppDoppler:
 		return true
 	default:
 		return false
@@ -10571,13 +10571,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections85App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections85Method.
 const (
-	MachineIdentityUniversalAuth ListAppConnections200JSONResponseBodyAppConnections85Method = "machine-identity-universal-auth"
+	ListAppConnections200JSONResponseBodyAppConnections85MethodApiToken ListAppConnections200JSONResponseBodyAppConnections85Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections85Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections85Method) Valid() bool {
 	switch e {
-	case MachineIdentityUniversalAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections85MethodApiToken:
 		return true
 	default:
 		return false
@@ -10604,13 +10604,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections85RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections86App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections86AppNetscaler ListAppConnections200JSONResponseBodyAppConnections86App = "netscaler"
+	ListAppConnections200JSONResponseBodyAppConnections86AppOvh ListAppConnections200JSONResponseBodyAppConnections86App = "ovh"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections86App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections86App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections86AppNetscaler:
+	case ListAppConnections200JSONResponseBodyAppConnections86AppOvh:
 		return true
 	default:
 		return false
@@ -10619,13 +10619,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections86App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections86Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections86MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections86Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections86MethodCertificate ListAppConnections200JSONResponseBodyAppConnections86Method = "certificate"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections86Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections86Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections86MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections86MethodCertificate:
 		return true
 	default:
 		return false
@@ -10652,13 +10652,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections86RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections87App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections87AppPaloAltoNetworks ListAppConnections200JSONResponseBodyAppConnections87App = "palo-alto-networks"
+	ListAppConnections200JSONResponseBodyAppConnections87AppOvh ListAppConnections200JSONResponseBodyAppConnections87App = "ovh"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections87App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections87App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections87AppPaloAltoNetworks:
+	case ListAppConnections200JSONResponseBodyAppConnections87AppOvh:
 		return true
 	default:
 		return false
@@ -10667,13 +10667,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections87App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections87Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections87MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections87Method = "basic-auth"
+	BearerToken ListAppConnections200JSONResponseBodyAppConnections87Method = "bearer-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections87Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections87Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections87MethodBasicAuth:
+	case BearerToken:
 		return true
 	default:
 		return false
@@ -10700,13 +10700,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections87RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections88App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections88AppKempLoadmaster ListAppConnections200JSONResponseBodyAppConnections88App = "kemp-loadmaster"
+	ListAppConnections200JSONResponseBodyAppConnections88AppOna ListAppConnections200JSONResponseBodyAppConnections88App = "ona"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections88App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections88App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections88AppKempLoadmaster:
+	case ListAppConnections200JSONResponseBodyAppConnections88AppOna:
 		return true
 	default:
 		return false
@@ -10715,13 +10715,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections88App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections88Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections88MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections88Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections88MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections88Method = "personal-access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections88Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections88Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections88MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections88MethodPersonalAccessToken:
 		return true
 	default:
 		return false
@@ -10748,13 +10748,31 @@ func (e ListAppConnections200JSONResponseBodyAppConnections88RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections89App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections89AppImperva ListAppConnections200JSONResponseBodyAppConnections89App = "imperva"
+	ListAppConnections200JSONResponseBodyAppConnections89AppDigicert ListAppConnections200JSONResponseBodyAppConnections89App = "digicert"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections89App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections89App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections89AppImperva:
+	case ListAppConnections200JSONResponseBodyAppConnections89AppDigicert:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion = "eu"
+	ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion = "us"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion) Valid() bool {
+	switch e {
+	case ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegionEu:
+		return true
+	case ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegionUs:
 		return true
 	default:
 		return false
@@ -10796,13 +10814,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections89RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections90App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections90AppDoppler ListAppConnections200JSONResponseBodyAppConnections90App = "doppler"
+	ListAppConnections200JSONResponseBodyAppConnections90AppGodaddy ListAppConnections200JSONResponseBodyAppConnections90App = "godaddy"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections90App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections90App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections90AppDoppler:
+	case ListAppConnections200JSONResponseBodyAppConnections90AppGodaddy:
 		return true
 	default:
 		return false
@@ -10811,13 +10829,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections90App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections90Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections90MethodApiToken ListAppConnections200JSONResponseBodyAppConnections90Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections90MethodApiKey ListAppConnections200JSONResponseBodyAppConnections90Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections90Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections90Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections90MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections90MethodApiKey:
 		return true
 	default:
 		return false
@@ -10844,13 +10862,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections90RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections91App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections91AppOvh ListAppConnections200JSONResponseBodyAppConnections91App = "ovh"
+	ListAppConnections200JSONResponseBodyAppConnections91AppTravisCi ListAppConnections200JSONResponseBodyAppConnections91App = "travis-ci"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections91App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections91App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections91AppOvh:
+	case ListAppConnections200JSONResponseBodyAppConnections91AppTravisCi:
 		return true
 	default:
 		return false
@@ -10859,13 +10877,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections91App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections91Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections91MethodCertificate ListAppConnections200JSONResponseBodyAppConnections91Method = "certificate"
+	ListAppConnections200JSONResponseBodyAppConnections91MethodApiToken ListAppConnections200JSONResponseBodyAppConnections91Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections91Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections91Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections91MethodCertificate:
+	case ListAppConnections200JSONResponseBodyAppConnections91MethodApiToken:
 		return true
 	default:
 		return false
@@ -10892,13 +10910,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections91RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections92App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections92AppOvh ListAppConnections200JSONResponseBodyAppConnections92App = "ovh"
+	ListAppConnections200JSONResponseBodyAppConnections92AppSalesforce ListAppConnections200JSONResponseBodyAppConnections92App = "salesforce"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections92App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections92App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections92AppOvh:
+	case ListAppConnections200JSONResponseBodyAppConnections92AppSalesforce:
 		return true
 	default:
 		return false
@@ -10907,13 +10925,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections92App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections92Method.
 const (
-	BearerToken ListAppConnections200JSONResponseBodyAppConnections92Method = "bearer-token"
+	ListAppConnections200JSONResponseBodyAppConnections92MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections92Method = "client-credentials"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections92Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections92Method) Valid() bool {
 	switch e {
-	case BearerToken:
+	case ListAppConnections200JSONResponseBodyAppConnections92MethodClientCredentials:
 		return true
 	default:
 		return false
@@ -10940,13 +10958,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections92RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections93App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections93AppOna ListAppConnections200JSONResponseBodyAppConnections93App = "ona"
+	ListAppConnections200JSONResponseBodyAppConnections93AppSnowflake ListAppConnections200JSONResponseBodyAppConnections93App = "snowflake"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections93App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections93App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections93AppOna:
+	case ListAppConnections200JSONResponseBodyAppConnections93AppSnowflake:
 		return true
 	default:
 		return false
@@ -10955,13 +10973,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections93App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections93Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections93MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections93Method = "personal-access-token"
+	UsernameAndToken ListAppConnections200JSONResponseBodyAppConnections93Method = "username-and-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections93Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections93Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections93MethodPersonalAccessToken:
+	case UsernameAndToken:
 		return true
 	default:
 		return false
@@ -10988,31 +11006,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections93RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections94App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections94AppDigicert ListAppConnections200JSONResponseBodyAppConnections94App = "digicert"
+	ListAppConnections200JSONResponseBodyAppConnections94AppDatadog ListAppConnections200JSONResponseBodyAppConnections94App = "datadog"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections94App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections94App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections94AppDigicert:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion = "eu"
-	ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion = "us"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionEu:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionUs:
+	case ListAppConnections200JSONResponseBodyAppConnections94AppDatadog:
 		return true
 	default:
 		return false
@@ -11021,13 +11021,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion) 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections94Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections94MethodApiKey ListAppConnections200JSONResponseBodyAppConnections94Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections94MethodToken ListAppConnections200JSONResponseBodyAppConnections94Method = "token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections94Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections94Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections94MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections94MethodToken:
 		return true
 	default:
 		return false
@@ -11054,13 +11054,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections94RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections95App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections95AppGodaddy ListAppConnections200JSONResponseBodyAppConnections95App = "godaddy"
+	ListAppConnections200JSONResponseBodyAppConnections95AppDatadog ListAppConnections200JSONResponseBodyAppConnections95App = "datadog"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections95App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections95App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections95AppGodaddy:
+	case ListAppConnections200JSONResponseBodyAppConnections95AppDatadog:
 		return true
 	default:
 		return false
@@ -11102,13 +11102,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections95RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections96App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections96AppTravisCi ListAppConnections200JSONResponseBodyAppConnections96App = "travis-ci"
+	ListAppConnections200JSONResponseBodyAppConnections96AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections96App = "f5-big-ip"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections96App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections96App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections96AppTravisCi:
+	case ListAppConnections200JSONResponseBodyAppConnections96AppF5BigIp:
 		return true
 	default:
 		return false
@@ -11117,13 +11117,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections96App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections96Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections96MethodApiToken ListAppConnections200JSONResponseBodyAppConnections96Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections96MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections96Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections96Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections96Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections96MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections96MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -11150,13 +11150,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections96RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97AppSalesforce ListAppConnections200JSONResponseBodyAppConnections97App = "salesforce"
+	ListAppConnections200JSONResponseBodyAppConnections97AppConvex ListAppConnections200JSONResponseBodyAppConnections97App = "convex"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections97App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections97App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections97AppSalesforce:
+	case ListAppConnections200JSONResponseBodyAppConnections97AppConvex:
 		return true
 	default:
 		return false
@@ -11165,13 +11165,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections97App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections97Method = "client-credentials"
+	ListAppConnections200JSONResponseBodyAppConnections97MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections97Method = "personal-access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections97Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections97Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections97MethodClientCredentials:
+	case ListAppConnections200JSONResponseBodyAppConnections97MethodPersonalAccessToken:
 		return true
 	default:
 		return false
@@ -11198,13 +11198,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections97RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98AppSnowflake ListAppConnections200JSONResponseBodyAppConnections98App = "snowflake"
+	ListAppConnections200JSONResponseBodyAppConnections98AppRundeck ListAppConnections200JSONResponseBodyAppConnections98App = "rundeck"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections98App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections98App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections98AppSnowflake:
+	case ListAppConnections200JSONResponseBodyAppConnections98AppRundeck:
 		return true
 	default:
 		return false
@@ -11213,13 +11213,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections98App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98Method.
 const (
-	UsernameAndToken ListAppConnections200JSONResponseBodyAppConnections98Method = "username-and-token"
+	ListAppConnections200JSONResponseBodyAppConnections98MethodApiToken ListAppConnections200JSONResponseBodyAppConnections98Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections98Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections98Method) Valid() bool {
 	switch e {
-	case UsernameAndToken:
+	case ListAppConnections200JSONResponseBodyAppConnections98MethodApiToken:
 		return true
 	default:
 		return false
@@ -11246,13 +11246,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections98RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99AppDatadog ListAppConnections200JSONResponseBodyAppConnections99App = "datadog"
+	ListAppConnections200JSONResponseBodyAppConnections99AppPortainer ListAppConnections200JSONResponseBodyAppConnections99App = "portainer"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections99App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections99App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections99AppDatadog:
+	case ListAppConnections200JSONResponseBodyAppConnections99AppPortainer:
 		return true
 	default:
 		return false
@@ -11261,13 +11261,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections99App) Valid() bool {
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99MethodToken ListAppConnections200JSONResponseBodyAppConnections99Method = "token"
+	ListAppConnections200JSONResponseBodyAppConnections99MethodApiToken ListAppConnections200JSONResponseBodyAppConnections99Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections99Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections99Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections99MethodToken:
+	case ListAppConnections200JSONResponseBodyAppConnections99MethodApiToken:
 		return true
 	default:
 		return false
@@ -11294,13 +11294,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections99RotationRotationSta
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100AppDatadog ListAppConnections200JSONResponseBodyAppConnections100App = "datadog"
+	ListAppConnections200JSONResponseBodyAppConnections100AppJenkins ListAppConnections200JSONResponseBodyAppConnections100App = "jenkins"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections100App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections100App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections100AppDatadog:
+	case ListAppConnections200JSONResponseBodyAppConnections100AppJenkins:
 		return true
 	default:
 		return false
@@ -11309,13 +11309,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections100App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100MethodApiKey ListAppConnections200JSONResponseBodyAppConnections100Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections100MethodApiToken ListAppConnections200JSONResponseBodyAppConnections100Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections100Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections100Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections100MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections100MethodApiToken:
 		return true
 	default:
 		return false
@@ -11342,13 +11342,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections100RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections101App = "f5-big-ip"
+	ListAppConnections200JSONResponseBodyAppConnections101AppCoolify ListAppConnections200JSONResponseBodyAppConnections101App = "coolify"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections101App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections101App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections101AppF5BigIp:
+	case ListAppConnections200JSONResponseBodyAppConnections101AppCoolify:
 		return true
 	default:
 		return false
@@ -11357,13 +11357,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections101App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections101Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections101MethodApiToken ListAppConnections200JSONResponseBodyAppConnections101Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections101Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections101Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections101MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections101MethodApiToken:
 		return true
 	default:
 		return false
@@ -11390,13 +11390,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections101RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102AppConvex ListAppConnections200JSONResponseBodyAppConnections102App = "convex"
+	ListAppConnections200JSONResponseBodyAppConnections102AppQovery ListAppConnections200JSONResponseBodyAppConnections102App = "qovery"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections102App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections102App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections102AppConvex:
+	case ListAppConnections200JSONResponseBodyAppConnections102AppQovery:
 		return true
 	default:
 		return false
@@ -11405,13 +11405,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections102App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections102Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections102MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections102Method = "access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections102Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections102Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections102MethodPersonalAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections102MethodAccessToken:
 		return true
 	default:
 		return false
@@ -11438,13 +11438,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections102RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103AppRundeck ListAppConnections200JSONResponseBodyAppConnections103App = "rundeck"
+	ListAppConnections200JSONResponseBodyAppConnections103AppLitellm ListAppConnections200JSONResponseBodyAppConnections103App = "litellm"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections103App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections103App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections103AppRundeck:
+	case ListAppConnections200JSONResponseBodyAppConnections103AppLitellm:
 		return true
 	default:
 		return false
@@ -11453,13 +11453,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections103App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103MethodApiToken ListAppConnections200JSONResponseBodyAppConnections103Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections103MethodApiKey ListAppConnections200JSONResponseBodyAppConnections103Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections103Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections103Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections103MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections103MethodApiKey:
 		return true
 	default:
 		return false
@@ -11486,13 +11486,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections103RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104AppPortainer ListAppConnections200JSONResponseBodyAppConnections104App = "portainer"
+	ListAppConnections200JSONResponseBodyAppConnections104AppFireworks ListAppConnections200JSONResponseBodyAppConnections104App = "fireworks"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections104App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections104App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections104AppPortainer:
+	case ListAppConnections200JSONResponseBodyAppConnections104AppFireworks:
 		return true
 	default:
 		return false
@@ -11501,13 +11501,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections104App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104MethodApiToken ListAppConnections200JSONResponseBodyAppConnections104Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections104MethodApiKey ListAppConnections200JSONResponseBodyAppConnections104Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections104Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections104Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections104MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections104MethodApiKey:
 		return true
 	default:
 		return false
@@ -11534,13 +11534,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections104RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections105AppJenkins ListAppConnections200JSONResponseBodyAppConnections105App = "jenkins"
+	ListAppConnections200JSONResponseBodyAppConnections105AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections105App = "nutanix-prism-central"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections105App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections105App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections105AppJenkins:
+	case ListAppConnections200JSONResponseBodyAppConnections105AppNutanixPrismCentral:
 		return true
 	default:
 		return false
@@ -11549,13 +11549,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections105App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections105MethodApiToken ListAppConnections200JSONResponseBodyAppConnections105Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections105MethodApiKey ListAppConnections200JSONResponseBodyAppConnections105Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections105Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections105Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections105MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections105MethodApiKey:
 		return true
 	default:
 		return false
@@ -11582,13 +11582,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections105RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections106AppCoolify ListAppConnections200JSONResponseBodyAppConnections106App = "coolify"
+	ListAppConnections200JSONResponseBodyAppConnections106AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections106App = "nutanix-prism-central"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections106App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections106App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections106AppCoolify:
+	case ListAppConnections200JSONResponseBodyAppConnections106AppNutanixPrismCentral:
 		return true
 	default:
 		return false
@@ -11597,13 +11597,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections106App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections106MethodApiToken ListAppConnections200JSONResponseBodyAppConnections106Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections106MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections106Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections106Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections106Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections106MethodApiToken:
+	case ListAppConnections200JSONResponseBodyAppConnections106MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -11630,13 +11630,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections106RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107AppQovery ListAppConnections200JSONResponseBodyAppConnections107App = "qovery"
+	ListAppConnections200JSONResponseBodyAppConnections107AppPowerdns ListAppConnections200JSONResponseBodyAppConnections107App = "powerdns"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections107App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections107App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections107AppQovery:
+	case ListAppConnections200JSONResponseBodyAppConnections107AppPowerdns:
 		return true
 	default:
 		return false
@@ -11645,13 +11645,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections107App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections107Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections107MethodApiKey ListAppConnections200JSONResponseBodyAppConnections107Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections107Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections107Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections107MethodAccessToken:
+	case ListAppConnections200JSONResponseBodyAppConnections107MethodApiKey:
 		return true
 	default:
 		return false
@@ -11678,13 +11678,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections107RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108AppLitellm ListAppConnections200JSONResponseBodyAppConnections108App = "litellm"
+	ListAppConnections200JSONResponseBodyAppConnections108AppSpacelift ListAppConnections200JSONResponseBodyAppConnections108App = "spacelift"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections108App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections108App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections108AppLitellm:
+	case ListAppConnections200JSONResponseBodyAppConnections108AppSpacelift:
 		return true
 	default:
 		return false
@@ -11693,13 +11693,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections108App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108MethodApiKey ListAppConnections200JSONResponseBodyAppConnections108Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections108MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections108Method = "api-key-secret"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections108Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections108Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections108MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections108MethodApiKeySecret:
 		return true
 	default:
 		return false
@@ -11726,13 +11726,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections108RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109AppFireworks ListAppConnections200JSONResponseBodyAppConnections109App = "fireworks"
+	ListAppConnections200JSONResponseBodyAppConnections109AppDaytona ListAppConnections200JSONResponseBodyAppConnections109App = "daytona"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections109App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections109App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections109AppFireworks:
+	case ListAppConnections200JSONResponseBodyAppConnections109AppDaytona:
 		return true
 	default:
 		return false
@@ -11774,13 +11774,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections109RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections110App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections110AppStripe ListAppConnections200JSONResponseBodyAppConnections110App = "stripe"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections110App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections110App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections110AppNutanixPrismCentral:
+	case ListAppConnections200JSONResponseBodyAppConnections110AppStripe:
 		return true
 	default:
 		return false
@@ -11789,13 +11789,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections110App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110MethodApiKey ListAppConnections200JSONResponseBodyAppConnections110Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections110MethodOauth ListAppConnections200JSONResponseBodyAppConnections110Method = "oauth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections110Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections110Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections110MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections110MethodOauth:
 		return true
 	default:
 		return false
@@ -11822,13 +11822,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections110RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections111App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections111AppKeeper ListAppConnections200JSONResponseBodyAppConnections111App = "keeper"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections111App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections111App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections111AppNutanixPrismCentral:
+	case ListAppConnections200JSONResponseBodyAppConnections111AppKeeper:
 		return true
 	default:
 		return false
@@ -11837,13 +11837,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections111App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections111Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections111MethodApiKey ListAppConnections200JSONResponseBodyAppConnections111Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections111Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections111Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections111MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections111MethodApiKey:
 		return true
 	default:
 		return false
@@ -11870,13 +11870,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections111RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112AppPowerdns ListAppConnections200JSONResponseBodyAppConnections112App = "powerdns"
+	ListAppConnections200JSONResponseBodyAppConnections112AppHpeIlo ListAppConnections200JSONResponseBodyAppConnections112App = "hpe-ilo"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections112App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections112App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections112AppPowerdns:
+	case ListAppConnections200JSONResponseBodyAppConnections112AppHpeIlo:
 		return true
 	default:
 		return false
@@ -11885,13 +11885,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections112App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112MethodApiKey ListAppConnections200JSONResponseBodyAppConnections112Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections112MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections112Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections112Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections112Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections112MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections112MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -11918,13 +11918,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections112RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113AppSpacelift ListAppConnections200JSONResponseBodyAppConnections113App = "spacelift"
+	ListAppConnections200JSONResponseBodyAppConnections113AppServicenow ListAppConnections200JSONResponseBodyAppConnections113App = "servicenow"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections113App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections113App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections113AppSpacelift:
+	case ListAppConnections200JSONResponseBodyAppConnections113AppServicenow:
 		return true
 	default:
 		return false
@@ -11933,13 +11933,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections113App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections113MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections113Method = "basic-auth"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections113Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections113Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections113MethodApiKeySecret:
+	case ListAppConnections200JSONResponseBodyAppConnections113MethodBasicAuth:
 		return true
 	default:
 		return false
@@ -11966,13 +11966,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections113RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114AppDaytona ListAppConnections200JSONResponseBodyAppConnections114App = "daytona"
+	ListAppConnections200JSONResponseBodyAppConnections114AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections114App = "s3-compatible"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections114App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections114App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections114AppDaytona:
+	case ListAppConnections200JSONResponseBodyAppConnections114AppS3Compatible:
 		return true
 	default:
 		return false
@@ -11981,13 +11981,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections114App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections114MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections114Method = "access-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections114Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections114Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections114MethodAccessKey:
 		return true
 	default:
 		return false
@@ -12014,13 +12014,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections114RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115AppStripe ListAppConnections200JSONResponseBodyAppConnections115App = "stripe"
+	ListAppConnections200JSONResponseBodyAppConnections115AppJira ListAppConnections200JSONResponseBodyAppConnections115App = "jira"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections115App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections115App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections115AppStripe:
+	case ListAppConnections200JSONResponseBodyAppConnections115AppJira:
 		return true
 	default:
 		return false
@@ -12029,13 +12029,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections115App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115MethodOauth ListAppConnections200JSONResponseBodyAppConnections115Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections115MethodApiToken ListAppConnections200JSONResponseBodyAppConnections115Method = "api-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections115Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections115Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections115MethodOauth:
+	case ListAppConnections200JSONResponseBodyAppConnections115MethodApiToken:
 		return true
 	default:
 		return false
@@ -12062,13 +12062,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections115RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116AppKeeper ListAppConnections200JSONResponseBodyAppConnections116App = "keeper"
+	ListAppConnections200JSONResponseBodyAppConnections116AppJira ListAppConnections200JSONResponseBodyAppConnections116App = "jira"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections116App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections116App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections116AppKeeper:
+	case ListAppConnections200JSONResponseBodyAppConnections116AppJira:
 		return true
 	default:
 		return false
@@ -12077,13 +12077,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections116App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections116MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections116Method = "personal-access-token"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections116Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections116Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey:
+	case ListAppConnections200JSONResponseBodyAppConnections116MethodPersonalAccessToken:
 		return true
 	default:
 		return false
@@ -12110,13 +12110,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections116RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppHpeIlo ListAppConnections200JSONResponseBodyAppConnections117App = "hpe-ilo"
+	ListAppConnections200JSONResponseBodyAppConnections117AppClickhouse ListAppConnections200JSONResponseBodyAppConnections117App = "clickhouse"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections117App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections117App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections117AppHpeIlo:
+	case ListAppConnections200JSONResponseBodyAppConnections117AppClickhouse:
 		return true
 	default:
 		return false
@@ -12125,13 +12125,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections117App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections117Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections117MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections117Method = "username-and-password"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections117Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections117Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections117MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections117MethodUsernameAndPassword:
 		return true
 	default:
 		return false
@@ -12158,13 +12158,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections117RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118AppServicenow ListAppConnections200JSONResponseBodyAppConnections118App = "servicenow"
+	ListAppConnections200JSONResponseBodyAppConnections118AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections118App = "incident-io"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections118App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections118App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections118AppServicenow:
+	case ListAppConnections200JSONResponseBodyAppConnections118AppIncidentIo:
 		return true
 	default:
 		return false
@@ -12173,13 +12173,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections118App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections118Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections118MethodApiKey ListAppConnections200JSONResponseBodyAppConnections118Method = "api-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections118Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections118Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections118MethodBasicAuth:
+	case ListAppConnections200JSONResponseBodyAppConnections118MethodApiKey:
 		return true
 	default:
 		return false
@@ -12206,13 +12206,40 @@ func (e ListAppConnections200JSONResponseBodyAppConnections118RotationRotationSt
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections119App = "s3-compatible"
+	ListAppConnections200JSONResponseBodyAppConnections119AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections119App = "rfc2136"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections119App enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections119App) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections119AppS3Compatible:
+	case ListAppConnections200JSONResponseBodyAppConnections119AppRfc2136:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm.
+const (
+	HmacSha1   ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm = "hmac-sha1"
+	HmacSha224 ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm = "hmac-sha224"
+	HmacSha256 ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm = "hmac-sha256"
+	HmacSha384 ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm = "hmac-sha384"
+	HmacSha512 ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm enum.
+func (e ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm) Valid() bool {
+	switch e {
+	case HmacSha1:
+		return true
+	case HmacSha224:
+		return true
+	case HmacSha256:
+		return true
+	case HmacSha384:
+		return true
+	case HmacSha512:
 		return true
 	default:
 		return false
@@ -12221,13 +12248,13 @@ func (e ListAppConnections200JSONResponseBodyAppConnections119App) Valid() bool 
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections119Method = "access-key"
+	TsigKey ListAppConnections200JSONResponseBodyAppConnections119Method = "tsig-key"
 )
 
 // Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections119Method enum.
 func (e ListAppConnections200JSONResponseBodyAppConnections119Method) Valid() bool {
 	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections119MethodAccessKey:
+	case TsigKey:
 		return true
 	default:
 		return false
@@ -12246,273 +12273,6 @@ func (e ListAppConnections200JSONResponseBodyAppConnections119RotationRotationSt
 	case ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatusFailed:
 		return true
 	case ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections120App.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections120AppJira ListAppConnections200JSONResponseBodyAppConnections120App = "jira"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections120App enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections120App) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections120AppJira:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections120Method.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections120MethodApiToken ListAppConnections200JSONResponseBodyAppConnections120Method = "api-token"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections120Method enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections120Method) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections120MethodApiToken:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus = "failed"
-	ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatusFailed:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections121App.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections121AppJira ListAppConnections200JSONResponseBodyAppConnections121App = "jira"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections121App enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections121App) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections121AppJira:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections121Method = "personal-access-token"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections121Method enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections121Method) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections121MethodPersonalAccessToken:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus = "failed"
-	ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatusFailed:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections122App.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections122AppClickhouse ListAppConnections200JSONResponseBodyAppConnections122App = "clickhouse"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections122App enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections122App) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections122AppClickhouse:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections122Method = "username-and-password"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections122Method enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections122Method) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections122MethodUsernameAndPassword:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus = "failed"
-	ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatusFailed:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections123App.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections123AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections123App = "incident-io"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections123App enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections123App) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections123AppIncidentIo:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodApiKey ListAppConnections200JSONResponseBodyAppConnections123Method = "api-key"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections123Method enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections123Method) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections123MethodApiKey:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus = "failed"
-	ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatusFailed:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections124App = "rfc2136"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections124App enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections124App) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections124AppRfc2136:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm.
-const (
-	HmacSha1   ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha1"
-	HmacSha224 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha224"
-	HmacSha256 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha256"
-	HmacSha384 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha384"
-	HmacSha512 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha512"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm) Valid() bool {
-	switch e {
-	case HmacSha1:
-		return true
-	case HmacSha224:
-		return true
-	case HmacSha256:
-		return true
-	case HmacSha384:
-		return true
-	case HmacSha512:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
-const (
-	TsigKey ListAppConnections200JSONResponseBodyAppConnections124Method = "tsig-key"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections124Method enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections124Method) Valid() bool {
-	switch e {
-	case TsigKey:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "failed"
-	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus enum.
-func (e ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus) Valid() bool {
-	switch e {
-	case ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusFailed:
-		return true
-	case ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusSuccess:
 		return true
 	default:
 		return false
@@ -14028,21 +13788,6 @@ func (e CreateAzureDnsAppConnectionJSONBody0Method) Valid() bool {
 	}
 }
 
-// Defines values for CreateAzureDnsAppConnectionJSONBody1Method.
-const (
-	CreateAzureDnsAppConnectionJSONBody1MethodManagedIdentity CreateAzureDnsAppConnectionJSONBody1Method = "managed-identity"
-)
-
-// Valid indicates whether the value is a known member of the CreateAzureDnsAppConnectionJSONBody1Method enum.
-func (e CreateAzureDnsAppConnectionJSONBody1Method) Valid() bool {
-	switch e {
-	case CreateAzureDnsAppConnectionJSONBody1MethodManagedIdentity:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0App.
 const (
 	CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0AppAzureDns CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0App = "azure-dns"
@@ -14085,54 +13830,6 @@ func (e CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0RotationRota
 	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusFailed:
 		return true
 	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0RotationRotationStatusSuccess:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App.
-const (
-	CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1AppAzureDns CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App = "azure-dns"
-)
-
-// Valid indicates whether the value is a known member of the CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App enum.
-func (e CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App) Valid() bool {
-	switch e {
-	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1AppAzureDns:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method.
-const (
-	CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1MethodManagedIdentity CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method = "managed-identity"
-)
-
-// Valid indicates whether the value is a known member of the CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method enum.
-func (e CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method) Valid() bool {
-	switch e {
-	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1MethodManagedIdentity:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus.
-const (
-	CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusFailed  CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "failed"
-	CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusSuccess CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus = "success"
-)
-
-// Valid indicates whether the value is a known member of the CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus enum.
-func (e CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus) Valid() bool {
-	switch e {
-	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusFailed:
-		return true
-	case CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatusSuccess:
 		return true
 	default:
 		return false
@@ -51453,192 +51150,6 @@ func (e ListCertificatePolicies500JSONResponseBodyStatusCode) Valid() bool {
 	}
 }
 
-// Defines values for CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm.
-const (
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521       CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1    CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1     CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1     CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096         CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961        CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s  CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
-)
-
-// Valid indicates whether the value is a known member of the CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm enum.
-func (e CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm) Valid() bool {
-	switch e {
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateCertificatePolicyJSONBodyAlgorithmsSignature.
-const (
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87         CreateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA     CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA       CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s  CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
-	CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s CreateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
-)
-
-// Valid indicates whether the value is a known member of the CreateCertificatePolicyJSONBodyAlgorithmsSignature enum.
-func (e CreateCertificatePolicyJSONBodyAlgorithmsSignature) Valid() bool {
-	switch e {
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f:
-		return true
-	case CreateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CreateCertificatePolicyJSONBodyBasicConstraintsIsCA.
 const (
 	CreateCertificatePolicyJSONBodyBasicConstraintsIsCAAllowed  CreateCertificatePolicyJSONBodyBasicConstraintsIsCA = "allowed"
@@ -53247,192 +52758,6 @@ const (
 func (e GetCertificatePolicy500JSONResponseBodyStatusCode) Valid() bool {
 	switch e {
 	case GetCertificatePolicy500JSONResponseBodyStatusCodeN500:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm.
-const (
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521       UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ECDSA-P521"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1    UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_prime256v1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1     UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp384r1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1     UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "EC_secp521r1"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-44"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-65"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "ML-DSA-87"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-2048"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_2048"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-3072"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_3072"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096         UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA-4096"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961        UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "RSA_4096"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s  UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHA2-256s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm = "SLH-DSA-SHAKE-256s"
-)
-
-// Valid indicates whether the value is a known member of the UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm enum.
-func (e UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm) Valid() bool {
-	switch e {
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP256:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP384:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECDSAP521:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECPrime256v1:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp384r1:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmECSecp521r1:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA44:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA65:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmMLDSA87:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA2048:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA20481:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA3072:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA30721:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA4096:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmRSA40961:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2128s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2192s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHA2256s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE128s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE192s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithmSLHDSASHAKE256s:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for UpdateCertificatePolicyJSONBodyAlgorithmsSignature.
-const (
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ECDSA-SHA512"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-44"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-65"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87         UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "ML-DSA-87"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA256"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA384"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "RSA-SHA512"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA256-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA384-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA     UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-ECDSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA       UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SHA512-RSA"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s  UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHA2-256s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-128s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-192s"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256f"
-	UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s UpdateCertificatePolicyJSONBodyAlgorithmsSignature = "SLH-DSA-SHAKE-256s"
-)
-
-// Valid indicates whether the value is a known member of the UpdateCertificatePolicyJSONBodyAlgorithmsSignature enum.
-func (e UpdateCertificatePolicyJSONBodyAlgorithmsSignature) Valid() bool {
-	switch e {
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA256:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA384:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureECDSASHA512:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA44:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA65:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureMLDSA87:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA256:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA384:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureRSASHA512:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256ECDSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA256RSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384ECDSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA384RSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512ECDSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSHA512RSA:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2128s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2192s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHA2256s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE128s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE192s:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256f:
-		return true
-	case UpdateCertificatePolicyJSONBodyAlgorithmsSignatureSLHDSASHAKE256s:
 		return true
 	default:
 		return false
@@ -153388,14 +152713,7 @@ type ListAppConnections200JSONResponseBodyAppConnections14 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections14App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
+		OrgName  string `json:"orgName"`
 		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -153457,8 +152775,7 @@ type ListAppConnections200JSONResponseBodyAppConnections15 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections15App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		OrgName  string `json:"orgName"`
-		TenantId string `json:"tenantId"`
+		OrgName string `json:"orgName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -153519,7 +152836,9 @@ type ListAppConnections200JSONResponseBodyAppConnections16 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections16App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		OrgName string `json:"orgName"`
+		ClientId string `json:"clientId"`
+		OrgName  string `json:"orgName"`
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -153581,8 +152900,10 @@ type ListAppConnections200JSONResponseBodyAppConnections17 struct {
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
 		ClientId string `json:"clientId"`
-		OrgName  string `json:"orgName"`
-		TenantId string `json:"tenantId"`
+
+		// Scopes The OAuth scopes to request for the service principal's token: secrets for secret syncs, and authentication and scim for secret rotations. Each must be assigned to the client secret. Defaults to all-apis when omitted or empty.
+		Scopes       *[]ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes `json:"scopes,omitempty"`
+		WorkspaceUrl string                                                                    `json:"workspaceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -153632,6 +152953,9 @@ type ListAppConnections200JSONResponseBodyAppConnections17 struct {
 // ListAppConnections200JSONResponseBodyAppConnections17App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections17App string
 
+// ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections17CredentialsScopes string
+
 // ListAppConnections200JSONResponseBodyAppConnections17Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections17Method string
 
@@ -153640,20 +152964,9 @@ type ListAppConnections200JSONResponseBodyAppConnections17RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections18 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections18 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections18App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-		OrgName  string `json:"orgName"`
-		TenantId string `json:"tenantId"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections18App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -153710,15 +153023,9 @@ type ListAppConnections200JSONResponseBodyAppConnections18RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections19 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections19 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections19App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		ClientId string `json:"clientId"`
-
-		// Scopes The OAuth scopes to request for the service principal's token: secrets for secret syncs, and authentication and scim for secret rotations. Each must be assigned to the client secret. Defaults to all-apis when omitted or empty.
-		Scopes       *[]ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes `json:"scopes,omitempty"`
-		WorkspaceUrl string                                                                    `json:"workspaceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections19App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -153766,9 +153073,6 @@ type ListAppConnections200JSONResponseBodyAppConnections19 struct {
 
 // ListAppConnections200JSONResponseBodyAppConnections19App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections19App string
-
-// ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections19CredentialsScopes string
 
 // ListAppConnections200JSONResponseBodyAppConnections19Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections19Method string
@@ -153837,9 +153141,30 @@ type ListAppConnections200JSONResponseBodyAppConnections20RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections21 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections21 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections21App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections21App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port float32 `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -153896,9 +153221,30 @@ type ListAppConnections200JSONResponseBodyAppConnections21RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections22 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections22 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections22App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections22App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port float32 `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -154038,26 +153384,8 @@ type ListAppConnections200JSONResponseBodyAppConnections24 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections24App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
-
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port float32 `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// ClientId The client ID used to authenticate with Camunda.
+		ClientId string `json:"clientId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154118,26 +153446,14 @@ type ListAppConnections200JSONResponseBodyAppConnections25 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections25App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// Audience The unique identifier of the target API you want to access.
+		Audience string `json:"audience"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
+		// ClientId Your Auth0 application's Client ID.
+		ClientId string `json:"clientId"`
 
-		// Port The port number of the database.
-		Port float32 `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// Domain The domain of the Auth0 instance to connect to.
+		Domain string `json:"domain"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154198,8 +153514,11 @@ type ListAppConnections200JSONResponseBodyAppConnections26 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections26App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// ClientId The client ID used to authenticate with Camunda.
-		ClientId string `json:"clientId"`
+		// InstanceUrl The Hashicrop Vault instance URL to connect with.
+		InstanceUrl string `json:"instanceUrl"`
+
+		// Namespace The Hashicrop Vault namespace to connect with.
+		Namespace *string `json:"namespace,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154260,14 +153579,14 @@ type ListAppConnections200JSONResponseBodyAppConnections27 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections27App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Audience The unique identifier of the target API you want to access.
-		Audience string `json:"audience"`
+		// InstanceUrl The Hashicrop Vault instance URL to connect with.
+		InstanceUrl string `json:"instanceUrl"`
 
-		// ClientId Your Auth0 application's Client ID.
-		ClientId string `json:"clientId"`
+		// Namespace The Hashicrop Vault namespace to connect with.
+		Namespace *string `json:"namespace,omitempty"`
 
-		// Domain The domain of the Auth0 instance to connect to.
-		Domain string `json:"domain"`
+		// RoleId The Role ID used to connect with Hashicorp Vault.
+		RoleId string `json:"roleId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154328,11 +153647,7 @@ type ListAppConnections200JSONResponseBodyAppConnections28 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections28App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Hashicrop Vault instance URL to connect with.
-		InstanceUrl string `json:"instanceUrl"`
-
-		// Namespace The Hashicrop Vault namespace to connect with.
-		Namespace *string `json:"namespace,omitempty"`
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154393,14 +153708,8 @@ type ListAppConnections200JSONResponseBodyAppConnections29 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections29App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Hashicrop Vault instance URL to connect with.
-		InstanceUrl string `json:"instanceUrl"`
-
-		// Namespace The Hashicrop Vault namespace to connect with.
-		Namespace *string `json:"namespace,omitempty"`
-
-		// RoleId The Role ID used to connect with Hashicorp Vault.
-		RoleId string `json:"roleId"`
+		ClientId string `json:"clientId"`
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154461,6 +153770,7 @@ type ListAppConnections200JSONResponseBodyAppConnections30 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections30App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
+		ClientId string `json:"clientId"`
 		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -154522,8 +153832,8 @@ type ListAppConnections200JSONResponseBodyAppConnections31 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections31App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-		TenantId string `json:"tenantId"`
+		// InstanceUrl The Windmill instance URL to connect with (defaults to https://app.windmill.dev).
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154584,8 +153894,20 @@ type ListAppConnections200JSONResponseBodyAppConnections32 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections32App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-		TenantId string `json:"tenantId"`
+		// Dn The Distinguished Name (DN) or User Principal Name (UPN) of the principal to bind with (e.g., 'CN=John,CN=Users,DC=example,DC=com').
+		Dn string `json:"dn"`
+
+		// Provider The type of LDAP provider. Determines provider-specific behaviors.
+		Provider ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider `json:"provider"`
+
+		// SslCertificate The SSL certificate (PEM format) to use for secure connection when using ldaps:// with a self-signed certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates (true/false) when using ldaps://. Set to false only in test environments.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Url The LDAP/LDAPS URL to connect to (e.g., 'ldap://domain-or-ip:389' or 'ldaps://domain-or-ip:636').
+		Url string `json:"url"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154635,6 +153957,9 @@ type ListAppConnections200JSONResponseBodyAppConnections32 struct {
 // ListAppConnections200JSONResponseBodyAppConnections32App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections32App string
 
+// ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections32CredentialsProvider string
+
 // ListAppConnections200JSONResponseBodyAppConnections32Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections32Method string
 
@@ -154646,15 +153971,8 @@ type ListAppConnections200JSONResponseBodyAppConnections33 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections33App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-		TenantId string `json:"tenantId"`
+		// InstanceUrl The TeamCity instance URL to connect with.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154715,8 +154033,17 @@ type ListAppConnections200JSONResponseBodyAppConnections34 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections34App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Windmill instance URL to connect with (defaults to https://app.windmill.dev).
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		// Fingerprint The fingerprint of the public key uploaded to the user's API keys.
+		Fingerprint string `json:"fingerprint"`
+
+		// Region The region identifier in Oracle Cloud Infrastructure where the vault is located.
+		Region string `json:"region"`
+
+		// TenancyOcid The OCID (Oracle Cloud Identifier) of the tenancy in Oracle Cloud Infrastructure.
+		TenancyOcid string `json:"tenancyOcid"`
+
+		// UserOcid The OCID (Oracle Cloud Identifier) of the user making the request.
+		UserOcid string `json:"userOcid"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154777,20 +154104,26 @@ type ListAppConnections200JSONResponseBodyAppConnections35 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections35App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Dn The Distinguished Name (DN) or User Principal Name (UPN) of the principal to bind with (e.g., 'CN=John,CN=Users,DC=example,DC=com').
-		Dn string `json:"dn"`
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
 
-		// Provider The type of LDAP provider. Determines provider-specific behaviors.
-		Provider ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider `json:"provider"`
+		// Host The hostname of the database server.
+		Host string `json:"host"`
 
-		// SslCertificate The SSL certificate (PEM format) to use for secure connection when using ldaps:// with a self-signed certificate.
+		// Port The port number of the database.
+		Port float32 `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates (true/false) when using ldaps://. Set to false only in test environments.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
 
-		// Url The LDAP/LDAPS URL to connect to (e.g., 'ldap://domain-or-ip:389' or 'ldaps://domain-or-ip:636').
-		Url string `json:"url"`
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -154840,9 +154173,6 @@ type ListAppConnections200JSONResponseBodyAppConnections35 struct {
 // ListAppConnections200JSONResponseBodyAppConnections35App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections35App string
 
-// ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections35CredentialsProvider string
-
 // ListAppConnections200JSONResponseBodyAppConnections35Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections35Method string
 
@@ -154854,7 +154184,7 @@ type ListAppConnections200JSONResponseBodyAppConnections36 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections36App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The TeamCity instance URL to connect with.
+		// InstanceUrl The URL of the 1Password Connect Server instance to authenticate with.
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -154913,21 +154243,9 @@ type ListAppConnections200JSONResponseBodyAppConnections36RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections37 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections37 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections37App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// Fingerprint The fingerprint of the public key uploaded to the user's API keys.
-		Fingerprint string `json:"fingerprint"`
-
-		// Region The region identifier in Oracle Cloud Infrastructure where the vault is located.
-		Region string `json:"region"`
-
-		// TenancyOcid The OCID (Oracle Cloud Identifier) of the tenancy in Oracle Cloud Infrastructure.
-		TenancyOcid string `json:"tenancyOcid"`
-
-		// UserOcid The OCID (Oracle Cloud Identifier) of the user making the request.
-		UserOcid string `json:"userOcid"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections37App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -154984,30 +154302,9 @@ type ListAppConnections200JSONResponseBodyAppConnections37RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections38 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections38 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections38App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
-
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port float32 `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections38App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -155064,12 +154361,9 @@ type ListAppConnections200JSONResponseBodyAppConnections38RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections39 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections39 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections39App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of the 1Password Connect Server instance to authenticate with.
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections39App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -155244,9 +154538,12 @@ type ListAppConnections200JSONResponseBodyAppConnections41RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections42 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections42 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections42App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections42App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL of the Trigger.dev instance to connect to. Defaults to https://api.trigger.dev.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -155303,9 +154600,15 @@ type ListAppConnections200JSONResponseBodyAppConnections42RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections43 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections43 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections43App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections43App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// AccessTokenType The type of token used to connect with GitLab.
+		AccessTokenType ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType `json:"accessTokenType"`
+
+		// InstanceUrl The GitLab instance URL to connect with.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -155354,6 +154657,9 @@ type ListAppConnections200JSONResponseBodyAppConnections43 struct {
 // ListAppConnections200JSONResponseBodyAppConnections43App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections43App string
 
+// ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections43CredentialsAccessTokenType string
+
 // ListAppConnections200JSONResponseBodyAppConnections43Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections43Method string
 
@@ -155362,9 +154668,12 @@ type ListAppConnections200JSONResponseBodyAppConnections43RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections44 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections44 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections44App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections44App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The GitLab instance URL to connect with.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -155424,8 +154733,7 @@ type ListAppConnections200JSONResponseBodyAppConnections45 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections45App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The URL of the Trigger.dev instance to connect to. Defaults to https://api.trigger.dev.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -155486,11 +154794,8 @@ type ListAppConnections200JSONResponseBodyAppConnections46 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections46App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// AccessTokenType The type of token used to connect with GitLab.
-		AccessTokenType ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType `json:"accessTokenType"`
-
-		// InstanceUrl The GitLab instance URL to connect with.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		// Email The email used to access Bitbucket.
+		Email openapi_types.Email `json:"email"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -155540,9 +154845,6 @@ type ListAppConnections200JSONResponseBodyAppConnections46 struct {
 // ListAppConnections200JSONResponseBodyAppConnections46App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections46App string
 
-// ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections46CredentialsAccessTokenType string
-
 // ListAppConnections200JSONResponseBodyAppConnections46Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections46Method string
 
@@ -155554,8 +154856,8 @@ type ListAppConnections200JSONResponseBodyAppConnections47 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections47App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The GitLab instance URL to connect with.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		// InstanceUrl The Zabbix instance URL to connect with.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -155613,22 +154915,22 @@ type ListAppConnections200JSONResponseBodyAppConnections47RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections48 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections48 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections48App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		AccountId string `json:"accountId"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections48Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections48App `json:"app"`
+	CreatedAt                    time.Time                                                `json:"createdAt"`
+	Credentials                  map[string]interface{}                                   `json:"credentials"`
+	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
+	Description                  *string                                                  `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                       `json:"id"`
+	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with Railway.
+	Method  ListAppConnections200JSONResponseBodyAppConnections48Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -155674,23 +154976,22 @@ type ListAppConnections200JSONResponseBodyAppConnections48RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections49 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections49 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections49App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// Email The email used to access Bitbucket.
-		Email openapi_types.Email `json:"email"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections49Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections49App `json:"app"`
+	CreatedAt                    time.Time                                                `json:"createdAt"`
+	Credentials                  map[string]interface{}                                   `json:"credentials"`
+	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
+	Description                  *string                                                  `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                       `json:"id"`
+	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with Checkly.
+	Method  ListAppConnections200JSONResponseBodyAppConnections49Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -155739,8 +155040,7 @@ type ListAppConnections200JSONResponseBodyAppConnections50 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections50App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Zabbix instance URL to connect with.
-		InstanceUrl string `json:"instanceUrl"`
+		Host *string `json:"host,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -155798,22 +155098,20 @@ type ListAppConnections200JSONResponseBodyAppConnections50RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections51 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections51 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections51App `json:"app"`
-	CreatedAt                    time.Time                                                `json:"createdAt"`
-	Credentials                  map[string]interface{}                                   `json:"credentials"`
-	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
-	Description                  *string                                                  `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                       `json:"id"`
-	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Method The method used to authenticate with Railway.
-	Method  ListAppConnections200JSONResponseBodyAppConnections51Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections51App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections51Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -155859,18 +155157,21 @@ type ListAppConnections200JSONResponseBodyAppConnections51RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections52 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections52 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections52App `json:"app"`
-	CreatedAt                    time.Time                                                `json:"createdAt"`
-	Credentials                  map[string]interface{}                                   `json:"credentials"`
-	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
-	Description                  *string                                                  `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                       `json:"id"`
-	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+	App         ListAppConnections200JSONResponseBodyAppConnections52App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL used to access Supabase.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
+	} `json:"credentials"`
+	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
+	Description                  *string             `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID  `json:"id"`
+	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
 
-	// Method The method used to authenticate with Checkly.
+	// Method The method used to authenticate with Supabase.
 	Method  ListAppConnections200JSONResponseBodyAppConnections52Method `json:"method"`
 	Name    string                                                      `json:"name"`
 	OrgId   openapi_types.UUID                                          `json:"orgId"`
@@ -155920,22 +155221,22 @@ type ListAppConnections200JSONResponseBodyAppConnections52RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections53 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections53 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections53App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		Host *string `json:"host,omitempty"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections53Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections53App `json:"app"`
+	CreatedAt                    time.Time                                                `json:"createdAt"`
+	Credentials                  map[string]interface{}                                   `json:"credentials"`
+	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
+	Description                  *string                                                  `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                       `json:"id"`
+	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with DigitalOcean App Platform.
+	Method  ListAppConnections200JSONResponseBodyAppConnections53Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -155981,20 +155282,22 @@ type ListAppConnections200JSONResponseBodyAppConnections53RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections54 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections54 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections54App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections54Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections54App `json:"app"`
+	CreatedAt                    time.Time                                                `json:"createdAt"`
+	Credentials                  map[string]interface{}                                   `json:"credentials"`
+	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
+	Description                  *string                                                  `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                       `json:"id"`
+	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with Netlify.
+	Method  ListAppConnections200JSONResponseBodyAppConnections54Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -156040,25 +155343,20 @@ type ListAppConnections200JSONResponseBodyAppConnections54RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections55 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections55 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections55App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL used to access Supabase.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
-	} `json:"credentials"`
-	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
-	Description                  *string             `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID  `json:"id"`
-	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Method The method used to authenticate with Supabase.
-	Method  ListAppConnections200JSONResponseBodyAppConnections55Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections55App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections55Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -156104,22 +155402,23 @@ type ListAppConnections200JSONResponseBodyAppConnections55RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections56 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections56 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections56App `json:"app"`
-	CreatedAt                    time.Time                                                `json:"createdAt"`
-	Credentials                  map[string]interface{}                                   `json:"credentials"`
-	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
-	Description                  *string                                                  `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                       `json:"id"`
-	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Method The method used to authenticate with DigitalOcean App Platform.
-	Method  ListAppConnections200JSONResponseBodyAppConnections56Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections56App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The URL used to access your Okta organization.
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections56Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -156165,22 +155464,32 @@ type ListAppConnections200JSONResponseBodyAppConnections56RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections57 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections57 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections57App `json:"app"`
-	CreatedAt                    time.Time                                                `json:"createdAt"`
-	Credentials                  map[string]interface{}                                   `json:"credentials"`
-	CredentialsHash              *string                                                  `json:"credentialsHash,omitempty"`
-	Description                  *string                                                  `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                      `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                      `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                       `json:"id"`
-	IsAutoRotationEnabled        *bool                                                    `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                    `json:"isPlatformManagedCredentials,omitempty"`
+	App         ListAppConnections200JSONResponseBodyAppConnections57App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// AdcsUrl The HTTPS URL of the Azure ADCS instance to connect with (e.g., 'https://adcs.yourdomain.com/certsrv').
+		AdcsUrl string `json:"adcsUrl"`
 
-	// Method The method used to authenticate with Netlify.
-	Method  ListAppConnections200JSONResponseBodyAppConnections57Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+		// SslCertificate The SSL certificate (PEM format) to use for secure connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates (true/false). Set to false only in test environments with self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username used to access Azure ADCS (format: 'DOMAIN\username' or 'username@domain.com').
+		Username string `json:"username"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections57Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -156226,9 +155535,15 @@ type ListAppConnections200JSONResponseBodyAppConnections57RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections58 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections58 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections58App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections58App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Host The AD CS server's DNS name (FQDN), for example ca01.corp.example.com.
+		Host string `json:"host"`
+
+		// Username Windows login: DOMAIN\user or user@domain.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -156288,8 +155603,23 @@ type ListAppConnections200JSONResponseBodyAppConnections59 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections59App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The URL used to access your Okta organization.
-		InstanceUrl string `json:"instanceUrl"`
+		// Host The Windows host's DNS name (FQDN) or IP address.
+		Host string `json:"host"`
+
+		// Port The WinRM port. 5985 for HTTP with NTLM message encryption, 5986 for HTTPS.
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate CA certificate (PEM) used to verify a self-signed WinRM HTTPS listener (HTTPS only).
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Connect over HTTPS. When disabled, HTTP with NTLM message encryption is used.
+		SslEnabled *bool `json:"sslEnabled,omitempty"`
+
+		// SslRejectUnauthorized Verify the listener's TLS certificate (HTTPS only).
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username Windows login: DOMAIN\user or user@domain.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156350,17 +155680,12 @@ type ListAppConnections200JSONResponseBodyAppConnections60 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections60App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// AdcsUrl The HTTPS URL of the Azure ADCS instance to connect with (e.g., 'https://adcs.yourdomain.com/certsrv').
-		AdcsUrl string `json:"adcsUrl"`
-
-		// SslCertificate The SSL certificate (PEM format) to use for secure connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates (true/false). Set to false only in test environments with self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username used to access Azure ADCS (format: 'DOMAIN\username' or 'username@domain.com').
-		Username string `json:"username"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156421,11 +155746,13 @@ type ListAppConnections200JSONResponseBodyAppConnections61 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections61App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Host The AD CS server's DNS name (FQDN), for example ca01.corp.example.com.
-		Host string `json:"host"`
-
-		// Username Windows login: DOMAIN\user or user@domain.
-		Username string `json:"username"`
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		TlsCertificate        *string `json:"tlsCertificate,omitempty"`
+		TlsEnabled            bool    `json:"tlsEnabled"`
+		TlsRejectUnauthorized bool    `json:"tlsRejectUnauthorized"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156483,27 +155810,9 @@ type ListAppConnections200JSONResponseBodyAppConnections61RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections62 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections62 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections62App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// Host The Windows host's DNS name (FQDN) or IP address.
-		Host string `json:"host"`
-
-		// Port The WinRM port. 5985 for HTTP with NTLM message encryption, 5986 for HTTPS.
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate CA certificate (PEM) used to verify a self-signed WinRM HTTPS listener (HTTPS only).
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Connect over HTTPS. When disabled, HTTP with NTLM message encryption is used.
-		SslEnabled *bool `json:"sslEnabled,omitempty"`
-
-		// SslRejectUnauthorized Verify the listener's TLS certificate (HTTPS only).
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username Windows login: DOMAIN\user or user@domain.
-		Username string `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections62App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -156563,12 +155872,14 @@ type ListAppConnections200JSONResponseBodyAppConnections63 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections63App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Host                  string  `json:"host"`
-		Port                  float32 `json:"port"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslEnabled            bool    `json:"sslEnabled"`
-		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
-		Username              string  `json:"username"`
+		// OrgName The short name of the Chef organization to connect to.
+		OrgName string `json:"orgName"`
+
+		// ServerUrl The URL of the Chef server to connect to.
+		ServerUrl *string `json:"serverUrl,omitempty"`
+
+		// UserName The username used to access Chef.
+		UserName string `json:"userName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156629,13 +155940,7 @@ type ListAppConnections200JSONResponseBodyAppConnections64 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections64App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Database              string  `json:"database"`
-		Host                  string  `json:"host"`
-		Port                  float32 `json:"port"`
-		TlsCertificate        *string `json:"tlsCertificate,omitempty"`
-		TlsEnabled            bool    `json:"tlsEnabled"`
-		TlsRejectUnauthorized bool    `json:"tlsRejectUnauthorized"`
-		Username              string  `json:"username"`
+		ApiKey string `json:"apiKey"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156693,9 +155998,15 @@ type ListAppConnections200JSONResponseBodyAppConnections64RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections65 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections65 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections65App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections65App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Environment The UltraDNS API to connect to: production (api.ultradns.com) or test (the UltraDNS customer test environment at test-api.ultradns.com).
+		Environment ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment `json:"environment"`
+
+		// Username The username of the UltraDNS user. The user can't have Two Factor Mobile Authentication enabled.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -156744,6 +156055,9 @@ type ListAppConnections200JSONResponseBodyAppConnections65 struct {
 // ListAppConnections200JSONResponseBodyAppConnections65App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections65App string
 
+// ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections65CredentialsEnvironment string
+
 // ListAppConnections200JSONResponseBodyAppConnections65Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections65Method string
 
@@ -156755,14 +156069,11 @@ type ListAppConnections200JSONResponseBodyAppConnections66 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections66App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// OrgName The short name of the Chef organization to connect to.
-		OrgName string `json:"orgName"`
+		// SubscriptionId Subscription ID must be a valid GUID
+		SubscriptionId string `json:"subscriptionId"`
 
-		// ServerUrl The URL of the Chef server to connect to.
-		ServerUrl *string `json:"serverUrl,omitempty"`
-
-		// UserName The username used to access Chef.
-		UserName string `json:"userName"`
+		// TenantId Tenant ID must be a valid GUID
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156823,7 +156134,8 @@ type ListAppConnections200JSONResponseBodyAppConnections67 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections67App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ApiKey string `json:"apiKey"`
+		// InstanceUrl The Octopus Deploy instance URL to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156884,11 +156196,10 @@ type ListAppConnections200JSONResponseBodyAppConnections68 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections68App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Environment The UltraDNS API to connect to: production (api.ultradns.com) or test (the UltraDNS customer test environment at test-api.ultradns.com).
-		Environment ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment `json:"environment"`
-
-		// Username The username of the UltraDNS user. The user can't have Two Factor Mobile Authentication enabled.
-		Username string `json:"username"`
+		Domain   *string `json:"domain,omitempty"`
+		Host     string  `json:"host"`
+		Port     float32 `json:"port"`
+		Username string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -156938,9 +156249,6 @@ type ListAppConnections200JSONResponseBodyAppConnections68 struct {
 // ListAppConnections200JSONResponseBodyAppConnections68App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections68App string
 
-// ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment string
-
 // ListAppConnections200JSONResponseBodyAppConnections68Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections68Method string
 
@@ -156949,14 +156257,16 @@ type ListAppConnections200JSONResponseBodyAppConnections68RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections69 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections69 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections69App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
+	App           ListAppConnections200JSONResponseBodyAppConnections69App `json:"app"`
+	Configuration *struct {
+		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
+		BlockedUsers *string `json:"blockedUsers,omitempty"`
+	} `json:"configuration,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
 	Credentials struct {
-		// SubscriptionId Subscription ID must be a valid GUID
-		SubscriptionId string `json:"subscriptionId"`
-
-		// TenantId Tenant ID must be a valid GUID
-		TenantId string `json:"tenantId"`
+		Host     string  `json:"host"`
+		Port     float32 `json:"port"`
+		Username string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157014,24 +156324,16 @@ type ListAppConnections200JSONResponseBodyAppConnections69RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections70 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections70 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections70App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
+	App           ListAppConnections200JSONResponseBodyAppConnections70App `json:"app"`
+	Configuration *struct {
+		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
+		BlockedUsers *string `json:"blockedUsers,omitempty"`
+	} `json:"configuration,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
 	Credentials struct {
-		// ClientId Client ID must be a valid GUID
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-
-		// SubscriptionId Subscription ID must be a valid GUID
-		SubscriptionId string `json:"subscriptionId"`
-
-		// TenantId Tenant ID must be a valid GUID
-		TenantId string `json:"tenantId"`
+		Host     string  `json:"host"`
+		Port     float32 `json:"port"`
+		Username string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157092,20 +156394,25 @@ type ListAppConnections200JSONResponseBodyAppConnections71 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections71App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Octopus Deploy instance URL to connect to.
+		// AccountId The account ID of your DBT account.
+		AccountId string `json:"accountId"`
+
+		// InstanceUrl The base URL of your DBT instance.
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections71Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
+	Description                  *string             `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID  `json:"id"`
+	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with DBT.
+	Method  ListAppConnections200JSONResponseBodyAppConnections71Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -157151,14 +156458,9 @@ type ListAppConnections200JSONResponseBodyAppConnections71RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections72 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections72 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections72App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		Domain   *string `json:"domain,omitempty"`
-		Host     string  `json:"host"`
-		Port     float32 `json:"port"`
-		Username string  `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections72App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157215,17 +156517,9 @@ type ListAppConnections200JSONResponseBodyAppConnections72RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections73 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections73 struct {
-	App           ListAppConnections200JSONResponseBodyAppConnections73App `json:"app"`
-	Configuration *struct {
-		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
-		BlockedUsers *string `json:"blockedUsers,omitempty"`
-	} `json:"configuration,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	Credentials struct {
-		Host     string  `json:"host"`
-		Port     float32 `json:"port"`
-		Username string  `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections73App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157282,17 +156576,9 @@ type ListAppConnections200JSONResponseBodyAppConnections73RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections74 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections74 struct {
-	App           ListAppConnections200JSONResponseBodyAppConnections74App `json:"app"`
-	Configuration *struct {
-		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
-		BlockedUsers *string `json:"blockedUsers,omitempty"`
-	} `json:"configuration,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	Credentials struct {
-		Host     string  `json:"host"`
-		Port     float32 `json:"port"`
-		Username string  `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections74App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157349,28 +156635,20 @@ type ListAppConnections200JSONResponseBodyAppConnections74RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections75 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections75 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections75App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// AccountId The account ID of your DBT account.
-		AccountId string `json:"accountId"`
-
-		// InstanceUrl The base URL of your DBT instance.
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
-	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
-	Description                  *string             `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID  `json:"id"`
-	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Method The method used to authenticate with DBT.
-	Method  ListAppConnections200JSONResponseBodyAppConnections75Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+	App                          ListAppConnections200JSONResponseBodyAppConnections75App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections75Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -157416,9 +156694,12 @@ type ListAppConnections200JSONResponseBodyAppConnections75RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections76 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections76 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections76App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections76App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		ClientId string `json:"clientId"`
+		TenantId string `json:"tenantId"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157475,9 +156756,12 @@ type ListAppConnections200JSONResponseBodyAppConnections76RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections77 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections77 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections77App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections77App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		ClientId string `json:"clientId"`
+		TenantId string `json:"tenantId"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157534,9 +156818,12 @@ type ListAppConnections200JSONResponseBodyAppConnections77RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections78 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections78 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections78App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections78App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Region The region of the Venafi TLS Protect Cloud instance
+		Region ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion `json:"region"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157585,6 +156872,9 @@ type ListAppConnections200JSONResponseBodyAppConnections78 struct {
 // ListAppConnections200JSONResponseBodyAppConnections78App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections78App string
 
+// ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections78CredentialsRegion string
+
 // ListAppConnections200JSONResponseBodyAppConnections78Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections78Method string
 
@@ -157593,9 +156883,18 @@ type ListAppConnections200JSONResponseBodyAppConnections78RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections79 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections79 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections79App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections79App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// ClientId The OAuth client ID registered in the Venafi TPP API Integration. Used for token-based authentication.
+		ClientId string `json:"clientId"`
+
+		// TppUrl The HTTPS URL of the Venafi TPP instance (e.g., 'https://tpp.example.com'). Must use HTTPS.
+		TppUrl string `json:"tppUrl"`
+
+		// Username The username used to authenticate with Venafi TPP. Supports formats: 'DOMAIN\\username', 'username@domain.com', or local usernames.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -157655,8 +156954,8 @@ type ListAppConnections200JSONResponseBodyAppConnections80 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections80App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-		TenantId string `json:"tenantId"`
+		InstanceUrl             string             `json:"instanceUrl"`
+		MachineIdentityClientId openapi_types.UUID `json:"machineIdentityClientId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157717,15 +157016,11 @@ type ListAppConnections200JSONResponseBodyAppConnections81 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections81App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-		TenantId string `json:"tenantId"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157786,8 +157081,20 @@ type ListAppConnections200JSONResponseBodyAppConnections82 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections82App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ClientId string `json:"clientId"`
-		TenantId string `json:"tenantId"`
+		// Hostname The IP address or hostname of the management interface of the firewall or Panorama.
+		Hostname string `json:"hostname"`
+
+		// Port The HTTPS port of the management interface. Defaults to 443.
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The PEM-encoded CA certificate to trust for the management interface's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject the management interface's TLS certificate if it isn't trusted.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username of the PAN-OS administrator to connect with.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157848,8 +157155,11 @@ type ListAppConnections200JSONResponseBodyAppConnections83 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections83App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Region The region of the Venafi TLS Protect Cloud instance
-		Region ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion `json:"region"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157899,9 +157209,6 @@ type ListAppConnections200JSONResponseBodyAppConnections83 struct {
 // ListAppConnections200JSONResponseBodyAppConnections83App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections83App string
 
-// ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion string
-
 // ListAppConnections200JSONResponseBodyAppConnections83Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections83Method string
 
@@ -157913,14 +157220,11 @@ type ListAppConnections200JSONResponseBodyAppConnections84 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections84App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// ClientId The OAuth client ID registered in the Venafi TPP API Integration. Used for token-based authentication.
-		ClientId string `json:"clientId"`
+		// AccountId The numeric Imperva account ID to act on. Set it to manage websites in a sub-account. Defaults to the account the API key belongs to.
+		AccountId *string `json:"accountId,omitempty"`
 
-		// TppUrl The HTTPS URL of the Venafi TPP instance (e.g., 'https://tpp.example.com'). Must use HTTPS.
-		TppUrl string `json:"tppUrl"`
-
-		// Username The username used to authenticate with Venafi TPP. Supports formats: 'DOMAIN\\username', 'username@domain.com', or local usernames.
-		Username string `json:"username"`
+		// ApiId The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.
+		ApiId string `json:"apiId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -157978,12 +157282,9 @@ type ListAppConnections200JSONResponseBodyAppConnections84RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections85 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections85 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections85App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		InstanceUrl             string             `json:"instanceUrl"`
-		MachineIdentityClientId openapi_types.UUID `json:"machineIdentityClientId"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections85App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158043,11 +157344,11 @@ type ListAppConnections200JSONResponseBodyAppConnections86 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections86App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
+		OkmsDomain string `json:"okmsDomain"`
+
+		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
+		OkmsId openapi_types.UUID `json:"okmsId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158108,20 +157409,11 @@ type ListAppConnections200JSONResponseBodyAppConnections87 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections87App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Hostname The IP address or hostname of the management interface of the firewall or Panorama.
-		Hostname string `json:"hostname"`
+		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
+		OkmsDomain string `json:"okmsDomain"`
 
-		// Port The HTTPS port of the management interface. Defaults to 443.
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The PEM-encoded CA certificate to trust for the management interface's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject the management interface's TLS certificate if it isn't trusted.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username of the PAN-OS administrator to connect with.
-		Username string `json:"username"`
+		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
+		OkmsId openapi_types.UUID `json:"okmsId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158179,15 +157471,9 @@ type ListAppConnections200JSONResponseBodyAppConnections87RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections88 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections88 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections88App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections88App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158247,11 +157533,8 @@ type ListAppConnections200JSONResponseBodyAppConnections89 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections89App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// AccountId The numeric Imperva account ID to act on. Set it to manage websites in a sub-account. Defaults to the account the API key belongs to.
-		AccountId *string `json:"accountId,omitempty"`
-
-		// ApiId The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.
-		ApiId string `json:"apiId"`
+		// Region The CertCentral region the API key belongs to (us or eu).
+		Region ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion `json:"region"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158300,6 +157583,9 @@ type ListAppConnections200JSONResponseBodyAppConnections89 struct {
 
 // ListAppConnections200JSONResponseBodyAppConnections89App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections89App string
+
+// ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections89CredentialsRegion string
 
 // ListAppConnections200JSONResponseBodyAppConnections89Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections89Method string
@@ -158368,15 +157654,9 @@ type ListAppConnections200JSONResponseBodyAppConnections90RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections91 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections91 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections91App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
-		OkmsDomain string `json:"okmsDomain"`
-
-		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
-		OkmsId openapi_types.UUID `json:"okmsId"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections91App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158436,11 +157716,8 @@ type ListAppConnections200JSONResponseBodyAppConnections92 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections92App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
-		OkmsDomain string `json:"okmsDomain"`
-
-		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
-		OkmsId openapi_types.UUID `json:"okmsId"`
+		// InstanceUrl The instance URL of the Salesforce org to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158498,9 +157775,15 @@ type ListAppConnections200JSONResponseBodyAppConnections92RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections93 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections93 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections93App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections93App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
+		Account string `json:"account"`
+
+		// Username The username (login name) used to authenticate with Snowflake.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158560,8 +157843,8 @@ type ListAppConnections200JSONResponseBodyAppConnections94 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections94App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Region The CertCentral region the API key belongs to (us or eu).
-		Region ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion `json:"region"`
+		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
+		Url string `json:"url"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158611,9 +157894,6 @@ type ListAppConnections200JSONResponseBodyAppConnections94 struct {
 // ListAppConnections200JSONResponseBodyAppConnections94App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections94App string
 
-// ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion string
-
 // ListAppConnections200JSONResponseBodyAppConnections94Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections94Method string
 
@@ -158622,9 +157902,12 @@ type ListAppConnections200JSONResponseBodyAppConnections94RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections95 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections95 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections95App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections95App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
+		Url string `json:"url"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158681,9 +157964,15 @@ type ListAppConnections200JSONResponseBodyAppConnections95RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections96 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections96 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections96App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections96App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -158743,8 +158032,8 @@ type ListAppConnections200JSONResponseBodyAppConnections97 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections97App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The instance URL of the Salesforce org to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158805,11 +158094,8 @@ type ListAppConnections200JSONResponseBodyAppConnections98 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections98App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
-		Account string `json:"account"`
-
-		// Username The username (login name) used to authenticate with Snowflake.
-		Username string `json:"username"`
+		// InstanceUrl The Rundeck instance URL to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158870,8 +158156,8 @@ type ListAppConnections200JSONResponseBodyAppConnections99 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections99App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
-		Url string `json:"url"`
+		// InstanceUrl The Portainer instance URL to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -158932,8 +158218,11 @@ type ListAppConnections200JSONResponseBodyAppConnections100 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections100App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
-		Url string `json:"url"`
+		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
+		InstanceUrl string `json:"instanceUrl"`
+
+		// Username The username of the Jenkins user that owns the API token.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -158994,11 +158283,8 @@ type ListAppConnections200JSONResponseBodyAppConnections101 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections101App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159056,12 +158342,9 @@ type ListAppConnections200JSONResponseBodyAppConnections101RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections102 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections102 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections102App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections102App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -159121,7 +158404,7 @@ type ListAppConnections200JSONResponseBodyAppConnections103 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections103App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Rundeck instance URL to connect to.
+		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -159183,8 +158466,8 @@ type ListAppConnections200JSONResponseBodyAppConnections104 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections104App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Portainer instance URL to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// AccountId The Fireworks account ID used to identify the Fireworks account.
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159245,11 +158528,10 @@ type ListAppConnections200JSONResponseBodyAppConnections105 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections105App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
-		InstanceUrl string `json:"instanceUrl"`
-
-		// Username The username of the Jenkins user that owns the API token.
-		Username string `json:"username"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159310,8 +158592,11 @@ type ListAppConnections200JSONResponseBodyAppConnections106 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections106App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
-		InstanceUrl string `json:"instanceUrl"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159369,9 +158654,21 @@ type ListAppConnections200JSONResponseBodyAppConnections106RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections107 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections107 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections107App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections107App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
+		ApiUrl string `json:"apiUrl"`
+
+		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
+		ServerId *string `json:"serverId,omitempty"`
+
+		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -159431,8 +158728,8 @@ type ListAppConnections200JSONResponseBodyAppConnections108 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections108App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
-		InstanceUrl string `json:"instanceUrl"`
+		ApiKeyId string `json:"apiKeyId"`
+		ApiUrl   string `json:"apiUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159493,8 +158790,8 @@ type ListAppConnections200JSONResponseBodyAppConnections109 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections109App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountId The Fireworks account ID used to identify the Fireworks account.
-		AccountId string `json:"accountId"`
+		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
+		OrganizationId string `json:"organizationId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159555,10 +158852,7 @@ type ListAppConnections200JSONResponseBodyAppConnections110 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections110App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159619,11 +158913,8 @@ type ListAppConnections200JSONResponseBodyAppConnections111 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections111App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159684,17 +158975,20 @@ type ListAppConnections200JSONResponseBodyAppConnections112 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections112App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
-		ApiUrl string `json:"apiUrl"`
+		// Hostname The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').
+		Hostname string `json:"hostname"`
 
-		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
-		ServerId *string `json:"serverId,omitempty"`
+		// Port The HTTPS port of the HPE iLO Redfish API (default: 443).
+		Port *int `json:"port,omitempty"`
 
-		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		// SslCertificate The CA certificate (PEM format) used to verify the iLO interface's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.
 		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The iLO local account username used to authenticate with the Redfish API.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159755,8 +159049,11 @@ type ListAppConnections200JSONResponseBodyAppConnections113 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections113App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		ApiKeyId string `json:"apiKeyId"`
-		ApiUrl   string `json:"apiUrl"`
+		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
+		InstanceUrl string `json:"instanceUrl"`
+
+		// Username The User ID of the ServiceNow integration user.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159817,8 +159114,14 @@ type ListAppConnections200JSONResponseBodyAppConnections114 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections114App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
-		OrganizationId string `json:"organizationId"`
+		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
+		AccessKeyId string `json:"accessKeyId"`
+
+		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
+		Endpoint string `json:"endpoint"`
+
+		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
+		Region *string `json:"region,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159879,7 +159182,11 @@ type ListAppConnections200JSONResponseBodyAppConnections115 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections115App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		AccountId string `json:"accountId"`
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
+
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -159940,8 +159247,14 @@ type ListAppConnections200JSONResponseBodyAppConnections116 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections116App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
 		InstanceUrl string `json:"instanceUrl"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -160002,19 +159315,25 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').
-		Hostname string `json:"hostname"`
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
 
-		// Port The HTTPS port of the HPE iLO Redfish API (default: 443).
-		Port *int `json:"port,omitempty"`
+		// Host The hostname of the database server.
+		Host string `json:"host"`
 
-		// SslCertificate The CA certificate (PEM format) used to verify the iLO interface's TLS certificate.
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
 
-		// Username The iLO local account username used to authenticate with the Redfish API.
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -160073,15 +159392,9 @@ type ListAppConnections200JSONResponseBodyAppConnections117RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections118 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections118 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections118App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
-		InstanceUrl string `json:"instanceUrl"`
-
-		// Username The User ID of the ServiceNow integration user.
-		Username string `json:"username"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections118App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -160141,14 +159454,17 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections119App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
-		AccessKeyId string `json:"accessKeyId"`
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
 
-		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
-		Endpoint string `json:"endpoint"`
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
 
-		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
-		Region *string `json:"region,omitempty"`
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -160198,357 +159514,14 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 // ListAppConnections200JSONResponseBodyAppConnections119App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections119App string
 
+// ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections119CredentialsTsigAlgorithm string
+
 // ListAppConnections200JSONResponseBodyAppConnections119Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections119Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatus string
-
-// ListAppConnections200JSONResponseBodyAppConnections120 defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections120 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections120App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
-
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
-	Description                  *string                                                      `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                           `json:"id"`
-	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections120Method `json:"method"`
-	Name                         string                                                       `json:"name"`
-	OrgId                        openapi_types.UUID                                           `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// ListAppConnections200JSONResponseBodyAppConnections120App defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections120App string
-
-// ListAppConnections200JSONResponseBodyAppConnections120Method defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections120Method string
-
-// ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus string
-
-// ListAppConnections200JSONResponseBodyAppConnections121 defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections121 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
-	Description                  *string                                                      `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                           `json:"id"`
-	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections121Method `json:"method"`
-	Name                         string                                                       `json:"name"`
-	OrgId                        openapi_types.UUID                                           `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// ListAppConnections200JSONResponseBodyAppConnections121App defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections121App string
-
-// ListAppConnections200JSONResponseBodyAppConnections121Method defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections121Method string
-
-// ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus string
-
-// ListAppConnections200JSONResponseBodyAppConnections122 defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections122 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections122App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
-
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
-	Description                  *string                                                      `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                           `json:"id"`
-	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections122Method `json:"method"`
-	Name                         string                                                       `json:"name"`
-	OrgId                        openapi_types.UUID                                           `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// ListAppConnections200JSONResponseBodyAppConnections122App defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections122App string
-
-// ListAppConnections200JSONResponseBodyAppConnections122Method defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections122Method string
-
-// ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus string
-
-// ListAppConnections200JSONResponseBodyAppConnections123 defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections123 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections123App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
-	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
-	Description                  *string                                                      `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                           `json:"id"`
-	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections123Method `json:"method"`
-	Name                         string                                                       `json:"name"`
-	OrgId                        openapi_types.UUID                                           `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// ListAppConnections200JSONResponseBodyAppConnections123App defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections123App string
-
-// ListAppConnections200JSONResponseBodyAppConnections123Method defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections123Method string
-
-// ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus string
-
-// ListAppConnections200JSONResponseBodyAppConnections124 defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
-	Description                  *string                                                      `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                           `json:"id"`
-	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections124Method `json:"method"`
-	Name                         string                                                       `json:"name"`
-	OrgId                        openapi_types.UUID                                           `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// ListAppConnections200JSONResponseBodyAppConnections124App defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124App string
-
-// ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm string
-
-// ListAppConnections200JSONResponseBodyAppConnections124Method defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124Method string
-
-// ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -161922,27 +160895,6 @@ type CreateAzureDnsAppConnectionJSONBody0 struct {
 // CreateAzureDnsAppConnectionJSONBody0Method defines parameters for CreateAzureDnsAppConnection.
 type CreateAzureDnsAppConnectionJSONBody0Method string
 
-// CreateAzureDnsAppConnectionJSONBody1 defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnectionJSONBody1 struct {
-	// Credentials The credentials used to connect with Azure DNS.
-	Credentials struct {
-		// ClientId Client ID must be a valid GUID
-		ClientId string `json:"clientId"`
-
-		// SubscriptionId Subscription ID must be a valid GUID
-		SubscriptionId string `json:"subscriptionId"`
-
-		// TenantId Tenant ID must be a valid GUID
-		TenantId string `json:"tenantId"`
-	} `json:"credentials"`
-
-	// Method The method used to authenticate with Azure DNS.
-	Method CreateAzureDnsAppConnectionJSONBody1Method `json:"method"`
-}
-
-// CreateAzureDnsAppConnectionJSONBody1Method defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnectionJSONBody1Method string
-
 // CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0 defines parameters for CreateAzureDnsAppConnection.
 type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0 struct {
 	App         CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0App `json:"app"`
@@ -162007,81 +160959,6 @@ type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0Method string
 
 // CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus defines parameters for CreateAzureDnsAppConnection.
 type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0RotationRotationStatus string
-
-// CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1 defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1 struct {
-	App         CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App `json:"app"`
-	CreatedAt   time.Time                                                       `json:"createdAt"`
-	Credentials struct {
-		// ClientId Client ID must be a valid GUID
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-
-		// SubscriptionId Subscription ID must be a valid GUID
-		SubscriptionId string `json:"subscriptionId"`
-
-		// TenantId Tenant ID must be a valid GUID
-		TenantId string `json:"tenantId"`
-	} `json:"credentials"`
-	CredentialsHash              *string                                                            `json:"credentialsHash,omitempty"`
-	Description                  *string                                                            `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                                `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                                `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                                 `json:"id"`
-	IsAutoRotationEnabled        *bool                                                              `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                              `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method `json:"method"`
-	Name                         string                                                             `json:"name"`
-	OrgId                        openapi_types.UUID                                                 `json:"orgId"`
-	Project                      *struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-		Slug string `json:"slug"`
-		Type string `json:"type"`
-	} `json:"project,omitempty"`
-	ProjectId *string `json:"projectId,omitempty"`
-
-	// Rotation The credential rotation configuration, if configured.
-	Rotation *struct {
-		// LastRotationMessage The message from the last rotation attempt.
-		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
-
-		// NextRotationAt The next scheduled rotation time.
-		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
-
-		// RotateAtUtc The UTC time of day at which rotation should occur.
-		RotateAtUtc struct {
-			// Hours The hour (0-23) at which to rotate.
-			Hours float32 `json:"hours"`
-
-			// Minutes The minute (0-59) at which to rotate.
-			Minutes float32 `json:"minutes"`
-		} `json:"rotateAtUtc"`
-
-		// RotationInterval The interval in days between credential rotations.
-		RotationInterval float32 `json:"rotationInterval"`
-
-		// RotationStatus The status of the last rotation attempt.
-		RotationStatus CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus `json:"rotationStatus"`
-	} `json:"rotation,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   *float32  `json:"version,omitempty"`
-}
-
-// CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1App string
-
-// CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1Method string
-
-// CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus defines parameters for CreateAzureDnsAppConnection.
-type CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1RotationRotationStatus string
 
 // CreateAzureDnsAppConnection200JSONResponseBody_AppConnection defines parameters for CreateAzureDnsAppConnection.
 type CreateAzureDnsAppConnection200JSONResponseBody_AppConnection struct {
@@ -175579,7 +174456,6 @@ type ListCertificateAuthoritiesV1GeneralParams struct {
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0 struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -175591,7 +174467,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -175601,10 +174477,8 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -175625,7 +174499,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -175637,7 +174511,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -175647,21 +174521,17 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationRegion `json:"region,omitempty"`
+		Region       *ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                                           `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
@@ -175807,10 +174677,10 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5 struct {
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -175821,20 +174691,11 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
@@ -175857,7 +174718,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6 defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6 struct {
 	Configuration struct {
-		// AppConnectionId The ID of the GoDaddy app connection to order certificates through.
+		// AppConnectionId GoDaddy App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
 		// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
@@ -175960,7 +174821,6 @@ type ListCertificateAuthoritiesV1General500JSONResponseBodyStatusCode float32
 
 // CreateAcmeCertificateAuthorityV1JSONBody defines parameters for CreateAcmeCertificateAuthorityV1.
 type CreateAcmeCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type ACME-compatible CA.
 	Configuration struct {
 		// AccountEmail The email address for the ACME Certificate Authority.
 		AccountEmail string `json:"accountEmail"`
@@ -175988,11 +174848,11 @@ type CreateAcmeCertificateAuthorityV1JSONBody struct {
 		EabKid *string `json:"eabKid,omitempty"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the ACME-compatible CA Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the ACME-compatible CA Certificate Authority.
 	Status CreateAcmeCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176031,7 +174891,6 @@ type CreateAcmeCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody defines parameters for CreateAwsAcmPublicCaCertificateAuthorityV1.
 type CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type AWS ACM Public CA.
 	Configuration struct {
 		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -176046,11 +174905,11 @@ type CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		Region CreateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the AWS ACM Public CA Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the AWS ACM Public CA Certificate Authority.
 	Status CreateAwsAcmPublicCaCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176116,7 +174975,6 @@ type GetAwsAcmPublicCaCertificateAuthorityV1500JSONResponseBodyStatusCode float3
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody defines parameters for UpdateAwsAcmPublicCaCertificateAuthorityV1.
 type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings to change on a certificate authority of type AWS ACM Public CA. Send the full configuration object.
 	Configuration *struct {
 		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Certificate Manager (ACM). This connection must have permissions to request, describe, export, renew, and delete certificates.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -176131,10 +174989,10 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
-	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The updated name of the AWS ACM Public CA Certificate Authority. Must be slug-friendly.
 	Name *string `json:"name,omitempty"`
 
-	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	// Status The updated status of the AWS ACM Public CA Certificate Authority.
 	Status *UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
 }
 
@@ -176173,7 +175031,6 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1500JSONResponseBodyStatusCode flo
 
 // CreateAwsPcaCertificateAuthorityV1JSONBody defines parameters for CreateAwsPcaCertificateAuthorityV1.
 type CreateAwsPcaCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type AWS Private Certificate Authority.
 	Configuration struct {
 		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -176185,11 +175042,11 @@ type CreateAwsPcaCertificateAuthorityV1JSONBody struct {
 		Region CreateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the AWS Private Certificate Authority Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the AWS Private Certificate Authority Certificate Authority.
 	Status CreateAwsPcaCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176255,7 +175112,6 @@ type GetAwsPcaCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // UpdateAwsPcaCertificateAuthorityV1JSONBody defines parameters for UpdateAwsPcaCertificateAuthorityV1.
 type UpdateAwsPcaCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings to change on a certificate authority of type AWS Private Certificate Authority. Send the full configuration object.
 	Configuration *struct {
 		// AppConnectionId The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -176267,10 +175123,10 @@ type UpdateAwsPcaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
-	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The updated name of the AWS Private Certificate Authority Certificate Authority. Must be slug-friendly.
 	Name *string `json:"name,omitempty"`
 
-	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	// Status The updated status of the AWS Private Certificate Authority Certificate Authority.
 	Status *UpdateAwsPcaCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
 }
 
@@ -176309,17 +175165,16 @@ type UpdateAwsPcaCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // CreateAzureAdCsCertificateAuthorityV1JSONBody defines parameters for CreateAzureAdCsCertificateAuthorityV1.
 type CreateAzureAdCsCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type Active Directory Certificate Service.
 	Configuration struct {
 		// AzureAdcsConnectionId Azure ADCS Connection ID
 		AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the Active Directory Certificate Service Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the Active Directory Certificate Service Certificate Authority.
 	Status CreateAzureAdCsCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176375,12 +175230,11 @@ type GetAzureAdcsTemplates500JSONResponseBodyStatusCode float32
 
 // CreateDigicertCertificateAuthorityV1JSONBody defines parameters for CreateDigicertCertificateAuthorityV1.
 type CreateDigicertCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type DigiCert.
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -176391,28 +175245,19 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the DigiCert Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the DigiCert Certificate Authority.
 	Status CreateDigicertCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176505,12 +175350,11 @@ type GetDigicertCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // UpdateDigicertCertificateAuthorityV1JSONBody defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings to change on a certificate authority of type DigiCert. Send the full configuration object.
 	Configuration *struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -176521,27 +175365,18 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration,omitempty"`
 
-	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The updated name of the DigiCert Certificate Authority. Must be slug-friendly.
 	Name *string `json:"name,omitempty"`
 
-	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	// Status The updated status of the DigiCert Certificate Authority.
 	Status *UpdateDigicertCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
 }
 
@@ -176580,20 +175415,19 @@ type UpdateDigicertCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // CreateGodaddyCertificateAuthorityV1JSONBody defines parameters for CreateGodaddyCertificateAuthorityV1.
 type CreateGodaddyCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type GoDaddy.
 	Configuration struct {
-		// AppConnectionId The ID of the GoDaddy app connection to order certificates through.
+		// AppConnectionId GoDaddy App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
 		// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
 		ProductType CreateGodaddyCertificateAuthorityV1JSONBodyConfigurationProductType `json:"productType"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the GoDaddy Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the GoDaddy Certificate Authority.
 	Status CreateGodaddyCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176673,9 +175507,7 @@ type ListInternalCertificateAuthoritiesV1500JSONResponseBodyStatusCode float32
 
 // CreateInternalCertificateAuthorityV1JSONBody defines parameters for CreateInternalCertificateAuthorityV1.
 type CreateInternalCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for an internal certificate authority.
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -176687,7 +175519,7 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -176697,10 +175529,8 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -176721,7 +175551,7 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm CreateInternalCertificateAuthorityV1JSONBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -176733,7 +175563,7 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -176743,29 +175573,25 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *CreateInternalCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *CreateInternalCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                          `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type CreateInternalCertificateAuthorityV1JSONBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the Internal Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status Ignored for internal CAs, and the create response echoes the value sent; read the CA to see its stored status. A root CA created with configuration.notAfter starts active. A root CA created without it starts as pending-certificate until its CA certificate is generated, and an intermediate CA until its signed CA certificate is installed. Disable it with an update.
+	// Status The status of the Internal Certificate Authority.
 	Status CreateInternalCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -176910,7 +175736,7 @@ type GenerateCaCertificateJSONBody struct {
 	NotBefore string `json:"notBefore"`
 
 	// ParentCaId Parent CA ID for intermediate certificate generation
-	ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
+	ParentCaId *string `json:"parentCaId,omitempty"`
 }
 
 // GenerateCaCertificate400JSONResponseBodyStatusCode defines parameters for GenerateCaCertificate.
@@ -177429,7 +176255,6 @@ type GetInternalCertificateAuthorityV1500JSONResponseBodyStatusCode float32
 
 // UpdateInternalCertificateAuthorityV1JSONBody defines parameters for UpdateInternalCertificateAuthorityV1.
 type UpdateInternalCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings to change on the internal certificate authority. Only the CRL and OCSP settings can be changed.
 	Configuration *struct {
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
 		CrlDistributionPointUrls *[]string `json:"crlDistributionPointUrls,omitempty"`
@@ -177444,10 +176269,10 @@ type UpdateInternalCertificateAuthorityV1JSONBody struct {
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 	} `json:"configuration,omitempty"`
 
-	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The updated name of the Internal Certificate Authority. Must be slug-friendly.
 	Name *string `json:"name,omitempty"`
 
-	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	// Status The updated status of the Internal Certificate Authority.
 	Status *UpdateInternalCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
 }
 
@@ -177510,7 +176335,6 @@ type GetCertificateAuthorityQuotaV1500JSONResponseBodyStatusCode float32
 
 // CreateVenafiTppCertificateAuthorityV1JSONBody defines parameters for CreateVenafiTppCertificateAuthorityV1.
 type CreateVenafiTppCertificateAuthorityV1JSONBody struct {
-	// Configuration Settings for a certificate authority of type Venafi Trust Protection Platform.
 	Configuration struct {
 		// AppConnectionId The Venafi TPP App Connection ID.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
@@ -177519,11 +176343,11 @@ type CreateVenafiTppCertificateAuthorityV1JSONBody struct {
 		PolicyDN string `json:"policyDN"`
 	} `json:"configuration"`
 
-	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	// Name The name of the Venafi Trust Protection Platform Certificate Authority to create. Must be slug-friendly.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
 
-	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	// Status The status of the Venafi Trust Protection Platform Certificate Authority.
 	Status CreateVenafiTppCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
@@ -177843,17 +176667,10 @@ type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSansType strin
 
 // ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject0 defines parameters for ListCertificatePolicies.
 type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject0Type `json:"type"`
+	Allowed  *[]string                                                                 `json:"allowed,omitempty"`
+	Denied   *[]string                                                                 `json:"denied,omitempty"`
+	Required *[]string                                                                 `json:"required,omitempty"`
+	Type     ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject0Type `json:"type"`
 }
 
 // ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject0Type defines parameters for ListCertificatePolicies.
@@ -177868,10 +176685,8 @@ type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject1 struc
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject1Type `json:"type"`
+	Required *[]string                                                                 `json:"required,omitempty"`
+	Type     ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject1Type `json:"type"`
 }
 
 // ListCertificatePolicies200JSONResponseBodyCertificatePoliciesSubject1Type defines parameters for ListCertificatePolicies.
@@ -177902,78 +176717,43 @@ type ListCertificatePolicies500JSONResponseBodyStatusCode float32
 
 // CreateCertificatePolicyJSONBody defines parameters for CreateCertificatePolicy.
 type CreateCertificatePolicyJSONBody struct {
-	// Algorithms The signature and key algorithms certificates may use. Omit to allow any algorithm.
 	Algorithms *struct {
-		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
-		KeyAlgorithm *[]CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
-		Signature *[]CreateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
+		KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
+		Signature    *[]string `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
-
-	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
-		// IsCA Whether CA certificates are allowed, required or denied. Defaults to denied.
-		IsCA *CreateCertificatePolicyJSONBodyBasicConstraintsIsCA `json:"isCA,omitempty"`
-
-		// MaxPathLength The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.
-		MaxPathLength *int `json:"maxPathLength,omitempty"`
+		IsCA          *CreateCertificatePolicyJSONBodyBasicConstraintsIsCA `json:"isCA,omitempty"`
+		MaxPathLength *int                                                 `json:"maxPathLength,omitempty"`
 	} `json:"basicConstraints,omitempty"`
 
 	// CustomExtensions Rules for custom X.509 extensions, one per OID. Omit the field to leave custom extensions unconstrained; send an empty array to forbid them entirely.
 	CustomExtensions *[]struct {
 		// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-		Allowed *[]string `json:"allowed,omitempty"`
-
-		// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+		Allowed  *[]string                                                `json:"allowed,omitempty"`
 		Critical *CreateCertificatePolicyJSONBodyCustomExtensionsCritical `json:"critical,omitempty"`
 
 		// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 		Denied *[]string `json:"denied,omitempty"`
-
-		// Label A display name for the extension, 1 to 64 characters.
-		Label *string `json:"label,omitempty"`
-
-		// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-		Oid string `json:"oid"`
+		Label  *string   `json:"label,omitempty"`
+		Oid    string    `json:"oid"`
 
 		// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 		Required *[]string `json:"required,omitempty"`
 	} `json:"customExtensions,omitempty"`
-
-	// Description A description of the certificate policy, up to 255 characters.
-	Description *string `json:"description,omitempty"`
-
-	// ExtendedKeyUsages Extended key usage rules: allowed, required and denied lists of extended key usages, one of the listed values each. A usage can't be both denied and allowed or required. Omit to allow any extended key usage.
+	Description       *string `json:"description,omitempty"`
 	ExtendedKeyUsages *struct {
-		// Allowed Usages a request may include. A request usage not listed here or in required is refused.
-		Allowed *[]CreateCertificatePolicyJSONBodyExtendedKeyUsagesAllowed `json:"allowed,omitempty"`
-
-		// Denied Usages a request must not include.
-		Denied *[]CreateCertificatePolicyJSONBodyExtendedKeyUsagesDenied `json:"denied,omitempty"`
-
-		// Required Usages every request must include.
+		Allowed  *[]CreateCertificatePolicyJSONBodyExtendedKeyUsagesAllowed  `json:"allowed,omitempty"`
+		Denied   *[]CreateCertificatePolicyJSONBodyExtendedKeyUsagesDenied   `json:"denied,omitempty"`
 		Required *[]CreateCertificatePolicyJSONBodyExtendedKeyUsagesRequired `json:"required,omitempty"`
 	} `json:"extendedKeyUsages,omitempty"`
-
-	// KeyUsages Key usage rules: allowed, required and denied lists of key usages (digital_signature, key_encipherment, non_repudiation, data_encipherment, key_agreement, key_cert_sign, crl_sign, encipher_only, decipher_only). A usage can't be both denied and allowed or required. Omit to allow any key usage.
 	KeyUsages *struct {
-		// Allowed Usages a request may include. A request usage not listed here or in required is refused.
-		Allowed *[]CreateCertificatePolicyJSONBodyKeyUsagesAllowed `json:"allowed,omitempty"`
-
-		// Denied Usages a request must not include.
-		Denied *[]CreateCertificatePolicyJSONBodyKeyUsagesDenied `json:"denied,omitempty"`
-
-		// Required Usages every request must include.
+		Allowed  *[]CreateCertificatePolicyJSONBodyKeyUsagesAllowed  `json:"allowed,omitempty"`
+		Denied   *[]CreateCertificatePolicyJSONBodyKeyUsagesDenied   `json:"denied,omitempty"`
 		Required *[]CreateCertificatePolicyJSONBodyKeyUsagesRequired `json:"required,omitempty"`
 	} `json:"keyUsages,omitempty"`
-
-	// Name The name of the certificate policy. A slug of 1 to 255 lowercase letters, numbers and hyphens. If another policy in the organization already has the name, a random suffix is added rather than refusing the request, so use the name and ID in the response.
 	Name      string  `json:"name"`
 	ProjectId *string `json:"projectId,omitempty"`
-
-	// Sans Rules for subject alternative names, one per SAN type. A SAN of a type with no rule is refused. Omit to allow any SAN; send an empty array to allow none.
-	Sans *[]struct {
+	Sans      *[]struct {
 		// Allowed SAN values this type may take, with * as a wildcard. {{request.commonName}} as the whole value allows a SAN equal to the request's common name. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. {{request.commonName}} matches an IP address by value. Any other value containing "{{" is refused. The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.
 		Allowed *[]string `json:"allowed,omitempty"`
 
@@ -177981,27 +176761,14 @@ type CreateCertificatePolicyJSONBody struct {
 		Denied *[]string `json:"denied,omitempty"`
 
 		// Required SAN values the request must include, with * as a wildcard. {{request.commonName}} as the whole value requires a SAN of this type equal to the request's common name. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. {{request.commonName}} matches an IP address by value. Any other value containing "{{" is refused. If it lists {{request.commonName}}, a request without a common name is refused.
-		Required *[]string `json:"required,omitempty"`
-
-		// Type The SAN type the rule applies to.
-		Type CreateCertificatePolicyJSONBodySansType `json:"type"`
+		Required *[]string                               `json:"required,omitempty"`
+		Type     CreateCertificatePolicyJSONBodySansType `json:"type"`
 	} `json:"sans,omitempty"`
-
-	// Subject Rules for subject attributes, one per attribute type. Each rule has a type (common_name, organization, country, state, locality, organizational_unit, domain_component) and at least one of allowed, required or denied. A request attribute with no rule is refused. Omit to allow any subject; send an empty array to allow no subject attributes.
-	Subject *[]CreateCertificatePolicyJSONBody_Subject_Item `json:"subject,omitempty"`
-
-	// Validity Validity limits for certificates issued under the policy.
+	Subject  *[]CreateCertificatePolicyJSONBody_Subject_Item `json:"subject,omitempty"`
 	Validity *struct {
-		// Max The longest validity a certificate may request, as a number followed by h (hours), d (days), m (months, 30 days each) or y (years), such as 24h, 90d or 1y. Omit for no limit.
 		Max *string `json:"max,omitempty"`
 	} `json:"validity,omitempty"`
 }
-
-// CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm defines parameters for CreateCertificatePolicy.
-type CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm string
-
-// CreateCertificatePolicyJSONBodyAlgorithmsSignature defines parameters for CreateCertificatePolicy.
-type CreateCertificatePolicyJSONBodyAlgorithmsSignature string
 
 // CreateCertificatePolicyJSONBodyBasicConstraintsIsCA defines parameters for CreateCertificatePolicy.
 type CreateCertificatePolicyJSONBodyBasicConstraintsIsCA string
@@ -178032,17 +176799,10 @@ type CreateCertificatePolicyJSONBodySansType string
 
 // CreateCertificatePolicyJSONBodySubject0 defines parameters for CreateCertificatePolicy.
 type CreateCertificatePolicyJSONBodySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type CreateCertificatePolicyJSONBodySubject0Type `json:"type"`
+	Allowed  *[]string                                   `json:"allowed,omitempty"`
+	Denied   *[]string                                   `json:"denied,omitempty"`
+	Required *[]string                                   `json:"required,omitempty"`
+	Type     CreateCertificatePolicyJSONBodySubject0Type `json:"type"`
 }
 
 // CreateCertificatePolicyJSONBodySubject0Type defines parameters for CreateCertificatePolicy.
@@ -178057,10 +176817,8 @@ type CreateCertificatePolicyJSONBodySubject1 struct {
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type CreateCertificatePolicyJSONBodySubject1Type `json:"type"`
+	Required *[]string                                   `json:"required,omitempty"`
+	Type     CreateCertificatePolicyJSONBodySubject1Type `json:"type"`
 }
 
 // CreateCertificatePolicyJSONBodySubject1Type defines parameters for CreateCertificatePolicy.
@@ -178100,17 +176858,10 @@ type CreateCertificatePolicy200JSONResponseBodyCertificatePolicySansType string
 
 // CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 defines parameters for CreateCertificatePolicy.
 type CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
+	Allowed  *[]string                                                               `json:"allowed,omitempty"`
+	Denied   *[]string                                                               `json:"denied,omitempty"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
 }
 
 // CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type defines parameters for CreateCertificatePolicy.
@@ -178125,10 +176876,8 @@ type CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1 struct 
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
 }
 
 // CreateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type defines parameters for CreateCertificatePolicy.
@@ -178186,17 +176935,10 @@ type DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySansType string
 
 // DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 defines parameters for DeleteCertificatePolicy.
 type DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
+	Allowed  *[]string                                                               `json:"allowed,omitempty"`
+	Denied   *[]string                                                               `json:"denied,omitempty"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
 }
 
 // DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type defines parameters for DeleteCertificatePolicy.
@@ -178211,10 +176953,8 @@ type DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject1 struct 
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
 }
 
 // DeleteCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type defines parameters for DeleteCertificatePolicy.
@@ -178277,17 +177017,10 @@ type GetCertificatePolicy200JSONResponseBodyCertificatePolicySansType string
 
 // GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 defines parameters for GetCertificatePolicy.
 type GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
+	Allowed  *[]string                                                            `json:"allowed,omitempty"`
+	Denied   *[]string                                                            `json:"denied,omitempty"`
+	Required *[]string                                                            `json:"required,omitempty"`
+	Type     GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
 }
 
 // GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type defines parameters for GetCertificatePolicy.
@@ -178302,10 +177035,8 @@ type GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject1 struct {
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
+	Required *[]string                                                            `json:"required,omitempty"`
+	Type     GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
 }
 
 // GetCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type defines parameters for GetCertificatePolicy.
@@ -178336,76 +177067,41 @@ type GetCertificatePolicy500JSONResponseBodyStatusCode float32
 
 // UpdateCertificatePolicyJSONBody defines parameters for UpdateCertificatePolicy.
 type UpdateCertificatePolicyJSONBody struct {
-	// Algorithms The signature and key algorithms certificates may use. Omit to allow any algorithm.
 	Algorithms *struct {
-		// KeyAlgorithm Allowed key algorithms, at least one: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048, RSA-3072, RSA-4096, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
-		KeyAlgorithm *[]UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// Signature Allowed signature algorithms, at least one: SHA256-ECDSA, SHA384-ECDSA, SHA512-ECDSA, SHA256-RSA, SHA384-RSA, SHA512-RSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-192f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256f, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-128f, SLH-DSA-SHAKE-128s, SLH-DSA-SHAKE-192f, SLH-DSA-SHAKE-192s, SLH-DSA-SHAKE-256f, SLH-DSA-SHAKE-256s.
-		Signature *[]UpdateCertificatePolicyJSONBodyAlgorithmsSignature `json:"signature,omitempty"`
+		KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
+		Signature    *[]string `json:"signature,omitempty"`
 	} `json:"algorithms,omitempty"`
-
-	// BasicConstraints Whether certificates under the policy may be CA certificates, and how long a CA chain may follow them.
 	BasicConstraints *struct {
-		// IsCA Whether CA certificates are allowed, required or denied. Defaults to denied.
-		IsCA *UpdateCertificatePolicyJSONBodyBasicConstraintsIsCA `json:"isCA,omitempty"`
-
-		// MaxPathLength The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.
-		MaxPathLength *int `json:"maxPathLength,omitempty"`
+		IsCA          *UpdateCertificatePolicyJSONBodyBasicConstraintsIsCA `json:"isCA,omitempty"`
+		MaxPathLength *int                                                 `json:"maxPathLength,omitempty"`
 	} `json:"basicConstraints,omitempty"`
 
 	// CustomExtensions Rules for custom X.509 extensions, one per OID. Omit the field to leave custom extensions unconstrained; send an empty array to forbid them entirely.
 	CustomExtensions *[]struct {
 		// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-		Allowed *[]string `json:"allowed,omitempty"`
-
-		// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+		Allowed  *[]string                                                `json:"allowed,omitempty"`
 		Critical *UpdateCertificatePolicyJSONBodyCustomExtensionsCritical `json:"critical,omitempty"`
 
 		// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 		Denied *[]string `json:"denied,omitempty"`
-
-		// Label A display name for the extension, 1 to 64 characters.
-		Label *string `json:"label,omitempty"`
-
-		// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-		Oid string `json:"oid"`
+		Label  *string   `json:"label,omitempty"`
+		Oid    string    `json:"oid"`
 
 		// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 		Required *[]string `json:"required,omitempty"`
 	} `json:"customExtensions,omitempty"`
-
-	// Description A description of the certificate policy, up to 255 characters.
-	Description *string `json:"description,omitempty"`
-
-	// ExtendedKeyUsages Extended key usage rules: allowed, required and denied lists of extended key usages, one of the listed values each. A usage can't be both denied and allowed or required. Omit to allow any extended key usage.
+	Description       *string `json:"description,omitempty"`
 	ExtendedKeyUsages *struct {
-		// Allowed Usages a request may include. A request usage not listed here or in required is refused.
-		Allowed *[]UpdateCertificatePolicyJSONBodyExtendedKeyUsagesAllowed `json:"allowed,omitempty"`
-
-		// Denied Usages a request must not include.
-		Denied *[]UpdateCertificatePolicyJSONBodyExtendedKeyUsagesDenied `json:"denied,omitempty"`
-
-		// Required Usages every request must include.
+		Allowed  *[]UpdateCertificatePolicyJSONBodyExtendedKeyUsagesAllowed  `json:"allowed,omitempty"`
+		Denied   *[]UpdateCertificatePolicyJSONBodyExtendedKeyUsagesDenied   `json:"denied,omitempty"`
 		Required *[]UpdateCertificatePolicyJSONBodyExtendedKeyUsagesRequired `json:"required,omitempty"`
 	} `json:"extendedKeyUsages,omitempty"`
-
-	// KeyUsages Key usage rules: allowed, required and denied lists of key usages (digital_signature, key_encipherment, non_repudiation, data_encipherment, key_agreement, key_cert_sign, crl_sign, encipher_only, decipher_only). A usage can't be both denied and allowed or required. Omit to allow any key usage.
 	KeyUsages *struct {
-		// Allowed Usages a request may include. A request usage not listed here or in required is refused.
-		Allowed *[]UpdateCertificatePolicyJSONBodyKeyUsagesAllowed `json:"allowed,omitempty"`
-
-		// Denied Usages a request must not include.
-		Denied *[]UpdateCertificatePolicyJSONBodyKeyUsagesDenied `json:"denied,omitempty"`
-
-		// Required Usages every request must include.
+		Allowed  *[]UpdateCertificatePolicyJSONBodyKeyUsagesAllowed  `json:"allowed,omitempty"`
+		Denied   *[]UpdateCertificatePolicyJSONBodyKeyUsagesDenied   `json:"denied,omitempty"`
 		Required *[]UpdateCertificatePolicyJSONBodyKeyUsagesRequired `json:"required,omitempty"`
 	} `json:"keyUsages,omitempty"`
-
-	// Name The new name of the certificate policy, 1 to 255 characters. It is converted to a slug, cut to 255 characters if converting made it longer, and if another policy in the organization already has it, a random suffix is added rather than refusing the request, so use the name in the response.
 	Name *string `json:"name,omitempty"`
-
-	// Sans Rules for subject alternative names, one per SAN type. A SAN of a type with no rule is refused. Omit to allow any SAN; send an empty array to allow none.
 	Sans *[]struct {
 		// Allowed SAN values this type may take, with * as a wildcard. {{request.commonName}} as the whole value allows a SAN equal to the request's common name. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. {{request.commonName}} matches an IP address by value. Any other value containing "{{" is refused. The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.
 		Allowed *[]string `json:"allowed,omitempty"`
@@ -178414,27 +177110,14 @@ type UpdateCertificatePolicyJSONBody struct {
 		Denied *[]string `json:"denied,omitempty"`
 
 		// Required SAN values the request must include, with * as a wildcard. {{request.commonName}} as the whole value requires a SAN of this type equal to the request's common name. DNS names and email addresses ignore case, and in a URI with "://" only the scheme and authority ignore case. {{request.commonName}} matches an IP address by value. Any other value containing "{{" is refused. If it lists {{request.commonName}}, a request without a common name is refused.
-		Required *[]string `json:"required,omitempty"`
-
-		// Type The SAN type the rule applies to.
-		Type UpdateCertificatePolicyJSONBodySansType `json:"type"`
+		Required *[]string                               `json:"required,omitempty"`
+		Type     UpdateCertificatePolicyJSONBodySansType `json:"type"`
 	} `json:"sans,omitempty"`
-
-	// Subject Rules for subject attributes, one per attribute type. Each rule has a type (common_name, organization, country, state, locality, organizational_unit, domain_component) and at least one of allowed, required or denied. A request attribute with no rule is refused. Omit to allow any subject; send an empty array to allow no subject attributes.
-	Subject *[]UpdateCertificatePolicyJSONBody_Subject_Item `json:"subject,omitempty"`
-
-	// Validity Validity limits for certificates issued under the policy.
+	Subject  *[]UpdateCertificatePolicyJSONBody_Subject_Item `json:"subject,omitempty"`
 	Validity *struct {
-		// Max The longest validity a certificate may request, as a number followed by h (hours), d (days), m (months, 30 days each) or y (years), such as 24h, 90d or 1y. Omit for no limit.
 		Max *string `json:"max,omitempty"`
 	} `json:"validity,omitempty"`
 }
-
-// UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm defines parameters for UpdateCertificatePolicy.
-type UpdateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm string
-
-// UpdateCertificatePolicyJSONBodyAlgorithmsSignature defines parameters for UpdateCertificatePolicy.
-type UpdateCertificatePolicyJSONBodyAlgorithmsSignature string
 
 // UpdateCertificatePolicyJSONBodyBasicConstraintsIsCA defines parameters for UpdateCertificatePolicy.
 type UpdateCertificatePolicyJSONBodyBasicConstraintsIsCA string
@@ -178465,17 +177148,10 @@ type UpdateCertificatePolicyJSONBodySansType string
 
 // UpdateCertificatePolicyJSONBodySubject0 defines parameters for UpdateCertificatePolicy.
 type UpdateCertificatePolicyJSONBodySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type UpdateCertificatePolicyJSONBodySubject0Type `json:"type"`
+	Allowed  *[]string                                   `json:"allowed,omitempty"`
+	Denied   *[]string                                   `json:"denied,omitempty"`
+	Required *[]string                                   `json:"required,omitempty"`
+	Type     UpdateCertificatePolicyJSONBodySubject0Type `json:"type"`
 }
 
 // UpdateCertificatePolicyJSONBodySubject0Type defines parameters for UpdateCertificatePolicy.
@@ -178490,10 +177166,8 @@ type UpdateCertificatePolicyJSONBodySubject1 struct {
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type UpdateCertificatePolicyJSONBodySubject1Type `json:"type"`
+	Required *[]string                                   `json:"required,omitempty"`
+	Type     UpdateCertificatePolicyJSONBodySubject1Type `json:"type"`
 }
 
 // UpdateCertificatePolicyJSONBodySubject1Type defines parameters for UpdateCertificatePolicy.
@@ -178533,17 +177207,10 @@ type UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySansType string
 
 // UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 defines parameters for UpdateCertificatePolicy.
 type UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0 struct {
-	// Allowed Values this attribute may take, with * as a wildcard, such as *.example.com.
-	Allowed *[]string `json:"allowed,omitempty"`
-
-	// Denied Values this attribute must not take, with * as a wildcard. A denied match wins over an allowed one.
-	Denied *[]string `json:"denied,omitempty"`
-
-	// Required Values the request must supply for this attribute, with * as a wildcard. Setting any makes the attribute mandatory.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
+	Allowed  *[]string                                                               `json:"allowed,omitempty"`
+	Denied   *[]string                                                               `json:"denied,omitempty"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type `json:"type"`
 }
 
 // UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject0Type defines parameters for UpdateCertificatePolicy.
@@ -178558,10 +177225,8 @@ type UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1 struct 
 	Denied *[]string `json:"denied,omitempty"`
 
 	// Required Domain component sequences that are required. Each entry is one sequence, its components comma-joined most specific first: "corp,example,com" matches DC=corp,DC=example,DC=com. A request matches a sequence only when its components line up position by position, so the same labels in another order do not match.
-	Required *[]string `json:"required,omitempty"`
-
-	// Type The subject attribute the rule applies to.
-	Type UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
+	Required *[]string                                                               `json:"required,omitempty"`
+	Type     UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type `json:"type"`
 }
 
 // UpdateCertificatePolicy200JSONResponseBodyCertificatePolicySubject1Type defines parameters for UpdateCertificatePolicy.
@@ -178625,13 +177290,13 @@ type ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjec
 
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs0 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs1 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -178689,86 +177354,38 @@ type CreateCertificateProfileJSONBody struct {
 		AutoRenew       *bool    `json:"autoRenew,omitempty"`
 		RenewBeforeDays *float32 `json:"renewBeforeDays,omitempty"`
 	} `json:"apiConfig,omitempty"`
-
-	// CaId The ID of the certificate authority that signs certificates issued through the profile. Required when issuerType is ca, and not allowed when it is self-signed.
-	CaId *openapi_types.UUID `json:"caId,omitempty"`
-
-	// CertificatePolicyId The ID of the certificate policy that every certificate issued through the profile must meet.
-	CertificatePolicyId openapi_types.UUID `json:"certificatePolicyId"`
-
-	// Defaults Values applied to a certificate request that leaves them out. They must satisfy the profile's certificate policy.
-	Defaults *struct {
-		// BasicConstraints Default basic constraints. Set isCA to true to issue CA certificates by default, and pathLength (0 or more) to limit how many CAs may follow.
+	CaId                *openapi_types.UUID `json:"caId,omitempty"`
+	CertificatePolicyId openapi_types.UUID  `json:"certificatePolicyId"`
+	Defaults            *struct {
 		BasicConstraints *struct {
-			// IsCA Whether the certificate is a CA certificate.
-			IsCA bool `json:"isCA"`
-
-			// PathLength The maximum number of CA certificates that may follow this one in a chain, 0 or more.
+			IsCA       bool `json:"isCA"`
 			PathLength *int `json:"pathLength,omitempty"`
 		} `json:"basicConstraints,omitempty"`
-
-		// CommonName The subject common name (CN), up to 255 characters, such as app.example.com.
-		CommonName *string `json:"commonName,omitempty"`
-
-		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
-		Country *string `json:"country,omitempty"`
-
-		// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+		CommonName       *string `json:"commonName,omitempty"`
+		Country          *string `json:"country,omitempty"`
 		CustomExtensions *[]struct {
-			// Critical Whether to mark the extension critical.
-			Critical *bool `json:"critical,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-			Oid string `json:"oid"`
-
-			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Critical *bool   `json:"critical,omitempty"`
+			Label    *string `json:"label,omitempty"`
+			Oid      string  `json:"oid"`
+			Value    *string `json:"value,omitempty"`
 		} `json:"customExtensions,omitempty"`
-
-		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
-		DomainComponents *[]string `json:"domainComponents,omitempty"`
-
-		// ExtendedKeyUsages Default extended key usages, one of the listed values each.
-		ExtendedKeyUsages *[]CreateCertificateProfileJSONBodyDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
-
-		// KeyAlgorithm The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.
-		KeyAlgorithm *CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// KeyUsages Default key usages, one of the listed values each.
-		KeyUsages *[]CreateCertificateProfileJSONBodyDefaultsKeyUsages `json:"keyUsages,omitempty"`
-
-		// Locality The subject locality (L), up to 255 characters.
-		Locality *string `json:"locality,omitempty"`
-
-		// Organization The subject organization (O), up to 255 characters.
-		Organization *string `json:"organization,omitempty"`
-
-		// OrganizationalUnit The subject organizational unit (OU), up to 255 characters.
-		OrganizationalUnit *string `json:"organizationalUnit,omitempty"`
-
-		// SignatureAlgorithm The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.
-		SignatureAlgorithm *CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm `json:"signatureAlgorithm,omitempty"`
-
-		// State The subject state or province (ST), up to 255 characters.
-		State *string `json:"state,omitempty"`
+		DomainComponents   *[]string                                                    `json:"domainComponents,omitempty"`
+		ExtendedKeyUsages  *[]CreateCertificateProfileJSONBodyDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
+		KeyAlgorithm       *CreateCertificateProfileJSONBodyDefaultsKeyAlgorithm        `json:"keyAlgorithm,omitempty"`
+		KeyUsages          *[]CreateCertificateProfileJSONBodyDefaultsKeyUsages         `json:"keyUsages,omitempty"`
+		Locality           *string                                                      `json:"locality,omitempty"`
+		Organization       *string                                                      `json:"organization,omitempty"`
+		OrganizationalUnit *string                                                      `json:"organizationalUnit,omitempty"`
+		SignatureAlgorithm *CreateCertificateProfileJSONBodyDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
+		State              *string                                                      `json:"state,omitempty"`
 
 		// SubjectAltNames Default subject alternative names. Fixed values are added only when the request has no CSR and lists no SANs. An entry whose value is {{request.commonName}} adds the request's common name as a SAN of the entry's type when the request, or its CSR, lists no SANs. Nothing is added for it when there is no common name, when the common name is not valid for that SAN type, or when the certificate authority signs the CSR as sent (Microsoft AD CS, Venafi TPP). Through ACME, only the common name in the client's CSR is used, and only as a DNS name or IP address. Any other value containing "{{" is refused.
 		SubjectAltNames *[]struct {
-			// Type The SAN type.
-			Type CreateCertificateProfileJSONBodyDefaultsSubjectAltNamesType `json:"type"`
-
-			// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-			Value string `json:"value"`
+			Type  CreateCertificateProfileJSONBodyDefaultsSubjectAltNamesType `json:"type"`
+			Value string                                                      `json:"value"`
 		} `json:"subjectAltNames,omitempty"`
-
-		// TtlDays The default validity in days, as a positive whole number.
 		TtlDays *int `json:"ttlDays,omitempty"`
 	} `json:"defaults,omitempty"`
-
-	// Description A description of the profile, up to 255 characters.
 	Description    *string                                         `json:"description,omitempty"`
 	EnrollmentType *CreateCertificateProfileJSONBodyEnrollmentType `json:"enrollmentType,omitempty"`
 	EstConfig      *struct {
@@ -178776,14 +177393,10 @@ type CreateCertificateProfileJSONBody struct {
 		DisableBootstrapCaValidation *bool   `json:"disableBootstrapCaValidation,omitempty"`
 		Passphrase                   string  `json:"passphrase"`
 	} `json:"estConfig,omitempty"`
-
-	// ExternalConfigs Settings for an external certificate authority. For Microsoft AD CS and Azure AD CS, set template to the name of the Microsoft certificate template to issue from. Omit for other certificate authorities.
 	ExternalConfigs *CreateCertificateProfileJSONBody_ExternalConfigs `json:"externalConfigs,omitempty"`
-
-	// IssuerType Who signs certificates issued through the profile: ca for the certificate authority in caId, or self-signed for certificates signed by their own key. Defaults to ca.
-	IssuerType *CreateCertificateProfileJSONBodyIssuerType `json:"issuerType,omitempty"`
-	ProjectId  *string                                     `json:"projectId,omitempty"`
-	ScepConfig *struct {
+	IssuerType      *CreateCertificateProfileJSONBodyIssuerType       `json:"issuerType,omitempty"`
+	ProjectId       *string                                           `json:"projectId,omitempty"`
+	ScepConfig      *struct {
 		AllowCertBasedRenewal         *bool                                                    `json:"allowCertBasedRenewal,omitempty"`
 		ChallengePassword             *string                                                  `json:"challengePassword,omitempty"`
 		ChallengeType                 *CreateCertificateProfileJSONBodyScepConfigChallengeType `json:"challengeType,omitempty"`
@@ -178791,8 +177404,6 @@ type CreateCertificateProfileJSONBody struct {
 		DynamicChallengeMaxPending    *int                                                     `json:"dynamicChallengeMaxPending,omitempty"`
 		IncludeCaCertInResponse       *bool                                                    `json:"includeCaCertInResponse,omitempty"`
 	} `json:"scepConfig,omitempty"`
-
-	// Slug The name of the profile, unique in the organization: 1 to 255 lowercase letters, numbers and hyphens.
 	Slug string `json:"slug"`
 }
 
@@ -178816,13 +177427,13 @@ type CreateCertificateProfileJSONBodyEnrollmentType string
 
 // CreateCertificateProfileJSONBodyExternalConfigs0 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // CreateCertificateProfileJSONBodyExternalConfigs1 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -178875,13 +177486,13 @@ type CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjec
 
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -178946,13 +177557,13 @@ type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSub
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs0 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs1 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -179017,13 +177628,13 @@ type DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjec
 
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -179088,13 +177699,13 @@ type GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAl
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -179152,80 +177763,36 @@ type UpdateCertificateProfileJSONBody struct {
 		AutoRenew       *bool    `json:"autoRenew,omitempty"`
 		RenewBeforeDays *float32 `json:"renewBeforeDays,omitempty"`
 	} `json:"apiConfig,omitempty"`
-
-	// Defaults Values applied to a certificate request that leaves them out. They must satisfy the profile's certificate policy.
 	Defaults *struct {
-		// BasicConstraints Default basic constraints. Set isCA to true to issue CA certificates by default, and pathLength (0 or more) to limit how many CAs may follow.
 		BasicConstraints *struct {
-			// IsCA Whether the certificate is a CA certificate.
-			IsCA bool `json:"isCA"`
-
-			// PathLength The maximum number of CA certificates that may follow this one in a chain, 0 or more.
+			IsCA       bool `json:"isCA"`
 			PathLength *int `json:"pathLength,omitempty"`
 		} `json:"basicConstraints,omitempty"`
-
-		// CommonName The subject common name (CN), up to 255 characters, such as app.example.com.
-		CommonName *string `json:"commonName,omitempty"`
-
-		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
-		Country *string `json:"country,omitempty"`
-
-		// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+		CommonName       *string `json:"commonName,omitempty"`
+		Country          *string `json:"country,omitempty"`
 		CustomExtensions *[]struct {
-			// Critical Whether to mark the extension critical.
-			Critical *bool `json:"critical,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-			Oid string `json:"oid"`
-
-			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Critical *bool   `json:"critical,omitempty"`
+			Label    *string `json:"label,omitempty"`
+			Oid      string  `json:"oid"`
+			Value    *string `json:"value,omitempty"`
 		} `json:"customExtensions,omitempty"`
-
-		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
-		DomainComponents *[]string `json:"domainComponents,omitempty"`
-
-		// ExtendedKeyUsages Default extended key usages, one of the listed values each.
-		ExtendedKeyUsages *[]UpdateCertificateProfileJSONBodyDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
-
-		// KeyAlgorithm The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.
-		KeyAlgorithm *UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// KeyUsages Default key usages, one of the listed values each.
-		KeyUsages *[]UpdateCertificateProfileJSONBodyDefaultsKeyUsages `json:"keyUsages,omitempty"`
-
-		// Locality The subject locality (L), up to 255 characters.
-		Locality *string `json:"locality,omitempty"`
-
-		// Organization The subject organization (O), up to 255 characters.
-		Organization *string `json:"organization,omitempty"`
-
-		// OrganizationalUnit The subject organizational unit (OU), up to 255 characters.
-		OrganizationalUnit *string `json:"organizationalUnit,omitempty"`
-
-		// SignatureAlgorithm The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.
-		SignatureAlgorithm *UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm `json:"signatureAlgorithm,omitempty"`
-
-		// State The subject state or province (ST), up to 255 characters.
-		State *string `json:"state,omitempty"`
+		DomainComponents   *[]string                                                    `json:"domainComponents,omitempty"`
+		ExtendedKeyUsages  *[]UpdateCertificateProfileJSONBodyDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
+		KeyAlgorithm       *UpdateCertificateProfileJSONBodyDefaultsKeyAlgorithm        `json:"keyAlgorithm,omitempty"`
+		KeyUsages          *[]UpdateCertificateProfileJSONBodyDefaultsKeyUsages         `json:"keyUsages,omitempty"`
+		Locality           *string                                                      `json:"locality,omitempty"`
+		Organization       *string                                                      `json:"organization,omitempty"`
+		OrganizationalUnit *string                                                      `json:"organizationalUnit,omitempty"`
+		SignatureAlgorithm *UpdateCertificateProfileJSONBodyDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
+		State              *string                                                      `json:"state,omitempty"`
 
 		// SubjectAltNames Default subject alternative names. Fixed values are added only when the request has no CSR and lists no SANs. An entry whose value is {{request.commonName}} adds the request's common name as a SAN of the entry's type when the request, or its CSR, lists no SANs. Nothing is added for it when there is no common name, when the common name is not valid for that SAN type, or when the certificate authority signs the CSR as sent (Microsoft AD CS, Venafi TPP). Through ACME, only the common name in the client's CSR is used, and only as a DNS name or IP address. Any other value containing "{{" is refused.
 		SubjectAltNames *[]struct {
-			// Type The SAN type.
-			Type UpdateCertificateProfileJSONBodyDefaultsSubjectAltNamesType `json:"type"`
-
-			// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-			Value string `json:"value"`
+			Type  UpdateCertificateProfileJSONBodyDefaultsSubjectAltNamesType `json:"type"`
+			Value string                                                      `json:"value"`
 		} `json:"subjectAltNames,omitempty"`
-
-		// TtlDays The default validity in days, as a positive whole number.
 		TtlDays *int `json:"ttlDays,omitempty"`
 	} `json:"defaults,omitempty"`
-
-	// Description A description of the profile, up to 255 characters.
 	Description    *string                                         `json:"description,omitempty"`
 	EnrollmentType *UpdateCertificateProfileJSONBodyEnrollmentType `json:"enrollmentType,omitempty"`
 	EstConfig      *struct {
@@ -179233,13 +177800,9 @@ type UpdateCertificateProfileJSONBody struct {
 		DisableBootstrapCaValidation *bool   `json:"disableBootstrapCaValidation,omitempty"`
 		Passphrase                   *string `json:"passphrase,omitempty"`
 	} `json:"estConfig,omitempty"`
-
-	// ExternalConfigs Settings for an external certificate authority. For Microsoft AD CS and Azure AD CS, set template to the name of the Microsoft certificate template to issue from. Omit for other certificate authorities.
 	ExternalConfigs *UpdateCertificateProfileJSONBody_ExternalConfigs `json:"externalConfigs,omitempty"`
-
-	// IssuerType Who signs certificates issued through the profile. Omit it to keep the current value. It must match the profile: ca when the profile has a certificate authority, self-signed when it has none.
-	IssuerType *UpdateCertificateProfileJSONBodyIssuerType `json:"issuerType,omitempty"`
-	ScepConfig *struct {
+	IssuerType      *UpdateCertificateProfileJSONBodyIssuerType       `json:"issuerType,omitempty"`
+	ScepConfig      *struct {
 		AllowCertBasedRenewal         *bool                                                    `json:"allowCertBasedRenewal,omitempty"`
 		ChallengePassword             *string                                                  `json:"challengePassword,omitempty"`
 		ChallengeType                 *UpdateCertificateProfileJSONBodyScepConfigChallengeType `json:"challengeType,omitempty"`
@@ -179247,8 +177810,6 @@ type UpdateCertificateProfileJSONBody struct {
 		DynamicChallengeMaxPending    *int                                                     `json:"dynamicChallengeMaxPending,omitempty"`
 		IncludeCaCertInResponse       *bool                                                    `json:"includeCaCertInResponse,omitempty"`
 	} `json:"scepConfig,omitempty"`
-
-	// Slug The name of the profile, unique in the organization: 1 to 255 lowercase letters, numbers and hyphens.
 	Slug *string `json:"slug,omitempty"`
 }
 
@@ -179272,13 +177833,13 @@ type UpdateCertificateProfileJSONBodyEnrollmentType string
 
 // UpdateCertificateProfileJSONBodyExternalConfigs0 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // UpdateCertificateProfileJSONBodyExternalConfigs1 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -179331,13 +177892,13 @@ type UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjec
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs0 struct {
-	// Template The name of the Microsoft certificate template on the Azure AD CS server to issue from.
+	// Template Certificate template name for Azure AD CS
 	Template string `json:"template"`
 }
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs1 struct {
-	// Template The name of the Microsoft certificate template on the AD CS server to issue from.
+	// Template Certificate template name for Active Directory Certificate Service
 	Template string `json:"template"`
 }
 
@@ -179434,100 +177995,42 @@ type GetCertificateProfileLatestActiveBundle500JSONResponseBodyStatusCode float3
 
 // CreateCertificateJSONBody defines parameters for CreateCertificate.
 type CreateCertificateJSONBody struct {
-	// ApplicationId The ID of the application to issue through, when the profile is attached to applications. Required for a profile that is only attached to applications.
 	ApplicationId *openapi_types.UUID `json:"applicationId,omitempty"`
-
-	// Attributes The certificate fields to request. Anything omitted falls back to the profile's defaults.
-	Attributes *struct {
-		// AltNames Subject alternative names, up to 100. Each has a type (dns_name, ip_address, email, uri, upn) and a value of that type, such as { type: 'dns_name', value: 'app.example.com' }.
+	Attributes    *struct {
 		AltNames *[]struct {
-			// Type The SAN type.
-			Type CreateCertificateJSONBodyAttributesAltNamesType `json:"type"`
-
-			// Value The SAN value, up to 255 characters, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-			Value string `json:"value"`
+			Type  CreateCertificateJSONBodyAttributesAltNamesType `json:"type"`
+			Value string                                          `json:"value"`
 		} `json:"altNames,omitempty"`
-
-		// BasicConstraints Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.
 		BasicConstraints *struct {
-			// IsCA Whether the certificate is a CA certificate.
-			IsCA bool `json:"isCA"`
-
-			// PathLength The maximum number of CA certificates that may follow this one in a chain, from 0 to 255.
+			IsCA       bool `json:"isCA"`
 			PathLength *int `json:"pathLength,omitempty"`
 		} `json:"basicConstraints,omitempty"`
-
-		// CommonName The subject common name (CN), up to 255 characters, such as app.example.com.
-		CommonName *string `json:"commonName,omitempty"`
-
-		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
-		Country *string `json:"country,omitempty"`
-
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		CommonName       *string `json:"commonName,omitempty"`
+		Country          *string `json:"country,omitempty"`
 		CustomExtensions *[]struct {
-			// Critical Whether to mark the extension critical.
-			Critical *bool `json:"critical,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-			Oid string `json:"oid"`
-
-			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Critical *bool   `json:"critical,omitempty"`
+			Oid      string  `json:"oid"`
+			Value    *string `json:"value,omitempty"`
 		} `json:"customExtensions,omitempty"`
-
-		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
-		DomainComponents *[]string `json:"domainComponents,omitempty"`
-
-		// ExtendedKeyUsages Extended key usages for the certificate, one of the listed values each. Up to 20.
-		ExtendedKeyUsages *[]CreateCertificateJSONBodyAttributesExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
-
-		// KeyAlgorithm The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.
-		KeyAlgorithm *CreateCertificateJSONBodyAttributesKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// KeyUsages Key usages for the certificate, one of the listed values each. Up to 20.
-		KeyUsages *[]CreateCertificateJSONBodyAttributesKeyUsages `json:"keyUsages,omitempty"`
-
-		// Locality The subject locality (L), up to 255 characters.
-		Locality *string `json:"locality,omitempty"`
-
-		// NotAfter When the certificate expires, as an ISO 8601 date and time such as 2027-01-01T00:00:00Z. Must be after notBefore. Can't be combined with ttl.
-		NotAfter *string `json:"notAfter,omitempty"`
-
-		// NotBefore When the certificate becomes valid, as an ISO 8601 date and time such as 2026-01-01T00:00:00Z. Can't be combined with ttl.
-		NotBefore *string `json:"notBefore,omitempty"`
-
-		// Organization The subject organization (O), up to 255 characters.
-		Organization *string `json:"organization,omitempty"`
-
-		// OrganizationalUnit The subject organizational unit (OU), up to 255 characters.
-		OrganizationalUnit *string `json:"organizationalUnit,omitempty"`
-
-		// SignatureAlgorithm The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.
-		SignatureAlgorithm *CreateCertificateJSONBodyAttributesSignatureAlgorithm `json:"signatureAlgorithm,omitempty"`
-
-		// State The subject state or province (ST), up to 255 characters.
-		State *string `json:"state,omitempty"`
-
-		// Ttl How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.
-		Ttl *string `json:"ttl,omitempty"`
+		DomainComponents   *[]string                                               `json:"domainComponents,omitempty"`
+		ExtendedKeyUsages  *[]CreateCertificateJSONBodyAttributesExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
+		KeyAlgorithm       *CreateCertificateJSONBodyAttributesKeyAlgorithm        `json:"keyAlgorithm,omitempty"`
+		KeyUsages          *[]CreateCertificateJSONBodyAttributesKeyUsages         `json:"keyUsages,omitempty"`
+		Locality           *string                                                 `json:"locality,omitempty"`
+		NotAfter           *string                                                 `json:"notAfter,omitempty"`
+		NotBefore          *string                                                 `json:"notBefore,omitempty"`
+		Organization       *string                                                 `json:"organization,omitempty"`
+		OrganizationalUnit *string                                                 `json:"organizationalUnit,omitempty"`
+		SignatureAlgorithm *CreateCertificateJSONBodyAttributesSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
+		State              *string                                                 `json:"state,omitempty"`
+		Ttl                *string                                                 `json:"ttl,omitempty"`
 	} `json:"attributes,omitempty"`
-
-	// Csr A PEM-encoded PKCS#10 certificate signing request. Its subject, key and extensions are used, so attributes may only set ttl, notBefore, notAfter and basicConstraints alongside it, and can't carry customExtensions. An external certificate authority takes basic constraints from the csr, or from the profile's defaults when the csr has none, and ignores attributes.basicConstraints. A csr whose key usage includes keyCertSign is treated as a request for a CA certificate, even without basic constraints. Of the external certificate authorities, only AWS Private CA can issue a CA certificate.
-	Csr *string `json:"csr,omitempty"`
-
-	// Metadata Key-value pairs to attach to the issued certificate.
+	Csr      *string `json:"csr,omitempty"`
 	Metadata *[]struct {
-		// Key The metadata key, 1 to 255 characters.
-		Key string `json:"key"`
-
-		// Value The metadata value, up to 1020 characters. Defaults to an empty string.
+		Key   string  `json:"key"`
 		Value *string `json:"value,omitempty"`
 	} `json:"metadata,omitempty"`
-
-	// ProfileId The ID of the certificate profile to issue through. The profile decides the certificate authority, the certificate policy and the defaults applied to missing attributes.
-	ProfileId openapi_types.UUID `json:"profileId"`
-
-	// RemoveRootsFromChain Whether to leave the root certificate out of the returned certificate chain. Defaults to false.
+	ProfileId            openapi_types.UUID                              `json:"profileId"`
 	RemoveRootsFromChain *CreateCertificateJSONBody_RemoveRootsFromChain `json:"removeRootsFromChain,omitempty"`
 }
 
@@ -180013,71 +178516,31 @@ type RenewCertificateJSONBody0 = interface{}
 type RenewCertificateJSONBody1 struct {
 	// Attributes Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied.
 	Attributes *struct {
-		// AltNames Subject alternative names, up to 100. Each has a type (dns_name, ip_address, email, uri, upn) and a value of that type, such as { type: 'dns_name', value: 'app.example.com' }.
 		AltNames *[]struct {
-			// Type The SAN type.
-			Type RenewCertificateJSONBody1AttributesAltNamesType `json:"type"`
-
-			// Value The SAN value, up to 255 characters, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-			Value string `json:"value"`
+			Type  RenewCertificateJSONBody1AttributesAltNamesType `json:"type"`
+			Value string                                          `json:"value"`
 		} `json:"altNames,omitempty"`
-
-		// BasicConstraints Basic constraints. Set isCA to true to issue a CA certificate, which the policy must allow, and pathLength (0 to 255) to limit how many CAs may follow it.
 		BasicConstraints *struct {
-			// IsCA Whether the certificate is a CA certificate.
-			IsCA bool `json:"isCA"`
-
-			// PathLength The maximum number of CA certificates that may follow this one in a chain, from 0 to 255.
+			IsCA       bool `json:"isCA"`
 			PathLength *int `json:"pathLength,omitempty"`
 		} `json:"basicConstraints,omitempty"`
-
-		// CommonName The subject common name (CN), up to 255 characters, such as app.example.com.
-		CommonName *string `json:"commonName,omitempty"`
-
-		// Country The subject country (C), up to 255 characters, usually a two-letter ISO 3166 code such as US.
-		Country *string `json:"country,omitempty"`
-
-		// CustomExtensions Custom X.509 extensions, one per OID. Each has a dotted-decimal oid such as 1.3.6.1.4.1.311.20.2, an optional value and an optional critical flag.
+		CommonName       *string `json:"commonName,omitempty"`
+		Country          *string `json:"country,omitempty"`
 		CustomExtensions *[]struct {
-			// Critical Whether to mark the extension critical.
-			Critical *bool `json:"critical,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-			Oid string `json:"oid"`
-
-			// Value The extension's value, as text.
-			Value *string `json:"value,omitempty"`
+			Critical *bool   `json:"critical,omitempty"`
+			Oid      string  `json:"oid"`
+			Value    *string `json:"value,omitempty"`
 		} `json:"customExtensions,omitempty"`
-
-		// DomainComponents The subject domain components (DC), most specific first, such as ['app', 'example', 'com']. Up to 50 components and 255 characters in total, none containing a comma. Only an internal certificate authority or a self-signed profile applies them.
-		DomainComponents *[]string `json:"domainComponents,omitempty"`
-
-		// ExtendedKeyUsages Extended key usages for the certificate, one of the listed values each. Up to 20.
-		ExtendedKeyUsages *[]RenewCertificateJSONBody1AttributesExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
-
-		// KeyAlgorithm The key algorithm, one of the listed values, such as RSA_2048 or EC_prime256v1.
-		KeyAlgorithm *RenewCertificateJSONBody1AttributesKeyAlgorithm `json:"keyAlgorithm,omitempty"`
-
-		// KeyUsages Key usages for the certificate, one of the listed values each. Up to 20.
-		KeyUsages *[]RenewCertificateJSONBody1AttributesKeyUsages `json:"keyUsages,omitempty"`
-
-		// Locality The subject locality (L), up to 255 characters.
-		Locality *string `json:"locality,omitempty"`
-
-		// Organization The subject organization (O), up to 255 characters.
-		Organization *string `json:"organization,omitempty"`
-
-		// OrganizationalUnit The subject organizational unit (OU), up to 255 characters.
-		OrganizationalUnit *string `json:"organizationalUnit,omitempty"`
-
-		// SignatureAlgorithm The signature algorithm, one of the listed values, such as RSA-SHA256 or ECDSA-SHA384.
-		SignatureAlgorithm *RenewCertificateJSONBody1AttributesSignatureAlgorithm `json:"signatureAlgorithm,omitempty"`
-
-		// State The subject state or province (ST), up to 255 characters.
-		State *string `json:"state,omitempty"`
-
-		// Ttl How long the certificate is valid, as a number followed by h (hours), d (days) or y (years), such as 24h, 90d or 1y. Must end within 100 years and fit the policy's maximum validity.
-		Ttl *string `json:"ttl,omitempty"`
+		DomainComponents   *[]string                                               `json:"domainComponents,omitempty"`
+		ExtendedKeyUsages  *[]RenewCertificateJSONBody1AttributesExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
+		KeyAlgorithm       *RenewCertificateJSONBody1AttributesKeyAlgorithm        `json:"keyAlgorithm,omitempty"`
+		KeyUsages          *[]RenewCertificateJSONBody1AttributesKeyUsages         `json:"keyUsages,omitempty"`
+		Locality           *string                                                 `json:"locality,omitempty"`
+		Organization       *string                                                 `json:"organization,omitempty"`
+		OrganizationalUnit *string                                                 `json:"organizationalUnit,omitempty"`
+		SignatureAlgorithm *RenewCertificateJSONBody1AttributesSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
+		State              *string                                                 `json:"state,omitempty"`
+		Ttl                *string                                                 `json:"ttl,omitempty"`
 	} `json:"attributes,omitempty"`
 
 	// Csr A PEM-encoded certificate signing request to renew from. Its subject, key and extensions take precedence, so only TTL and basic constraints may be set alongside it.
@@ -180177,7 +178640,7 @@ type GetCertificateRenewalPreview500JSONResponseBodyStatusCode float32
 
 // RevokeCertificateJSONBody defines parameters for RevokeCertificate.
 type RevokeCertificateJSONBody struct {
-	// RevocationReason The reason for revoking the certificate, one of the listed CRL reason codes, such as KEY_COMPROMISE or SUPERSEDED.
+	// RevocationReason The reason for revoking the certificate.
 	RevocationReason RevokeCertificateJSONBodyRevocationReason `json:"revocationReason"`
 }
 
@@ -180940,7 +179403,7 @@ type RenewSignerCertificate500JSONResponseBodyStatusCode float32
 
 // RevokeSignerCertificateJSONBody defines parameters for RevokeSignerCertificate.
 type RevokeSignerCertificateJSONBody struct {
-	// RevocationReason The reason for revoking the certificate, one of the listed CRL reason codes, such as KEY_COMPROMISE or SUPERSEDED.
+	// RevocationReason The reason for revoking the certificate.
 	RevocationReason RevokeSignerCertificateJSONBodyRevocationReason `json:"revocationReason"`
 }
 
@@ -220965,136 +219428,6 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListApp
 	return err
 }
 
-// AsListAppConnections200JSONResponseBodyAppConnections120 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections120
-func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections120() (ListAppConnections200JSONResponseBodyAppConnections120, error) {
-	var body ListAppConnections200JSONResponseBodyAppConnections120
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromListAppConnections200JSONResponseBodyAppConnections120 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections120
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections120(v ListAppConnections200JSONResponseBodyAppConnections120) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeListAppConnections200JSONResponseBodyAppConnections120 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections120
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections120(v ListAppConnections200JSONResponseBodyAppConnections120) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsListAppConnections200JSONResponseBodyAppConnections121 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections121
-func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections121() (ListAppConnections200JSONResponseBodyAppConnections121, error) {
-	var body ListAppConnections200JSONResponseBodyAppConnections121
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromListAppConnections200JSONResponseBodyAppConnections121 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections121
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections121(v ListAppConnections200JSONResponseBodyAppConnections121) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeListAppConnections200JSONResponseBodyAppConnections121 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections121
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections121(v ListAppConnections200JSONResponseBodyAppConnections121) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsListAppConnections200JSONResponseBodyAppConnections122 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections122
-func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections122() (ListAppConnections200JSONResponseBodyAppConnections122, error) {
-	var body ListAppConnections200JSONResponseBodyAppConnections122
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromListAppConnections200JSONResponseBodyAppConnections122 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections122
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections122(v ListAppConnections200JSONResponseBodyAppConnections122) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeListAppConnections200JSONResponseBodyAppConnections122 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections122
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections122(v ListAppConnections200JSONResponseBodyAppConnections122) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsListAppConnections200JSONResponseBodyAppConnections123 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections123
-func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections123() (ListAppConnections200JSONResponseBodyAppConnections123, error) {
-	var body ListAppConnections200JSONResponseBodyAppConnections123
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromListAppConnections200JSONResponseBodyAppConnections123 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections123
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections123(v ListAppConnections200JSONResponseBodyAppConnections123) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeListAppConnections200JSONResponseBodyAppConnections123 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections123
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections123(v ListAppConnections200JSONResponseBodyAppConnections123) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsListAppConnections200JSONResponseBodyAppConnections124 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections124
-func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections124() (ListAppConnections200JSONResponseBodyAppConnections124, error) {
-	var body ListAppConnections200JSONResponseBodyAppConnections124
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromListAppConnections200JSONResponseBodyAppConnections124 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections124
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections124(v ListAppConnections200JSONResponseBodyAppConnections124) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeListAppConnections200JSONResponseBodyAppConnections124 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections124
-func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections124(v ListAppConnections200JSONResponseBodyAppConnections124) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
 func (t ListAppConnections200JSONResponseBody_AppConnections_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -222517,32 +220850,6 @@ func (t *CreateAzureDnsAppConnectionJSONBody) MergeCreateAzureDnsAppConnectionJS
 	return err
 }
 
-// AsCreateAzureDnsAppConnectionJSONBody1 returns the union data inside the CreateAzureDnsAppConnectionJSONBody as a CreateAzureDnsAppConnectionJSONBody1
-func (t CreateAzureDnsAppConnectionJSONBody) AsCreateAzureDnsAppConnectionJSONBody1() (CreateAzureDnsAppConnectionJSONBody1, error) {
-	var body CreateAzureDnsAppConnectionJSONBody1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAzureDnsAppConnectionJSONBody1 overwrites any union data inside the CreateAzureDnsAppConnectionJSONBody as the provided CreateAzureDnsAppConnectionJSONBody1
-func (t *CreateAzureDnsAppConnectionJSONBody) FromCreateAzureDnsAppConnectionJSONBody1(v CreateAzureDnsAppConnectionJSONBody1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAzureDnsAppConnectionJSONBody1 performs a merge with any union data inside the CreateAzureDnsAppConnectionJSONBody, using the provided CreateAzureDnsAppConnectionJSONBody1
-func (t *CreateAzureDnsAppConnectionJSONBody) MergeCreateAzureDnsAppConnectionJSONBody1(v CreateAzureDnsAppConnectionJSONBody1) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
 func (t CreateAzureDnsAppConnectionJSONBody) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	if err != nil {
@@ -222823,32 +221130,6 @@ func (t *CreateAzureDnsAppConnection200JSONResponseBody_AppConnection) FromCreat
 
 // MergeCreateAzureDnsAppConnection200JSONResponseBodyAppConnection0 performs a merge with any union data inside the CreateAzureDnsAppConnection200JSONResponseBody_AppConnection, using the provided CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0
 func (t *CreateAzureDnsAppConnection200JSONResponseBody_AppConnection) MergeCreateAzureDnsAppConnection200JSONResponseBodyAppConnection0(v CreateAzureDnsAppConnection200JSONResponseBodyAppConnection0) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-
-	merged, err := runtime.JSONMerge(t.union, b)
-	t.union = merged
-	return err
-}
-
-// AsCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1 returns the union data inside the CreateAzureDnsAppConnection200JSONResponseBody_AppConnection as a CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1
-func (t CreateAzureDnsAppConnection200JSONResponseBody_AppConnection) AsCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1() (CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1, error) {
-	var body CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1
-	err := json.Unmarshal(t.union, &body)
-	return body, err
-}
-
-// FromCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1 overwrites any union data inside the CreateAzureDnsAppConnection200JSONResponseBody_AppConnection as the provided CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1
-func (t *CreateAzureDnsAppConnection200JSONResponseBody_AppConnection) FromCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1(v CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1) error {
-	b, err := json.Marshal(v)
-	t.union = b
-	return err
-}
-
-// MergeCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1 performs a merge with any union data inside the CreateAzureDnsAppConnection200JSONResponseBody_AppConnection, using the provided CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1
-func (t *CreateAzureDnsAppConnection200JSONResponseBody_AppConnection) MergeCreateAzureDnsAppConnection200JSONResponseBodyAppConnection1(v CreateAzureDnsAppConnection200JSONResponseBodyAppConnection1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -260863,127 +259144,91 @@ type ClientInterface interface {
 
 	// CreateAcmeCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAcmeCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAcmeCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAcmeCertificateAuthorityV1(ctx context.Context, body CreateAcmeCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAwsAcmPublicCaCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAwsAcmPublicCaCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, body CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAwsAcmPublicCaCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `GetAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
-	GetAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-	UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAwsAcmPublicCaCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-	UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id string, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAwsPcaCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAwsPcaCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsPcaCertificateAuthorityV1(ctx context.Context, body CreateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAwsPcaCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/aws-pca/{id} (the `GetAwsPcaCertificateAuthorityV1` operationId) request.
-	GetAwsPcaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetAwsPcaCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAwsPcaCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-	UpdateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateAwsPcaCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-	UpdateAwsPcaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateAwsPcaCertificateAuthorityV1(ctx context.Context, id string, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAzureAdCsCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 	CreateAzureAdCsCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateAzureAdCsCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 	CreateAzureAdCsCertificateAuthorityV1(ctx context.Context, body CreateAzureAdCsCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAzureAdcsTemplates performs a GET /api/v1/cert-manager/ca/azure-ad-cs/{caId}/templates (the `GetAzureAdcsTemplates` operationId) request.
 	//
 	// Get available certificate templates from Azure AD CS CA.
-	GetAzureAdcsTemplates(ctx context.Context, caId openapi_types.UUID, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetAzureAdcsTemplates(ctx context.Context, caId string, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateDigicertCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 	CreateDigicertCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateDigicertCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 	CreateDigicertCertificateAuthorityV1(ctx context.Context, body CreateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteDigicertCertificateAuthorityV1 performs a DELETE /api/v1/cert-manager/ca/digicert/{id} (the `DeleteDigicertCertificateAuthorityV1` operationId) request.
-	DeleteDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteDigicertCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDigicertCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/digicert/{id} (the `GetDigicertCertificateAuthorityV1` operationId) request.
-	GetDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetDigicertCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateDigicertCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update a certificate authority of type DigiCert. Send only the fields to change.
-	UpdateDigicertCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateDigicertCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateDigicertCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update a certificate authority of type DigiCert. Send only the fields to change.
-	UpdateDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateDigicertCertificateAuthorityV1(ctx context.Context, id string, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateGodaddyCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 	CreateGodaddyCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateGodaddyCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 	CreateGodaddyCertificateAuthorityV1(ctx context.Context, body CreateGodaddyCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListInternalCertificateAuthoritiesV1 performs a GET /api/v1/cert-manager/ca/internal (the `ListInternalCertificateAuthoritiesV1` operationId) request.
@@ -260991,32 +259236,28 @@ type ClientInterface interface {
 
 	// CreateInternalCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateInternalCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateInternalCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateInternalCertificateAuthorityV1(ctx context.Context, body CreateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCaAutoRenewalConfig performs a GET /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `GetCaAutoRenewalConfig` operationId) request.
 	//
 	// Get auto-renewal configuration for a CA.
-	GetCaAutoRenewalConfig(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetCaAutoRenewalConfig(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCaAutoRenewalConfigWithBody performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `UpdateCaAutoRenewalConfig` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Update auto-renewal configuration for a CA.
-	UpdateCaAutoRenewalConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateCaAutoRenewalConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCaAutoRenewalConfig performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `UpdateCaAutoRenewalConfig` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Update auto-renewal configuration for a CA.
-	UpdateCaAutoRenewalConfig(ctx context.Context, caId openapi_types.UUID, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateCaAutoRenewalConfig(ctx context.Context, caId string, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCaCertificates performs a GET /api/v1/cert-manager/ca/internal/{caId}/ca-certificates (the `GetCaCertificates` operationId) request.
 	//
@@ -261032,13 +259273,13 @@ type ClientInterface interface {
 	// with any type of body and a specified content type.
 	//
 	// Generate certificate for a Certificate Authority.
-	GenerateCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GenerateCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GenerateCaCertificate performs a POST /api/v1/cert-manager/ca/internal/{caId}/certificate (the `GenerateCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Generate certificate for a Certificate Authority.
-	GenerateCaCertificate(ctx context.Context, caId openapi_types.UUID, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GenerateCaCertificate(ctx context.Context, caId string, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCaCertificateById performs a GET /api/v1/cert-manager/ca/internal/{caId}/certificate/{certId} (the `GetCaCertificateById` operationId) request.
 	//
@@ -261048,7 +259289,7 @@ type ClientInterface interface {
 	// GetCaCrls performs a GET /api/v1/cert-manager/ca/internal/{caId}/crls (the `GetCaCrls` operationId) request.
 	//
 	// Get list of CRLs of the CA.
-	GetCaCrls(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetCaCrls(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegenerateCaCrl performs a POST /api/v1/cert-manager/ca/internal/{caId}/crls/regenerate (the `RegenerateCaCrl` operationId) request.
 	//
@@ -261080,114 +259321,110 @@ type ClientInterface interface {
 	// GetCaCsr performs a GET /api/v1/cert-manager/ca/internal/{caId}/csr (the `GetCaCsr` operationId) request.
 	//
 	// Get CA CSR.
-	GetCaCsr(ctx context.Context, caId openapi_types.UUID, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetCaCsr(ctx context.Context, caId string, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ImportCaCertificateWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/import-certificate (the `ImportCaCertificate` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Import certificate and chain to CA.
-	ImportCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ImportCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ImportCaCertificate performs a POST /api/v1/cert-manager/ca/internal/{caId}/import-certificate (the `ImportCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Import certificate and chain to CA.
-	ImportCaCertificate(ctx context.Context, caId openapi_types.UUID, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ImportCaCertificate(ctx context.Context, caId string, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InstallCaCertificateAdcsWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-adcs (the `InstallCaCertificateAdcs` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Install a CA certificate via Azure AD CS (Web Enrollment).
-	InstallCaCertificateAdcsWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	InstallCaCertificateAdcsWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InstallCaCertificateAdcs performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-adcs (the `InstallCaCertificateAdcs` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Install a CA certificate via Azure AD CS (Web Enrollment).
-	InstallCaCertificateAdcs(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	InstallCaCertificateAdcs(ctx context.Context, caId string, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InstallCaCertificateVenafiWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-venafi (the `InstallCaCertificateVenafi` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Install a CA certificate via Venafi TLS Protect Cloud.
-	InstallCaCertificateVenafiWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	InstallCaCertificateVenafiWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// InstallCaCertificateVenafi performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-venafi (the `InstallCaCertificateVenafi` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Install a CA certificate via Venafi TLS Protect Cloud.
-	InstallCaCertificateVenafi(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	InstallCaCertificateVenafi(ctx context.Context, caId string, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RenewCaCertificateWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/renew (the `RenewCaCertificate` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Perform CA certificate renewal.
-	RenewCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	RenewCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RenewCaCertificate performs a POST /api/v1/cert-manager/ca/internal/{caId}/renew (the `RenewCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Perform CA certificate renewal.
-	RenewCaCertificate(ctx context.Context, caId openapi_types.UUID, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	RenewCaCertificate(ctx context.Context, caId string, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignIntermediateCaWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/sign-intermediate (the `SignIntermediateCa` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Create intermediate CA certificate from parent CA.
-	SignIntermediateCaWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SignIntermediateCaWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignIntermediateCa performs a POST /api/v1/cert-manager/ca/internal/{caId}/sign-intermediate (the `SignIntermediateCa` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Create intermediate CA certificate from parent CA.
-	SignIntermediateCa(ctx context.Context, caId openapi_types.UUID, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SignIntermediateCa(ctx context.Context, caId string, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCaSigningConfig performs a GET /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `GetCaSigningConfig` operationId) request.
 	//
 	// Get the signing configuration for a CA.
-	GetCaSigningConfig(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetCaSigningConfig(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCaSigningConfigWithBody performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `UpdateCaSigningConfig` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Update the signing configuration for a CA.
-	UpdateCaSigningConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateCaSigningConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCaSigningConfig performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `UpdateCaSigningConfig` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Update the signing configuration for a CA.
-	UpdateCaSigningConfig(ctx context.Context, caId openapi_types.UUID, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateCaSigningConfig(ctx context.Context, caId string, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCaSigningConfigWithBody performs a POST /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `CreateCaSigningConfig` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Create a signing configuration for a CA.
-	CreateCaSigningConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateCaSigningConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCaSigningConfig performs a POST /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `CreateCaSigningConfig` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
 	// Create a signing configuration for a CA.
-	CreateCaSigningConfig(ctx context.Context, caId openapi_types.UUID, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	CreateCaSigningConfig(ctx context.Context, caId string, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteInternalCertificateAuthorityV1 performs a DELETE /api/v1/cert-manager/ca/internal/{id} (the `DeleteInternalCertificateAuthorityV1` operationId) request.
-	DeleteInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteInternalCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetInternalCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/internal/{id} (the `GetInternalCertificateAuthorityV1` operationId) request.
-	GetInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetInternalCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateInternalCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update an internal certificate authority. Send only the fields to change.
-	UpdateInternalCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateInternalCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateInternalCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update an internal certificate authority. Send only the fields to change.
-	UpdateInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	UpdateInternalCertificateAuthorityV1(ctx context.Context, id string, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCertificateAuthorityQuotaV1 performs a GET /api/v1/cert-manager/ca/quota (the `GetCertificateAuthorityQuotaV1` operationId) request.
 	//
@@ -261196,14 +259433,10 @@ type ClientInterface interface {
 
 	// CreateVenafiTppCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 	CreateVenafiTppCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateVenafiTppCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 	CreateVenafiTppCertificateAuthorityV1(ctx context.Context, body CreateVenafiTppCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCertificateCleanupConfig performs a GET /api/v1/cert-manager/certificate-cleanup (the `GetCertificateCleanupConfig` operationId) request.
@@ -261262,14 +259495,10 @@ type ClientInterface interface {
 
 	// CreateCertificatePolicyWithBody performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 	CreateCertificatePolicyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCertificatePolicy performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 	CreateCertificatePolicy(ctx context.Context, body CreateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteCertificatePolicy performs a DELETE /api/v1/cert-manager/certificate-policies/{id} (the `DeleteCertificatePolicy` operationId) request.
@@ -261280,14 +259509,10 @@ type ClientInterface interface {
 
 	// UpdateCertificatePolicyWithBody performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 	UpdateCertificatePolicyWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCertificatePolicy performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 	UpdateCertificatePolicy(ctx context.Context, id openapi_types.UUID, body UpdateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCertificateProfiles performs a GET /api/v1/cert-manager/certificate-profiles (the `ListCertificateProfiles` operationId) request.
@@ -261295,14 +259520,10 @@ type ClientInterface interface {
 
 	// CreateCertificateProfileWithBody performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 	CreateCertificateProfileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCertificateProfile performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 	CreateCertificateProfile(ctx context.Context, body CreateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCertificateProfileBySlug performs a GET /api/v1/cert-manager/certificate-profiles/slug/{slug} (the `GetCertificateProfileBySlug` operationId) request.
@@ -261316,14 +259537,10 @@ type ClientInterface interface {
 
 	// UpdateCertificateProfileWithBody performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 	UpdateCertificateProfileWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateCertificateProfile performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 	UpdateCertificateProfile(ctx context.Context, id openapi_types.UUID, body UpdateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCertificateProfileCertificates performs a GET /api/v1/cert-manager/certificate-profiles/{id}/certificates (the `ListCertificateProfileCertificates` operationId) request.
@@ -261336,14 +259553,10 @@ type ClientInterface interface {
 
 	// CreateCertificateWithBody performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 	CreateCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateCertificate performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request.
 	// Takes a body of the `application/json` content type.
-	//
-	// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 	CreateCertificate(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListCertificateRequests performs a GET /api/v1/cert-manager/certificates/certificate-requests (the `ListCertificateRequests` operationId) request.
@@ -261462,13 +259675,13 @@ type ClientInterface interface {
 	// RevokeCertificateWithBody performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+	// Revoke.
 	RevokeCertificateWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeCertificate performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+	// Revoke.
 	RevokeCertificate(ctx context.Context, id string, body RevokeCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetCrlDer performs a GET /api/v1/cert-manager/crl/{crlId}/der (the `GetCrlDer` operationId) request.
@@ -272503,8 +270716,6 @@ func (c *Client) ListCertificateAuthoritiesV1General(ctx context.Context, params
 
 // CreateAcmeCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAcmeCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAcmeCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272519,8 +270730,6 @@ func (c *Client) CreateAcmeCertificateAuthorityV1WithBody(ctx context.Context, c
 
 // CreateAcmeCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAcmeCertificateAuthorityV1(ctx context.Context, body CreateAcmeCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAcmeCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272535,8 +270744,6 @@ func (c *Client) CreateAcmeCertificateAuthorityV1(ctx context.Context, body Crea
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272551,8 +270758,6 @@ func (c *Client) CreateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, body CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAwsAcmPublicCaCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272566,7 +270771,7 @@ func (c *Client) CreateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context,
 }
 
 // GetAwsAcmPublicCaCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `GetAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
-func (c *Client) GetAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAwsAcmPublicCaCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -272580,9 +270785,7 @@ func (c *Client) GetAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
@@ -272596,9 +270799,7 @@ func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx context.
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context, id string, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAwsAcmPublicCaCertificateAuthorityV1Request(c.Server, id, body)
 	if err != nil {
 		return nil, err
@@ -272612,8 +270813,6 @@ func (c *Client) UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx context.Context,
 
 // CreateAwsPcaCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAwsPcaCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272628,8 +270827,6 @@ func (c *Client) CreateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context,
 
 // CreateAwsPcaCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAwsPcaCertificateAuthorityV1(ctx context.Context, body CreateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAwsPcaCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272643,7 +270840,7 @@ func (c *Client) CreateAwsPcaCertificateAuthorityV1(ctx context.Context, body Cr
 }
 
 // GetAwsPcaCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/aws-pca/{id} (the `GetAwsPcaCertificateAuthorityV1` operationId) request.
-func (c *Client) GetAwsPcaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetAwsPcaCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAwsPcaCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -272657,9 +270854,7 @@ func (c *Client) GetAwsPcaCertificateAuthorityV1(ctx context.Context, id openapi
 
 // UpdateAwsPcaCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-func (c *Client) UpdateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAwsPcaCertificateAuthorityV1RequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
@@ -272673,9 +270868,7 @@ func (c *Client) UpdateAwsPcaCertificateAuthorityV1WithBody(ctx context.Context,
 
 // UpdateAwsPcaCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-func (c *Client) UpdateAwsPcaCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateAwsPcaCertificateAuthorityV1(ctx context.Context, id string, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAwsPcaCertificateAuthorityV1Request(c.Server, id, body)
 	if err != nil {
 		return nil, err
@@ -272689,8 +270882,6 @@ func (c *Client) UpdateAwsPcaCertificateAuthorityV1(ctx context.Context, id open
 
 // CreateAzureAdCsCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAzureAdCsCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAzureAdCsCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272705,8 +270896,6 @@ func (c *Client) CreateAzureAdCsCertificateAuthorityV1WithBody(ctx context.Conte
 
 // CreateAzureAdCsCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateAzureAdCsCertificateAuthorityV1(ctx context.Context, body CreateAzureAdCsCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAzureAdCsCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272722,7 +270911,7 @@ func (c *Client) CreateAzureAdCsCertificateAuthorityV1(ctx context.Context, body
 // GetAzureAdcsTemplates performs a GET /api/v1/cert-manager/ca/azure-ad-cs/{caId}/templates (the `GetAzureAdcsTemplates` operationId) request.
 //
 // Get available certificate templates from Azure AD CS CA.
-func (c *Client) GetAzureAdcsTemplates(ctx context.Context, caId openapi_types.UUID, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetAzureAdcsTemplates(ctx context.Context, caId string, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAzureAdcsTemplatesRequest(c.Server, caId, params)
 	if err != nil {
 		return nil, err
@@ -272736,8 +270925,6 @@ func (c *Client) GetAzureAdcsTemplates(ctx context.Context, caId openapi_types.U
 
 // CreateDigicertCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateDigicertCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateDigicertCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272752,8 +270939,6 @@ func (c *Client) CreateDigicertCertificateAuthorityV1WithBody(ctx context.Contex
 
 // CreateDigicertCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateDigicertCertificateAuthorityV1(ctx context.Context, body CreateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateDigicertCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272767,7 +270952,7 @@ func (c *Client) CreateDigicertCertificateAuthorityV1(ctx context.Context, body 
 }
 
 // DeleteDigicertCertificateAuthorityV1 performs a DELETE /api/v1/cert-manager/ca/digicert/{id} (the `DeleteDigicertCertificateAuthorityV1` operationId) request.
-func (c *Client) DeleteDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) DeleteDigicertCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteDigicertCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -272780,7 +270965,7 @@ func (c *Client) DeleteDigicertCertificateAuthorityV1(ctx context.Context, id op
 }
 
 // GetDigicertCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/digicert/{id} (the `GetDigicertCertificateAuthorityV1` operationId) request.
-func (c *Client) GetDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetDigicertCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDigicertCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -272794,9 +270979,7 @@ func (c *Client) GetDigicertCertificateAuthorityV1(ctx context.Context, id opena
 
 // UpdateDigicertCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update a certificate authority of type DigiCert. Send only the fields to change.
-func (c *Client) UpdateDigicertCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateDigicertCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateDigicertCertificateAuthorityV1RequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
@@ -272810,9 +270993,7 @@ func (c *Client) UpdateDigicertCertificateAuthorityV1WithBody(ctx context.Contex
 
 // UpdateDigicertCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update a certificate authority of type DigiCert. Send only the fields to change.
-func (c *Client) UpdateDigicertCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateDigicertCertificateAuthorityV1(ctx context.Context, id string, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateDigicertCertificateAuthorityV1Request(c.Server, id, body)
 	if err != nil {
 		return nil, err
@@ -272826,8 +271007,6 @@ func (c *Client) UpdateDigicertCertificateAuthorityV1(ctx context.Context, id op
 
 // CreateGodaddyCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateGodaddyCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGodaddyCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272842,8 +271021,6 @@ func (c *Client) CreateGodaddyCertificateAuthorityV1WithBody(ctx context.Context
 
 // CreateGodaddyCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateGodaddyCertificateAuthorityV1(ctx context.Context, body CreateGodaddyCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateGodaddyCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272871,8 +271048,6 @@ func (c *Client) ListInternalCertificateAuthoritiesV1(ctx context.Context, param
 
 // CreateInternalCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateInternalCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateInternalCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -272887,8 +271062,6 @@ func (c *Client) CreateInternalCertificateAuthorityV1WithBody(ctx context.Contex
 
 // CreateInternalCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateInternalCertificateAuthorityV1(ctx context.Context, body CreateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateInternalCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -272904,7 +271077,7 @@ func (c *Client) CreateInternalCertificateAuthorityV1(ctx context.Context, body 
 // GetCaAutoRenewalConfig performs a GET /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `GetCaAutoRenewalConfig` operationId) request.
 //
 // Get auto-renewal configuration for a CA.
-func (c *Client) GetCaAutoRenewalConfig(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetCaAutoRenewalConfig(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCaAutoRenewalConfigRequest(c.Server, caId)
 	if err != nil {
 		return nil, err
@@ -272920,7 +271093,7 @@ func (c *Client) GetCaAutoRenewalConfig(ctx context.Context, caId openapi_types.
 // with any type of body and a specified content type.
 //
 // Update auto-renewal configuration for a CA.
-func (c *Client) UpdateCaAutoRenewalConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateCaAutoRenewalConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCaAutoRenewalConfigRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -272936,7 +271109,7 @@ func (c *Client) UpdateCaAutoRenewalConfigWithBody(ctx context.Context, caId ope
 // Takes a body of the `application/json` content type.
 //
 // Update auto-renewal configuration for a CA.
-func (c *Client) UpdateCaAutoRenewalConfig(ctx context.Context, caId openapi_types.UUID, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateCaAutoRenewalConfig(ctx context.Context, caId string, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCaAutoRenewalConfigRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -272982,7 +271155,7 @@ func (c *Client) GetCaCertificate(ctx context.Context, caId openapi_types.UUID, 
 // with any type of body and a specified content type.
 //
 // Generate certificate for a Certificate Authority.
-func (c *Client) GenerateCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GenerateCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGenerateCaCertificateRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -272998,7 +271171,7 @@ func (c *Client) GenerateCaCertificateWithBody(ctx context.Context, caId openapi
 // Takes a body of the `application/json` content type.
 //
 // Generate certificate for a Certificate Authority.
-func (c *Client) GenerateCaCertificate(ctx context.Context, caId openapi_types.UUID, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GenerateCaCertificate(ctx context.Context, caId string, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGenerateCaCertificateRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273028,7 +271201,7 @@ func (c *Client) GetCaCertificateById(ctx context.Context, caId openapi_types.UU
 // GetCaCrls performs a GET /api/v1/cert-manager/ca/internal/{caId}/crls (the `GetCaCrls` operationId) request.
 //
 // Get list of CRLs of the CA.
-func (c *Client) GetCaCrls(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetCaCrls(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCaCrlsRequest(c.Server, caId)
 	if err != nil {
 		return nil, err
@@ -273120,7 +271293,7 @@ func (c *Client) ImportCaCrossSignedCertificate(ctx context.Context, caId openap
 // GetCaCsr performs a GET /api/v1/cert-manager/ca/internal/{caId}/csr (the `GetCaCsr` operationId) request.
 //
 // Get CA CSR.
-func (c *Client) GetCaCsr(ctx context.Context, caId openapi_types.UUID, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetCaCsr(ctx context.Context, caId string, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCaCsrRequest(c.Server, caId, params)
 	if err != nil {
 		return nil, err
@@ -273136,7 +271309,7 @@ func (c *Client) GetCaCsr(ctx context.Context, caId openapi_types.UUID, params *
 // with any type of body and a specified content type.
 //
 // Import certificate and chain to CA.
-func (c *Client) ImportCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) ImportCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewImportCaCertificateRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273152,7 +271325,7 @@ func (c *Client) ImportCaCertificateWithBody(ctx context.Context, caId openapi_t
 // Takes a body of the `application/json` content type.
 //
 // Import certificate and chain to CA.
-func (c *Client) ImportCaCertificate(ctx context.Context, caId openapi_types.UUID, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) ImportCaCertificate(ctx context.Context, caId string, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewImportCaCertificateRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273168,7 +271341,7 @@ func (c *Client) ImportCaCertificate(ctx context.Context, caId openapi_types.UUI
 // with any type of body and a specified content type.
 //
 // Install a CA certificate via Azure AD CS (Web Enrollment).
-func (c *Client) InstallCaCertificateAdcsWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) InstallCaCertificateAdcsWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInstallCaCertificateAdcsRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273184,7 +271357,7 @@ func (c *Client) InstallCaCertificateAdcsWithBody(ctx context.Context, caId open
 // Takes a body of the `application/json` content type.
 //
 // Install a CA certificate via Azure AD CS (Web Enrollment).
-func (c *Client) InstallCaCertificateAdcs(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) InstallCaCertificateAdcs(ctx context.Context, caId string, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInstallCaCertificateAdcsRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273200,7 +271373,7 @@ func (c *Client) InstallCaCertificateAdcs(ctx context.Context, caId openapi_type
 // with any type of body and a specified content type.
 //
 // Install a CA certificate via Venafi TLS Protect Cloud.
-func (c *Client) InstallCaCertificateVenafiWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) InstallCaCertificateVenafiWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInstallCaCertificateVenafiRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273216,7 +271389,7 @@ func (c *Client) InstallCaCertificateVenafiWithBody(ctx context.Context, caId op
 // Takes a body of the `application/json` content type.
 //
 // Install a CA certificate via Venafi TLS Protect Cloud.
-func (c *Client) InstallCaCertificateVenafi(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) InstallCaCertificateVenafi(ctx context.Context, caId string, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInstallCaCertificateVenafiRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273232,7 +271405,7 @@ func (c *Client) InstallCaCertificateVenafi(ctx context.Context, caId openapi_ty
 // with any type of body and a specified content type.
 //
 // Perform CA certificate renewal.
-func (c *Client) RenewCaCertificateWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) RenewCaCertificateWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRenewCaCertificateRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273248,7 +271421,7 @@ func (c *Client) RenewCaCertificateWithBody(ctx context.Context, caId openapi_ty
 // Takes a body of the `application/json` content type.
 //
 // Perform CA certificate renewal.
-func (c *Client) RenewCaCertificate(ctx context.Context, caId openapi_types.UUID, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) RenewCaCertificate(ctx context.Context, caId string, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRenewCaCertificateRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273264,7 +271437,7 @@ func (c *Client) RenewCaCertificate(ctx context.Context, caId openapi_types.UUID
 // with any type of body and a specified content type.
 //
 // Create intermediate CA certificate from parent CA.
-func (c *Client) SignIntermediateCaWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) SignIntermediateCaWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSignIntermediateCaRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273280,7 +271453,7 @@ func (c *Client) SignIntermediateCaWithBody(ctx context.Context, caId openapi_ty
 // Takes a body of the `application/json` content type.
 //
 // Create intermediate CA certificate from parent CA.
-func (c *Client) SignIntermediateCa(ctx context.Context, caId openapi_types.UUID, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) SignIntermediateCa(ctx context.Context, caId string, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSignIntermediateCaRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273295,7 +271468,7 @@ func (c *Client) SignIntermediateCa(ctx context.Context, caId openapi_types.UUID
 // GetCaSigningConfig performs a GET /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `GetCaSigningConfig` operationId) request.
 //
 // Get the signing configuration for a CA.
-func (c *Client) GetCaSigningConfig(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetCaSigningConfig(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetCaSigningConfigRequest(c.Server, caId)
 	if err != nil {
 		return nil, err
@@ -273311,7 +271484,7 @@ func (c *Client) GetCaSigningConfig(ctx context.Context, caId openapi_types.UUID
 // with any type of body and a specified content type.
 //
 // Update the signing configuration for a CA.
-func (c *Client) UpdateCaSigningConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateCaSigningConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCaSigningConfigRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273327,7 +271500,7 @@ func (c *Client) UpdateCaSigningConfigWithBody(ctx context.Context, caId openapi
 // Takes a body of the `application/json` content type.
 //
 // Update the signing configuration for a CA.
-func (c *Client) UpdateCaSigningConfig(ctx context.Context, caId openapi_types.UUID, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateCaSigningConfig(ctx context.Context, caId string, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCaSigningConfigRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273343,7 +271516,7 @@ func (c *Client) UpdateCaSigningConfig(ctx context.Context, caId openapi_types.U
 // with any type of body and a specified content type.
 //
 // Create a signing configuration for a CA.
-func (c *Client) CreateCaSigningConfigWithBody(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) CreateCaSigningConfigWithBody(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCaSigningConfigRequestWithBody(c.Server, caId, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273359,7 +271532,7 @@ func (c *Client) CreateCaSigningConfigWithBody(ctx context.Context, caId openapi
 // Takes a body of the `application/json` content type.
 //
 // Create a signing configuration for a CA.
-func (c *Client) CreateCaSigningConfig(ctx context.Context, caId openapi_types.UUID, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) CreateCaSigningConfig(ctx context.Context, caId string, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCaSigningConfigRequest(c.Server, caId, body)
 	if err != nil {
 		return nil, err
@@ -273372,7 +271545,7 @@ func (c *Client) CreateCaSigningConfig(ctx context.Context, caId openapi_types.U
 }
 
 // DeleteInternalCertificateAuthorityV1 performs a DELETE /api/v1/cert-manager/ca/internal/{id} (the `DeleteInternalCertificateAuthorityV1` operationId) request.
-func (c *Client) DeleteInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) DeleteInternalCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteInternalCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -273385,7 +271558,7 @@ func (c *Client) DeleteInternalCertificateAuthorityV1(ctx context.Context, id op
 }
 
 // GetInternalCertificateAuthorityV1 performs a GET /api/v1/cert-manager/ca/internal/{id} (the `GetInternalCertificateAuthorityV1` operationId) request.
-func (c *Client) GetInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) GetInternalCertificateAuthorityV1(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetInternalCertificateAuthorityV1Request(c.Server, id)
 	if err != nil {
 		return nil, err
@@ -273399,9 +271572,7 @@ func (c *Client) GetInternalCertificateAuthorityV1(ctx context.Context, id opena
 
 // UpdateInternalCertificateAuthorityV1WithBody performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update an internal certificate authority. Send only the fields to change.
-func (c *Client) UpdateInternalCertificateAuthorityV1WithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateInternalCertificateAuthorityV1WithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateInternalCertificateAuthorityV1RequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
 		return nil, err
@@ -273415,9 +271586,7 @@ func (c *Client) UpdateInternalCertificateAuthorityV1WithBody(ctx context.Contex
 
 // UpdateInternalCertificateAuthorityV1 performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update an internal certificate authority. Send only the fields to change.
-func (c *Client) UpdateInternalCertificateAuthorityV1(ctx context.Context, id openapi_types.UUID, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) UpdateInternalCertificateAuthorityV1(ctx context.Context, id string, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateInternalCertificateAuthorityV1Request(c.Server, id, body)
 	if err != nil {
 		return nil, err
@@ -273446,8 +271615,6 @@ func (c *Client) GetCertificateAuthorityQuotaV1(ctx context.Context, reqEditors 
 
 // CreateVenafiTppCertificateAuthorityV1WithBody performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateVenafiTppCertificateAuthorityV1WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateVenafiTppCertificateAuthorityV1RequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -273462,8 +271629,6 @@ func (c *Client) CreateVenafiTppCertificateAuthorityV1WithBody(ctx context.Conte
 
 // CreateVenafiTppCertificateAuthorityV1 performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 func (c *Client) CreateVenafiTppCertificateAuthorityV1(ctx context.Context, body CreateVenafiTppCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateVenafiTppCertificateAuthorityV1Request(c.Server, body)
 	if err != nil {
@@ -273632,8 +271797,6 @@ func (c *Client) ListCertificatePolicies(ctx context.Context, params *ListCertif
 
 // CreateCertificatePolicyWithBody performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 func (c *Client) CreateCertificatePolicyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificatePolicyRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -273648,8 +271811,6 @@ func (c *Client) CreateCertificatePolicyWithBody(ctx context.Context, contentTyp
 
 // CreateCertificatePolicy performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 func (c *Client) CreateCertificatePolicy(ctx context.Context, body CreateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificatePolicyRequest(c.Server, body)
 	if err != nil {
@@ -273690,8 +271851,6 @@ func (c *Client) GetCertificatePolicy(ctx context.Context, id openapi_types.UUID
 
 // UpdateCertificatePolicyWithBody performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 func (c *Client) UpdateCertificatePolicyWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCertificatePolicyRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
@@ -273706,8 +271865,6 @@ func (c *Client) UpdateCertificatePolicyWithBody(ctx context.Context, id openapi
 
 // UpdateCertificatePolicy performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 func (c *Client) UpdateCertificatePolicy(ctx context.Context, id openapi_types.UUID, body UpdateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCertificatePolicyRequest(c.Server, id, body)
 	if err != nil {
@@ -273735,8 +271892,6 @@ func (c *Client) ListCertificateProfiles(ctx context.Context, params *ListCertif
 
 // CreateCertificateProfileWithBody performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 func (c *Client) CreateCertificateProfileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificateProfileRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -273751,8 +271906,6 @@ func (c *Client) CreateCertificateProfileWithBody(ctx context.Context, contentTy
 
 // CreateCertificateProfile performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 func (c *Client) CreateCertificateProfile(ctx context.Context, body CreateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificateProfileRequest(c.Server, body)
 	if err != nil {
@@ -273806,8 +271959,6 @@ func (c *Client) GetCertificateProfile(ctx context.Context, id openapi_types.UUI
 
 // UpdateCertificateProfileWithBody performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request,
 // with any type of body and a specified content type.
-//
-// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 func (c *Client) UpdateCertificateProfileWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCertificateProfileRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
@@ -273822,8 +271973,6 @@ func (c *Client) UpdateCertificateProfileWithBody(ctx context.Context, id openap
 
 // UpdateCertificateProfile performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 func (c *Client) UpdateCertificateProfile(ctx context.Context, id openapi_types.UUID, body UpdateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCertificateProfileRequest(c.Server, id, body)
 	if err != nil {
@@ -273866,8 +272015,6 @@ func (c *Client) GetCertificateProfileLatestActiveBundle(ctx context.Context, id
 
 // CreateCertificateWithBody performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request,
 // with any type of body and a specified content type.
-//
-// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 func (c *Client) CreateCertificateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificateRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -273882,8 +272029,6 @@ func (c *Client) CreateCertificateWithBody(ctx context.Context, contentType stri
 
 // CreateCertificate performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request.
 // Takes a body of the `application/json` content type.
-//
-// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 func (c *Client) CreateCertificate(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateCertificateRequest(c.Server, body)
 	if err != nil {
@@ -274221,7 +272366,7 @@ func (c *Client) GetCertificateRenewalPreview(ctx context.Context, id openapi_ty
 // RevokeCertificateWithBody performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request,
 // with any type of body and a specified content type.
 //
-// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+// Revoke.
 func (c *Client) RevokeCertificateWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCertificateRequestWithBody(c.Server, id, contentType, body)
 	if err != nil {
@@ -274237,7 +272382,7 @@ func (c *Client) RevokeCertificateWithBody(ctx context.Context, id string, conte
 // RevokeCertificate performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+// Revoke.
 func (c *Client) RevokeCertificate(ctx context.Context, id string, body RevokeCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCertificateRequest(c.Server, id, body)
 	if err != nil {
@@ -300988,12 +299133,12 @@ func NewCreateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody(server string,
 }
 
 // NewGetAwsAcmPublicCaCertificateAuthorityV1Request constructs an http.Request for the GetAwsAcmPublicCaCertificateAuthorityV1 method
-func NewGetAwsAcmPublicCaCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewGetAwsAcmPublicCaCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301022,7 +299167,7 @@ func NewGetAwsAcmPublicCaCertificateAuthorityV1Request(server string, id openapi
 }
 
 // NewUpdateAwsAcmPublicCaCertificateAuthorityV1Request calls the generic UpdateAwsAcmPublicCaCertificateAuthorityV1 builder with application/json body
-func NewUpdateAwsAcmPublicCaCertificateAuthorityV1Request(server string, id openapi_types.UUID, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
+func NewUpdateAwsAcmPublicCaCertificateAuthorityV1Request(server string, id string, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -301033,12 +299178,12 @@ func NewUpdateAwsAcmPublicCaCertificateAuthorityV1Request(server string, id open
 }
 
 // NewUpdateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody constructs an http.Request for the UpdateAwsAcmPublicCaCertificateAuthorityV1 method, with any body, and a specified content type
-func NewUpdateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateAwsAcmPublicCaCertificateAuthorityV1RequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301109,12 +299254,12 @@ func NewCreateAwsPcaCertificateAuthorityV1RequestWithBody(server string, content
 }
 
 // NewGetAwsPcaCertificateAuthorityV1Request constructs an http.Request for the GetAwsPcaCertificateAuthorityV1 method
-func NewGetAwsPcaCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewGetAwsPcaCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301143,7 +299288,7 @@ func NewGetAwsPcaCertificateAuthorityV1Request(server string, id openapi_types.U
 }
 
 // NewUpdateAwsPcaCertificateAuthorityV1Request calls the generic UpdateAwsPcaCertificateAuthorityV1 builder with application/json body
-func NewUpdateAwsPcaCertificateAuthorityV1Request(server string, id openapi_types.UUID, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
+func NewUpdateAwsPcaCertificateAuthorityV1Request(server string, id string, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -301154,12 +299299,12 @@ func NewUpdateAwsPcaCertificateAuthorityV1Request(server string, id openapi_type
 }
 
 // NewUpdateAwsPcaCertificateAuthorityV1RequestWithBody constructs an http.Request for the UpdateAwsPcaCertificateAuthorityV1 method, with any body, and a specified content type
-func NewUpdateAwsPcaCertificateAuthorityV1RequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateAwsPcaCertificateAuthorityV1RequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301230,12 +299375,12 @@ func NewCreateAzureAdCsCertificateAuthorityV1RequestWithBody(server string, cont
 }
 
 // NewGetAzureAdcsTemplatesRequest constructs an http.Request for the GetAzureAdcsTemplates method
-func NewGetAzureAdcsTemplatesRequest(server string, caId openapi_types.UUID, params *GetAzureAdcsTemplatesParams) (*http.Request, error) {
+func NewGetAzureAdcsTemplatesRequest(server string, caId string, params *GetAzureAdcsTemplatesParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301331,12 +299476,12 @@ func NewCreateDigicertCertificateAuthorityV1RequestWithBody(server string, conte
 }
 
 // NewDeleteDigicertCertificateAuthorityV1Request constructs an http.Request for the DeleteDigicertCertificateAuthorityV1 method
-func NewDeleteDigicertCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewDeleteDigicertCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301365,12 +299510,12 @@ func NewDeleteDigicertCertificateAuthorityV1Request(server string, id openapi_ty
 }
 
 // NewGetDigicertCertificateAuthorityV1Request constructs an http.Request for the GetDigicertCertificateAuthorityV1 method
-func NewGetDigicertCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewGetDigicertCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301399,7 +299544,7 @@ func NewGetDigicertCertificateAuthorityV1Request(server string, id openapi_types
 }
 
 // NewUpdateDigicertCertificateAuthorityV1Request calls the generic UpdateDigicertCertificateAuthorityV1 builder with application/json body
-func NewUpdateDigicertCertificateAuthorityV1Request(server string, id openapi_types.UUID, body UpdateDigicertCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
+func NewUpdateDigicertCertificateAuthorityV1Request(server string, id string, body UpdateDigicertCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -301410,12 +299555,12 @@ func NewUpdateDigicertCertificateAuthorityV1Request(server string, id openapi_ty
 }
 
 // NewUpdateDigicertCertificateAuthorityV1RequestWithBody constructs an http.Request for the UpdateDigicertCertificateAuthorityV1 method, with any body, and a specified content type
-func NewUpdateDigicertCertificateAuthorityV1RequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateDigicertCertificateAuthorityV1RequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301580,12 +299725,12 @@ func NewCreateInternalCertificateAuthorityV1RequestWithBody(server string, conte
 }
 
 // NewGetCaAutoRenewalConfigRequest constructs an http.Request for the GetCaAutoRenewalConfig method
-func NewGetCaAutoRenewalConfigRequest(server string, caId openapi_types.UUID) (*http.Request, error) {
+func NewGetCaAutoRenewalConfigRequest(server string, caId string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301614,7 +299759,7 @@ func NewGetCaAutoRenewalConfigRequest(server string, caId openapi_types.UUID) (*
 }
 
 // NewUpdateCaAutoRenewalConfigRequest calls the generic UpdateCaAutoRenewalConfig builder with application/json body
-func NewUpdateCaAutoRenewalConfigRequest(server string, caId openapi_types.UUID, body UpdateCaAutoRenewalConfigJSONRequestBody) (*http.Request, error) {
+func NewUpdateCaAutoRenewalConfigRequest(server string, caId string, body UpdateCaAutoRenewalConfigJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -301625,12 +299770,12 @@ func NewUpdateCaAutoRenewalConfigRequest(server string, caId openapi_types.UUID,
 }
 
 // NewUpdateCaAutoRenewalConfigRequestWithBody constructs an http.Request for the UpdateCaAutoRenewalConfig method, with any body, and a specified content type
-func NewUpdateCaAutoRenewalConfigRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateCaAutoRenewalConfigRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301729,7 +299874,7 @@ func NewGetCaCertificateRequest(server string, caId openapi_types.UUID) (*http.R
 }
 
 // NewGenerateCaCertificateRequest calls the generic GenerateCaCertificate builder with application/json body
-func NewGenerateCaCertificateRequest(server string, caId openapi_types.UUID, body GenerateCaCertificateJSONRequestBody) (*http.Request, error) {
+func NewGenerateCaCertificateRequest(server string, caId string, body GenerateCaCertificateJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -301740,12 +299885,12 @@ func NewGenerateCaCertificateRequest(server string, caId openapi_types.UUID, bod
 }
 
 // NewGenerateCaCertificateRequestWithBody constructs an http.Request for the GenerateCaCertificate method, with any body, and a specified content type
-func NewGenerateCaCertificateRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewGenerateCaCertificateRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -301817,12 +299962,12 @@ func NewGetCaCertificateByIdRequest(server string, caId openapi_types.UUID, cert
 }
 
 // NewGetCaCrlsRequest constructs an http.Request for the GetCaCrls method
-func NewGetCaCrlsRequest(server string, caId openapi_types.UUID) (*http.Request, error) {
+func NewGetCaCrlsRequest(server string, caId string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302000,12 +300145,12 @@ func NewImportCaCrossSignedCertificateRequestWithBody(server string, caId openap
 }
 
 // NewGetCaCsrRequest constructs an http.Request for the GetCaCsr method
-func NewGetCaCsrRequest(server string, caId openapi_types.UUID, params *GetCaCsrParams) (*http.Request, error) {
+func NewGetCaCsrRequest(server string, caId string, params *GetCaCsrParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302061,7 +300206,7 @@ func NewGetCaCsrRequest(server string, caId openapi_types.UUID, params *GetCaCsr
 }
 
 // NewImportCaCertificateRequest calls the generic ImportCaCertificate builder with application/json body
-func NewImportCaCertificateRequest(server string, caId openapi_types.UUID, body ImportCaCertificateJSONRequestBody) (*http.Request, error) {
+func NewImportCaCertificateRequest(server string, caId string, body ImportCaCertificateJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302072,12 +300217,12 @@ func NewImportCaCertificateRequest(server string, caId openapi_types.UUID, body 
 }
 
 // NewImportCaCertificateRequestWithBody constructs an http.Request for the ImportCaCertificate method, with any body, and a specified content type
-func NewImportCaCertificateRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewImportCaCertificateRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302108,7 +300253,7 @@ func NewImportCaCertificateRequestWithBody(server string, caId openapi_types.UUI
 }
 
 // NewInstallCaCertificateAdcsRequest calls the generic InstallCaCertificateAdcs builder with application/json body
-func NewInstallCaCertificateAdcsRequest(server string, caId openapi_types.UUID, body InstallCaCertificateAdcsJSONRequestBody) (*http.Request, error) {
+func NewInstallCaCertificateAdcsRequest(server string, caId string, body InstallCaCertificateAdcsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302119,12 +300264,12 @@ func NewInstallCaCertificateAdcsRequest(server string, caId openapi_types.UUID, 
 }
 
 // NewInstallCaCertificateAdcsRequestWithBody constructs an http.Request for the InstallCaCertificateAdcs method, with any body, and a specified content type
-func NewInstallCaCertificateAdcsRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewInstallCaCertificateAdcsRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302155,7 +300300,7 @@ func NewInstallCaCertificateAdcsRequestWithBody(server string, caId openapi_type
 }
 
 // NewInstallCaCertificateVenafiRequest calls the generic InstallCaCertificateVenafi builder with application/json body
-func NewInstallCaCertificateVenafiRequest(server string, caId openapi_types.UUID, body InstallCaCertificateVenafiJSONRequestBody) (*http.Request, error) {
+func NewInstallCaCertificateVenafiRequest(server string, caId string, body InstallCaCertificateVenafiJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302166,12 +300311,12 @@ func NewInstallCaCertificateVenafiRequest(server string, caId openapi_types.UUID
 }
 
 // NewInstallCaCertificateVenafiRequestWithBody constructs an http.Request for the InstallCaCertificateVenafi method, with any body, and a specified content type
-func NewInstallCaCertificateVenafiRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewInstallCaCertificateVenafiRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302202,7 +300347,7 @@ func NewInstallCaCertificateVenafiRequestWithBody(server string, caId openapi_ty
 }
 
 // NewRenewCaCertificateRequest calls the generic RenewCaCertificate builder with application/json body
-func NewRenewCaCertificateRequest(server string, caId openapi_types.UUID, body RenewCaCertificateJSONRequestBody) (*http.Request, error) {
+func NewRenewCaCertificateRequest(server string, caId string, body RenewCaCertificateJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302213,12 +300358,12 @@ func NewRenewCaCertificateRequest(server string, caId openapi_types.UUID, body R
 }
 
 // NewRenewCaCertificateRequestWithBody constructs an http.Request for the RenewCaCertificate method, with any body, and a specified content type
-func NewRenewCaCertificateRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewRenewCaCertificateRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302249,7 +300394,7 @@ func NewRenewCaCertificateRequestWithBody(server string, caId openapi_types.UUID
 }
 
 // NewSignIntermediateCaRequest calls the generic SignIntermediateCa builder with application/json body
-func NewSignIntermediateCaRequest(server string, caId openapi_types.UUID, body SignIntermediateCaJSONRequestBody) (*http.Request, error) {
+func NewSignIntermediateCaRequest(server string, caId string, body SignIntermediateCaJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302260,12 +300405,12 @@ func NewSignIntermediateCaRequest(server string, caId openapi_types.UUID, body S
 }
 
 // NewSignIntermediateCaRequestWithBody constructs an http.Request for the SignIntermediateCa method, with any body, and a specified content type
-func NewSignIntermediateCaRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewSignIntermediateCaRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302296,12 +300441,12 @@ func NewSignIntermediateCaRequestWithBody(server string, caId openapi_types.UUID
 }
 
 // NewGetCaSigningConfigRequest constructs an http.Request for the GetCaSigningConfig method
-func NewGetCaSigningConfigRequest(server string, caId openapi_types.UUID) (*http.Request, error) {
+func NewGetCaSigningConfigRequest(server string, caId string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302330,7 +300475,7 @@ func NewGetCaSigningConfigRequest(server string, caId openapi_types.UUID) (*http
 }
 
 // NewUpdateCaSigningConfigRequest calls the generic UpdateCaSigningConfig builder with application/json body
-func NewUpdateCaSigningConfigRequest(server string, caId openapi_types.UUID, body UpdateCaSigningConfigJSONRequestBody) (*http.Request, error) {
+func NewUpdateCaSigningConfigRequest(server string, caId string, body UpdateCaSigningConfigJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302341,12 +300486,12 @@ func NewUpdateCaSigningConfigRequest(server string, caId openapi_types.UUID, bod
 }
 
 // NewUpdateCaSigningConfigRequestWithBody constructs an http.Request for the UpdateCaSigningConfig method, with any body, and a specified content type
-func NewUpdateCaSigningConfigRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateCaSigningConfigRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302377,7 +300522,7 @@ func NewUpdateCaSigningConfigRequestWithBody(server string, caId openapi_types.U
 }
 
 // NewCreateCaSigningConfigRequest calls the generic CreateCaSigningConfig builder with application/json body
-func NewCreateCaSigningConfigRequest(server string, caId openapi_types.UUID, body CreateCaSigningConfigJSONRequestBody) (*http.Request, error) {
+func NewCreateCaSigningConfigRequest(server string, caId string, body CreateCaSigningConfigJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302388,12 +300533,12 @@ func NewCreateCaSigningConfigRequest(server string, caId openapi_types.UUID, bod
 }
 
 // NewCreateCaSigningConfigRequestWithBody constructs an http.Request for the CreateCaSigningConfig method, with any body, and a specified content type
-func NewCreateCaSigningConfigRequestWithBody(server string, caId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewCreateCaSigningConfigRequestWithBody(server string, caId string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "caId", caId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302424,12 +300569,12 @@ func NewCreateCaSigningConfigRequestWithBody(server string, caId openapi_types.U
 }
 
 // NewDeleteInternalCertificateAuthorityV1Request constructs an http.Request for the DeleteInternalCertificateAuthorityV1 method
-func NewDeleteInternalCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewDeleteInternalCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302458,12 +300603,12 @@ func NewDeleteInternalCertificateAuthorityV1Request(server string, id openapi_ty
 }
 
 // NewGetInternalCertificateAuthorityV1Request constructs an http.Request for the GetInternalCertificateAuthorityV1 method
-func NewGetInternalCertificateAuthorityV1Request(server string, id openapi_types.UUID) (*http.Request, error) {
+func NewGetInternalCertificateAuthorityV1Request(server string, id string) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -302492,7 +300637,7 @@ func NewGetInternalCertificateAuthorityV1Request(server string, id openapi_types
 }
 
 // NewUpdateInternalCertificateAuthorityV1Request calls the generic UpdateInternalCertificateAuthorityV1 builder with application/json body
-func NewUpdateInternalCertificateAuthorityV1Request(server string, id openapi_types.UUID, body UpdateInternalCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
+func NewUpdateInternalCertificateAuthorityV1Request(server string, id string, body UpdateInternalCertificateAuthorityV1JSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -302503,12 +300648,12 @@ func NewUpdateInternalCertificateAuthorityV1Request(server string, id openapi_ty
 }
 
 // NewUpdateInternalCertificateAuthorityV1RequestWithBody constructs an http.Request for the UpdateInternalCertificateAuthorityV1 method, with any body, and a specified content type
-func NewUpdateInternalCertificateAuthorityV1RequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+func NewUpdateInternalCertificateAuthorityV1RequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
 	if err != nil {
 		return nil, err
 	}
@@ -340645,95 +338790,71 @@ type ClientWithResponsesInterface interface {
 	// CreateAcmeCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateAcmeCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAcmeCertificateAuthorityV1Response, error)
 
 	// CreateAcmeCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAcmeCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAcmeCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAcmeCertificateAuthorityV1Response, error)
 
 	// CreateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAwsAcmPublicCaCertificateAuthorityV1Response, error)
 
 	// CreateAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAwsAcmPublicCaCertificateAuthorityV1Response, error)
 
 	// GetAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `GetAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAwsAcmPublicCaCertificateAuthorityV1Response, error)
+	GetAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAwsAcmPublicCaCertificateAuthorityV1Response, error)
 
 	// UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error)
+	UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error)
 
 	// UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-	UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error)
+	UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error)
 
 	// CreateAwsPcaCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAwsPcaCertificateAuthorityV1Response, error)
 
 	// CreateAwsPcaCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAwsPcaCertificateAuthorityV1Response, error)
 
 	// GetAwsPcaCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/aws-pca/{id} (the `GetAwsPcaCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAwsPcaCertificateAuthorityV1Response, error)
+	GetAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAwsPcaCertificateAuthorityV1Response, error)
 
 	// UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error)
+	UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error)
 
 	// UpdateAwsPcaCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-	UpdateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error)
+	UpdateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error)
 
 	// CreateAzureAdCsCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateAzureAdCsCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAzureAdCsCertificateAuthorityV1Response, error)
 
 	// CreateAzureAdCsCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 	CreateAzureAdCsCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAzureAdCsCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAzureAdCsCertificateAuthorityV1Response, error)
 
 	// GetAzureAdcsTemplatesWithResponse performs a GET /api/v1/cert-manager/ca/azure-ad-cs/{caId}/templates (the `GetAzureAdcsTemplates` operationId) request.
@@ -340741,58 +338862,46 @@ type ClientWithResponsesInterface interface {
 	// Get available certificate templates from Azure AD CS CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetAzureAdcsTemplatesWithResponse(ctx context.Context, caId openapi_types.UUID, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*GetAzureAdcsTemplatesResponse, error)
+	GetAzureAdcsTemplatesWithResponse(ctx context.Context, caId string, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*GetAzureAdcsTemplatesResponse, error)
 
 	// CreateDigicertCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDigicertCertificateAuthorityV1Response, error)
 
 	// CreateDigicertCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 	CreateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, body CreateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDigicertCertificateAuthorityV1Response, error)
 
 	// DeleteDigicertCertificateAuthorityV1WithResponse performs a DELETE /api/v1/cert-manager/ca/digicert/{id} (the `DeleteDigicertCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	DeleteDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDigicertCertificateAuthorityV1Response, error)
+	DeleteDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteDigicertCertificateAuthorityV1Response, error)
 
 	// GetDigicertCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/digicert/{id} (the `GetDigicertCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetDigicertCertificateAuthorityV1Response, error)
+	GetDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetDigicertCertificateAuthorityV1Response, error)
 
 	// UpdateDigicertCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update a certificate authority of type DigiCert. Send only the fields to change.
-	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error)
+	UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error)
 
 	// UpdateDigicertCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update a certificate authority of type DigiCert. Send only the fields to change.
-	UpdateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error)
+	UpdateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error)
 
 	// CreateGodaddyCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
-	//
-	// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateGodaddyCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGodaddyCertificateAuthorityV1Response, error)
 
 	// CreateGodaddyCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 	CreateGodaddyCertificateAuthorityV1WithResponse(ctx context.Context, body CreateGodaddyCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGodaddyCertificateAuthorityV1Response, error)
 
 	// ListInternalCertificateAuthoritiesV1WithResponse performs a GET /api/v1/cert-manager/ca/internal (the `ListInternalCertificateAuthoritiesV1` operationId) request.
@@ -340803,15 +338912,11 @@ type ClientWithResponsesInterface interface {
 	// CreateInternalCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInternalCertificateAuthorityV1Response, error)
 
 	// CreateInternalCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 	CreateInternalCertificateAuthorityV1WithResponse(ctx context.Context, body CreateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateInternalCertificateAuthorityV1Response, error)
 
 	// GetCaAutoRenewalConfigWithResponse performs a GET /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `GetCaAutoRenewalConfig` operationId) request.
@@ -340819,7 +338924,7 @@ type ClientWithResponsesInterface interface {
 	// Get auto-renewal configuration for a CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetCaAutoRenewalConfigWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaAutoRenewalConfigResponse, error)
+	GetCaAutoRenewalConfigWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaAutoRenewalConfigResponse, error)
 
 	// UpdateCaAutoRenewalConfigWithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `UpdateCaAutoRenewalConfig` operationId) request,
 	// with any type of body and a specified content type.
@@ -340827,13 +338932,13 @@ type ClientWithResponsesInterface interface {
 	// Update auto-renewal configuration for a CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateCaAutoRenewalConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error)
+	UpdateCaAutoRenewalConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error)
 
 	// UpdateCaAutoRenewalConfigWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/auto-renewal (the `UpdateCaAutoRenewalConfig` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Update auto-renewal configuration for a CA.
-	UpdateCaAutoRenewalConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error)
+	UpdateCaAutoRenewalConfigWithResponse(ctx context.Context, caId string, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error)
 
 	// GetCaCertificatesWithResponse performs a GET /api/v1/cert-manager/ca/internal/{caId}/ca-certificates (the `GetCaCertificates` operationId) request.
 	//
@@ -340855,13 +338960,13 @@ type ClientWithResponsesInterface interface {
 	// Generate certificate for a Certificate Authority.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GenerateCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error)
+	GenerateCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error)
 
 	// GenerateCaCertificateWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/certificate (the `GenerateCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Generate certificate for a Certificate Authority.
-	GenerateCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error)
+	GenerateCaCertificateWithResponse(ctx context.Context, caId string, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error)
 
 	// GetCaCertificateByIdWithResponse performs a GET /api/v1/cert-manager/ca/internal/{caId}/certificate/{certId} (the `GetCaCertificateById` operationId) request.
 	//
@@ -340875,7 +338980,7 @@ type ClientWithResponsesInterface interface {
 	// Get list of CRLs of the CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetCaCrlsWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaCrlsResponse, error)
+	GetCaCrlsWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaCrlsResponse, error)
 
 	// RegenerateCaCrlWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/crls/regenerate (the `RegenerateCaCrl` operationId) request.
 	//
@@ -340917,7 +339022,7 @@ type ClientWithResponsesInterface interface {
 	// Get CA CSR.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetCaCsrWithResponse(ctx context.Context, caId openapi_types.UUID, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*GetCaCsrResponse, error)
+	GetCaCsrWithResponse(ctx context.Context, caId string, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*GetCaCsrResponse, error)
 
 	// ImportCaCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/import-certificate (the `ImportCaCertificate` operationId) request,
 	// with any type of body and a specified content type.
@@ -340925,13 +339030,13 @@ type ClientWithResponsesInterface interface {
 	// Import certificate and chain to CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	ImportCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error)
+	ImportCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error)
 
 	// ImportCaCertificateWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/import-certificate (the `ImportCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Import certificate and chain to CA.
-	ImportCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error)
+	ImportCaCertificateWithResponse(ctx context.Context, caId string, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error)
 
 	// InstallCaCertificateAdcsWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-adcs (the `InstallCaCertificateAdcs` operationId) request,
 	// with any type of body and a specified content type.
@@ -340939,13 +339044,13 @@ type ClientWithResponsesInterface interface {
 	// Install a CA certificate via Azure AD CS (Web Enrollment).
 	//
 	// Returns a wrapper object for the known response body format(s).
-	InstallCaCertificateAdcsWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error)
+	InstallCaCertificateAdcsWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error)
 
 	// InstallCaCertificateAdcsWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-adcs (the `InstallCaCertificateAdcs` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Install a CA certificate via Azure AD CS (Web Enrollment).
-	InstallCaCertificateAdcsWithResponse(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error)
+	InstallCaCertificateAdcsWithResponse(ctx context.Context, caId string, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error)
 
 	// InstallCaCertificateVenafiWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-venafi (the `InstallCaCertificateVenafi` operationId) request,
 	// with any type of body and a specified content type.
@@ -340953,13 +339058,13 @@ type ClientWithResponsesInterface interface {
 	// Install a CA certificate via Venafi TLS Protect Cloud.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	InstallCaCertificateVenafiWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error)
+	InstallCaCertificateVenafiWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error)
 
 	// InstallCaCertificateVenafiWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/install-certificate-venafi (the `InstallCaCertificateVenafi` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Install a CA certificate via Venafi TLS Protect Cloud.
-	InstallCaCertificateVenafiWithResponse(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error)
+	InstallCaCertificateVenafiWithResponse(ctx context.Context, caId string, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error)
 
 	// RenewCaCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/renew (the `RenewCaCertificate` operationId) request,
 	// with any type of body and a specified content type.
@@ -340967,13 +339072,13 @@ type ClientWithResponsesInterface interface {
 	// Perform CA certificate renewal.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	RenewCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error)
+	RenewCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error)
 
 	// RenewCaCertificateWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/renew (the `RenewCaCertificate` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Perform CA certificate renewal.
-	RenewCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error)
+	RenewCaCertificateWithResponse(ctx context.Context, caId string, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error)
 
 	// SignIntermediateCaWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/sign-intermediate (the `SignIntermediateCa` operationId) request,
 	// with any type of body and a specified content type.
@@ -340981,20 +339086,20 @@ type ClientWithResponsesInterface interface {
 	// Create intermediate CA certificate from parent CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	SignIntermediateCaWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error)
+	SignIntermediateCaWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error)
 
 	// SignIntermediateCaWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/sign-intermediate (the `SignIntermediateCa` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Create intermediate CA certificate from parent CA.
-	SignIntermediateCaWithResponse(ctx context.Context, caId openapi_types.UUID, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error)
+	SignIntermediateCaWithResponse(ctx context.Context, caId string, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error)
 
 	// GetCaSigningConfigWithResponse performs a GET /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `GetCaSigningConfig` operationId) request.
 	//
 	// Get the signing configuration for a CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaSigningConfigResponse, error)
+	GetCaSigningConfigWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaSigningConfigResponse, error)
 
 	// UpdateCaSigningConfigWithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `UpdateCaSigningConfig` operationId) request,
 	// with any type of body and a specified content type.
@@ -341002,13 +339107,13 @@ type ClientWithResponsesInterface interface {
 	// Update the signing configuration for a CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error)
+	UpdateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error)
 
 	// UpdateCaSigningConfigWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `UpdateCaSigningConfig` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Update the signing configuration for a CA.
-	UpdateCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error)
+	UpdateCaSigningConfigWithResponse(ctx context.Context, caId string, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error)
 
 	// CreateCaSigningConfigWithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `CreateCaSigningConfig` operationId) request,
 	// with any type of body and a specified content type.
@@ -341016,37 +339121,33 @@ type ClientWithResponsesInterface interface {
 	// Create a signing configuration for a CA.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	CreateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error)
+	CreateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error)
 
 	// CreateCaSigningConfigWithResponse performs a POST /api/v1/cert-manager/ca/internal/{caId}/signing-config (the `CreateCaSigningConfig` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Create a signing configuration for a CA.
-	CreateCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error)
+	CreateCaSigningConfigWithResponse(ctx context.Context, caId string, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error)
 
 	// DeleteInternalCertificateAuthorityV1WithResponse performs a DELETE /api/v1/cert-manager/ca/internal/{id} (the `DeleteInternalCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	DeleteInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteInternalCertificateAuthorityV1Response, error)
+	DeleteInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteInternalCertificateAuthorityV1Response, error)
 
 	// GetInternalCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/internal/{id} (the `GetInternalCertificateAuthorityV1` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetInternalCertificateAuthorityV1Response, error)
+	GetInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetInternalCertificateAuthorityV1Response, error)
 
 	// UpdateInternalCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update an internal certificate authority. Send only the fields to change.
-	//
 	// Returns a wrapper object for the known response body format(s).
-	UpdateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error)
+	UpdateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error)
 
 	// UpdateInternalCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update an internal certificate authority. Send only the fields to change.
-	UpdateInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error)
+	UpdateInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error)
 
 	// GetCertificateAuthorityQuotaV1WithResponse performs a GET /api/v1/cert-manager/ca/quota (the `GetCertificateAuthorityQuotaV1` operationId) request.
 	//
@@ -341058,15 +339159,11 @@ type ClientWithResponsesInterface interface {
 	// CreateVenafiTppCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateVenafiTppCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateVenafiTppCertificateAuthorityV1Response, error)
 
 	// CreateVenafiTppCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 	CreateVenafiTppCertificateAuthorityV1WithResponse(ctx context.Context, body CreateVenafiTppCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateVenafiTppCertificateAuthorityV1Response, error)
 
 	// GetCertificateCleanupConfigWithResponse performs a GET /api/v1/cert-manager/certificate-cleanup (the `GetCertificateCleanupConfig` operationId) request.
@@ -341140,15 +339237,11 @@ type ClientWithResponsesInterface interface {
 	// CreateCertificatePolicyWithBodyWithResponse performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateCertificatePolicyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificatePolicyResponse, error)
 
 	// CreateCertificatePolicyWithResponse performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 	CreateCertificatePolicyWithResponse(ctx context.Context, body CreateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificatePolicyResponse, error)
 
 	// DeleteCertificatePolicyWithResponse performs a DELETE /api/v1/cert-manager/certificate-policies/{id} (the `DeleteCertificatePolicy` operationId) request.
@@ -341164,15 +339257,11 @@ type ClientWithResponsesInterface interface {
 	// UpdateCertificatePolicyWithBodyWithResponse performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	UpdateCertificatePolicyWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCertificatePolicyResponse, error)
 
 	// UpdateCertificatePolicyWithResponse performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 	UpdateCertificatePolicyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCertificatePolicyResponse, error)
 
 	// ListCertificateProfilesWithResponse performs a GET /api/v1/cert-manager/certificate-profiles (the `ListCertificateProfiles` operationId) request.
@@ -341183,15 +339272,11 @@ type ClientWithResponsesInterface interface {
 	// CreateCertificateProfileWithBodyWithResponse performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateCertificateProfileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateProfileResponse, error)
 
 	// CreateCertificateProfileWithResponse performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 	CreateCertificateProfileWithResponse(ctx context.Context, body CreateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateProfileResponse, error)
 
 	// GetCertificateProfileBySlugWithResponse performs a GET /api/v1/cert-manager/certificate-profiles/slug/{slug} (the `GetCertificateProfileBySlug` operationId) request.
@@ -341212,15 +339297,11 @@ type ClientWithResponsesInterface interface {
 	// UpdateCertificateProfileWithBodyWithResponse performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	UpdateCertificateProfileWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCertificateProfileResponse, error)
 
 	// UpdateCertificateProfileWithResponse performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 	UpdateCertificateProfileWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCertificateProfileResponse, error)
 
 	// ListCertificateProfileCertificatesWithResponse performs a GET /api/v1/cert-manager/certificate-profiles/{id}/certificates (the `ListCertificateProfileCertificates` operationId) request.
@@ -341238,15 +339319,11 @@ type ClientWithResponsesInterface interface {
 	// CreateCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
-	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error)
 
 	// CreateCertificateWithResponse performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 	CreateCertificateWithResponse(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error)
 
 	// ListCertificateRequestsWithResponse performs a GET /api/v1/cert-manager/certificates/certificate-requests (the `ListCertificateRequests` operationId) request.
@@ -341395,7 +339472,7 @@ type ClientWithResponsesInterface interface {
 	// RevokeCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+	// Revoke.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	RevokeCertificateWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error)
@@ -341403,7 +339480,7 @@ type ClientWithResponsesInterface interface {
 	// RevokeCertificateWithResponse performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+	// Revoke.
 	RevokeCertificateWithResponse(ctx context.Context, id string, body RevokeCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error)
 
 	// GetCrlDerWithResponse performs a GET /api/v1/cert-manager/crl/{crlId}/der (the `GetCrlDer` operationId) request.
@@ -397492,10 +395569,10 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the DigiCert app connection to issue through.
+			// AppConnectionId DigiCert App Connection ID
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+			// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 			OrganizationId int `json:"organizationId"`
 
 			// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -397506,20 +395583,11 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 
 			// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 			VerifiedContact *struct {
-				// Email The contact's email address, up to 255 characters.
-				Email openapi_types.Email `json:"email"`
-
-				// FirstName The contact's first name, 1 to 128 characters.
-				FirstName string `json:"firstName"`
-
-				// JobTitle The contact's job title, 1 to 64 characters.
-				JobTitle string `json:"jobTitle"`
-
-				// LastName The contact's last name, 1 to 128 characters.
-				LastName string `json:"lastName"`
-
-				// Telephone The contact's telephone number, 1 to 32 characters.
-				Telephone string `json:"telephone"`
+				Email     openapi_types.Email `json:"email"`
+				FirstName string              `json:"firstName"`
+				JobTitle  string              `json:"jobTitle"`
+				LastName  string              `json:"lastName"`
+				Telephone string              `json:"telephone"`
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -397578,10 +395646,10 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r CreateDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -397592,20 +395660,11 @@ func (r CreateDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -397715,10 +395774,10 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the DigiCert app connection to issue through.
+			// AppConnectionId DigiCert App Connection ID
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+			// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 			OrganizationId int `json:"organizationId"`
 
 			// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -397729,20 +395788,11 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 
 			// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 			VerifiedContact *struct {
-				// Email The contact's email address, up to 255 characters.
-				Email openapi_types.Email `json:"email"`
-
-				// FirstName The contact's first name, 1 to 128 characters.
-				FirstName string `json:"firstName"`
-
-				// JobTitle The contact's job title, 1 to 64 characters.
-				JobTitle string `json:"jobTitle"`
-
-				// LastName The contact's last name, 1 to 128 characters.
-				LastName string `json:"lastName"`
-
-				// Telephone The contact's telephone number, 1 to 32 characters.
-				Telephone string `json:"telephone"`
+				Email     openapi_types.Email `json:"email"`
+				FirstName string              `json:"firstName"`
+				JobTitle  string              `json:"jobTitle"`
+				LastName  string              `json:"lastName"`
+				Telephone string              `json:"telephone"`
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -397801,10 +395851,10 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r DeleteDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -397815,20 +395865,11 @@ func (r DeleteDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -397938,10 +395979,10 @@ type GetDigicertCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the DigiCert app connection to issue through.
+			// AppConnectionId DigiCert App Connection ID
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+			// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 			OrganizationId int `json:"organizationId"`
 
 			// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -397952,20 +395993,11 @@ type GetDigicertCertificateAuthorityV1Response struct {
 
 			// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 			VerifiedContact *struct {
-				// Email The contact's email address, up to 255 characters.
-				Email openapi_types.Email `json:"email"`
-
-				// FirstName The contact's first name, 1 to 128 characters.
-				FirstName string `json:"firstName"`
-
-				// JobTitle The contact's job title, 1 to 64 characters.
-				JobTitle string `json:"jobTitle"`
-
-				// LastName The contact's last name, 1 to 128 characters.
-				LastName string `json:"lastName"`
-
-				// Telephone The contact's telephone number, 1 to 32 characters.
-				Telephone string `json:"telephone"`
+				Email     openapi_types.Email `json:"email"`
+				FirstName string              `json:"firstName"`
+				JobTitle  string              `json:"jobTitle"`
+				LastName  string              `json:"lastName"`
+				Telephone string              `json:"telephone"`
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -398024,10 +396056,10 @@ type GetDigicertCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -398038,20 +396070,11 @@ func (r GetDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -398161,10 +396184,10 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the DigiCert app connection to issue through.
+			// AppConnectionId DigiCert App Connection ID
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+			// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 			OrganizationId int `json:"organizationId"`
 
 			// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -398175,20 +396198,11 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 
 			// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 			VerifiedContact *struct {
-				// Email The contact's email address, up to 255 characters.
-				Email openapi_types.Email `json:"email"`
-
-				// FirstName The contact's first name, 1 to 128 characters.
-				FirstName string `json:"firstName"`
-
-				// JobTitle The contact's job title, 1 to 64 characters.
-				JobTitle string `json:"jobTitle"`
-
-				// LastName The contact's last name, 1 to 128 characters.
-				LastName string `json:"lastName"`
-
-				// Telephone The contact's telephone number, 1 to 32 characters.
-				Telephone string `json:"telephone"`
+				Email     openapi_types.Email `json:"email"`
+				FirstName string              `json:"firstName"`
+				JobTitle  string              `json:"jobTitle"`
+				LastName  string              `json:"lastName"`
+				Telephone string              `json:"telephone"`
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -398247,10 +396261,10 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r UpdateDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// AppConnectionId The ID of the DigiCert app connection to issue through.
+		// AppConnectionId DigiCert App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+		// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 		OrganizationId int `json:"organizationId"`
 
 		// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -398261,20 +396275,11 @@ func (r UpdateDigicertCertificateAuthorityV1Response) GetJSON200() *struct {
 
 		// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 		VerifiedContact *struct {
-			// Email The contact's email address, up to 255 characters.
-			Email openapi_types.Email `json:"email"`
-
-			// FirstName The contact's first name, 1 to 128 characters.
-			FirstName string `json:"firstName"`
-
-			// JobTitle The contact's job title, 1 to 64 characters.
-			JobTitle string `json:"jobTitle"`
-
-			// LastName The contact's last name, 1 to 128 characters.
-			LastName string `json:"lastName"`
-
-			// Telephone The contact's telephone number, 1 to 32 characters.
-			Telephone string `json:"telephone"`
+			Email     openapi_types.Email `json:"email"`
+			FirstName string              `json:"firstName"`
+			JobTitle  string              `json:"jobTitle"`
+			LastName  string              `json:"lastName"`
+			Telephone string              `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -398384,7 +396389,7 @@ type CreateGodaddyCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// AppConnectionId The ID of the GoDaddy app connection to order certificates through.
+			// AppConnectionId GoDaddy App Connection ID
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
 			// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
@@ -398446,7 +396451,7 @@ type CreateGodaddyCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r CreateGodaddyCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// AppConnectionId The ID of the GoDaddy app connection to order certificates through.
+		// AppConnectionId GoDaddy App Connection ID
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
 		// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
@@ -398559,7 +396564,6 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *[]struct {
 		Configuration struct {
-			// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 			ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 			// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -398571,7 +396575,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			// CommonName The common name (CN) for the CA.
 			CommonName *string `json:"commonName,omitempty"`
 
-			// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+			// Country The country name (C) for the CA.
 			Country *string `json:"country,omitempty"`
 
 			// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -398581,10 +396585,8 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 			// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-			DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-			// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-			Dn *string `json:"dn,omitempty"`
+			DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+			Dn                                    *string `json:"dn,omitempty"`
 
 			// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 			ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -398605,7 +396607,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 			KeyAlgorithm ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -398617,7 +396619,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 			MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 			NotAfter *string `json:"notAfter,omitempty"`
 
 			// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -398627,21 +396629,17 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			Organization *string `json:"organization,omitempty"`
 
 			// Ou The organization unit (OU) for the CA.
-			Ou *string `json:"ou,omitempty"`
-
-			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+			Ou         *string             `json:"ou,omitempty"`
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-			// Province The state or province name (ST) for the CA.
+			// Province The state of province name for the CA.
 			Province *string `json:"province,omitempty"`
 
 			// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-			Region *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			Region       *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-			// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-			SerialNumber *string `json:"serialNumber,omitempty"`
-
-			// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+			// Type The type of CA to create.
 			Type ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -398700,7 +396698,6 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -398712,7 +396709,7 @@ func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -398722,10 +396719,8 @@ func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -398746,7 +396741,7 @@ func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -398758,7 +396753,7 @@ func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -398768,21 +396763,17 @@ func (r ListInternalCertificateAuthoritiesV1Response) GetJSON200() *[]struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -398892,7 +396883,6 @@ type CreateInternalCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 			ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 			// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -398904,7 +396894,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			// CommonName The common name (CN) for the CA.
 			CommonName *string `json:"commonName,omitempty"`
 
-			// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+			// Country The country name (C) for the CA.
 			Country *string `json:"country,omitempty"`
 
 			// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -398914,10 +396904,8 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 			// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-			DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-			// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-			Dn *string `json:"dn,omitempty"`
+			DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+			Dn                                    *string `json:"dn,omitempty"`
 
 			// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 			ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -398938,7 +396926,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 			KeyAlgorithm CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -398950,7 +396938,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 			MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 			NotAfter *string `json:"notAfter,omitempty"`
 
 			// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -398960,21 +396948,17 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			Organization *string `json:"organization,omitempty"`
 
 			// Ou The organization unit (OU) for the CA.
-			Ou *string `json:"ou,omitempty"`
-
-			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+			Ou         *string             `json:"ou,omitempty"`
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-			// Province The state or province name (ST) for the CA.
+			// Province The state of province name for the CA.
 			Province *string `json:"province,omitempty"`
 
 			// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-			Region *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			Region       *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-			// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-			SerialNumber *string `json:"serialNumber,omitempty"`
-
-			// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+			// Type The type of CA to create.
 			Type CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -399033,7 +397017,6 @@ type CreateInternalCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -399045,7 +397028,7 @@ func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -399055,10 +397038,8 @@ func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -399079,7 +397060,7 @@ func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -399091,7 +397072,7 @@ func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -399101,21 +397082,17 @@ func (r CreateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -402621,7 +400598,6 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 			ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 			// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -402633,7 +400609,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			// CommonName The common name (CN) for the CA.
 			CommonName *string `json:"commonName,omitempty"`
 
-			// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+			// Country The country name (C) for the CA.
 			Country *string `json:"country,omitempty"`
 
 			// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -402643,10 +400619,8 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 			// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-			DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-			// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-			Dn *string `json:"dn,omitempty"`
+			DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+			Dn                                    *string `json:"dn,omitempty"`
 
 			// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 			ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -402667,7 +400641,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 			KeyAlgorithm DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -402679,7 +400653,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 			MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 			NotAfter *string `json:"notAfter,omitempty"`
 
 			// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -402689,21 +400663,17 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			Organization *string `json:"organization,omitempty"`
 
 			// Ou The organization unit (OU) for the CA.
-			Ou *string `json:"ou,omitempty"`
-
-			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+			Ou         *string             `json:"ou,omitempty"`
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-			// Province The state or province name (ST) for the CA.
+			// Province The state of province name for the CA.
 			Province *string `json:"province,omitempty"`
 
 			// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-			Region *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			Region       *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-			// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-			SerialNumber *string `json:"serialNumber,omitempty"`
-
-			// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+			// Type The type of CA to create.
 			Type DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -402762,7 +400732,6 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -402774,7 +400743,7 @@ func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -402784,10 +400753,8 @@ func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -402808,7 +400775,7 @@ func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -402820,7 +400787,7 @@ func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -402830,21 +400797,17 @@ func (r DeleteInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -402954,7 +400917,6 @@ type GetInternalCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 			ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 			// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -402966,7 +400928,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			// CommonName The common name (CN) for the CA.
 			CommonName *string `json:"commonName,omitempty"`
 
-			// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+			// Country The country name (C) for the CA.
 			Country *string `json:"country,omitempty"`
 
 			// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -402976,10 +400938,8 @@ type GetInternalCertificateAuthorityV1Response struct {
 			CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 			// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-			DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-			// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-			Dn *string `json:"dn,omitempty"`
+			DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+			Dn                                    *string `json:"dn,omitempty"`
 
 			// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 			ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -403000,7 +400960,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 			KeyAlgorithm GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -403012,7 +400972,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 			MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 			NotAfter *string `json:"notAfter,omitempty"`
 
 			// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -403022,21 +400982,17 @@ type GetInternalCertificateAuthorityV1Response struct {
 			Organization *string `json:"organization,omitempty"`
 
 			// Ou The organization unit (OU) for the CA.
-			Ou *string `json:"ou,omitempty"`
-
-			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+			Ou         *string             `json:"ou,omitempty"`
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-			// Province The state or province name (ST) for the CA.
+			// Province The state of province name for the CA.
 			Province *string `json:"province,omitempty"`
 
 			// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-			Region *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			Region       *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			SerialNumber *string                                                                  `json:"serialNumber,omitempty"`
 
-			// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-			SerialNumber *string `json:"serialNumber,omitempty"`
-
-			// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+			// Type The type of CA to create.
 			Type GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -403095,7 +401051,6 @@ type GetInternalCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -403107,7 +401062,7 @@ func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -403117,10 +401072,8 @@ func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -403141,7 +401094,7 @@ func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -403153,7 +401106,7 @@ func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -403163,21 +401116,17 @@ func (r GetInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                  `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -403287,7 +401236,6 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Configuration struct {
-			// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 			ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 			// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -403299,7 +401247,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			// CommonName The common name (CN) for the CA.
 			CommonName *string `json:"commonName,omitempty"`
 
-			// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+			// Country The country name (C) for the CA.
 			Country *string `json:"country,omitempty"`
 
 			// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -403309,10 +401257,8 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 			// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-			DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-			// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-			Dn *string `json:"dn,omitempty"`
+			DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+			Dn                                    *string `json:"dn,omitempty"`
 
 			// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 			ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -403333,7 +401279,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 			IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-			// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+			// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 			KeyAlgorithm UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 			// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -403345,7 +401291,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 			MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+			// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 			NotAfter *string `json:"notAfter,omitempty"`
 
 			// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -403355,21 +401301,17 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 			Organization *string `json:"organization,omitempty"`
 
 			// Ou The organization unit (OU) for the CA.
-			Ou *string `json:"ou,omitempty"`
-
-			// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+			Ou         *string             `json:"ou,omitempty"`
 			ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-			// Province The state or province name (ST) for the CA.
+			// Province The state of province name for the CA.
 			Province *string `json:"province,omitempty"`
 
 			// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-			Region *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			Region       *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+			SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-			// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-			SerialNumber *string `json:"serialNumber,omitempty"`
-
-			// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+			// Type The type of CA to create.
 			Type UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 
@@ -403431,7 +401373,6 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 	Configuration struct {
-		// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 		ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 		// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -403443,7 +401384,7 @@ func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// CommonName The common name (CN) for the CA.
 		CommonName *string `json:"commonName,omitempty"`
 
-		// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+		// Country The country name (C) for the CA.
 		Country *string `json:"country,omitempty"`
 
 		// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -403453,10 +401394,8 @@ func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 		// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-		DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-		// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-		Dn *string `json:"dn,omitempty"`
+		DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+		Dn                                    *string `json:"dn,omitempty"`
 
 		// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 		ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -403477,7 +401416,7 @@ func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-		// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+		// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 		KeyAlgorithm UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 		// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -403489,7 +401428,7 @@ func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 		MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+		// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 		NotAfter *string `json:"notAfter,omitempty"`
 
 		// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -403499,21 +401438,17 @@ func (r UpdateInternalCertificateAuthorityV1Response) GetJSON200() *struct {
 		Organization *string `json:"organization,omitempty"`
 
 		// Ou The organization unit (OU) for the CA.
-		Ou *string `json:"ou,omitempty"`
-
-		// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+		Ou         *string             `json:"ou,omitempty"`
 		ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-		// Province The state or province name (ST) for the CA.
+		// Province The state of province name for the CA.
 		Province *string `json:"province,omitempty"`
 
 		// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-		Region *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		Region       *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+		SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-		// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-		SerialNumber *string `json:"serialNumber,omitempty"`
-
-		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+		// Type The type of CA to create.
 		Type UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
 
@@ -405079,19 +403014,13 @@ type ListCertificatePoliciesResponse struct {
 			CreatedAt        time.Time `json:"createdAt"`
 			CustomExtensions *[]struct {
 				// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-				Allowed *[]string `json:"allowed,omitempty"`
-
-				// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+				Allowed  *[]string                                                                              `json:"allowed,omitempty"`
 				Critical *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesCustomExtensionsCritical `json:"critical,omitempty"`
 
 				// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 				Denied *[]string `json:"denied,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-				Oid string `json:"oid"`
+				Label  *string   `json:"label,omitempty"`
+				Oid    string    `json:"oid"`
 
 				// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 				Required *[]string `json:"required,omitempty"`
@@ -405184,19 +403113,13 @@ func (r ListCertificatePoliciesResponse) GetJSON200() *struct {
 		CreatedAt        time.Time `json:"createdAt"`
 		CustomExtensions *[]struct {
 			// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-			Allowed *[]string `json:"allowed,omitempty"`
-
-			// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+			Allowed  *[]string                                                                              `json:"allowed,omitempty"`
 			Critical *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesCustomExtensionsCritical `json:"critical,omitempty"`
 
 			// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 			Denied *[]string `json:"denied,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-			Oid string `json:"oid"`
+			Label  *string   `json:"label,omitempty"`
+			Oid    string    `json:"oid"`
 
 			// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 			Required *[]string `json:"required,omitempty"`
@@ -405340,19 +403263,13 @@ type CreateCertificatePolicyResponse struct {
 			CreatedAt        time.Time `json:"createdAt"`
 			CustomExtensions *[]struct {
 				// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-				Allowed *[]string `json:"allowed,omitempty"`
-
-				// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+				Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 				Critical *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 				// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 				Denied *[]string `json:"denied,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-				Oid string `json:"oid"`
+				Label  *string   `json:"label,omitempty"`
+				Oid    string    `json:"oid"`
 
 				// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 				Required *[]string `json:"required,omitempty"`
@@ -405444,19 +403361,13 @@ func (r CreateCertificatePolicyResponse) GetJSON200() *struct {
 		CreatedAt        time.Time `json:"createdAt"`
 		CustomExtensions *[]struct {
 			// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-			Allowed *[]string `json:"allowed,omitempty"`
-
-			// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+			Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 			Critical *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 			// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 			Denied *[]string `json:"denied,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-			Oid string `json:"oid"`
+			Label  *string   `json:"label,omitempty"`
+			Oid    string    `json:"oid"`
 
 			// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 			Required *[]string `json:"required,omitempty"`
@@ -405599,19 +403510,13 @@ type DeleteCertificatePolicyResponse struct {
 			CreatedAt        time.Time `json:"createdAt"`
 			CustomExtensions *[]struct {
 				// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-				Allowed *[]string `json:"allowed,omitempty"`
-
-				// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+				Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 				Critical *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 				// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 				Denied *[]string `json:"denied,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-				Oid string `json:"oid"`
+				Label  *string   `json:"label,omitempty"`
+				Oid    string    `json:"oid"`
 
 				// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 				Required *[]string `json:"required,omitempty"`
@@ -405703,19 +403608,13 @@ func (r DeleteCertificatePolicyResponse) GetJSON200() *struct {
 		CreatedAt        time.Time `json:"createdAt"`
 		CustomExtensions *[]struct {
 			// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-			Allowed *[]string `json:"allowed,omitempty"`
-
-			// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+			Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 			Critical *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 			// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 			Denied *[]string `json:"denied,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-			Oid string `json:"oid"`
+			Label  *string   `json:"label,omitempty"`
+			Oid    string    `json:"oid"`
 
 			// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 			Required *[]string `json:"required,omitempty"`
@@ -405858,19 +403757,13 @@ type GetCertificatePolicyResponse struct {
 			CreatedAt        time.Time `json:"createdAt"`
 			CustomExtensions *[]struct {
 				// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-				Allowed *[]string `json:"allowed,omitempty"`
-
-				// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+				Allowed  *[]string                                                                         `json:"allowed,omitempty"`
 				Critical *GetCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 				// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 				Denied *[]string `json:"denied,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-				Oid string `json:"oid"`
+				Label  *string   `json:"label,omitempty"`
+				Oid    string    `json:"oid"`
 
 				// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 				Required *[]string `json:"required,omitempty"`
@@ -405962,19 +403855,13 @@ func (r GetCertificatePolicyResponse) GetJSON200() *struct {
 		CreatedAt        time.Time `json:"createdAt"`
 		CustomExtensions *[]struct {
 			// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-			Allowed *[]string `json:"allowed,omitempty"`
-
-			// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+			Allowed  *[]string                                                                         `json:"allowed,omitempty"`
 			Critical *GetCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 			// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 			Denied *[]string `json:"denied,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-			Oid string `json:"oid"`
+			Label  *string   `json:"label,omitempty"`
+			Oid    string    `json:"oid"`
 
 			// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 			Required *[]string `json:"required,omitempty"`
@@ -406117,19 +404004,13 @@ type UpdateCertificatePolicyResponse struct {
 			CreatedAt        time.Time `json:"createdAt"`
 			CustomExtensions *[]struct {
 				// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-				Allowed *[]string `json:"allowed,omitempty"`
-
-				// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+				Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 				Critical *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 				// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 				Denied *[]string `json:"denied,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-				Oid string `json:"oid"`
+				Label  *string   `json:"label,omitempty"`
+				Oid    string    `json:"oid"`
 
 				// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 				Required *[]string `json:"required,omitempty"`
@@ -406221,19 +404102,13 @@ func (r UpdateCertificatePolicyResponse) GetJSON200() *struct {
 		CreatedAt        time.Time `json:"createdAt"`
 		CustomExtensions *[]struct {
 			// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-			Allowed *[]string `json:"allowed,omitempty"`
-
-			// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+			Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 			Critical *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 			// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 			Denied *[]string `json:"denied,omitempty"`
-
-			// Label A display name for the extension, 1 to 64 characters.
-			Label *string `json:"label,omitempty"`
-
-			// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-			Oid string `json:"oid"`
+			Label  *string   `json:"label,omitempty"`
+			Oid    string    `json:"oid"`
 
 			// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 			Required *[]string `json:"required,omitempty"`
@@ -406395,22 +404270,13 @@ type ListCertificateProfilesResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -406422,11 +404288,8 @@ type ListCertificateProfilesResponse struct {
 				SignatureAlgorithm *ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                   `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                   `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -406548,22 +404411,13 @@ func (r ListCertificateProfilesResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -406575,11 +404429,8 @@ func (r ListCertificateProfilesResponse) GetJSON200() *struct {
 			SignatureAlgorithm *ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                   `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                   `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -406732,22 +404583,13 @@ type CreateCertificateProfileResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -406759,11 +404601,8 @@ type CreateCertificateProfileResponse struct {
 				SignatureAlgorithm *CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                   `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                   `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -406838,22 +404677,13 @@ func (r CreateCertificateProfileResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -406865,11 +404695,8 @@ func (r CreateCertificateProfileResponse) GetJSON200() *struct {
 			SignatureAlgorithm *CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                   `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                   `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -406995,22 +404822,13 @@ type GetCertificateProfileBySlugResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                                    `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407022,11 +404840,8 @@ type GetCertificateProfileBySlugResponse struct {
 				SignatureAlgorithm *GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                      `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                      `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -407101,22 +404916,13 @@ func (r GetCertificateProfileBySlugResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                                    `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407128,11 +404934,8 @@ func (r GetCertificateProfileBySlugResponse) GetJSON200() *struct {
 			SignatureAlgorithm *GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                      `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                      `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -407258,22 +405061,13 @@ type DeleteCertificateProfileResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407285,11 +405079,8 @@ type DeleteCertificateProfileResponse struct {
 				SignatureAlgorithm *DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                   `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                   `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -407364,22 +405155,13 @@ func (r DeleteCertificateProfileResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407391,11 +405173,8 @@ func (r DeleteCertificateProfileResponse) GetJSON200() *struct {
 			SignatureAlgorithm *DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                   `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                   `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -407548,22 +405327,13 @@ type GetCertificateProfileResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                              `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407575,11 +405345,8 @@ type GetCertificateProfileResponse struct {
 				SignatureAlgorithm *GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -407698,22 +405465,13 @@ func (r GetCertificateProfileResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                              `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407725,11 +405483,8 @@ func (r GetCertificateProfileResponse) GetJSON200() *struct {
 			SignatureAlgorithm *GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -407872,22 +405627,13 @@ type UpdateCertificateProfileResponse struct {
 					IsCA       bool     `json:"isCA"`
 					PathLength *float32 `json:"pathLength,omitempty"`
 				} `json:"basicConstraints,omitempty"`
-				CommonName *string `json:"commonName,omitempty"`
-				Country    *string `json:"country,omitempty"`
-
-				// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+				CommonName       *string `json:"commonName,omitempty"`
+				Country          *string `json:"country,omitempty"`
 				CustomExtensions *[]struct {
-					// Critical Whether to mark the extension critical.
-					Critical *bool `json:"critical,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-					Oid string `json:"oid"`
-
-					// Value The extension's value, as text.
-					Value *string `json:"value,omitempty"`
+					Critical *bool   `json:"critical,omitempty"`
+					Label    *string `json:"label,omitempty"`
+					Oid      string  `json:"oid"`
+					Value    *string `json:"value,omitempty"`
 				} `json:"customExtensions,omitempty"`
 				DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 				ExtendedKeyUsages  *[]UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -407899,11 +405645,8 @@ type UpdateCertificateProfileResponse struct {
 				SignatureAlgorithm *UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 				State              *string                                                                                   `json:"state,omitempty"`
 				SubjectAltNames    *[]struct {
-					// Type The SAN type.
-					Type UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-					// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-					Value string `json:"value"`
+					Type  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+					Value string                                                                                   `json:"value"`
 				} `json:"subjectAltNames,omitempty"`
 				TtlDays *float32 `json:"ttlDays,omitempty"`
 			} `json:"defaults,omitempty"`
@@ -407978,22 +405721,13 @@ func (r UpdateCertificateProfileResponse) GetJSON200() *struct {
 				IsCA       bool     `json:"isCA"`
 				PathLength *float32 `json:"pathLength,omitempty"`
 			} `json:"basicConstraints,omitempty"`
-			CommonName *string `json:"commonName,omitempty"`
-			Country    *string `json:"country,omitempty"`
-
-			// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+			CommonName       *string `json:"commonName,omitempty"`
+			Country          *string `json:"country,omitempty"`
 			CustomExtensions *[]struct {
-				// Critical Whether to mark the extension critical.
-				Critical *bool `json:"critical,omitempty"`
-
-				// Label A display name for the extension, 1 to 64 characters.
-				Label *string `json:"label,omitempty"`
-
-				// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-				Oid string `json:"oid"`
-
-				// Value The extension's value, as text.
-				Value *string `json:"value,omitempty"`
+				Critical *bool   `json:"critical,omitempty"`
+				Label    *string `json:"label,omitempty"`
+				Oid      string  `json:"oid"`
+				Value    *string `json:"value,omitempty"`
 			} `json:"customExtensions,omitempty"`
 			DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 			ExtendedKeyUsages  *[]UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -408005,11 +405739,8 @@ func (r UpdateCertificateProfileResponse) GetJSON200() *struct {
 			SignatureAlgorithm *UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 			State              *string                                                                                   `json:"state,omitempty"`
 			SubjectAltNames    *[]struct {
-				// Type The SAN type.
-				Type UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-				// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-				Value string `json:"value"`
+				Type  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+				Value string                                                                                   `json:"value"`
 			} `json:"subjectAltNames,omitempty"`
 			TtlDays *float32 `json:"ttlDays,omitempty"`
 		} `json:"defaults,omitempty"`
@@ -549656,8 +547387,6 @@ func (c *ClientWithResponses) ListCertificateAuthoritiesV1GeneralWithResponse(ct
 // CreateAcmeCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateAcmeCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAcmeCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateAcmeCertificateAuthorityV1WithBody(ctx, contentType, body, reqEditors...)
@@ -549669,8 +547398,6 @@ func (c *ClientWithResponses) CreateAcmeCertificateAuthorityV1WithBodyWithRespon
 
 // CreateAcmeCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/acme (the `CreateAcmeCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type ACME-compatible CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateAcmeCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAcmeCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAcmeCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateAcmeCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549681,8 +547408,6 @@ func (c *ClientWithResponses) CreateAcmeCertificateAuthorityV1WithResponse(ctx c
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
@@ -549695,8 +547420,6 @@ func (c *ClientWithResponses) CreateAwsAcmPublicCaCertificateAuthorityV1WithBody
 
 // CreateAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/aws-acm-public-ca (the `CreateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type AWS ACM Public CA. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateAwsAcmPublicCaCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549708,7 +547431,7 @@ func (c *ClientWithResponses) CreateAwsAcmPublicCaCertificateAuthorityV1WithResp
 // GetAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `GetAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAwsAcmPublicCaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) GetAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAwsAcmPublicCaCertificateAuthorityV1Response, error) {
 	rsp, err := c.GetAwsAcmPublicCaCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549719,10 +547442,8 @@ func (c *ClientWithResponses) GetAwsAcmPublicCaCertificateAuthorityV1WithRespons
 // UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-//
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody(ctx, id, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549732,9 +547453,7 @@ func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithBody
 
 // UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/aws-acm-public-ca/{id} (the `UpdateAwsAcmPublicCaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update a certificate authority of type AWS ACM Public CA. Send only the fields to change.
-func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateAwsAcmPublicCaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsAcmPublicCaCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateAwsAcmPublicCaCertificateAuthorityV1(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549744,8 +547463,6 @@ func (c *ClientWithResponses) UpdateAwsAcmPublicCaCertificateAuthorityV1WithResp
 
 // CreateAwsPcaCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAwsPcaCertificateAuthorityV1Response, error) {
@@ -549758,8 +547475,6 @@ func (c *ClientWithResponses) CreateAwsPcaCertificateAuthorityV1WithBodyWithResp
 
 // CreateAwsPcaCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/aws-pca (the `CreateAwsPcaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type AWS Private Certificate Authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAwsPcaCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateAwsPcaCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549771,7 +547486,7 @@ func (c *ClientWithResponses) CreateAwsPcaCertificateAuthorityV1WithResponse(ctx
 // GetAwsPcaCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/aws-pca/{id} (the `GetAwsPcaCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAwsPcaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) GetAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAwsPcaCertificateAuthorityV1Response, error) {
 	rsp, err := c.GetAwsPcaCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549782,10 +547497,8 @@ func (c *ClientWithResponses) GetAwsPcaCertificateAuthorityV1WithResponse(ctx co
 // UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-//
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateAwsPcaCertificateAuthorityV1WithBody(ctx, id, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549795,9 +547508,7 @@ func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithBodyWithResp
 
 // UpdateAwsPcaCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/aws-pca/{id} (the `UpdateAwsPcaCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update a certificate authority of type AWS Private Certificate Authority. Send only the fields to change.
-func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateAwsPcaCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAwsPcaCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateAwsPcaCertificateAuthorityV1(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549807,8 +547518,6 @@ func (c *ClientWithResponses) UpdateAwsPcaCertificateAuthorityV1WithResponse(ctx
 
 // CreateAzureAdCsCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateAzureAdCsCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAzureAdCsCertificateAuthorityV1Response, error) {
@@ -549821,8 +547530,6 @@ func (c *ClientWithResponses) CreateAzureAdCsCertificateAuthorityV1WithBodyWithR
 
 // CreateAzureAdCsCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/azure-ad-cs (the `CreateAzureAdCsCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type Active Directory Certificate Service. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateAzureAdCsCertificateAuthorityV1WithResponse(ctx context.Context, body CreateAzureAdCsCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAzureAdCsCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateAzureAdCsCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549836,7 +547543,7 @@ func (c *ClientWithResponses) CreateAzureAdCsCertificateAuthorityV1WithResponse(
 // Get available certificate templates from Azure AD CS CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetAzureAdcsTemplatesWithResponse(ctx context.Context, caId openapi_types.UUID, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*GetAzureAdcsTemplatesResponse, error) {
+func (c *ClientWithResponses) GetAzureAdcsTemplatesWithResponse(ctx context.Context, caId string, params *GetAzureAdcsTemplatesParams, reqEditors ...RequestEditorFn) (*GetAzureAdcsTemplatesResponse, error) {
 	rsp, err := c.GetAzureAdcsTemplates(ctx, caId, params, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549846,8 +547553,6 @@ func (c *ClientWithResponses) GetAzureAdcsTemplatesWithResponse(ctx context.Cont
 
 // CreateDigicertCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDigicertCertificateAuthorityV1Response, error) {
@@ -549860,8 +547565,6 @@ func (c *ClientWithResponses) CreateDigicertCertificateAuthorityV1WithBodyWithRe
 
 // CreateDigicertCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/digicert (the `CreateDigicertCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type DigiCert. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, body CreateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDigicertCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateDigicertCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549873,7 +547576,7 @@ func (c *ClientWithResponses) CreateDigicertCertificateAuthorityV1WithResponse(c
 // DeleteDigicertCertificateAuthorityV1WithResponse performs a DELETE /api/v1/cert-manager/ca/digicert/{id} (the `DeleteDigicertCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) DeleteDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDigicertCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) DeleteDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteDigicertCertificateAuthorityV1Response, error) {
 	rsp, err := c.DeleteDigicertCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549884,7 +547587,7 @@ func (c *ClientWithResponses) DeleteDigicertCertificateAuthorityV1WithResponse(c
 // GetDigicertCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/digicert/{id} (the `GetDigicertCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetDigicertCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) GetDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetDigicertCertificateAuthorityV1Response, error) {
 	rsp, err := c.GetDigicertCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549895,10 +547598,8 @@ func (c *ClientWithResponses) GetDigicertCertificateAuthorityV1WithResponse(ctx 
 // UpdateDigicertCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update a certificate authority of type DigiCert. Send only the fields to change.
-//
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateDigicertCertificateAuthorityV1WithBody(ctx, id, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549908,9 +547609,7 @@ func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithBodyWithRe
 
 // UpdateDigicertCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/digicert/{id} (the `UpdateDigicertCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update a certificate authority of type DigiCert. Send only the fields to change.
-func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateDigicertCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDigicertCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateDigicertCertificateAuthorityV1(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -549920,8 +547619,6 @@ func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithResponse(c
 
 // CreateGodaddyCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
-//
-// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateGodaddyCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGodaddyCertificateAuthorityV1Response, error) {
@@ -549934,8 +547631,6 @@ func (c *ClientWithResponses) CreateGodaddyCertificateAuthorityV1WithBodyWithRes
 
 // CreateGodaddyCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/godaddy (the `CreateGodaddyCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type GoDaddy. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateGodaddyCertificateAuthorityV1WithResponse(ctx context.Context, body CreateGodaddyCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGodaddyCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateGodaddyCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549958,8 +547653,6 @@ func (c *ClientWithResponses) ListInternalCertificateAuthoritiesV1WithResponse(c
 // CreateInternalCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateInternalCertificateAuthorityV1WithBody(ctx, contentType, body, reqEditors...)
@@ -549971,8 +547664,6 @@ func (c *ClientWithResponses) CreateInternalCertificateAuthorityV1WithBodyWithRe
 
 // CreateInternalCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/internal (the `CreateInternalCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create an internal certificate authority. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateInternalCertificateAuthorityV1WithResponse(ctx context.Context, body CreateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateInternalCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -549986,7 +547677,7 @@ func (c *ClientWithResponses) CreateInternalCertificateAuthorityV1WithResponse(c
 // Get auto-renewal configuration for a CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetCaAutoRenewalConfigWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaAutoRenewalConfigResponse, error) {
+func (c *ClientWithResponses) GetCaAutoRenewalConfigWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaAutoRenewalConfigResponse, error) {
 	rsp, err := c.GetCaAutoRenewalConfig(ctx, caId, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550000,7 +547691,7 @@ func (c *ClientWithResponses) GetCaAutoRenewalConfigWithResponse(ctx context.Con
 // Update auto-renewal configuration for a CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateCaAutoRenewalConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error) {
+func (c *ClientWithResponses) UpdateCaAutoRenewalConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error) {
 	rsp, err := c.UpdateCaAutoRenewalConfigWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550012,7 +547703,7 @@ func (c *ClientWithResponses) UpdateCaAutoRenewalConfigWithBodyWithResponse(ctx 
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Update auto-renewal configuration for a CA.
-func (c *ClientWithResponses) UpdateCaAutoRenewalConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error) {
+func (c *ClientWithResponses) UpdateCaAutoRenewalConfigWithResponse(ctx context.Context, caId string, body UpdateCaAutoRenewalConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaAutoRenewalConfigResponse, error) {
 	rsp, err := c.UpdateCaAutoRenewalConfig(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550052,7 +547743,7 @@ func (c *ClientWithResponses) GetCaCertificateWithResponse(ctx context.Context, 
 // Generate certificate for a Certificate Authority.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GenerateCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error) {
+func (c *ClientWithResponses) GenerateCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error) {
 	rsp, err := c.GenerateCaCertificateWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550064,7 +547755,7 @@ func (c *ClientWithResponses) GenerateCaCertificateWithBodyWithResponse(ctx cont
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Generate certificate for a Certificate Authority.
-func (c *ClientWithResponses) GenerateCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error) {
+func (c *ClientWithResponses) GenerateCaCertificateWithResponse(ctx context.Context, caId string, body GenerateCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*GenerateCaCertificateResponse, error) {
 	rsp, err := c.GenerateCaCertificate(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550090,7 +547781,7 @@ func (c *ClientWithResponses) GetCaCertificateByIdWithResponse(ctx context.Conte
 // Get list of CRLs of the CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetCaCrlsWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaCrlsResponse, error) {
+func (c *ClientWithResponses) GetCaCrlsWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaCrlsResponse, error) {
 	rsp, err := c.GetCaCrls(ctx, caId, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550168,7 +547859,7 @@ func (c *ClientWithResponses) ImportCaCrossSignedCertificateWithResponse(ctx con
 // Get CA CSR.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetCaCsrWithResponse(ctx context.Context, caId openapi_types.UUID, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*GetCaCsrResponse, error) {
+func (c *ClientWithResponses) GetCaCsrWithResponse(ctx context.Context, caId string, params *GetCaCsrParams, reqEditors ...RequestEditorFn) (*GetCaCsrResponse, error) {
 	rsp, err := c.GetCaCsr(ctx, caId, params, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550182,7 +547873,7 @@ func (c *ClientWithResponses) GetCaCsrWithResponse(ctx context.Context, caId ope
 // Import certificate and chain to CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) ImportCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error) {
+func (c *ClientWithResponses) ImportCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error) {
 	rsp, err := c.ImportCaCertificateWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550194,7 +547885,7 @@ func (c *ClientWithResponses) ImportCaCertificateWithBodyWithResponse(ctx contex
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Import certificate and chain to CA.
-func (c *ClientWithResponses) ImportCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error) {
+func (c *ClientWithResponses) ImportCaCertificateWithResponse(ctx context.Context, caId string, body ImportCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportCaCertificateResponse, error) {
 	rsp, err := c.ImportCaCertificate(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550208,7 +547899,7 @@ func (c *ClientWithResponses) ImportCaCertificateWithResponse(ctx context.Contex
 // Install a CA certificate via Azure AD CS (Web Enrollment).
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) InstallCaCertificateAdcsWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error) {
+func (c *ClientWithResponses) InstallCaCertificateAdcsWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error) {
 	rsp, err := c.InstallCaCertificateAdcsWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550220,7 +547911,7 @@ func (c *ClientWithResponses) InstallCaCertificateAdcsWithBodyWithResponse(ctx c
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Install a CA certificate via Azure AD CS (Web Enrollment).
-func (c *ClientWithResponses) InstallCaCertificateAdcsWithResponse(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error) {
+func (c *ClientWithResponses) InstallCaCertificateAdcsWithResponse(ctx context.Context, caId string, body InstallCaCertificateAdcsJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateAdcsResponse, error) {
 	rsp, err := c.InstallCaCertificateAdcs(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550234,7 +547925,7 @@ func (c *ClientWithResponses) InstallCaCertificateAdcsWithResponse(ctx context.C
 // Install a CA certificate via Venafi TLS Protect Cloud.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) InstallCaCertificateVenafiWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error) {
+func (c *ClientWithResponses) InstallCaCertificateVenafiWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error) {
 	rsp, err := c.InstallCaCertificateVenafiWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550246,7 +547937,7 @@ func (c *ClientWithResponses) InstallCaCertificateVenafiWithBodyWithResponse(ctx
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Install a CA certificate via Venafi TLS Protect Cloud.
-func (c *ClientWithResponses) InstallCaCertificateVenafiWithResponse(ctx context.Context, caId openapi_types.UUID, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error) {
+func (c *ClientWithResponses) InstallCaCertificateVenafiWithResponse(ctx context.Context, caId string, body InstallCaCertificateVenafiJSONRequestBody, reqEditors ...RequestEditorFn) (*InstallCaCertificateVenafiResponse, error) {
 	rsp, err := c.InstallCaCertificateVenafi(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550260,7 +547951,7 @@ func (c *ClientWithResponses) InstallCaCertificateVenafiWithResponse(ctx context
 // Perform CA certificate renewal.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) RenewCaCertificateWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error) {
+func (c *ClientWithResponses) RenewCaCertificateWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error) {
 	rsp, err := c.RenewCaCertificateWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550272,7 +547963,7 @@ func (c *ClientWithResponses) RenewCaCertificateWithBodyWithResponse(ctx context
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Perform CA certificate renewal.
-func (c *ClientWithResponses) RenewCaCertificateWithResponse(ctx context.Context, caId openapi_types.UUID, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error) {
+func (c *ClientWithResponses) RenewCaCertificateWithResponse(ctx context.Context, caId string, body RenewCaCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewCaCertificateResponse, error) {
 	rsp, err := c.RenewCaCertificate(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550286,7 +547977,7 @@ func (c *ClientWithResponses) RenewCaCertificateWithResponse(ctx context.Context
 // Create intermediate CA certificate from parent CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) SignIntermediateCaWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error) {
+func (c *ClientWithResponses) SignIntermediateCaWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error) {
 	rsp, err := c.SignIntermediateCaWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550298,7 +547989,7 @@ func (c *ClientWithResponses) SignIntermediateCaWithBodyWithResponse(ctx context
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Create intermediate CA certificate from parent CA.
-func (c *ClientWithResponses) SignIntermediateCaWithResponse(ctx context.Context, caId openapi_types.UUID, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error) {
+func (c *ClientWithResponses) SignIntermediateCaWithResponse(ctx context.Context, caId string, body SignIntermediateCaJSONRequestBody, reqEditors ...RequestEditorFn) (*SignIntermediateCaResponse, error) {
 	rsp, err := c.SignIntermediateCa(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550311,7 +548002,7 @@ func (c *ClientWithResponses) SignIntermediateCaWithResponse(ctx context.Context
 // Get the signing configuration for a CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetCaSigningConfigResponse, error) {
+func (c *ClientWithResponses) GetCaSigningConfigWithResponse(ctx context.Context, caId string, reqEditors ...RequestEditorFn) (*GetCaSigningConfigResponse, error) {
 	rsp, err := c.GetCaSigningConfig(ctx, caId, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550325,7 +548016,7 @@ func (c *ClientWithResponses) GetCaSigningConfigWithResponse(ctx context.Context
 // Update the signing configuration for a CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error) {
+func (c *ClientWithResponses) UpdateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error) {
 	rsp, err := c.UpdateCaSigningConfigWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550337,7 +548028,7 @@ func (c *ClientWithResponses) UpdateCaSigningConfigWithBodyWithResponse(ctx cont
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Update the signing configuration for a CA.
-func (c *ClientWithResponses) UpdateCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error) {
+func (c *ClientWithResponses) UpdateCaSigningConfigWithResponse(ctx context.Context, caId string, body UpdateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCaSigningConfigResponse, error) {
 	rsp, err := c.UpdateCaSigningConfig(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550351,7 +548042,7 @@ func (c *ClientWithResponses) UpdateCaSigningConfigWithResponse(ctx context.Cont
 // Create a signing configuration for a CA.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) CreateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error) {
+func (c *ClientWithResponses) CreateCaSigningConfigWithBodyWithResponse(ctx context.Context, caId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error) {
 	rsp, err := c.CreateCaSigningConfigWithBody(ctx, caId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550363,7 +548054,7 @@ func (c *ClientWithResponses) CreateCaSigningConfigWithBodyWithResponse(ctx cont
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Create a signing configuration for a CA.
-func (c *ClientWithResponses) CreateCaSigningConfigWithResponse(ctx context.Context, caId openapi_types.UUID, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error) {
+func (c *ClientWithResponses) CreateCaSigningConfigWithResponse(ctx context.Context, caId string, body CreateCaSigningConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCaSigningConfigResponse, error) {
 	rsp, err := c.CreateCaSigningConfig(ctx, caId, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550374,7 +548065,7 @@ func (c *ClientWithResponses) CreateCaSigningConfigWithResponse(ctx context.Cont
 // DeleteInternalCertificateAuthorityV1WithResponse performs a DELETE /api/v1/cert-manager/ca/internal/{id} (the `DeleteInternalCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) DeleteInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteInternalCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) DeleteInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.DeleteInternalCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550385,7 +548076,7 @@ func (c *ClientWithResponses) DeleteInternalCertificateAuthorityV1WithResponse(c
 // GetInternalCertificateAuthorityV1WithResponse performs a GET /api/v1/cert-manager/ca/internal/{id} (the `GetInternalCertificateAuthorityV1` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetInternalCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) GetInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.GetInternalCertificateAuthorityV1(ctx, id, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550396,10 +548087,8 @@ func (c *ClientWithResponses) GetInternalCertificateAuthorityV1WithResponse(ctx 
 // UpdateInternalCertificateAuthorityV1WithBodyWithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update an internal certificate authority. Send only the fields to change.
-//
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) UpdateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateInternalCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateInternalCertificateAuthorityV1WithBody(ctx, id, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550409,9 +548098,7 @@ func (c *ClientWithResponses) UpdateInternalCertificateAuthorityV1WithBodyWithRe
 
 // UpdateInternalCertificateAuthorityV1WithResponse performs a PATCH /api/v1/cert-manager/ca/internal/{id} (the `UpdateInternalCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update an internal certificate authority. Send only the fields to change.
-func (c *ClientWithResponses) UpdateInternalCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error) {
+func (c *ClientWithResponses) UpdateInternalCertificateAuthorityV1WithResponse(ctx context.Context, id string, body UpdateInternalCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateInternalCertificateAuthorityV1Response, error) {
 	rsp, err := c.UpdateInternalCertificateAuthorityV1(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
@@ -550435,8 +548122,6 @@ func (c *ClientWithResponses) GetCertificateAuthorityQuotaV1WithResponse(ctx con
 // CreateVenafiTppCertificateAuthorityV1WithBodyWithResponse performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request,
 // with any type of body and a specified content type.
 //
-// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateVenafiTppCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateVenafiTppCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateVenafiTppCertificateAuthorityV1WithBody(ctx, contentType, body, reqEditors...)
@@ -550448,8 +548133,6 @@ func (c *ClientWithResponses) CreateVenafiTppCertificateAuthorityV1WithBodyWithR
 
 // CreateVenafiTppCertificateAuthorityV1WithResponse performs a POST /api/v1/cert-manager/ca/venafi-tpp (the `CreateVenafiTppCertificateAuthorityV1` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate authority of type Venafi Trust Protection Platform. Certificate profiles use it to sign the certificates issued through them.
 func (c *ClientWithResponses) CreateVenafiTppCertificateAuthorityV1WithResponse(ctx context.Context, body CreateVenafiTppCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateVenafiTppCertificateAuthorityV1Response, error) {
 	rsp, err := c.CreateVenafiTppCertificateAuthorityV1(ctx, body, reqEditors...)
 	if err != nil {
@@ -550589,8 +548272,6 @@ func (c *ClientWithResponses) ListCertificatePoliciesWithResponse(ctx context.Co
 // CreateCertificatePolicyWithBodyWithResponse performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request,
 // with any type of body and a specified content type.
 //
-// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateCertificatePolicyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificatePolicyResponse, error) {
 	rsp, err := c.CreateCertificatePolicyWithBody(ctx, contentType, body, reqEditors...)
@@ -550602,8 +548283,6 @@ func (c *ClientWithResponses) CreateCertificatePolicyWithBodyWithResponse(ctx co
 
 // CreateCertificatePolicyWithResponse performs a POST /api/v1/cert-manager/certificate-policies (the `CreateCertificatePolicy` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate policy. A policy sets the rules every certificate issued through a profile that uses it must meet. Omit a rule to leave that part unconstrained, except basicConstraints: a policy without it denies CA certificates.
 func (c *ClientWithResponses) CreateCertificatePolicyWithResponse(ctx context.Context, body CreateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificatePolicyResponse, error) {
 	rsp, err := c.CreateCertificatePolicy(ctx, body, reqEditors...)
 	if err != nil {
@@ -550637,8 +548316,6 @@ func (c *ClientWithResponses) GetCertificatePolicyWithResponse(ctx context.Conte
 // UpdateCertificatePolicyWithBodyWithResponse performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) UpdateCertificatePolicyWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCertificatePolicyResponse, error) {
 	rsp, err := c.UpdateCertificatePolicyWithBody(ctx, id, contentType, body, reqEditors...)
@@ -550650,8 +548327,6 @@ func (c *ClientWithResponses) UpdateCertificatePolicyWithBodyWithResponse(ctx co
 
 // UpdateCertificatePolicyWithResponse performs a PATCH /api/v1/cert-manager/certificate-policies/{id} (the `UpdateCertificatePolicy` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update a certificate policy. Send only the fields to change; a rule you send replaces the existing one, and null removes it. The change applies to certificates issued or renewed afterwards.
 func (c *ClientWithResponses) UpdateCertificatePolicyWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateCertificatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCertificatePolicyResponse, error) {
 	rsp, err := c.UpdateCertificatePolicy(ctx, id, body, reqEditors...)
 	if err != nil {
@@ -550674,8 +548349,6 @@ func (c *ClientWithResponses) ListCertificateProfilesWithResponse(ctx context.Co
 // CreateCertificateProfileWithBodyWithResponse performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request,
 // with any type of body and a specified content type.
 //
-// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateCertificateProfileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateProfileResponse, error) {
 	rsp, err := c.CreateCertificateProfileWithBody(ctx, contentType, body, reqEditors...)
@@ -550687,8 +548360,6 @@ func (c *ClientWithResponses) CreateCertificateProfileWithBodyWithResponse(ctx c
 
 // CreateCertificateProfileWithResponse performs a POST /api/v1/cert-manager/certificate-profiles (the `CreateCertificateProfile` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Create a certificate profile. A profile ties a certificate authority to a certificate policy and supplies the defaults applied to certificates requested through it.
 func (c *ClientWithResponses) CreateCertificateProfileWithResponse(ctx context.Context, body CreateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateProfileResponse, error) {
 	rsp, err := c.CreateCertificateProfile(ctx, body, reqEditors...)
 	if err != nil {
@@ -550733,8 +548404,6 @@ func (c *ClientWithResponses) GetCertificateProfileWithResponse(ctx context.Cont
 // UpdateCertificateProfileWithBodyWithResponse performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request,
 // with any type of body and a specified content type.
 //
-// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) UpdateCertificateProfileWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateCertificateProfileResponse, error) {
 	rsp, err := c.UpdateCertificateProfileWithBody(ctx, id, contentType, body, reqEditors...)
@@ -550746,8 +548415,6 @@ func (c *ClientWithResponses) UpdateCertificateProfileWithBodyWithResponse(ctx c
 
 // UpdateCertificateProfileWithResponse performs a PATCH /api/v1/cert-manager/certificate-profiles/{id} (the `UpdateCertificateProfile` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Update a certificate profile. Send only the fields to change. The certificate authority and certificate policy can't be changed here.
 func (c *ClientWithResponses) UpdateCertificateProfileWithResponse(ctx context.Context, id openapi_types.UUID, body UpdateCertificateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCertificateProfileResponse, error) {
 	rsp, err := c.UpdateCertificateProfile(ctx, id, body, reqEditors...)
 	if err != nil {
@@ -550783,8 +548450,6 @@ func (c *ClientWithResponses) GetCertificateProfileLatestActiveBundleWithRespons
 // CreateCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request,
 // with any type of body and a specified content type.
 //
-// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
-//
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateCertificateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error) {
 	rsp, err := c.CreateCertificateWithBody(ctx, contentType, body, reqEditors...)
@@ -550796,8 +548461,6 @@ func (c *ClientWithResponses) CreateCertificateWithBodyWithResponse(ctx context.
 
 // CreateCertificateWithResponse performs a POST /api/v1/cert-manager/certificates (the `CreateCertificate` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Issue a certificate through a certificate profile. Send attributes to have Infisical generate the key pair, or a csr to have the profile's certificate authority sign your own key. The request must satisfy the profile's certificate policy, or it is refused with a 400 that lists every violation. When an approval policy requires approval for the request, the response has status pending_approval and no certificate. An external certificate authority can also answer with status pending and no certificate while it issues. In both cases, fetch the certificate request by the returned certificateRequestId to get the certificate once it is issued, or the reason it failed; that needs permission to read certificates. Some inputs depend on the profile's certificate authority: an AWS Certificate Manager profile can't sign a csr, and only an internal certificate authority or a self-signed profile applies domainComponents.
 func (c *ClientWithResponses) CreateCertificateWithResponse(ctx context.Context, body CreateCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateCertificateResponse, error) {
 	rsp, err := c.CreateCertificate(ctx, body, reqEditors...)
 	if err != nil {
@@ -551078,7 +548741,7 @@ func (c *ClientWithResponses) GetCertificateRenewalPreviewWithResponse(ctx conte
 // RevokeCertificateWithBodyWithResponse performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request,
 // with any type of body and a specified content type.
 //
-// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+// Revoke.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) RevokeCertificateWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error) {
@@ -551092,7 +548755,7 @@ func (c *ClientWithResponses) RevokeCertificateWithBodyWithResponse(ctx context.
 // RevokeCertificateWithResponse performs a POST /api/v1/cert-manager/certificates/{id}/revoke (the `RevokeCertificate` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Revoke a certificate through the certificate authority that issued it. When a revocation approval policy covers the certificate's profile, an approval request is created instead and the response has status pending_approval.
+// Revoke.
 func (c *ClientWithResponses) RevokeCertificateWithResponse(ctx context.Context, id string, body RevokeCertificateJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeCertificateResponse, error) {
 	rsp, err := c.RevokeCertificate(ctx, id, body, reqEditors...)
 	if err != nil {
@@ -595608,10 +593271,10 @@ func ParseCreateDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// AppConnectionId The ID of the DigiCert app connection to issue through.
+				// AppConnectionId DigiCert App Connection ID
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+				// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 				OrganizationId int `json:"organizationId"`
 
 				// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -595622,20 +593285,11 @@ func ParseCreateDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 
 				// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 				VerifiedContact *struct {
-					// Email The contact's email address, up to 255 characters.
-					Email openapi_types.Email `json:"email"`
-
-					// FirstName The contact's first name, 1 to 128 characters.
-					FirstName string `json:"firstName"`
-
-					// JobTitle The contact's job title, 1 to 64 characters.
-					JobTitle string `json:"jobTitle"`
-
-					// LastName The contact's last name, 1 to 128 characters.
-					LastName string `json:"lastName"`
-
-					// Telephone The contact's telephone number, 1 to 32 characters.
-					Telephone string `json:"telephone"`
+					Email     openapi_types.Email `json:"email"`
+					FirstName string              `json:"firstName"`
+					JobTitle  string              `json:"jobTitle"`
+					LastName  string              `json:"lastName"`
+					Telephone string              `json:"telephone"`
 				} `json:"verifiedContact,omitempty"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -595746,10 +593400,10 @@ func ParseDeleteDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Del
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// AppConnectionId The ID of the DigiCert app connection to issue through.
+				// AppConnectionId DigiCert App Connection ID
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+				// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 				OrganizationId int `json:"organizationId"`
 
 				// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -595760,20 +593414,11 @@ func ParseDeleteDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Del
 
 				// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 				VerifiedContact *struct {
-					// Email The contact's email address, up to 255 characters.
-					Email openapi_types.Email `json:"email"`
-
-					// FirstName The contact's first name, 1 to 128 characters.
-					FirstName string `json:"firstName"`
-
-					// JobTitle The contact's job title, 1 to 64 characters.
-					JobTitle string `json:"jobTitle"`
-
-					// LastName The contact's last name, 1 to 128 characters.
-					LastName string `json:"lastName"`
-
-					// Telephone The contact's telephone number, 1 to 32 characters.
-					Telephone string `json:"telephone"`
+					Email     openapi_types.Email `json:"email"`
+					FirstName string              `json:"firstName"`
+					JobTitle  string              `json:"jobTitle"`
+					LastName  string              `json:"lastName"`
+					Telephone string              `json:"telephone"`
 				} `json:"verifiedContact,omitempty"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -595884,10 +593529,10 @@ func ParseGetDigicertCertificateAuthorityV1Response(rsp *http.Response) (*GetDig
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// AppConnectionId The ID of the DigiCert app connection to issue through.
+				// AppConnectionId DigiCert App Connection ID
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+				// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 				OrganizationId int `json:"organizationId"`
 
 				// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -595898,20 +593543,11 @@ func ParseGetDigicertCertificateAuthorityV1Response(rsp *http.Response) (*GetDig
 
 				// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 				VerifiedContact *struct {
-					// Email The contact's email address, up to 255 characters.
-					Email openapi_types.Email `json:"email"`
-
-					// FirstName The contact's first name, 1 to 128 characters.
-					FirstName string `json:"firstName"`
-
-					// JobTitle The contact's job title, 1 to 64 characters.
-					JobTitle string `json:"jobTitle"`
-
-					// LastName The contact's last name, 1 to 128 characters.
-					LastName string `json:"lastName"`
-
-					// Telephone The contact's telephone number, 1 to 32 characters.
-					Telephone string `json:"telephone"`
+					Email     openapi_types.Email `json:"email"`
+					FirstName string              `json:"firstName"`
+					JobTitle  string              `json:"jobTitle"`
+					LastName  string              `json:"lastName"`
+					Telephone string              `json:"telephone"`
 				} `json:"verifiedContact,omitempty"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -596022,10 +593658,10 @@ func ParseUpdateDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// AppConnectionId The ID of the DigiCert app connection to issue through.
+				// AppConnectionId DigiCert App Connection ID
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-				// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
+				// OrganizationId CertCentral Organization ID that will be listed on issued certificates
 				OrganizationId int `json:"organizationId"`
 
 				// ProductNameId The DigiCert product name_id used for issuance (e.g. ssl_plus, code_signing, code_signing_ev). Fetch available products from GET /app-connections/digicert/:id/products.
@@ -596036,20 +593672,11 @@ func ParseUpdateDigicertCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 
 				// VerifiedContact Contact info for the user who approves first-time code signing orders for the organization
 				VerifiedContact *struct {
-					// Email The contact's email address, up to 255 characters.
-					Email openapi_types.Email `json:"email"`
-
-					// FirstName The contact's first name, 1 to 128 characters.
-					FirstName string `json:"firstName"`
-
-					// JobTitle The contact's job title, 1 to 64 characters.
-					JobTitle string `json:"jobTitle"`
-
-					// LastName The contact's last name, 1 to 128 characters.
-					LastName string `json:"lastName"`
-
-					// Telephone The contact's telephone number, 1 to 32 characters.
-					Telephone string `json:"telephone"`
+					Email     openapi_types.Email `json:"email"`
+					FirstName string              `json:"firstName"`
+					JobTitle  string              `json:"jobTitle"`
+					LastName  string              `json:"lastName"`
+					Telephone string              `json:"telephone"`
 				} `json:"verifiedContact,omitempty"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -596160,7 +593787,7 @@ func ParseCreateGodaddyCertificateAuthorityV1Response(rsp *http.Response) (*Crea
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// AppConnectionId The ID of the GoDaddy app connection to order certificates through.
+				// AppConnectionId GoDaddy App Connection ID
 				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
 				// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
@@ -596274,7 +593901,6 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest []struct {
 			Configuration struct {
-				// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 				ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 				// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -596286,7 +593912,7 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 				// CommonName The common name (CN) for the CA.
 				CommonName *string `json:"commonName,omitempty"`
 
-				// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+				// Country The country name (C) for the CA.
 				Country *string `json:"country,omitempty"`
 
 				// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -596296,10 +593922,8 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 				CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 				// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-				DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-				// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-				Dn *string `json:"dn,omitempty"`
+				DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+				Dn                                    *string `json:"dn,omitempty"`
 
 				// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 				ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -596320,7 +593944,7 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 				// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 				IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-				// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+				// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 				KeyAlgorithm ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 				// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -596332,7 +593956,7 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 				// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 				MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 				NotAfter *string `json:"notAfter,omitempty"`
 
 				// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -596342,21 +593966,17 @@ func ParseListInternalCertificateAuthoritiesV1Response(rsp *http.Response) (*Lis
 				Organization *string `json:"organization,omitempty"`
 
 				// Ou The organization unit (OU) for the CA.
-				Ou *string `json:"ou,omitempty"`
-
-				// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+				Ou         *string             `json:"ou,omitempty"`
 				ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-				// Province The state or province name (ST) for the CA.
+				// Province The state of province name for the CA.
 				Province *string `json:"province,omitempty"`
 
 				// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-				Region *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				Region       *ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-				// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-				SerialNumber *string `json:"serialNumber,omitempty"`
-
-				// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+				// Type The type of CA to create.
 				Type ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationType `json:"type"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -596467,7 +594087,6 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 				ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 				// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -596479,7 +594098,7 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 				// CommonName The common name (CN) for the CA.
 				CommonName *string `json:"commonName,omitempty"`
 
-				// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+				// Country The country name (C) for the CA.
 				Country *string `json:"country,omitempty"`
 
 				// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -596489,10 +594108,8 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 				CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 				// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-				DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-				// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-				Dn *string `json:"dn,omitempty"`
+				DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+				Dn                                    *string `json:"dn,omitempty"`
 
 				// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 				ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -596513,7 +594130,7 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 				// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 				IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-				// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+				// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 				KeyAlgorithm CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 				// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -596525,7 +594142,7 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 				// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 				MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 				NotAfter *string `json:"notAfter,omitempty"`
 
 				// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -596535,21 +594152,17 @@ func ParseCreateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Cre
 				Organization *string `json:"organization,omitempty"`
 
 				// Ou The organization unit (OU) for the CA.
-				Ou *string `json:"ou,omitempty"`
-
-				// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+				Ou         *string             `json:"ou,omitempty"`
 				ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-				// Province The state or province name (ST) for the CA.
+				// Province The state of province name for the CA.
 				Province *string `json:"province,omitempty"`
 
 				// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-				Region *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				Region       *CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-				// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-				SerialNumber *string `json:"serialNumber,omitempty"`
-
-				// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+				// Type The type of CA to create.
 				Type CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -598888,7 +596501,6 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 				ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 				// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -598900,7 +596512,7 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 				// CommonName The common name (CN) for the CA.
 				CommonName *string `json:"commonName,omitempty"`
 
-				// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+				// Country The country name (C) for the CA.
 				Country *string `json:"country,omitempty"`
 
 				// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -598910,10 +596522,8 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 				CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 				// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-				DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-				// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-				Dn *string `json:"dn,omitempty"`
+				DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+				Dn                                    *string `json:"dn,omitempty"`
 
 				// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 				ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -598934,7 +596544,7 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 				// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 				IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-				// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+				// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 				KeyAlgorithm DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 				// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -598946,7 +596556,7 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 				// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 				MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 				NotAfter *string `json:"notAfter,omitempty"`
 
 				// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -598956,21 +596566,17 @@ func ParseDeleteInternalCertificateAuthorityV1Response(rsp *http.Response) (*Del
 				Organization *string `json:"organization,omitempty"`
 
 				// Ou The organization unit (OU) for the CA.
-				Ou *string `json:"ou,omitempty"`
-
-				// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+				Ou         *string             `json:"ou,omitempty"`
 				ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-				// Province The state or province name (ST) for the CA.
+				// Province The state of province name for the CA.
 				Province *string `json:"province,omitempty"`
 
 				// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-				Region *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				Region       *DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-				// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-				SerialNumber *string `json:"serialNumber,omitempty"`
-
-				// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+				// Type The type of CA to create.
 				Type DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
@@ -599081,7 +596687,6 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 				ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 				// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -599093,7 +596698,7 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 				// CommonName The common name (CN) for the CA.
 				CommonName *string `json:"commonName,omitempty"`
 
-				// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+				// Country The country name (C) for the CA.
 				Country *string `json:"country,omitempty"`
 
 				// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -599103,10 +596708,8 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 				CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 				// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-				DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-				// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-				Dn *string `json:"dn,omitempty"`
+				DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+				Dn                                    *string `json:"dn,omitempty"`
 
 				// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 				ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -599127,7 +596730,7 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 				// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 				IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-				// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+				// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 				KeyAlgorithm GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 				// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -599139,7 +596742,7 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 				// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 				MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 				NotAfter *string `json:"notAfter,omitempty"`
 
 				// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -599149,21 +596752,17 @@ func ParseGetInternalCertificateAuthorityV1Response(rsp *http.Response) (*GetInt
 				Organization *string `json:"organization,omitempty"`
 
 				// Ou The organization unit (OU) for the CA.
-				Ou *string `json:"ou,omitempty"`
-
-				// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+				Ou         *string             `json:"ou,omitempty"`
 				ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-				// Province The state or province name (ST) for the CA.
+				// Province The state of province name for the CA.
 				Province *string `json:"province,omitempty"`
 
 				// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-				Region *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				Region       *GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				SerialNumber *string                                                                  `json:"serialNumber,omitempty"`
 
-				// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-				SerialNumber *string `json:"serialNumber,omitempty"`
-
-				// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+				// Type The type of CA to create.
 				Type GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 			} `json:"configuration"`
 			EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
@@ -599274,7 +596873,6 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Configuration struct {
-				// ActiveCaCertId The ID of the CA's active certificate. Not user-supplied.
 				ActiveCaCertId *openapi_types.UUID `json:"activeCaCertId,omitempty"`
 
 				// AppConnectionId The ID of the AWS connection used to create the CA's signing key in AWS KMS and to sign with it. Required when keySource is 'aws-kms'.
@@ -599286,7 +596884,7 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 				// CommonName The common name (CN) for the CA.
 				CommonName *string `json:"commonName,omitempty"`
 
-				// Country The country (C) for the CA, as a two-letter ISO 3166 code such as US.
+				// Country The country name (C) for the CA.
 				Country *string `json:"country,omitempty"`
 
 				// CrlDistributionPointUrls Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.
@@ -599296,10 +596894,8 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 				CrlValidityDays *int `json:"crlValidityDays,omitempty"`
 
 				// DisableManagedCrlDistributionPointUrl When set to true, the Infisical-managed CRL endpoint URL will not be embedded in certificates issued by this CA. Only custom CRL Distribution Point URLs (if any) will be included.
-				DisableManagedCrlDistributionPointUrl *bool `json:"disableManagedCrlDistributionPointUrl,omitempty"`
-
-				// Dn The CA's distinguished name, built from its subject fields. Not user-supplied.
-				Dn *string `json:"dn,omitempty"`
+				DisableManagedCrlDistributionPointUrl *bool   `json:"disableManagedCrlDistributionPointUrl,omitempty"`
+				Dn                                    *string `json:"dn,omitempty"`
 
 				// ExternalKeyId The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.
 				ExternalKeyId *string `json:"externalKeyId,omitempty"`
@@ -599320,7 +596916,7 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 				// IsOcspEnabled When set to true, certificates issued by this CA carry the Infisical-managed OCSP responder URL in their Authority Information Access extension, and that responder answers revocation status queries for them. Applies to certificates issued after it is enabled.
 				IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 
-				// KeyAlgorithm The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.
+				// KeyAlgorithm The type of public key algorithm and size, in bits, of the key pair for the CA; when you create an intermediate CA, you must use a key algorithm supported by the parent CA.
 				KeyAlgorithm UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationKeyAlgorithm `json:"keyAlgorithm"`
 
 				// KeySource Where the CA's signing key is generated and stored. 'infisical' keeps the key in Infisical's KMS; 'hsm' generates and stores the key in the HSM reached through the specified HSM Connector; 'aws-kms' generates the key in AWS KMS through the specified AWS connection, and every signature is made by AWS KMS.
@@ -599332,7 +596928,7 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 				// MaxPathLength The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.
 				MaxPathLength *float32 `json:"maxPathLength,omitempty"`
 
-				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format. A root CA needs it to get its certificate on create; without it, the root CA starts as pending-certificate.
+				// NotAfter The date and time when the CA expires in YYYY-MM-DDTHH:mm:ss.sssZ format.
 				NotAfter *string `json:"notAfter,omitempty"`
 
 				// NotBefore The date and time when the CA becomes valid in YYYY-MM-DDTHH:mm:ss.sssZ format.
@@ -599342,21 +596938,17 @@ func ParseUpdateInternalCertificateAuthorityV1Response(rsp *http.Response) (*Upd
 				Organization *string `json:"organization,omitempty"`
 
 				// Ou The organization unit (OU) for the CA.
-				Ou *string `json:"ou,omitempty"`
-
-				// ParentCaId The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.
+				Ou         *string             `json:"ou,omitempty"`
 				ParentCaId *openapi_types.UUID `json:"parentCaId,omitempty"`
 
-				// Province The state or province name (ST) for the CA.
+				// Province The state of province name for the CA.
 				Province *string `json:"province,omitempty"`
 
 				// Region The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.
-				Region *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				Region       *UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region,omitempty"`
+				SerialNumber *string                                                                     `json:"serialNumber,omitempty"`
 
-				// SerialNumber The serial number of the CA's active certificate. Not user-supplied.
-				SerialNumber *string `json:"serialNumber,omitempty"`
-
-				// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
+				// Type The type of CA to create.
 				Type UpdateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 			} `json:"configuration"`
 
@@ -600414,19 +598006,13 @@ func ParseListCertificatePoliciesResponse(rsp *http.Response) (*ListCertificateP
 				CreatedAt        time.Time `json:"createdAt"`
 				CustomExtensions *[]struct {
 					// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-					Allowed *[]string `json:"allowed,omitempty"`
-
-					// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+					Allowed  *[]string                                                                              `json:"allowed,omitempty"`
 					Critical *ListCertificatePolicies200JSONResponseBodyCertificatePoliciesCustomExtensionsCritical `json:"critical,omitempty"`
 
 					// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 					Denied *[]string `json:"denied,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-					Oid string `json:"oid"`
+					Label  *string   `json:"label,omitempty"`
+					Oid    string    `json:"oid"`
 
 					// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 					Required *[]string `json:"required,omitempty"`
@@ -600571,19 +598157,13 @@ func ParseCreateCertificatePolicyResponse(rsp *http.Response) (*CreateCertificat
 				CreatedAt        time.Time `json:"createdAt"`
 				CustomExtensions *[]struct {
 					// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-					Allowed *[]string `json:"allowed,omitempty"`
-
-					// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+					Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 					Critical *CreateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 					// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 					Denied *[]string `json:"denied,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-					Oid string `json:"oid"`
+					Label  *string   `json:"label,omitempty"`
+					Oid    string    `json:"oid"`
 
 					// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 					Required *[]string `json:"required,omitempty"`
@@ -600727,19 +598307,13 @@ func ParseDeleteCertificatePolicyResponse(rsp *http.Response) (*DeleteCertificat
 				CreatedAt        time.Time `json:"createdAt"`
 				CustomExtensions *[]struct {
 					// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-					Allowed *[]string `json:"allowed,omitempty"`
-
-					// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+					Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 					Critical *DeleteCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 					// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 					Denied *[]string `json:"denied,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-					Oid string `json:"oid"`
+					Label  *string   `json:"label,omitempty"`
+					Oid    string    `json:"oid"`
 
 					// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 					Required *[]string `json:"required,omitempty"`
@@ -600883,19 +598457,13 @@ func ParseGetCertificatePolicyResponse(rsp *http.Response) (*GetCertificatePolic
 				CreatedAt        time.Time `json:"createdAt"`
 				CustomExtensions *[]struct {
 					// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-					Allowed *[]string `json:"allowed,omitempty"`
-
-					// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+					Allowed  *[]string                                                                         `json:"allowed,omitempty"`
 					Critical *GetCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 					// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 					Denied *[]string `json:"denied,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-					Oid string `json:"oid"`
+					Label  *string   `json:"label,omitempty"`
+					Oid    string    `json:"oid"`
 
 					// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 					Required *[]string `json:"required,omitempty"`
@@ -601039,19 +598607,13 @@ func ParseUpdateCertificatePolicyResponse(rsp *http.Response) (*UpdateCertificat
 				CreatedAt        time.Time `json:"createdAt"`
 				CustomExtensions *[]struct {
 					// Allowed Value patterns this extension may take, with * as a wildcard. Use * on its own to accept any value. Omit to place no allow-list constraint on the value.
-					Allowed *[]string `json:"allowed,omitempty"`
-
-					// Critical Whether the extension must be issued as critical. Omit to let the request or the profile decide.
+					Allowed  *[]string                                                                            `json:"allowed,omitempty"`
 					Critical *UpdateCertificatePolicy200JSONResponseBodyCertificatePolicyCustomExtensionsCritical `json:"critical,omitempty"`
 
 					// Denied Value patterns this extension must not take, with * as a wildcard. A denied match is rejected even when an allowed pattern also matches.
 					Denied *[]string `json:"denied,omitempty"`
-
-					// Label A display name for the extension, 1 to 64 characters.
-					Label *string `json:"label,omitempty"`
-
-					// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2. One rule per OID.
-					Oid string `json:"oid"`
+					Label  *string   `json:"label,omitempty"`
+					Oid    string    `json:"oid"`
 
 					// Required Value patterns this extension must match, with * as a wildcard. Setting any required pattern also makes the extension mandatory on every request.
 					Required *[]string `json:"required,omitempty"`
@@ -601214,22 +598776,13 @@ func ParseListCertificateProfilesResponse(rsp *http.Response) (*ListCertificateP
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -601241,11 +598794,8 @@ func ParseListCertificateProfilesResponse(rsp *http.Response) (*ListCertificateP
 					SignatureAlgorithm *ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                   `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  ListCertificateProfiles200JSONResponseBodyCertificateProfilesDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                   `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
@@ -601399,22 +598949,13 @@ func ParseCreateCertificateProfileResponse(rsp *http.Response) (*CreateCertifica
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -601426,11 +598967,8 @@ func ParseCreateCertificateProfileResponse(rsp *http.Response) (*CreateCertifica
 					SignatureAlgorithm *CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                   `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  CreateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                   `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
@@ -601557,22 +599095,13 @@ func ParseGetCertificateProfileBySlugResponse(rsp *http.Response) (*GetCertifica
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                                    `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -601584,11 +599113,8 @@ func ParseGetCertificateProfileBySlugResponse(rsp *http.Response) (*GetCertifica
 					SignatureAlgorithm *GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                      `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                      `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
@@ -601715,22 +599241,13 @@ func ParseDeleteCertificateProfileResponse(rsp *http.Response) (*DeleteCertifica
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -601742,11 +599259,8 @@ func ParseDeleteCertificateProfileResponse(rsp *http.Response) (*DeleteCertifica
 					SignatureAlgorithm *DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                   `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  DeleteCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                   `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
@@ -601900,22 +599414,13 @@ func ParseGetCertificateProfileResponse(rsp *http.Response) (*GetCertificateProf
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                              `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -601927,11 +599432,8 @@ func ParseGetCertificateProfileResponse(rsp *http.Response) (*GetCertificateProf
 					SignatureAlgorithm *GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  GetCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
@@ -602075,22 +599577,13 @@ func ParseUpdateCertificateProfileResponse(rsp *http.Response) (*UpdateCertifica
 						IsCA       bool     `json:"isCA"`
 						PathLength *float32 `json:"pathLength,omitempty"`
 					} `json:"basicConstraints,omitempty"`
-					CommonName *string `json:"commonName,omitempty"`
-					Country    *string `json:"country,omitempty"`
-
-					// CustomExtensions Default custom X.509 extensions, one per OID. Each has a dotted-decimal oid, an optional label, an optional critical flag and an optional value.
+					CommonName       *string `json:"commonName,omitempty"`
+					Country          *string `json:"country,omitempty"`
 					CustomExtensions *[]struct {
-						// Critical Whether to mark the extension critical.
-						Critical *bool `json:"critical,omitempty"`
-
-						// Label A display name for the extension, 1 to 64 characters.
-						Label *string `json:"label,omitempty"`
-
-						// Oid The extension's OID in dotted-decimal form, such as 1.3.6.1.4.1.311.20.2.
-						Oid string `json:"oid"`
-
-						// Value The extension's value, as text.
-						Value *string `json:"value,omitempty"`
+						Critical *bool   `json:"critical,omitempty"`
+						Label    *string `json:"label,omitempty"`
+						Oid      string  `json:"oid"`
+						Value    *string `json:"value,omitempty"`
 					} `json:"customExtensions,omitempty"`
 					DomainComponents   *[]string                                                                                 `json:"domainComponents,omitempty"`
 					ExtendedKeyUsages  *[]UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsExtendedKeyUsages `json:"extendedKeyUsages,omitempty"`
@@ -602102,11 +599595,8 @@ func ParseUpdateCertificateProfileResponse(rsp *http.Response) (*UpdateCertifica
 					SignatureAlgorithm *UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSignatureAlgorithm  `json:"signatureAlgorithm,omitempty"`
 					State              *string                                                                                   `json:"state,omitempty"`
 					SubjectAltNames    *[]struct {
-						// Type The SAN type.
-						Type UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
-
-						// Value The SAN value, in the format of its type: a host name, an IP address, an email address, a URI, or a user principal name.
-						Value string `json:"value"`
+						Type  UpdateCertificateProfile200JSONResponseBodyCertificateProfileDefaultsSubjectAltNamesType `json:"type"`
+						Value string                                                                                   `json:"value"`
 					} `json:"subjectAltNames,omitempty"`
 					TtlDays *float32 `json:"ttlDays,omitempty"`
 				} `json:"defaults,omitempty"`
