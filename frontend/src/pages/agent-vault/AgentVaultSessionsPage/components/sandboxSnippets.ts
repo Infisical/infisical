@@ -1,3 +1,10 @@
+import awsNitroAgentPod from "./sandbox-scripts/aws-nitro-agent-pod.yaml.txt?raw";
+import awsNitroAgentsNamespace from "./sandbox-scripts/aws-nitro-agents-namespace.yaml.txt?raw";
+import awsNitroEnableNetworkPolicy from "./sandbox-scripts/aws-nitro-enable-network-policy.yaml.txt?raw";
+import awsNitroProxy from "./sandbox-scripts/aws-nitro-proxy.yaml.txt?raw";
+import awsNitroRunAgentTs from "./sandbox-scripts/aws-nitro-run-agent.mts.txt?raw";
+import awsNitroRunAgentPy from "./sandbox-scripts/aws-nitro-run-agent.py.txt?raw";
+import awsNitroRunAgentSh from "./sandbox-scripts/aws-nitro-run-agent.sh.txt?raw";
 import cursorControllerDockerfile from "./sandbox-scripts/cursor-controller-dockerfile.txt?raw";
 // The scripts are copied verbatim from the provider guides in
 // docs/documentation/platform/agent-vault/guides/, which are tested end to end. Update them
@@ -35,10 +42,12 @@ export enum ScriptProvider {
   E2B = "e2b",
   Docker = "docker",
   Kubernetes = "kubernetes",
+  AwsNitro = "aws-nitro",
   Cursor = "cursor"
 }
 
 export enum ScriptLanguage {
+  Bash = "bash",
   TypeScript = "typescript",
   Python = "python"
 }
@@ -49,7 +58,21 @@ export type TSandboxScript = { fileName: string; code: string };
 // Files the guide names only in its prose carry their name here instead.
 type TScriptSource = string | TSandboxScript;
 
-const LANGUAGE_SCRIPTS: Partial<Record<ScriptProvider, Record<ScriptLanguage, TScriptSource[]>>> = {
+// Only the orchestrator differs between the guide's languages, so it comes first, where switching
+// languages visibly changes it.
+const awsNitroScripts = (orchestrator: TSandboxScript): TScriptSource[] => [
+  orchestrator,
+  { fileName: "enable-network-policy.yaml", code: awsNitroEnableNetworkPolicy },
+  { fileName: "agent-vault-proxy.yaml", code: awsNitroProxy },
+  { fileName: "agents-namespace.yaml", code: awsNitroAgentsNamespace },
+  { fileName: "agent-orchestrator-role.yaml", code: kubernetesOrchestratorRole },
+  kubernetesDockerfile,
+  { fileName: "agent-pod.yaml", code: awsNitroAgentPod }
+];
+
+const LANGUAGE_SCRIPTS: Partial<
+  Record<ScriptProvider, Partial<Record<ScriptLanguage, TScriptSource[]>>>
+> = {
   [ScriptProvider.Modal]: {
     [ScriptLanguage.TypeScript]: [modalImageTs, modalRunTs],
     [ScriptLanguage.Python]: [modalImagePy, modalRunPy]
@@ -61,6 +84,14 @@ const LANGUAGE_SCRIPTS: Partial<Record<ScriptProvider, Record<ScriptLanguage, TS
   [ScriptProvider.E2B]: {
     [ScriptLanguage.TypeScript]: [e2bRunTs],
     [ScriptLanguage.Python]: [e2bRunPy]
+  },
+  [ScriptProvider.AwsNitro]: {
+    [ScriptLanguage.Bash]: awsNitroScripts({ fileName: "run-agent.sh", code: awsNitroRunAgentSh }),
+    [ScriptLanguage.TypeScript]: awsNitroScripts({
+      fileName: "run-agent.mts",
+      code: awsNitroRunAgentTs
+    }),
+    [ScriptLanguage.Python]: awsNitroScripts({ fileName: "run_agent.py", code: awsNitroRunAgentPy })
   }
 };
 
@@ -91,7 +122,18 @@ const SHELL_SCRIPTS: Partial<Record<ScriptProvider, TScriptSource[]>> = {
   ]
 };
 
-export const hasScriptLanguages = (provider: ScriptProvider) => Boolean(LANGUAGE_SCRIPTS[provider]);
+const LANGUAGE_ORDER = [ScriptLanguage.Bash, ScriptLanguage.TypeScript, ScriptLanguage.Python];
+
+// Empty for a provider with a single set of shell scripts, which shows no language switch.
+export const scriptLanguages = (provider: ScriptProvider) =>
+  LANGUAGE_ORDER.filter((language) => LANGUAGE_SCRIPTS[provider]?.[language]);
+
+// The language choice is shared across providers, so fall back when a provider lacks it.
+export const resolveScriptLanguage = (provider: ScriptProvider, preferred: ScriptLanguage) => {
+  const languages = scriptLanguages(provider);
+  if (languages.length === 0 || languages.includes(preferred)) return preferred;
+  return languages.includes(ScriptLanguage.TypeScript) ? ScriptLanguage.TypeScript : languages[0];
+};
 
 type TSandboxValues = { siteUrl: string; projectId: string; accessBundle: string };
 

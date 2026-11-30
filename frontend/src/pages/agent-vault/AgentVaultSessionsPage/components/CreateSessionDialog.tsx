@@ -32,6 +32,7 @@ import {
   Item,
   ItemMedia,
   ItemTitle,
+  ProviderIcon,
   Tabs,
   TabsList,
   TabsTrigger
@@ -66,7 +67,7 @@ import {
   SandboxPlatformPanel,
   setupPrompt
 } from "./SandboxPlatformPanel";
-import { hasScriptLanguages, ScriptLanguage } from "./sandboxSnippets";
+import { resolveScriptLanguage, ScriptLanguage, scriptLanguages } from "./sandboxSnippets";
 import { formatSessionExpiry } from "./SessionExpiry";
 import { sessionFieldErrorOf } from "./sessionFormErrors";
 import {
@@ -88,6 +89,19 @@ const OWN_SANDBOX_DESCRIPTION =
 
 const CREATE_NOW_TAB = "create-now";
 type TCreateSessionTab = SnippetLanguage | typeof CREATE_NOW_TAB;
+
+// One stored choice serves both the session snippets and the platform scripts, so the CLI
+// snippet and the Bash scripts share it.
+const SCRIPT_LANGUAGE_FOR_SNIPPET: Record<SnippetLanguage, ScriptLanguage> = {
+  [SnippetLanguage.TypeScript]: ScriptLanguage.TypeScript,
+  [SnippetLanguage.Python]: ScriptLanguage.Python,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
+};
+const SNIPPET_LANGUAGE_FOR_SCRIPT: Record<ScriptLanguage, SnippetLanguage> = {
+  [ScriptLanguage.TypeScript]: SnippetLanguage.TypeScript,
+  [ScriptLanguage.Python]: SnippetLanguage.Python,
+  [ScriptLanguage.Bash]: SnippetLanguage.Cli
+};
 
 const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, CodeLanguage> = {
   [SnippetLanguage.TypeScript]: CodeLanguage.TypeScript,
@@ -206,7 +220,9 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
   const isCreateNow = isOwnSandbox && tab === CREATE_NOW_TAB;
   const language = tab === CREATE_NOW_TAB ? SnippetLanguage.Cli : tab;
   const scriptLanguage =
-    tab === SnippetLanguage.Python ? ScriptLanguage.Python : ScriptLanguage.TypeScript;
+    platform === OWN_SANDBOX
+      ? ScriptLanguage.TypeScript
+      : resolveScriptLanguage(platform, SCRIPT_LANGUAGE_FOR_SNIPPET[language]);
 
   const onPlatformPick = (value: TPlatformTab) => {
     setPlatform(value);
@@ -267,7 +283,13 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     ...Object.values(SandboxPlatform).map((value) => ({
       value,
       name: PLATFORMS[value].name,
-      icon: <img src={PLATFORMS[value].logo} alt="" className="size-8 rounded-sm object-contain" />
+      icon: (
+        <ProviderIcon
+          icon={PLATFORMS[value].logo}
+          alt=""
+          className="size-8 rounded-sm object-contain"
+        />
+      )
     })),
     {
       value: OWN_SANDBOX,
@@ -466,7 +488,7 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     platform === OWN_SANDBOX
       ? null
       : setupPrompt(PLATFORMS[platform], {
-          language: hasScriptLanguages(platform) ? scriptLanguage : undefined,
+          language: scriptLanguages(platform).length > 0 ? scriptLanguage : undefined,
           siteUrl,
           projectId,
           accessBundle: accessBundleName,
@@ -514,8 +536,8 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {platformDetails ? (
-                <img
-                  src={platformDetails.logo}
+                <ProviderIcon
+                  icon={platformDetails.logo}
                   alt=""
                   className="size-5 shrink-0 rounded-sm object-contain"
                 />
@@ -554,7 +576,7 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
                 key={platform}
                 platform={platform}
                 language={scriptLanguage}
-                onLanguageChange={onTabChange}
+                onLanguageChange={(value) => onTabChange(SNIPPET_LANGUAGE_FOR_SCRIPT[value])}
                 siteUrl={siteUrl}
                 projectId={projectId}
                 accessBundle={accessBundleName}
