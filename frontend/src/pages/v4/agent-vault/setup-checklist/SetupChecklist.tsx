@@ -18,7 +18,7 @@ import {
   useOpenAgentVaultSetupStep
 } from "./setup-progress";
 
-const TITLE = "Get Started";
+const TITLE = "Get started";
 
 type Step = {
   step: AgentVaultSetupStep;
@@ -37,7 +37,7 @@ const setupSteps = ({
 }: TAgentVaultSetupProgress): Step[] => [
   {
     step: AgentVaultSetupStep.Proxy,
-    title: "Set Up a Proxy",
+    title: "Set up a proxy",
     description:
       hasProxy && !hasConnectedProxy
         ? "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network."
@@ -46,20 +46,20 @@ const setupSteps = ({
   },
   {
     step: AgentVaultSetupStep.AccessBundle,
-    title: "Create an Access Bundle",
+    title: "Create an access bundle",
     description: "A bundle groups the services an agent can reach.",
     isComplete: Boolean(newestBundle)
   },
   {
     step: AgentVaultSetupStep.Service,
-    title: "Add a Service",
+    title: "Add a service",
     description: "Name an API the agent can call and the credential to attach.",
     isComplete: hasService,
     isBlocked: !newestBundle
   },
   {
     step: AgentVaultSetupStep.Session,
-    title: "Create a Session",
+    title: "Create a session",
     description: "Get a token an agent runs with.",
     isComplete: hasSession,
     isBlocked: !newestBundle
@@ -94,7 +94,7 @@ const SetupChecklist = ({
             valueLabel={`${completedCount} of ${steps.length}`}
           />
         </div>
-        <Tooltip content="Hide Setup Steps" side="right">
+        <Tooltip content="Hide setup steps" side="right">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -168,7 +168,7 @@ export const useAgentVaultSetupSidebar = (
         footerItems: [
           {
             id: "agent-vault-setup-steps",
-            label: "Setup Steps",
+            label: "Setup steps",
             icon: "list-checks",
             onClick: progress.restore
           }

@@ -76,6 +76,7 @@ const ITEMS: TTemplateItem[] = [
   ...AGENT_VAULT_NATIVE_SERVICE_TYPES.map((serviceType) => ({
     value: serviceType,
     title: NATIVE_SERVICE_META[serviceType].label,
+    description: NATIVE_SERVICE_META[serviceType].description,
     category: NATIVE_CATEGORIES[serviceType],
     media: <ProviderIcon icon={NATIVE_SERVICE_META[serviceType].image} alt="" />,
     keywords: [serviceType, ...NATIVE_SERVICE_META[serviceType].aliases],

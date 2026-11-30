@@ -50,7 +50,7 @@ import type {
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { PersonalOAuthConnection } from "./service-oauth";
-import { VariableSecretInput } from "./variable-input";
+import { StoredVariableKeys, VariableSecretInput } from "./variable-input";
 
 const MAX_USERNAME_LENGTH = 256;
 const MAX_LENGTH = 8192;
@@ -210,11 +210,25 @@ const PersonalValuesForm = ({
             <Stack gap={16}>
               {fields.map((field) => {
                 const label = fieldLabel(service.credential.type, field);
+                const storedKeys = savedFields.has(field)
+                  ? (
+                      personalValues?.fields.find((entry) => entry.field === field)
+                        ?.variableReferences ?? []
+                    ).map((reference) => reference.key)
+                  : [];
                 return (
                   <Field
                     key={field}
                     label={`${providerName} ${label.toLowerCase()}`}
                     error={errors[field]}
+                    description={
+                      storedKeys.length ? (
+                        <StoredVariableKeys
+                          intro={`Your current ${label.toLowerCase()} uses`}
+                          keys={storedKeys}
+                        />
+                      ) : undefined
+                    }
                   >
                     <VariableSecretInput
                       projectId={projectId}

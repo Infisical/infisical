@@ -1,3 +1,5 @@
+import { SIGN_IN_FIELDS } from "@app/components/agent-vault/oauthVariableForm";
+import { findVariableReferences } from "@app/helpers/agentVaultVariables";
 import {
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
@@ -33,7 +35,8 @@ import type {
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultVariableDTO,
   TUpdateAgentVaultHookDTO,
-  TUpdateAgentVaultServiceDTO
+  TUpdateAgentVaultServiceDTO,
+  TUpdateAgentVaultVariableDTO
 } from "@app/hooks/api/agentVault/types";
 
 import {
@@ -829,7 +832,7 @@ const updateBundle = (state: State, id: string, change: (bundle: TDemoBundle) =>
 });
 
 const oauthVariableCredentialOf = (
-  state: State,
+  state: Pick<State, "variables">,
   key: string
 ): TAgentVaultOauthCredentialSummary => {
   const variable =
@@ -847,6 +850,21 @@ const oauthVariableCredentialOf = (
     requiredScopes: variable.oauth?.connection?.requiredScopes ?? []
   };
 };
+
+export const withVariableCredentials = <T extends TDemoProject>(
+  state: T,
+  variable: TAgentVaultVariable
+): T => ({
+  ...state,
+  services: state.services.map((service) =>
+    "variable" in service.credential && service.credential.variable?.id === variable.id
+      ? ({
+          ...service,
+          credential: oauthVariableCredentialOf(state, variable.key)
+        } as TAgentVaultService)
+      : service
+  )
+});
 
 const httpCredentialOf = (
   state: State,
@@ -1086,14 +1104,14 @@ const serverUrlOfDemo = (service: TAgentVaultService) =>
   service.type === AgentVaultServiceType.Mcp ? new URL(service.serverUrl).origin : "";
 
 const demoAuthorizations = new Map<string, TAgentVaultOauthAuthorization>();
-const demoAuthorization = (id: string) => {
+export const demoAuthorization = (id: string, scopes = DEMO_OAUTH_SCOPES) => {
   const existing = demoAuthorizations.get(id);
   if (existing) return existing;
   const created = {
     id,
     status: AgentVaultOauthAuthorizationStatus.Authorized,
     error: null,
-    scopes: DEMO_OAUTH_SCOPES
+    scopes
   };
   demoAuthorizations.set(id, created);
   return created;
@@ -1389,11 +1407,21 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       const now = new Date().toISOString();
       const personalValues = {
         isConfigured: true,
-        fields: (service.personalValues?.fields ?? []).map((field) => ({
-          ...field,
-          isSet: field.isSet || values.some((value) => value.field === field.field && value.value),
-          updatedAt: now
-        }))
+        fields: (service.personalValues?.fields ?? []).map((field) => {
+          const typed = values.find((value) => value.field === field.field && value.value)?.value;
+          return {
+            ...field,
+            isSet: field.isSet || Boolean(typed),
+            updatedAt: now,
+            variableReferences: typed
+              ? findVariableReferences(typed).map((key) => ({
+                  variableId: state.variables.find((variable) => variable.key === key)?.id ?? key,
+                  key,
+                  field: field.field
+                }))
+              : field.variableReferences
+          };
+        })
       };
       return {
         state: {
@@ -1552,21 +1580,39 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       result: created
     };
   }),
-  useUpdateVariable: mutation((dto: { variableId: string; key?: string }, state) => {
+  useUpdateVariable: mutation((dto: TUpdateAgentVaultVariableDTO, state) => {
     const variable =
       state.variables.find((seed) => seed.id === dto.variableId) ?? notFound("Variable");
+    let { oauth } = variable;
+    if (oauth && dto.oauth) {
+      const settings = Object.fromEntries(
+        Object.entries(dto.oauth).filter(([field, value]) => value !== undefined && field in oauth!)
+      );
+      const clientId = "clientId" in settings ? (dto.oauth.clientId ?? null) : oauth.clientId;
+      const isSignInChanged = SIGN_IN_FIELDS.some((field) => field in settings);
+      oauth = {
+        ...oauth,
+        ...settings,
+        scopes: dto.oauth.scopes ?? oauth.scopes,
+        clientId,
+        registration: clientId ? "manual" : "dynamic",
+        ...(isSignInChanged && { status: AgentVaultOauthStatus.NotConnected, connection: null })
+      };
+    }
     const updated = {
       ...variable,
       key: dto.key ?? variable.key,
+      oauth,
       updatedAt: new Date().toISOString()
     };
-    return {
-      state: {
+    const next = withVariableCredentials(
+      {
         ...state,
         variables: state.variables.map((seed) => (seed.id === dto.variableId ? updated : seed))
       },
-      result: withUsedBy(state, updated)
-    };
+      updated
+    );
+    return { state: next, result: withUsedBy(next, updated) };
   }),
   useDeleteVariable: mutation((variableId: string, state) => {
     const variable = state.variables.find((seed) => seed.id === variableId) ?? notFound("Variable");
