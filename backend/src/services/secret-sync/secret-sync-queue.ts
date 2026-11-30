@@ -13,6 +13,7 @@ import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { BadRequestError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import {
@@ -70,7 +71,10 @@ import {
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { expandSecretReferencesFactory } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import {
+  assertSecretReferencesWithinLimit,
+  expandSecretReferencesFactory
+} from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
@@ -528,6 +532,20 @@ export const secretSyncQueueFactory = ({
         importedSecretMap[importKey] = secretData;
       }
     });
+
+    try {
+      assertSecretReferencesWithinLimit(
+        [...secretsToCreate, ...secretsToUpdate].map(({ secretName, secretValue }) => ({
+          secretKey: secretName,
+          secretValue
+        }))
+      );
+    } catch (error) {
+      if (error instanceof BadRequestError) {
+        throw new SecretSyncError({ message: `Nothing was imported: ${error.message}`, shouldRetry: false });
+      }
+      throw error;
+    }
 
     if (secretsToCreate.length) {
       await $createManySecretsRawFn({
