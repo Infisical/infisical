@@ -1383,6 +1383,7 @@ export const ServiceSheet = ({
         size="lg"
         title={title}
         open
+        navigable={!isCreate}
         step={step}
         onStepChange={(next) => {
           if (hasTemplateStep && next === 0) {
