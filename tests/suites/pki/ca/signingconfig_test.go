@@ -18,7 +18,7 @@ import (
 // destination settings.
 func readSigningConfig(t *testing.T, tn *harness.Tenant, ca pki.CA) (*api.GetCaSigningConfigResponse, map[string]any) {
 	t.Helper()
-	res, err := tn.Admin.API.GetCaSigningConfigWithResponse(t.Context(), ca.ID.String())
+	res, err := tn.Admin.API.GetCaSigningConfigWithResponse(t.Context(), ca.ID)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "reading the signing configuration returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	dest, ok := res.JSON200.DestinationConfig.(map[string]any)
@@ -32,7 +32,7 @@ func updateTemplate(t *testing.T, tn *harness.Tenant, ca pki.CA, template string
 	t.Helper()
 	var dest api.UpdateCaSigningConfigJSONBody_DestinationConfig
 	require.NoError(t, dest.FromUpdateCaSigningConfigJSONBodyDestinationConfig1(api.UpdateCaSigningConfigJSONBodyDestinationConfig1{Template: template}))
-	res, err := tn.Admin.API.UpdateCaSigningConfigWithResponse(t.Context(), ca.ID.String(), api.UpdateCaSigningConfigJSONRequestBody{DestinationConfig: &dest})
+	res, err := tn.Admin.API.UpdateCaSigningConfigWithResponse(t.Context(), ca.ID, api.UpdateCaSigningConfigJSONRequestBody{DestinationConfig: &dest})
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, res.StatusCode(), "updating the signing configuration: %s", apierr.Body(res.Body))
 }
