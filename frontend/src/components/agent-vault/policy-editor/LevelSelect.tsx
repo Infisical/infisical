@@ -16,6 +16,8 @@ export type TLevelOption = {
   value: string;
   label: ReactNode;
   description?: ReactNode;
+  // A badge for beside the label. It takes the description's place.
+  marker?: ReactNode;
   isDisabled?: boolean;
   hasSeparatorBefore?: boolean;
 };
@@ -57,7 +59,10 @@ export const LevelSelect = ({
           <SelectItem
             value={option.value}
             disabled={option.isDisabled}
-            description={option.description}
+            description={option.marker ?? option.description}
+            // SelectItem stacks its description under the label; a marker sits beside it instead. It isn't part of
+            // the label, which the closed select repeats.
+            className={cn(option.marker && "[&>div]:flex-row [&>div]:items-center [&>div]:gap-2")}
           >
             {option.label}
           </SelectItem>

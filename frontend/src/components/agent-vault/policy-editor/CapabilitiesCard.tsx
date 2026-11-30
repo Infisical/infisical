@@ -129,9 +129,7 @@ export const CapabilitiesCard = ({
                       options={row.levels.map(({ value, label }) => ({
                         value,
                         label,
-                        description: isLevelPrivileged(row.key, value) ? (
-                          <PrivilegedMarker />
-                        ) : undefined
+                        marker: isLevelPrivileged(row.key, value) ? <PrivilegedMarker /> : undefined
                       }))}
                       ariaLabel={row.label}
                       className="w-56"
