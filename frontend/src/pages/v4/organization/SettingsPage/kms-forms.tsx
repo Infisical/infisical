@@ -472,11 +472,12 @@ export const AwsKmsForm = ({
               />
             </Field>
           ) : (
-            <Field
-              label="AWS KMS key ID"
-              description="This organization's data is encrypted with this key, so it can't change here. To use a different key, add a new external KMS."
-            >
-              <Input mono readOnly value={draft.kmsKeyId} />
+            <Field label="AWS KMS key ID">
+              <Input
+                mono
+                value={draft.kmsKeyId}
+                disabledReason="This organization's data is encrypted with this key, so it can't change here. To use a different key, add a new external KMS."
+              />
             </Field>
           )}
         </>
