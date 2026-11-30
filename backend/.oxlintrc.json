@@ -591,6 +591,12 @@
                   "!@app/domains/*/*/ce/testing/**"
                 ],
                 "message": "A domain imports another domain only through its ce/module (or its ce/testing doubles, in tests), and domains/lib only through a folder index or its testing/ doubles. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -651,6 +657,12 @@
                   "@app/domains/**/ee/**"
                 ],
                 "message": "ce/ never imports ee/: the community edition builds alone, and EE plugs in through hooks wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -732,6 +744,12 @@
                   "../../../ce/module"
                 ],
                 "message": "No layer imports module.ts: the module builds the layers, and its types are defined in services/ and re-exported. See src/domains/AGENTS.md (Dependency direction)."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -811,6 +829,12 @@
                   "../../../../ce/module"
                 ],
                 "message": "No layer imports module.ts: the module builds the layers, and its types are defined in services/ and re-exported. See src/domains/AGENTS.md (Dependency direction)."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -891,6 +915,12 @@
                   "../../../ce/module"
                 ],
                 "message": "No layer imports module.ts: the module builds the layers, and its types are defined in services/ and re-exported. See src/domains/AGENTS.md (Dependency direction)."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -965,6 +995,12 @@
                   "../../../../ce/module"
                 ],
                 "message": "No layer imports module.ts: the module builds the layers, and its types are defined in services/ and re-exported. See src/domains/AGENTS.md (Dependency direction)."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1042,6 +1078,12 @@
                   "../../../ce/module"
                 ],
                 "message": "No layer imports module.ts: the module builds the layers, and its types are defined in services/ and re-exported. See src/domains/AGENTS.md (Dependency direction)."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1150,6 +1192,12 @@
                   "@app/domains/**/ee/**"
                 ],
                 "message": "ce/ never imports ee/: the community edition builds alone, and EE plugs in through hooks wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1309,6 +1357,12 @@
                   "@app/ee/**"
                 ],
                 "message": "KMS Core's community edition never imports enterprise code: HSM and external KMS plug in through TKmsCoreHooks, wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1395,6 +1449,12 @@
                   "@app/ee/**"
                 ],
                 "message": "KMS Core's community edition never imports enterprise code: HSM and external KMS plug in through TKmsCoreHooks, wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1479,6 +1539,12 @@
                   "@app/ee/**"
                 ],
                 "message": "KMS Core's community edition never imports enterprise code: HSM and external KMS plug in through TKmsCoreHooks, wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1564,6 +1630,12 @@
                   "@app/ee/**"
                 ],
                 "message": "KMS Core's community edition never imports enterprise code: HSM and external KMS plug in through TKmsCoreHooks, wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
@@ -1624,6 +1696,12 @@
                   "@app/ee/**"
                 ],
                 "message": "KMS Core's community edition never imports enterprise code: HSM and external KMS plug in through TKmsCoreHooks, wired in domains.ts."
+              },
+              {
+                "group": [
+                  "@app/domains/platform/project-management/**"
+                ],
+                "message": "Project Management sits above the products, so no domain imports it: products and platform domains depend on Projects Core (platform/projects). Only domains.ts and code outside src/domains reach it. See src/domains/platform/project-management/AGENTS.md."
               }
             ],
             "paths": [
