@@ -9,11 +9,11 @@ import { parseHostPatterns } from "@app/ee/services/agent-vault/agent-vault-host
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AGENT_VAULT } from "@app/lib/api-docs";
 import { ApiDocsTags } from "@app/lib/api-docs/constants";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { pick } from "@app/lib/fn";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { emitAgentVaultTelemetry } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
@@ -58,6 +58,11 @@ const oauthAuditFieldsOf = (credential: TAgentVaultCredentialSummary) => {
     return credential.variable ? { oauthVariable: { id: credential.variable.id, key: credential.variable.key } } : {};
   }
   return { oauthIssuer: credential.issuer, oauthScopes: credential.grantedScopes };
+};
+
+const hookChangeKindOf = ({ previous, current }: { previous: unknown; current: unknown }) => {
+  if (!previous) return "set" as const;
+  return current ? ("updated" as const) : ("removed" as const);
 };
 
 // A project's services, which access bundles hold through links, like skills. Personal values hang off the service,
@@ -197,7 +202,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SERVICE_CREATE,
@@ -221,7 +226,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
                 : service.credential.memberProvidedFields,
             ...transformationNames,
             variableKeys: variableKeysOf(service),
-            hookUrl: service.hook?.url
+            ...(service.hook ? { hook: service.hook } : {})
           }
         }
       });
@@ -286,7 +291,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SERVICE_UPDATE,
@@ -305,9 +310,6 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             tlsEnabled: update.tlsEnabled,
             tlsVerify: update.tlsVerify,
             tlsCaChanged: update.tlsCaChanged,
-            hookChanged: update.hookChanged,
-            hookUrl: update.hookUrl,
-            hookSecretReplaced: update.hookSecretReplaced,
             // Derived from the server URL for an MCP service, so it is reported whenever that changed.
             hostPattern: update.hostPattern ?? (update.serverUrl ? serviceTypeFields.hostPattern : undefined),
             credentialType: req.body.credential?.type,
@@ -341,7 +343,12 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
             credentialReplaced,
             personalValuesCleared,
             variableKeys:
-              req.body.credential || update.customHeaders || update.substitutions ? variableKeysOf(service) : undefined
+              req.body.credential || update.customHeaders || update.substitutions ? variableKeysOf(service) : undefined,
+            ...(update.hookChange && {
+              hookChanged: hookChangeKindOf(update.hookChange),
+              hook: update.hookChange.current,
+              previousHook: update.hookChange.previous
+            })
           }
         }
       });
@@ -430,7 +437,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_SERVICE_DELETE,
@@ -489,7 +496,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_PERSONAL_VALUES_SET,
@@ -550,7 +557,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_PERSONAL_VALUES_SET,
@@ -603,7 +610,7 @@ export const registerAgentVaultServiceRouter = async (server: FastifyZodProvider
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         projectId,
         event: {
           type: EventType.AGENT_VAULT_PERSONAL_VALUES_DELETE,

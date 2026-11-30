@@ -1,3 +1,36 @@
+## 1.12.7
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.
+
+Upgrade notes:
+* SSO enforcement settings moved (`v0.167.17`): `PATCH /api/v1/organization/:organizationId` no longer applies `authEnforced`, `googleSsoAuthEnforced`, `bypassOrgAuthEnabled`, or `ssoMfaTrust`. It still returns 200, so automation that sets them leaves SSO unenforced without an error. Move it to `PATCH /api/v1/organization/sso-settings` with an organization-scoped token, and check each organization's settings with `GET /api/v1/organization/sso-settings` after upgrading.
+* SSO configs require a verified email domain (`v0.167.17`): creating a SAML, OIDC, or LDAP config returns 400 until the organization has a verified email domain. Verify the domain first in setup automation.
+* Email domain verification record (`v0.167.17`): email domain responses replace `verificationRecordName` and `verificationCode` with `verificationRecord` (`type`, `name`, `value`). `value` already includes the `infisical-domain-verification=` prefix, so publish it as returned.
+
+## 1.12.6
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.15` to `v0.167.16`.
+
+Upgrade notes:
+* Instance setup token renamed (`v0.167.16`): `INITIAL_SETUP_ACTIVATION_TOKEN` is replaced by `INSTANCE_SETUP_TOKEN` and is no longer read, so an instance that hasn't created its first admin and still sets only the old variable accepts the first admin signup without a token. The new token must be 6 to 32 characters. Before upgrading such an instance, set `INSTANCE_SETUP_TOKEN` in the `infisical.kubeSecretRef` secret, remove the old variable, and change bootstrap automation to send `setupToken` instead of `activationToken`.
+* Secret scanning notification recipients (`v0.167.16`): secret scanning notifications move to the shared alerting module and email project admins only. Commit authors who aren't project admins no longer get the secrets detected email, and in-app notifications stop. To keep notifying them, add them as recipients to each data source's alerts after upgrading.
+
+## 1.12.5
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.14` to `v0.167.15`.
+
+Upgrade notes:
+* Organization selectedMfaMethod removed (`v0.167.15`): PATCH /api/v1/organization/:organizationId ignores selectedMfaMethod, and organization responses no longer return it. A request that sets enforceMfa to true with selectedMfaMethod keeps the organization's allowed methods, which default to email only, so it leaves email allowed or, without SMTP, fails with a 400 error. Before upgrading, change automation that sets selectedMfaMethod to send allowedMfaMethods (for example `["totp"]`) instead.
+* Rollout: with the default `infisical.replicaCount: 2`, pods still running `v0.167.14` write the dropped `selectedMfaMethod` column when organization MFA settings change, so those changes fail until the rollout finishes. Don't change organization MFA settings until every pod runs `v0.167.15`.
+
+## 1.12.4
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.13` to `v0.167.14`.
+
+## 1.12.3
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.12` to `v0.167.13`.
+
 ## 1.12.2
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.0` to `v0.167.12`.

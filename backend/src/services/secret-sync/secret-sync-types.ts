@@ -1,5 +1,6 @@
 import { Job } from "bullmq";
 
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
 import {
@@ -15,6 +16,7 @@ import {
   TOCIVaultSyncWithCredentials
 } from "@app/ee/services/secret-sync/oci-vault";
 import { QueueJobs } from "@app/queue";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { ResourceMetadataDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import {
   TAwsSecretsManagerSync,
@@ -667,12 +669,14 @@ export type DestinationDuplicateCheckFn = (opts: {
   existingSync: DuplicateCheckSyncFields;
   newSync: DuplicateCheckSyncFields;
   decryptConnection: (connectionId: string) => Promise<TAppConnection>;
+  instanceConfigService: TInstanceConfigService;
 }) => Promise<boolean>;
 
 export type TPreSaveTransformDeps = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "findOne">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
   kmsDataKeyService: TKmsDataKeyService;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
 export type TPreSaveTransformSyncOptionsParams = {

@@ -9,12 +9,11 @@ import nacl from "tweetnacl";
 import naclUtils from "tweetnacl-util";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
-import { TSuperAdminDALFactory } from "@app/services/super-admin/super-admin-dal";
-import { ADMIN_CONFIG_DB_UUID } from "@app/services/super-admin/super-admin-service";
 
 import { getConfig, TEnvConfig } from "../../config/env";
 import { CryptographyError } from "../../errors";
 import { logger } from "../../logger";
+import { relabelEncryptionKeyEnv } from "../encryption-key-format";
 import { getLegacyDecryptionCandidates, getLegacyEncryptionSnapshot, TLegacyKeySnapshot } from "../legacy-key";
 import { asymmetricFipsValidated } from "./asymmetric-fips";
 import { hasherFipsValidated } from "./hash-fips";
@@ -108,7 +107,10 @@ const cryptographyFactory = () => {
     $isInitialized = true;
   };
 
-  const initialize = async (superAdminDAL: TSuperAdminDALFactory) => {
+  // readFipsSetting returns the stored super_admin.fipsEnabled (InstanceConfigCoreModule.readFipsSetting), or null when
+  // the instance has no config row yet, which with FIPS_ENABLED=true means a fresh FIPS deployment. It is called only
+  // when FIPS_ENABLED=true, so a non-FIPS boot never touches the database here.
+  const initialize = async (readFipsSetting: () => Promise<boolean | null>) => {
     if ($isInitialized) {
       return isFipsModeEnabled();
     }
@@ -119,11 +121,10 @@ const cryptographyFactory = () => {
       return false;
     }
 
-    const serverCfg = await superAdminDAL.findById(ADMIN_CONFIG_DB_UUID).catch(() => null);
-
     // if fips mode is enabled, we need to check if the deployment is a new deployment or an old one.
-    if (serverCfg) {
-      if (serverCfg.fipsEnabled) {
+    const fipsSetting = await readFipsSetting();
+    if (fipsSetting !== null) {
+      if (fipsSetting) {
         logger.info("[FIPS]: Instance is configured for FIPS mode of operation. Continuing startup with FIPS enabled.");
         $setFipsModeEnabled(true);
         return true;
@@ -305,9 +306,14 @@ const cryptographyFactory = () => {
         if (!candidates.length) {
           const appCfg = getConfig();
           // the or gate is used used in migration
+          // A base64 256-bit ENCRYPTION_KEY only works as ROOT_ENCRYPTION_KEY: read as text it is 44 bytes.
+          const processEnv = relabelEncryptionKeyEnv(
+            { ROOT_ENCRYPTION_KEY: process.env.ROOT_ENCRYPTION_KEY, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY },
+            { fipsEnabled: false }
+          );
           candidates.push({
-            ROOT_ENCRYPTION_KEY: appCfg?.ROOT_ENCRYPTION_KEY || process.env.ROOT_ENCRYPTION_KEY,
-            ENCRYPTION_KEY: appCfg?.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY
+            ROOT_ENCRYPTION_KEY: appCfg?.ROOT_ENCRYPTION_KEY || processEnv.ROOT_ENCRYPTION_KEY,
+            ENCRYPTION_KEY: appCfg?.ENCRYPTION_KEY || processEnv.ENCRYPTION_KEY
           });
         }
 

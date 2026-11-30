@@ -4,7 +4,7 @@ import {
   resolveScriptLanguage,
   sandboxScripts,
   ScriptLanguage,
-  scriptLanguages,
+  scriptLanguagesFor,
   ScriptProvider
 } from "./sandboxSnippets";
 
@@ -14,21 +14,22 @@ const values = {
   accessBundle: "ci-agents"
 };
 
-describe("scriptLanguages", () => {
+describe("scriptLanguagesFor", () => {
   it("offers Bash only where the guide has a Bash version", () => {
-    expect(scriptLanguages(ScriptProvider.AwsNitro)).toEqual([
+    expect(scriptLanguagesFor(ScriptProvider.AwsNitro)).toEqual([
       ScriptLanguage.Bash,
       ScriptLanguage.TypeScript,
       ScriptLanguage.Python
     ]);
-    expect(scriptLanguages(ScriptProvider.Modal)).toEqual([
+    expect(scriptLanguagesFor(ScriptProvider.Modal)).toEqual([
       ScriptLanguage.TypeScript,
-      ScriptLanguage.Python
+      ScriptLanguage.Python,
+      ScriptLanguage.Go
     ]);
   });
 
   it("offers no switch for a provider with one set of shell scripts", () => {
-    expect(scriptLanguages(ScriptProvider.Kubernetes)).toEqual([]);
+    expect(scriptLanguagesFor(ScriptProvider.Kubernetes)).toEqual([]);
   });
 });
 

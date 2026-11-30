@@ -1,5 +1,6 @@
 import { ReactNode, useMemo, useState } from "react";
-import { SiGnubash, SiPython, SiTypescript } from "react-icons/si";
+import { IconType } from "react-icons";
+import { SiGnubash, SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { Button, CodeBlock, Tabs, TabsList, TabsTrigger } from "@app/components/v3";
@@ -8,9 +9,10 @@ import { useTimedReset } from "@app/hooks";
 import { AgentVaultDocsUrls } from "../../agent-vault-docs-urls";
 import { codeLanguageForFile, highlight } from "./highlightCode";
 import {
+  hasScriptLanguages,
   sandboxScripts,
   ScriptLanguage,
-  scriptLanguages,
+  scriptLanguagesFor,
   ScriptProvider as SandboxPlatform,
   TSandboxScript
 } from "./sandboxSnippets";
@@ -78,13 +80,15 @@ export const PLATFORMS: Record<SandboxPlatform, TPlatformDetails> = {
 const LANGUAGE_NAMES: Record<ScriptLanguage, string> = {
   [ScriptLanguage.Bash]: "Bash",
   [ScriptLanguage.TypeScript]: "TypeScript",
-  [ScriptLanguage.Python]: "Python"
+  [ScriptLanguage.Python]: "Python",
+  [ScriptLanguage.Go]: "Go"
 };
 
-const LANGUAGE_ICONS: Record<ScriptLanguage, ReactNode> = {
-  [ScriptLanguage.Bash]: <SiGnubash />,
-  [ScriptLanguage.TypeScript]: <SiTypescript />,
-  [ScriptLanguage.Python]: <SiPython />
+const LANGUAGE_ICONS: Record<ScriptLanguage, IconType> = {
+  [ScriptLanguage.Bash]: SiGnubash,
+  [ScriptLanguage.TypeScript]: SiTypescript,
+  [ScriptLanguage.Python]: SiPython,
+  [ScriptLanguage.Go]: SiGo
 };
 
 type TPromptValues = {
@@ -157,7 +161,7 @@ export const SandboxPlatformPanel = ({
   accessBundle,
   values
 }: Props) => {
-  const languages = scriptLanguages(platform);
+  const hasLanguages = hasScriptLanguages(platform);
   // Stable across renders, so ScriptPreview only re-highlights when a script's text changes.
   const scripts = useMemo(
     () => sandboxScripts(platform, language, { siteUrl, projectId, accessBundle }),
@@ -172,15 +176,18 @@ export const SandboxPlatformPanel = ({
     <div className="flex flex-col gap-4">
       {values}
 
-      {languages.length > 0 && (
+      {hasLanguages && (
         <Tabs value={language} onValueChange={(value) => onLanguageChange(value as ScriptLanguage)}>
           <TabsList aria-label="Language">
-            {languages.map((value) => (
-              <TabsTrigger key={value} value={value}>
-                {LANGUAGE_ICONS[value]}
-                {LANGUAGE_NAMES[value]}
-              </TabsTrigger>
-            ))}
+            {scriptLanguagesFor(platform).map((scriptLanguage) => {
+              const Icon = LANGUAGE_ICONS[scriptLanguage];
+              return (
+                <TabsTrigger key={scriptLanguage} value={scriptLanguage}>
+                  <Icon />
+                  {LANGUAGE_NAMES[scriptLanguage]}
+                </TabsTrigger>
+              );
+            })}
           </TabsList>
         </Tabs>
       )}

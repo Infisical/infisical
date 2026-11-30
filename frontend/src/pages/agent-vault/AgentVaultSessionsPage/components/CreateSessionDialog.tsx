@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { SiPython, SiTypescript } from "react-icons/si";
+import { SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { Link } from "@tanstack/react-router";
 import axios from "axios";
 import {
@@ -67,7 +67,7 @@ import {
   SandboxPlatformPanel,
   setupPrompt
 } from "./SandboxPlatformPanel";
-import { resolveScriptLanguage, ScriptLanguage, scriptLanguages } from "./sandboxSnippets";
+import { hasScriptLanguages, resolveScriptLanguage, ScriptLanguage } from "./sandboxSnippets";
 import { formatSessionExpiry } from "./SessionExpiry";
 import { sessionFieldErrorOf } from "./sessionFormErrors";
 import {
@@ -90,23 +90,19 @@ const OWN_SANDBOX_DESCRIPTION =
 const CREATE_NOW_TAB = "create-now";
 type TCreateSessionTab = SnippetLanguage | typeof CREATE_NOW_TAB;
 
-// One stored choice serves both the session snippets and the platform scripts, so the CLI
-// snippet and the Bash scripts share it.
-const SCRIPT_LANGUAGE_FOR_SNIPPET: Record<SnippetLanguage, ScriptLanguage> = {
-  [SnippetLanguage.TypeScript]: ScriptLanguage.TypeScript,
-  [SnippetLanguage.Python]: ScriptLanguage.Python,
-  [SnippetLanguage.Cli]: ScriptLanguage.Bash
-};
-const SNIPPET_LANGUAGE_FOR_SCRIPT: Record<ScriptLanguage, SnippetLanguage> = {
-  [ScriptLanguage.TypeScript]: SnippetLanguage.TypeScript,
-  [ScriptLanguage.Python]: SnippetLanguage.Python,
-  [ScriptLanguage.Bash]: SnippetLanguage.Cli
-};
-
 const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, CodeLanguage> = {
   [SnippetLanguage.TypeScript]: CodeLanguage.TypeScript,
   [SnippetLanguage.Python]: CodeLanguage.Python,
+  [SnippetLanguage.Go]: CodeLanguage.Go,
   [SnippetLanguage.Cli]: CodeLanguage.Shell
+};
+
+// One stored choice serves both the session snippets and the platform scripts, so the CLI
+// snippet and the Bash scripts share it.
+const SCRIPT_LANGUAGES: Partial<Record<TCreateSessionTab, ScriptLanguage>> = {
+  [SnippetLanguage.Python]: ScriptLanguage.Python,
+  [SnippetLanguage.Go]: ScriptLanguage.Go,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
 };
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
@@ -219,10 +215,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
   const isOwnSandbox = platform === OWN_SANDBOX;
   const isCreateNow = isOwnSandbox && tab === CREATE_NOW_TAB;
   const language = tab === CREATE_NOW_TAB ? SnippetLanguage.Cli : tab;
-  const scriptLanguage =
-    platform === OWN_SANDBOX
-      ? ScriptLanguage.TypeScript
-      : resolveScriptLanguage(platform, SCRIPT_LANGUAGE_FOR_SNIPPET[language]);
+  const preferredScriptLanguage = SCRIPT_LANGUAGES[tab] ?? ScriptLanguage.TypeScript;
+  const scriptLanguage = isOwnSandbox
+    ? preferredScriptLanguage
+    : resolveScriptLanguage(platform, preferredScriptLanguage);
 
   const onPlatformPick = (value: TPlatformTab) => {
     setPlatform(value);
@@ -415,6 +411,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
             <SiPython />
             Python
           </TabsTrigger>
+          <TabsTrigger value={SnippetLanguage.Go} disabled={isLocked}>
+            <SiGo />
+            Go
+          </TabsTrigger>
           <TabsTrigger value={SnippetLanguage.Cli} disabled={isLocked}>
             <TerminalIcon />
             CLI
@@ -488,7 +488,7 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     platform === OWN_SANDBOX
       ? null
       : setupPrompt(PLATFORMS[platform], {
-          language: scriptLanguages(platform).length > 0 ? scriptLanguage : undefined,
+          language: hasScriptLanguages(platform) ? scriptLanguage : undefined,
           siteUrl,
           projectId,
           accessBundle: accessBundleName,
@@ -576,7 +576,9 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
                 key={platform}
                 platform={platform}
                 language={scriptLanguage}
-                onLanguageChange={(value) => onTabChange(SNIPPET_LANGUAGE_FOR_SCRIPT[value])}
+                onLanguageChange={(value) =>
+                  onTabChange(value === ScriptLanguage.Bash ? SnippetLanguage.Cli : value)
+                }
                 siteUrl={siteUrl}
                 projectId={projectId}
                 accessBundle={accessBundleName}

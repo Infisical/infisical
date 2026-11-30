@@ -50,10 +50,10 @@ describe("a session's services request schema", () => {
   });
 
   test("refuses a list longer than both caps together before parsing its entries", () => {
-    const issues = issuesOf(Array.from({ length: 71 }, () => "Not A Slug"));
+    const issues = issuesOf(Array.from({ length: 81 }, () => "Not A Slug"));
     expect(issues).toEqual([
       expect.objectContaining({
-        message: "A session can carry at most 50 of the project's services and 20 inline services."
+        message: "A session can carry at most 50 of the project's services and 30 inline services."
       })
     ]);
   });
@@ -112,15 +112,19 @@ describe("inline services request schema", () => {
     expect(issues[0].path).toEqual([1, "name"]);
   });
 
-  test("caps the list at 20", () => {
-    const services = Array.from({ length: 21 }, (_, index) =>
+  test("caps the list at 30", () => {
+    const services = Array.from({ length: 31 }, (_, index) =>
       bearer("token", { hostPattern: `h${index}.example.com` })
     );
     expect(issuesOf(services)[0]).toMatchObject({
       code: "custom",
       message:
-        "A session can carry at most 20 inline services. Add the others to the project and list them by name instead."
+        "A session can carry at most 30 inline services. Add the others to the project and list them by name instead."
     });
+    expect(issuesOf(services.slice(0, 30))).toEqual([]);
+
+    const names = Array.from({ length: 50 }, (_, index) => `service-${index}`);
+    expect(issuesOf([...names, ...services.slice(0, 30)])).toEqual([]);
   });
 
   test("takes a description like a bundle service's, a blank one as none", () => {
@@ -207,59 +211,16 @@ describe("database and SSH services in the inline request schema", () => {
 });
 
 describe("hooks in the inline request schema", () => {
-  const hook = { url: "https://hooks.example.com/agent-vault", signingSecret: "s".repeat(32) };
-
-  test.each([
-    ["http", bearer("token", { hook })],
-    [
-      "mcp",
-      {
-        type: "mcp",
-        serverUrl: "https://mcp.example.com/mcp",
-        transport: "streamable-http",
-        credential: { type: "bearer", value: "token" },
-        hook
-      }
-    ],
-    [
-      "postgres",
-      {
-        type: "postgres",
-        name: "analytics",
-        host: "db.internal",
-        database: "app",
-        credential: { type: "basic", username: "agent", password: "p" },
-        hook
-      }
-    ],
-    [
-      "ssh",
-      {
-        type: "ssh",
-        name: "bastion",
-        host: "bastion.internal",
-        credential: { type: "basic", username: "agent", password: "p" },
-        hook
-      }
-    ]
-  ])("a %s service takes one", (_type, service) => {
-    expect(issuesOf([service])).toEqual([]);
+  test("an inline service names a saved hook, with its narrowing", () => {
+    const parsed = AgentVaultSessionServicesInputSchema.parse([
+      bearer("token", { hook: { name: " Approvals ", methods: ["POST"] } })
+    ]) as Record<string, unknown>[];
+    expect(parsed[0]).toHaveProperty("hook", { name: "approvals", methods: ["POST"] });
   });
 
-  test("a signing secret with braces is not a variable reference", () => {
-    expect(issuesOf([bearer("token", { hook: { ...hook, signingSecret: `{{${"s".repeat(30)}}}` } })])).toEqual([]);
-  });
-
-  test("refuses a short secret and a URL with a query string at the field", () => {
-    expect(
-      issuesOf([
-        bearer("one", { hook: { ...hook, signingSecret: "short" } }),
-        bearer("two", { hostPattern: "b.example.com", hook: { ...hook, url: "https://hooks.example.com/?a=1" } })
-      ]).map((issue) => issue.path)
-    ).toEqual([
-      [0, "hook", "signingSecret"],
-      [1, "hook", "url"]
-    ]);
+  test("a hook sent by URL and secret is refused, since only saved hooks can be named", () => {
+    const hook = { url: "https://hooks.example.com/agent-vault", signingSecret: "s".repeat(32) };
+    expect(AgentVaultSessionServicesInputSchema.safeParse([bearer("token", { hook })]).success).toBe(false);
   });
 });
 
