@@ -31,6 +31,7 @@ import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
 import { RadioGroup, RadioGroupItem } from "@infisical/cipher/ui/radio-group";
 import { Switch } from "@infisical/cipher/ui/switch";
@@ -162,7 +163,7 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
   const { organization } = useV4Session();
   const adapter = useV4Adapter("secrets");
   const plan = adapter.useOverviewPlan(organization.id).data;
-  const syncOptions = adapter.useSecretSyncOptions().data;
+  const { data: syncOptions, isPending } = adapter.useSecretSyncOptions();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const choose = (destination: SecretSync) => {
     const isEnterprise = syncOptions?.some(
@@ -177,7 +178,9 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
     }
     onSelect(destination);
   };
-  const items = (Object.values(SecretSync) as SecretSync[])
+  if (isPending) return <Loader label="Loading providers" />;
+  const items = (syncOptions ?? [])
+    .map((option) => option.destination)
     .filter((destination) => SECRET_SYNC_MAP[destination])
     .sort((first, second) => nameOf(first).localeCompare(nameOf(second)))
     .map((destination) => {

@@ -11,7 +11,7 @@ import {
   canModifyByGrantConditions,
   filterByGrantConditions,
   getGroupAssignRoleConditions,
-  getIdentityAssignRoleConditions,
+  getIdentityAssignRoleGrant,
   getMemberAssignRoleConditions
 } from "@app/lib/fn/permission";
 
@@ -83,25 +83,24 @@ export const useIdentityRoleAccess = (projectId: string, identityId: string) => 
   const scope = useProjectScope();
   const { permission } = useProjectPermission(projectId);
   const roles = useV4Adapter("access").useProjectRoles(projectId, scope.projectType);
-  const conditions = useMemo(() => getIdentityAssignRoleConditions(permission), [permission]);
+  const grant = useMemo(
+    () => getIdentityAssignRoleGrant(permission, identityId),
+    [permission, identityId]
+  );
   const all = useMemo(() => roles.data ?? [], [roles.data]);
   const assignable = useMemo(
     () =>
       filterByGrantConditions(all, {
         getKey: (role) => role.slug,
-        allowed: conditions?.roles,
-        forbidden: conditions?.forbiddenRoles
+        allowed: grant.roles,
+        forbidden: grant.forbiddenRoles
       }),
-    [all, conditions]
+    [all, grant]
   );
   return {
     assignable,
     optionsFor: (slug: string) => withCurrent(assignable, all, slug),
-    targetAllowed: canModifyByGrantConditions({
-      targetValue: identityId,
-      allowed: conditions?.identityIds,
-      forbidden: conditions?.forbiddenIdentityIds
-    })
+    targetAllowed: grant.canAssign
   };
 };
 

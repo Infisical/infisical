@@ -480,6 +480,37 @@ export function canModifyByGrantConditions(options: {
   return allowed.some((p) => matches(targetValue, p));
 }
 
+export function getIdentityAssignRoleGrant(
+  permission: MongoAbility<ProjectPermissionSet>,
+  identityId: string
+): { canAssign: boolean; roles?: string[]; forbiddenRoles?: string[] } {
+  const coversIdentity = (rule: RawRuleOf<MongoAbility<ProjectPermissionSet>>) => {
+    const condition = ((rule.conditions ?? {}) as IdentityConditions).identityId;
+    return canModifyByGrantConditions({
+      targetValue: identityId,
+      allowed: extractConditionValues(condition),
+      forbidden: extractNegatedConditionValues(condition)
+    });
+  };
+  const anyRole = (rule: RawRuleOf<MongoAbility<ProjectPermissionSet>>) =>
+    coversIdentity(rule) && !((rule.conditions ?? {}) as IdentityConditions).assignableRole;
+  const rules = permission.rules.filter(isAssignRoleIdentityRule);
+  const allowedRules = rules.filter((rule) => !rule.inverted);
+  const blocked = rules.some((rule) => rule.inverted && anyRole(rule));
+  const conditions = extractGrantConditions<IdentityAssignRoleConditions>(permission, {
+    isRelevantRule: (rule) => isAssignRoleIdentityRule(rule) && coversIdentity(rule),
+    mappings: [
+      { conditionKey: "assignableRole", resultKey: "roles", forbiddenResultKey: "forbiddenRoles" }
+    ],
+    getConditions: (rule) => (rule.conditions ?? {}) as IdentityConditions
+  });
+  return {
+    canAssign: !blocked && (allowedRules.length === 0 || allowedRules.some(coversIdentity)),
+    roles: allowedRules.some(anyRole) ? undefined : conditions?.roles,
+    forbiddenRoles: conditions?.forbiddenRoles
+  };
+}
+
 // ─── Validation / formatting ─────────────────────────────────────────
 
 export function formatValidationErrorPath(

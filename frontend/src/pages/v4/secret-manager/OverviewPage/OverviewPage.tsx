@@ -1998,18 +1998,7 @@ export const OverviewPage = () => {
                     disabled={Boolean(writeBlock)}
                     onClick={() => setImportRequest({ step: "upload" })}
                   >
-                    Upload secrets
-                  </Button>
-                )}
-                {gate(
-                  writeBlock,
-                  <Button
-                    variant="outline"
-                    icon="copy"
-                    disabled={Boolean(writeBlock)}
-                    onClick={() => setImportRequest({ step: "paste" })}
-                  >
-                    Paste secrets
+                    Import secrets
                   </Button>
                 )}
                 {gate(

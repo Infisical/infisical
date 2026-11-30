@@ -334,14 +334,16 @@ export const orgDemo: OrgAdapter = {
     contacts.update((current) => current.filter((entry) => entry.id !== incidentContactId));
     return {};
   }),
-  useAuditLogs: (filters, projectId) => {
+  useAuditLogs: (filters, projectId, options) => {
+    const enabled = options?.enabled ?? true;
     const logs = auditLogs.use();
-    const key = JSON.stringify({ ...filters, projectId });
+    const key = JSON.stringify({ ...filters, projectId, enabled });
     const [paging, setPaging] = useState({ key, pages: 1, fetching: false });
     const current = paging.key === key ? paging : { key, pages: 1, fetching: false };
     const matched = useMemo(() => {
       const from = filters.startDate.getTime();
       const to = filters.endDate.getTime();
+      if (!enabled) return [];
       return logs.filter((log) => {
         const at = new Date(log.createdAt).getTime();
         return (

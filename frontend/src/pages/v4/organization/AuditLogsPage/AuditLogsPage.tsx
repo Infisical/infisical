@@ -29,6 +29,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { Heading, Meta } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { endOfMinute, format } from "date-fns";
 
 import { AuditLogsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
@@ -100,6 +101,7 @@ const formatTime = (at: string) => {
   return `${months[date.getMonth()]} ${date.getDate()}, ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
 };
 const formatDay = (date: Date) => `${months[date.getMonth()]} ${date.getDate()}`;
+const formatMoment = (date: Date) => `${formatDay(date)}, ${format(date, "HH:mm")}`;
 
 const actorName = (actor: Actor) => {
   switch (actor.type) {
@@ -283,7 +285,15 @@ const productsWithoutSecrets = new Set<ProjectType>([
   ProjectType.KMS
 ]);
 
-const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?: string }) => {
+const LogsTable = ({
+  project,
+  actorId,
+  onUpgrade
+}: {
+  project?: AuditLogsProject;
+  actorId?: string;
+  onUpgrade?: () => void;
+}) => {
   const { projects } = useV4Session();
   const org = useV4Adapter("org");
   const access = useV4Adapter("access");
@@ -300,8 +310,8 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
     !preset && custom?.from && custom.to
       ? {
           from: custom.from.getTime(),
-          to: Math.min(custom.to.getTime() + day, anchor),
-          title: `${formatDay(custom.from)} to ${formatDay(custom.to)}`
+          to: Math.min(endOfMinute(custom.to).getTime(), anchor),
+          title: `${formatMoment(custom.from)} to ${formatMoment(custom.to)}`
         }
       : { from: anchor - (preset ?? ranges[3]).ms, to: anchor, title: (preset ?? ranges[3]).title };
 
@@ -349,7 +359,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
     projectId: projectId ?? undefined
   };
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
-    org.useAuditLogs(query, projectId);
+    org.useAuditLogs(query, projectId, { enabled: !onUpgrade });
   const pages = error ? [] : (data?.pages ?? []);
   const rows = pages.flat();
   const canLoadMore = hasNextPage && pages[pages.length - 1]?.length === pageSize;
@@ -476,7 +486,22 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
       }
     />
   );
-  if (error)
+  if (onUpgrade)
+    empty = (
+      <EmptyState
+        ghost={false}
+        size="sm"
+        media="bare"
+        icon="lock"
+        title="Upgrade your plan to view audit logs"
+        actions={
+          <Button variant="outline" onClick={onUpgrade}>
+            View plans
+          </Button>
+        }
+      />
+    );
+  else if (error)
     empty = (
       <EmptyState
         ghost={false}
@@ -531,7 +556,8 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
             placeholder="Custom"
             disabled={{ after: new Date() }}
             value={preset ? undefined : custom}
-            formatRange={({ from, to }) => `${formatDay(from)} to ${formatDay(to)}`}
+            withTime
+            formatRange={({ from, to }) => `${formatMoment(from)} to ${formatMoment(to)}`}
             onValueChange={(next) => {
               if (!next?.from || !next.to) return;
               setCustom(next);
@@ -550,7 +576,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
       label={`Audit log, ${active.title}`}
       rows={rows}
       columns={columns}
-      loading={isPending}
+      loading={isPending && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
       onRowActivate={setOpened}
@@ -608,7 +634,7 @@ const LogsTable = ({ project, actorId }: { project?: AuditLogsProject; actorId?:
               <Heading level={2} size="subsection">
                 Audit log, {active.title}
               </Heading>
-              {!error && (
+              {!error && !onUpgrade && (
                 <Meta mono={false}>
                   {isPending
                     ? "Loading events"
@@ -643,22 +669,12 @@ export const AuditLogsTab = ({
   useEffect(() => {
     if (locked) openGate();
   }, [locked, openGate]);
-  if (locked)
-    return (
-      <>
-        <EmptyState
-          icon="lock"
-          title="Upgrade your plan to view audit logs"
-          actions={
-            <Button variant="outline" onClick={openGate}>
-              View plans
-            </Button>
-          }
-        />
-        {upgradeGate}
-      </>
-    );
-  return <LogsTable project={project} actorId={actorId} />;
+  return (
+    <>
+      <LogsTable project={project} actorId={actorId} onUpgrade={locked ? openGate : undefined} />
+      {upgradeGate}
+    </>
+  );
 };
 
 const OrgAuditLogSettings = () => {

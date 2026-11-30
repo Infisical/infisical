@@ -1,4 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
+import picomatch from "picomatch";
 
 import {
   ApproverType,
@@ -272,6 +273,16 @@ export const approvalPoliciesDemo: ApprovalPoliciesAdapter = {
     return ok({ secretApproval: allowed, enterpriseAppConnections: allowed });
   },
   useChangePolicies: (_projectId, { enabled }) => useListQuery((state) => state.change, enabled),
+  useFolderChangePolicy: ({ environment, secretPath, enabled }) =>
+    useListQuery(
+      (state) =>
+        state.change.find(
+          (policy) =>
+            policy.environments.some((entry) => entry.slug === environment) &&
+            picomatch.isMatch(secretPath, policy.secretPath || "/")
+        ) ?? null,
+      enabled
+    ),
   useAccessPolicies: (_projectSlug, { enabled }) => useListQuery((state) => state.access, enabled),
   useApproverOptions: (projectId, { members: readMembers, groups: readGroups }) => {
     const members = accessDemo.useProjectUsers(projectId, true);
