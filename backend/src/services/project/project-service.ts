@@ -21,6 +21,7 @@ import {
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
@@ -92,7 +93,6 @@ import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipGroupDALFactory } from "../membership-group/membership-group-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { validateMicrosoftTeamsChannelsSchema } from "../microsoft-teams/microsoft-teams-fns";
 import { TMicrosoftTeamsIntegrationDALFactory } from "../microsoft-teams/microsoft-teams-integration-dal";
@@ -171,7 +171,7 @@ type TProjectServiceFactoryDep = {
   identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
   membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne" | "insertMany">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "insertMany">;
-  membershipDAL: Pick<TMembershipDALFactory, "findResourceMembershipsForActor">;
+  actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
   projectSlackConfigDAL: Pick<
     TProjectSlackConfigDALFactory,
     "findOne" | "transaction" | "updateById" | "create" | "delete"
@@ -280,7 +280,7 @@ export const projectServiceFactory = ({
   membershipUserDAL,
   membershipGroupDAL,
   membershipRoleDAL,
-  membershipDAL,
+  actorGrantsService,
   roleDAL,
   groupDAL,
   projectAccessRequestDAL,
@@ -1476,8 +1476,9 @@ export const projectServiceFactory = ({
     });
   };
 
-  // Membership is only a cheap pre-filter, so a caller listing applications it doesn't belong to costs one query
-  // instead of one per ID; each application's role still decides whether it grants certificate Read.
+  // Membership is only a pre-filter: one bulk lookup of the caller's application memberships rejects a list naming an
+  // application it doesn't belong to without a permission check per ID; each application's role still decides
+  // whether it grants certificate Read.
   const $canReadCertificatesInEveryApplication = async ({
     actor,
     projectId,
@@ -1490,13 +1491,12 @@ export const projectServiceFactory = ({
     const { type: actorType, id: actorId } = actor.principal;
     if (actorType !== ActorType.USER && actorType !== ActorType.IDENTITY) return false;
 
-    const memberships = await membershipDAL.findResourceMembershipsForActor({
+    const memberships = await actorGrantsService.listResourceMemberships({
+      actor: { type: actorType, id: actorId },
       projectId,
-      resourceType: ResourceType.CertificateApplication,
-      actorType,
-      actorId
+      resourceType: ResourceType.CertificateApplication
     });
-    const memberOf = new Set(memberships.filter((m) => m.isActive).map((m) => m.scopeResourceId));
+    const memberOf = new Set(memberships.filter((m) => m.isActive).map((m) => m.resourceId));
     // Stored IDs are lowercase, and the route accepts any case of a UUID.
     const uniqueIds = [...toIdSet(applicationIds)];
     if (!uniqueIds.every((id) => memberOf.has(id))) return false;

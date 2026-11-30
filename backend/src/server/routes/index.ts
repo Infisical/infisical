@@ -2604,7 +2604,7 @@ export const registerRoutes = async (
     membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,
-    membershipDAL,
+    actorGrantsService,
     roleDAL,
     groupDAL,
     projectAccessRequestDAL,

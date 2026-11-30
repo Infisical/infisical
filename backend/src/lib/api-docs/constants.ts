@@ -2612,12 +2612,12 @@ export const CERTIFICATES = {
   },
   SEARCH: {
     applicationIds:
-      "Limit the search to certificates in these applications (up to 100). Get an application's ID from Get application by name, or find it with List applications. If the caller can read certificates in every listed application, those application roles authorize the search and no project-level conditions apply. Otherwise the search needs project-level permission to read certificates, and that permission's conditions limit the results. Leave it out to search the whole project, which always needs project-level permission to read certificates.",
+      "Limit the search to certificates in these applications (up to 100). Get an application's ID from Get application by name, or find it with List applications. If the caller can read certificates in every listed application, those application roles authorize the search and no product-level conditions apply. Otherwise the search needs product-level permission to read certificates, and that permission's conditions limit the results. Leave it out to search without an application filter, which always needs product-level permission to read certificates.",
     search: "Search by common name, SAN, serial number, or certificate ID.",
     createdAtFrom: "Filter certificates created on or after this date.",
     createdAtTo: "Filter certificates created on or before this date.",
     status:
-      "List of statuses to filter by, for example ['active', 'expired']. Allowed values: active, renewed, expired, revoked, deleted. Returns exactly the certificates whose status in the response is one of these values. If you leave it out, every certificate except deleted ones is returned.",
+      "List of statuses to filter by, for example ['active', 'expired']. Allowed values: active, renewed, expired, revoked, deleted. Returns exactly the certificates whose status in the response is one of these values. If you leave it out, deleted certificates are left out of the results.",
     keyAlgorithm: "List of key algorithms to filter by, for example ['RSA_2048', 'EC_prime256v1'].",
     source:
       "List of certificate sources to filter by, for example ['issued']. Allowed values: issued, discovered, imported.",
@@ -2632,7 +2632,7 @@ export const CERTIFICATES = {
       "How the renewed certificate's key pair is handled. 'new' generates a fresh pair, 'reuse' keeps the current one so the renewed certificate carries the same public key, and 'csr' takes the key from a supplied signing request. Defaults to 'new'.",
     csr: "A PEM-encoded certificate signing request to renew from. Its subject, key and extensions take precedence, so only TTL and basic constraints may be set alongside it.",
     attributes:
-      "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied.",
+      "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied, except for custom extensions: a supplied customExtensions list replaces the current one, and the profile's defaults fill any extension, value or criticality it leaves unset.",
     removeRootsFromChain: "Whether to remove the root certificate from the returned certificate chain.",
     externalConfiguration: "Options for certificates issued by an external certificate authority.",
     reissue:
