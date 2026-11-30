@@ -6,7 +6,7 @@ metadata:
   namespace: agents
 spec:
   runtimeClassName: isolated-sandbox
-  # The agents node pool from Step 1.
+  # The agents node pool from Step 1. On managed node groups, remove both fields.
   nodeSelector:
     karpenter.sh/nodepool: agents
   tolerations:

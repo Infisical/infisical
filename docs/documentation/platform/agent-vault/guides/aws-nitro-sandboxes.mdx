@@ -384,7 +384,7 @@ metadata:
   namespace: agents
 spec:
   runtimeClassName: isolated-sandbox
-  # The agents node pool from Step 1.
+  # The agents node pool from Step 1. On managed node groups, remove both fields.
   nodeSelector:
     karpenter.sh/nodepool: agents
   tolerations:
@@ -813,7 +813,7 @@ In your Agent Vault project, find the session under **Sessions** > **All Session
 
     Outside Auto Mode, DNS runs in pods labeled `k8s-app: kube-dns` in `kube-system`. Allow DNS to those pods in both network policies instead of to `<dns-ip>`.
 
-    Node groups don't use the `agents` NodeClass and NodePool. To block agent pods' traffic until their policies load, set the VPC CNI's network policy mode to [strict](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html). Strict mode applies to every pod in the cluster, so every pod then needs a network policy, including CoreDNS.
+    Node groups don't use the `agents` NodeClass and NodePool, so remove `nodeSelector` and `tolerations` from the [agent pod](#define-the-agents-pod). The RuntimeClass already schedules the pod only on nodes that can run Nitro Sandboxes. To block agent pods' traffic until their policies load, set the VPC CNI's network policy mode to [strict](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html). Strict mode applies to every pod in the cluster, so every pod then needs a network policy, including CoreDNS.
   </Accordion>
   <Accordion title="Why does the proxy run in its own namespace?">
     A network policy applies to a whole pod, and every container in a pod shares the pod's Nitro Sandbox. A proxy in the agent's pod would need a route to the internet that the agent could also use, and its proxy token would sit beside the agent.
