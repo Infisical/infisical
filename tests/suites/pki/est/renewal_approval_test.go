@@ -163,7 +163,7 @@ type approvalGated struct {
 
 // newApprovalGated issues the device its first certificate, then puts an approval policy for
 // operation on the profile, so only what follows is held.
-func newApprovalGated(t *testing.T, tn *harness.Tenant, operation string) approvalGated {
+func newApprovalGated(t *testing.T, tn *harness.Tenant, operation api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation) approvalGated {
 	t.Helper()
 	p := newEstProfile(t, tn, api.SetPkiApplicationEstEnrollmentJSONRequestBody{}, pki.AllowAll(t))
 	approver := tn.NewUser(t, harness.WithName("approver"))
