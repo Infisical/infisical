@@ -7,13 +7,10 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
@@ -28,42 +25,32 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type { CaType } from "@app/hooks/api/ca/enums";
 import type { EnrollmentType } from "@app/hooks/api/certificateProfiles/types";
 import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import {
-  getApplicationCertificateAccess,
-  getCertSourceLabel
-} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
+import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
-import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
-import { CertificateSyncsDialog } from "../CertificateDetailsByIDPage/certificate-syncs";
 import {
-  certificateBlocks,
   certificateName,
   CertificateStatusBadge,
-  DeleteCertificateDialog,
   ExpiryBadge,
-  RevokeCertificateDialog,
   shortDate,
   CertManagerNotSetUp,
-  useCertificateReasons,
-  useCertManagerProjectId,
-  useRevocationApprovals
+  useCertManagerProjectId
 } from "../components/certificate";
-import { ExportCertificateDialog } from "../components/certificate-export";
-import { AutoRenewalDialog } from "../components/certificate-requests/auto-renewal-dialog";
 import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
-import { RenewCertificateSheet } from "../components/certificate-requests/renew-sheet";
-import { AssignApplicationDialog } from "./assign-application-dialog";
+import {
+  type CertificateRowAction,
+  CertificateRowDialogs,
+  CertificateRowMenu
+} from "../components/certificate-row-menu";
 import { certificatesToCsv } from "./csv-export";
 import { enrollmentLabel, filterParams, inventoryFields } from "./inventory-filters";
 import { type InventoryView, InventoryViewsMenu } from "./inventory-views";
@@ -245,172 +232,6 @@ const inventoryColumns = (
   }
 ];
 
-type RowActionKind = "export" | "renew" | "autoRenew" | "sync" | "assign" | "revoke" | "delete";
-type RowAction = { kind: RowActionKind; cert: TCertificate };
-
-const InventoryRowMenu = ({
-  cert,
-  caType,
-  projectId,
-  isAdmin,
-  onView,
-  onAction
-}: {
-  cert: TCertificate;
-  caType?: CaType;
-  projectId: string;
-  isAdmin: boolean;
-  onView: () => void;
-  onAction: (kind: RowActionKind) => void;
-}) => {
-  const revocation = useRevocationApprovals(cert.applicationId)(cert);
-  const blocks = certificateBlocks(cert, {
-    isInventoryView: !cert.applicationName,
-    caType,
-    revocation
-  });
-  const { editReason, renewReason, autoRenewReason, syncReason, revokeReason, deleteReason } =
-    useCertificateReasons(cert, projectId, blocks, revocation);
-  const updateRenewal = useV4Adapter("certificates").useUpdateRenewalConfig();
-  const isAutoRenewalEnabled = Boolean(cert.renewBeforeDays && cert.renewBeforeDays > 0);
-  const disableAutoRenewal = async () => {
-    try {
-      await updateRenewal.mutateAsync({ certificateId: cert.id, enableAutoRenewal: false });
-      saved(`Auto renewal disabled for ${certificateName(cert)}`);
-    } catch (error) {
-      failed("Failed to disable auto renewal", error);
-    }
-  };
-  return (
-    <>
-      <DropdownMenuItem onSelect={onView}>
-        <Icon name="eye" />
-        View details
-      </DropdownMenuItem>
-      <DropdownMenuItem disabledReason={blocks.export} onSelect={() => onAction("export")}>
-        <Icon name="download" />
-        Export certificate
-      </DropdownMenuItem>
-      <DropdownMenuItem disabledReason={renewReason} onSelect={() => onAction("renew")}>
-        <Icon name="sync" />
-        Renew now
-      </DropdownMenuItem>
-      <DropdownMenuItem disabledReason={autoRenewReason} onSelect={() => onAction("autoRenew")}>
-        <Icon name="clock" />
-        {isAutoRenewalEnabled ? "Manage auto renewal" : "Enable auto renewal"}
-      </DropdownMenuItem>
-      {isAutoRenewalEnabled && !blocks.autoRenew && (
-        <DropdownMenuItem disabledReason={editReason} onSelect={disableAutoRenewal}>
-          <Icon name="x" />
-          Disable auto renewal
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuItem disabledReason={syncReason} onSelect={() => onAction("sync")}>
-        <Icon name="link" />
-        Manage certificate syncs
-      </DropdownMenuItem>
-      {!cert.applicationId && !cert.deletedAt && (
-        <DropdownMenuItem
-          disabledReason={isAdmin ? undefined : RESTRICTED}
-          onSelect={() => onAction("assign")}
-        >
-          <Icon name="app-window" />
-          Assign to application
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        variant="destructive"
-        disabledReason={revokeReason}
-        onSelect={() => onAction("revoke")}
-      >
-        <Icon name="x" />
-        {revocation.isRevocationApprovalRequired ? "Request revocation" : "Revoke certificate"}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        variant="destructive"
-        disabledReason={deleteReason}
-        onSelect={() => onAction("delete")}
-      >
-        <Icon name="trash" />
-        Delete certificate
-      </DropdownMenuItem>
-    </>
-  );
-};
-
-const InventoryRenewSheet = ({
-  cert,
-  projectId,
-  onClose
-}: {
-  cert: TCertificate;
-  projectId: string;
-  onClose: () => void;
-}) => {
-  const { permission } = useProjectPermission(projectId);
-  const { data: appAccess } = useV4Adapter("pkiApplications").useApplicationPermissions(
-    cert.applicationId ?? ""
-  );
-  const canRevoke = cert.applicationId
-    ? getApplicationCertificateAccess({
-        applicationName: cert.applicationName ?? "this application",
-        permission: appAccess?.permission
-      }).canDelete
-    : permission.can(ProjectPermissionCertificateActions.Delete, ProjectPermissionSub.Certificates);
-  return <RenewCertificateSheet cert={cert} canRevoke={canRevoke} onClose={onClose} />;
-};
-
-const InventoryRowDialogs = ({
-  action: { kind, cert },
-  caType,
-  projectId,
-  onClose
-}: {
-  action: RowAction;
-  caType?: CaType;
-  projectId: string;
-  onClose: () => void;
-}) => {
-  const { isRevocationApprovalRequired } = useRevocationApprovals(cert.applicationId)(cert);
-  switch (kind) {
-    case "export":
-      return <ExportCertificateDialog cert={cert} projectId={projectId} onClose={onClose} />;
-    case "renew":
-      return <InventoryRenewSheet cert={cert} projectId={projectId} onClose={onClose} />;
-    case "autoRenew":
-      return <AutoRenewalDialog cert={cert} onClose={onClose} />;
-    case "sync":
-      return (
-        <CertificateSyncsDialog
-          open
-          onOpenChange={(next) => !next && onClose()}
-          certificate={cert}
-          projectId={projectId}
-        />
-      );
-    case "assign":
-      return <AssignApplicationDialog cert={cert} onClose={onClose} />;
-    case "revoke":
-      return (
-        <RevokeCertificateDialog
-          cert={cert}
-          isRevocationApprovalRequired={isRevocationApprovalRequired}
-          onClose={onClose}
-        />
-      );
-    default:
-      return (
-        <DeleteCertificateDialog
-          cert={cert}
-          caType={caType}
-          projectId={projectId}
-          onClose={onClose}
-        />
-      );
-  }
-};
-
 const inventoryDescription = (totals?: { expiringSoon: number; expired: number }) =>
   totals && (totals.expiringSoon || totals.expired)
     ? `Every certificate across your infrastructure. ${plural(totals.expiringSoon, "certificate expires", "certificates expire")} within 30 days and ${totals.expired} ${totals.expired === 1 ? "has" : "have"} expired.`
@@ -421,15 +242,10 @@ const sourceLine = (total: number, authorities: number) =>
 
 const useInventoryAccess = (projectId: string) => {
   const { permission } = useProjectPermission(projectId);
-  const { data: access } = useV4Adapter("certificates").useProjectPermission({ projectId });
-  const can = (action: ProjectPermissionCertificateActions) =>
-    permission.can(action, ProjectPermissionSub.Certificates);
   return {
-    canImport: can(ProjectPermissionCertificateActions.Import),
-    isAdmin: Boolean(
-      access?.memberships.some((membership) =>
-        membership.roles.some((role) => role.role === "admin")
-      )
+    canImport: permission.can(
+      ProjectPermissionCertificateActions.Import,
+      ProjectPermissionSub.Certificates
     )
   };
 };
@@ -536,7 +352,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const [importing, setImporting] = useState(false);
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const [activeViewId, setActiveViewId] = useState<string | null>(search.viewId ?? null);
-  const [action, setAction] = useState<RowAction>();
+  const [action, setAction] = useState<CertificateRowAction>();
 
   const { data, isPending } = certificates.useCertificates({
     projectId,
@@ -549,7 +365,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
     sortOrder: sort.direction
   });
   const { data: stats } = certificates.useDashboardStats(projectId);
-  const { canImport, isAdmin } = useInventoryAccess(projectId);
+  const { canImport } = useInventoryAccess(projectId);
   const { data: authorities = [] } = certificates.useCertificateAuthorities();
   const { data: profiles } = certificates.useCertificateProfiles({
     limit: 100
@@ -645,11 +461,10 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           rowLabel={(r) => certificateName(r)}
           rowActions={{
             renderMenu: (r) => (
-              <InventoryRowMenu
+              <CertificateRowMenu
                 cert={r}
                 caType={caType(r)}
                 projectId={projectId}
-                isAdmin={isAdmin}
                 onView={() => open(r.id)}
                 onAction={(kind) => setAction({ kind, cert: r })}
               />
@@ -697,7 +512,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
         />
       </Stack>
       {action && (
-        <InventoryRowDialogs
+        <CertificateRowDialogs
           action={action}
           caType={caType(action.cert)}
           projectId={projectId}
