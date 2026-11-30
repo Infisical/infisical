@@ -545,7 +545,7 @@ function EnvironmentTable({
 }) {
   return (
     <TableRow className={styles.nestedRow}>
-      <TableCell pin="viewport" colSpan={ctx.environments.length + 3} className={styles.nestedCell}>
+      <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
         <Table className={styles.nestedTable}>
           <TableHeader>
             <TableRow>
@@ -663,11 +663,13 @@ function KindRowView({
         />
         <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
           <div className={styles.nameLine}>
-            <span className={styles.truncate}>{first.name}</span>
+            <span className={styles.name} title={first.name}>
+              {first.name}
+            </span>
             {!expanded && <span className={styles.push}>{spec.flag?.(entries)}</span>}
           </div>
         </TableCell>
-        {ctx.environments.map((environment) =>
+        {ctx.columns.map((environment) =>
           expanded ? (
             <TableCell key={environment.value} />
           ) : (
@@ -814,6 +816,7 @@ function FolderRowView({
                   )
               }}
               title={first.name}
+              className={styles.folderLink}
             >
               {first.name}
               <span
@@ -832,7 +835,7 @@ function FolderRowView({
           </div>
         </TableCell>
         {!ctx.single &&
-          ctx.environments.map((environment) => (
+          ctx.columns.map((environment) => (
             <StatusCell key={environment.value} status={presenceOf(entries, environment.value)} />
           ))}
         <TableActionsCell slots={ROW_ACTION_SLOTS} onClick={stopRowClick}>
@@ -1133,7 +1136,7 @@ export function ImportRow({
             </div>
           </TableCell>
           {!ctx.single &&
-            ctx.environments.map((environment) => (
+            ctx.columns.map((environment) => (
               <ImportEnvCell
                 key={environment.value}
                 entry={entryAt(environment.value)}
@@ -1191,7 +1194,7 @@ export function ImportRow({
             <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
               <span className={styles.truncate}>{name}</span>
             </TableCell>
-            {ctx.environments.map((environment) => (
+            {ctx.columns.map((environment) => (
               <ImportedKeyCell
                 key={environment.value}
                 entry={entryAt(environment.value)}
@@ -1205,7 +1208,7 @@ export function ImportRow({
       {!ctx.single && expanded && importedKeys.length === 0 && (
         <TableRow className={styles.importedRow}>
           <TableCell pin="start" selection divider={false} />
-          <TableCell colSpan={ctx.environments.length + 2} className={styles.subtle}>
+          <TableCell colSpan={ctx.columns.length + 2} className={styles.subtle}>
             {multiEmpty}
           </TableCell>
         </TableRow>

@@ -39,6 +39,7 @@ export type RowActionProps = Omit<ComponentProps<typeof RowContextMenu>, "childr
 export type EnvironmentOption = { value: string; label: string };
 export type RowContext = {
   environments: EnvironmentOption[];
+  columns: EnvironmentOption[];
   single: boolean;
   path: string;
   writeBlock?: string;

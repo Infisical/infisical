@@ -45,17 +45,24 @@ export const PendingApprovalsLine = ({
       <AlertDescription className={styles.approvalsText}>
         {toReview > 0 && (
           <span>
-            {join([
-              changesToReview ? plural(changesToReview, "change") : "",
-              accessToReview ? plural(accessToReview, "access request") : ""
-            ])}{" "}
-            {toReview === 1 ? "needs" : "need"} your approval.{" "}
+            <span className={styles.approvalsWide}>
+              {join([
+                changesToReview ? plural(changesToReview, "change") : "",
+                accessToReview ? plural(accessToReview, "access request") : ""
+              ])}{" "}
+              {toReview === 1 ? "needs" : "need"} your approval.
+            </span>
+            <span className={styles.approvalsNarrow}>{toReview} waiting on your approval.</span>{" "}
             <a href={tab(changesToReview)}>Review</a>
           </span>
         )}
         {mine > 0 && (
           <span>
-            You have {plural(mine, "request")} waiting. <a href={tab(changesMine)}>View</a>
+            <span className={styles.approvalsWide}>
+              You have {plural(mine, "request")} waiting.
+            </span>
+            <span className={styles.approvalsNarrow}>You have {mine} pending.</span>{" "}
+            <a href={tab(changesMine)}>View</a>
           </span>
         )}
       </AlertDescription>

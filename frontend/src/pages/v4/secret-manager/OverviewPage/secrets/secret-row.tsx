@@ -1837,13 +1837,13 @@ function SecretRowView({
           />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
             <div className={styles.nameLine}>
-              <span className={styles.truncate} title={name}>
+              <span className={styles.name} title={name}>
                 {name}
               </span>
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
           </TableCell>
-          {ctx.environments.map((environment) => {
+          {ctx.columns.map((environment) => {
             if (expanded) return <TableCell key={environment.value} />;
             const secret = entries.find((entry) => entry.environment === environment.value);
             return (
@@ -1873,11 +1873,7 @@ function SecretRowView({
       </RowContextMenu>
       {expanded && (
         <TableRow className={styles.nestedRow}>
-          <TableCell
-            pin="viewport"
-            colSpan={ctx.environments.length + 3}
-            className={styles.nestedCell}
-          >
+          <TableCell pin="viewport" colSpan={ctx.columns.length + 3} className={styles.nestedCell}>
             <Table className={styles.nestedTable}>
               <TableHeader>
                 <TableRow>

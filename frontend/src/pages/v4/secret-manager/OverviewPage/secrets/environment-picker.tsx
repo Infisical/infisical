@@ -191,9 +191,14 @@ export function EnvironmentPicker({
   };
   const chosen = environments.filter((environment) => selected.includes(environment.value));
   let label = "All environments";
-  if (chosen.length === 1) label = chosen[0].label;
-  else if (chosen.length > 0 && chosen.length < environments.length)
+  let shortLabel = `${environments.length} envs`;
+  if (chosen.length === 1) {
+    label = chosen[0].label;
+    shortLabel = chosen[0].label;
+  } else if (chosen.length > 0 && chosen.length < environments.length) {
     label = `${chosen.length} environments`;
+    shortLabel = `${chosen.length} envs`;
+  }
   const switchTo = (value: string) => {
     onChange(selected.length === 1 && selected[0] === value ? [] : [value]);
     changeOpen(false);
@@ -218,7 +223,8 @@ export function EnvironmentPicker({
             aria-label={`Environments: ${label}`}
             disabled={disabled}
           >
-            <span className={styles.truncate}>{label}</span>
+            <span className={`${styles.truncate} ${styles.envTriggerLabel}`}>{label}</span>
+            <span className={`${styles.truncate} ${styles.envTriggerShort}`}>{shortLabel}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent surface="menu" align="start" className={styles.envMenu}>
