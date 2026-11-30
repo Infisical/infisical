@@ -1,7 +1,9 @@
 package pki
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/clients/api"
@@ -76,6 +78,28 @@ func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, ste
 	require.NoError(tt, err)
 	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res.JSON200.Policy.Id
+}
+
+// NewOperationApprovalPolicy holds the application's profile's requests for operation
+// ("issuance" or "renewal") for one approval from approver. The generated client predates
+// the policy's operation, so the body goes out as JSON.
+func NewOperationApprovalPolicy(tt *testing.T, app Application, profile Profile, operation string, approver uuid.UUID) {
+	tt.Helper()
+	body, err := json.Marshal(map[string]any{
+		"name":        operation + "-" + id.Short(),
+		"scope":       "pki-application",
+		"scopeId":     app.ID,
+		"conditions":  []map[string]any{{"profileNames": []string{profile.Slug}}},
+		"constraints": map[string]any{"operation": operation},
+		"steps": []map[string]any{{
+			"requiredApprovals": 1,
+			"approvers":         []map[string]any{{"type": "user", "id": approver}},
+		}},
+	})
+	require.NoError(tt, err)
+	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithBodyWithResponse(tt.Context(), "application/json", bytes.NewReader(body))
+	require.NoError(tt, err)
+	require.Equalf(tt, http.StatusOK, res.StatusCode(), "creating the %s policy: %s", operation, apierr.Body(res.Body))
 }
 
 // ApprovalFor is the approval request holding a certificate request made through the

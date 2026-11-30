@@ -171,7 +171,7 @@ func newApprovalGated(t *testing.T, tn *harness.Tenant, operation string) approv
 	pki.AddMember(t, p.App, approver, "admin")
 	key, name := newKey(t), id.Short()+".est.test"
 	issued := p.mustEnroll(t, key, name)
-	p.newApprovalPolicy(t, tn, operation, approver.ID)
+	pki.NewOperationApprovalPolicy(t, p.App, p.Profile, operation, approver.ID)
 	return approvalGated{estProfile: p, approver: approver, key: key, name: name, issued: issued}
 }
 

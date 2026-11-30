@@ -81,6 +81,31 @@ func TestScepEnrollment_RenewalHeldResend(t *testing.T) {
 	})
 }
 
+func TestScepEnrollment_RenewalPolicy(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should hold a RenewalReq but issue a new enrollment at once when only a Renewal policy covers the profile", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		p := newScepProfile(t, tn, staticChallenge("testpassword123"))
+		signer := p.mustEnroll(t, "renewal-policy.example.com", "testpassword123")
+		approver := pki.NewMember(t, p.app, "app-admin", "admin")
+		pki.NewOperationApprovalPolicy(t, p.app, p.profile, "renewal", approver.ID)
+
+		// Action
+		fresh, _ := p.enroll(t, newDevice(t, "fresh-device.example.com"), "fresh-device.example.com", "testpassword123")
+		renewed, _ := p.renew(t, signer, "renewal-policy.example.com")
+
+		// Assert
+		require.Equalf(t, scep.SUCCESS, fresh.status, "the new enrollment was not issued: %s", fresh.failInfo)
+		require.Equalf(t, scep.PENDING, renewed.status, "the renewal was not held: %s", renewed.failInfo)
+		require.Len(t, heldRenewal{p: p}.heldRequests(t), 1)
+	})
+}
+
 // heldRenewal is a renewal of an enrolled device's certificate that the profile answered
 // PENDING because an approval policy holds it, with the certificate request it made.
 type heldRenewal struct {
