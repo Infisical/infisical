@@ -1,45 +1,34 @@
-import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
+import { TProjects } from "@app/db/schemas";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { ActorRef, Role, TMembershipsTransaction, TRoleInput } from "@app/domains/platform/access-control/ce/module";
 
 import { NewProject, TNewProjectInput } from "../../models/new-project";
+import { Project } from "../../models/project";
 import { ProjectDeletion } from "../../models/project-deletion";
 import { TProjectsStores } from "../dependencies";
 
-export type TProjectTemplateRole = { slug: string; name: string; permissions: unknown[] };
-
-// Role slugs are built-in project roles or slugs of the template's roles.
-export type TInitialProjectMember = { actor: ActorRef; roles: string[] };
-
-export type TCreateProjectInput = {
-  project: TNewProjectInput;
-  // What a project template copies: its roles as stored (packed) and its members.
-  template?: { roles: TProjectTemplateRole[]; members: TInitialProjectMember[] } | null;
-  // Made the project's admin. Leave it out when the template already added it with the roles it gives.
-  creator?: ActorRef | null;
-};
-
-// Lock is held until the caller's tx ends and the count reads on that tx (primary), so concurrent writers checking
-// the same limit queue up and each sees the others' rows.
+// The project row only, in the caller's transaction. Memberships, template roles and product setup are the caller's
+// (Project Management's create and hard delete).
 export type TProjectsTransaction = {
-  // Same scope as countWorkspaces (sub-orgs included).
+  // Same scope as countWorkspaces (sub-orgs included). The lock is held until the caller's tx ends and the count
+  // reads on that tx (primary), so concurrent writers checking the same limit queue up and each sees the others' rows.
   lockAndCountWorkspaces(orgId: string): Promise<number>;
-  // The project row, the template's roles and members, and the creator's admin membership. The caller holds the
-  // project-creation lock and checks the plan's limit first, in the same transaction.
-  createProject(input: TCreateProjectInput): Promise<TProjects>;
+  // Refuses a chosen slug another project of the org holds, and fields longer than their columns.
+  insertProject(input: TNewProjectInput): Promise<TProjects>;
+  findProject(projectId: string): Promise<Project | null>;
+  // Deleted projects too.
+  findIncludingDeleted(projectId: string): Promise<TProjects | null>;
+  // Only a deleted project still in its grace period; null otherwise.
+  restoreProject(projectId: string, now: Date): Promise<TProjects | null>;
+  // The row and everything its foreign keys cascade to. Null when it is already gone.
+  deleteProject(projectId: string): Promise<TProjects | null>;
 };
 
 const CountLocks = {
   workspaces: (orgId: string) => `org-workspace-count:${orgId}`
 };
 
-const BUILT_IN_ROLES = new Set<string>(Object.values(ProjectMembershipRole));
-
 export class ProjectsTransaction implements TProjectsTransaction {
-  constructor(
-    private readonly transactionRunner: TTransactionRunner<TProjectsStores>,
-    private readonly memberships: TMembershipsTransaction
-  ) {}
+  constructor(private readonly transactionRunner: TTransactionRunner<TProjectsStores>) {}
 
   lockAndCountWorkspaces(orgId: string): Promise<number> {
     return this.transactionRunner.run(async ({ stores }) => {
@@ -48,7 +37,7 @@ export class ProjectsTransaction implements TProjectsTransaction {
     });
   }
 
-  createProject({ project: input, template, creator }: TCreateProjectInput): Promise<TProjects> {
+  insertProject(input: TNewProjectInput): Promise<TProjects> {
     return this.transactionRunner.run(async ({ stores }) => {
       const newProject = NewProject.create(input);
       // Checked first because a failed insert aborts the transaction. A generated slug carries a random suffix, so
@@ -59,36 +48,23 @@ export class ProjectsTransaction implements TProjectsTransaction {
           await stores.projectStore.findSlugHolder(newProject.orgId, newProject.slug)
         );
       }
-      const project = await stores.projectStore.insert(newProject);
-      const scope = { scope: AccessScope.Project as const, orgId: project.orgId, projectId: project.id };
-
-      if (template) {
-        const roles = await this.memberships.createRoles(
-          template.roles.map((role) => Role.copyStored({ owner: { projectId: project.id }, ...role }))
-        );
-        const customRoleIds = new Map(roles.map((role) => [role.slug, role.id]));
-        for (const member of template.members) {
-          // A slug that is neither built in nor one of the template's roles is skipped, as are members left without
-          // a role.
-          const memberRoles: TRoleInput[] = member.roles
-            .filter((slug) => BUILT_IN_ROLES.has(slug) || customRoleIds.has(slug))
-            .map((slug) => ({ role: slug, isTemporary: false }));
-          if (memberRoles.length) {
-            // eslint-disable-next-line no-await-in-loop
-            await this.memberships.addMembers({ scope, actors: [member.actor], roles: memberRoles, customRoleIds });
-          }
-        }
-      }
-
-      if (creator) {
-        await this.memberships.addMembers({
-          scope,
-          actors: [creator],
-          roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
-          customRoleIds: new Map()
-        });
-      }
-      return project;
+      return stores.projectStore.insert(newProject);
     });
+  }
+
+  findProject(projectId: string): Promise<Project | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectStore.findById(projectId));
+  }
+
+  findIncludingDeleted(projectId: string): Promise<TProjects | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.findIncludingDeleted(projectId));
+  }
+
+  restoreProject(projectId: string, now: Date): Promise<TProjects | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.restore(projectId, now));
+  }
+
+  deleteProject(projectId: string): Promise<TProjects | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.deleteById(projectId));
   }
 }

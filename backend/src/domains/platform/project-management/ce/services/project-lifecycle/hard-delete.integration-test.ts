@@ -5,7 +5,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
 
-import { buildProjectsModule } from "../../testing/projects-module";
+import { buildProjectManagementModule } from "../../testing/project-management-module";
 import { ProjectDeletedEventV1 } from "../helpers/project-events";
 
 // The cleanup worker's last step as it runs it: its own Knex transaction, Projects joined through within(tx).
@@ -28,7 +28,9 @@ describe("ProjectLifecycleService hard delete on Postgres", () => {
       subscribesTo: (type) => type === ProjectDeletedEventV1.type,
       handle: async (batch) => batch.map((event) => ({ id: event.id, status: EventResultStatus.Delivered }))
     });
-    const { projectLifecycleService } = buildProjectsModule(h.db, { eventEmitterService: events.eventEmitterService });
+    const { projectLifecycleService } = buildProjectManagementModule(h.db, {
+      eventEmitterService: events.eventEmitterService
+    }).projectManagement;
     const outbox = () => h.db(TableName.EventOutbox).where({ consumer }).select<TEventOutbox[]>("*");
     return { projectLifecycleService, outbox };
   };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
-import type { TProjectRoleService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectRoleService } from "@app/domains/platform/project-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";

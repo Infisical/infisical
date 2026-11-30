@@ -9,10 +9,10 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 
-import { buildProjects } from "../../testing/build-projects";
+import { buildProjectManagement } from "../../testing/build-project-management";
 
 const arrange = async ({ orgRole = OrgMembershipRole.Admin }: { orgRole?: string } = {}) => {
-  const projects = buildProjects();
+  const projects = buildProjectManagement();
   const org = actorOrg();
   const project = projects.projectStore.add({ orgId: org.id, name: "Payments", type: ProjectType.SecretManager });
   const userId = randomUUID();

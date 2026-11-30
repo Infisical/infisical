@@ -28,7 +28,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   const { orgDetailsService } = domains.organizations;
   await server.register(registerIdentityProjectPrivilegeV2Router, {
     prefix: "/identity-project-additional-privilege",
-    projectPrivilegeService: domains.projectsEe.projectPrivilegeService
+    projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
   });
   await registerProjectsEeV2Routers(server, domains);
   await server.register(registerMfaRouter, { prefix: "/auth" });

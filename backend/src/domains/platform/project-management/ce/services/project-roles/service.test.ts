@@ -7,9 +7,9 @@ import {
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
-import { ProjectPermissionSub } from "../../models/permissions/project-permission-set";
-import { buildProjects } from "../../testing/build-projects";
+import { buildProjectManagement } from "../../testing/build-project-management";
 import { ProjectRoleService } from "./service";
 
 const readSecrets = [{ subject: ProjectPermissionSub.Secrets, action: ["read"] }];
@@ -19,7 +19,7 @@ const arrange = async ({
   rbac = true,
   type = ProjectType.SecretManager
 }: { role?: string; rbac?: boolean; type?: ProjectType } = {}) => {
-  const projects = buildProjects();
+  const projects = buildProjectManagement();
   const org = actorOrg();
   projects.licenseService.setPlan(org.id, { rbac });
   const project = projects.projectStore.add({ orgId: org.id, type });
@@ -36,7 +36,7 @@ const arrange = async ({
     projects.projectPermissionService,
     projects.licenseService,
     projects.roleService,
-    projects.projectStore
+    projects.projectsService
   );
   const actor = () => actorContext({ principal: userPrincipal({ id: userId }), org });
   return { ...projects, service, org, project, actor };

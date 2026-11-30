@@ -5,7 +5,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/projects/ce/module";
+import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";

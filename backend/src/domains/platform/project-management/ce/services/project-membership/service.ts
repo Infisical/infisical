@@ -17,12 +17,18 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import {
+  ProjectPermissionSet,
+  TOrgProjectPage,
+  TProjectFolderGrantPermissions,
+  TProjectPermissionService,
+  TProjectRolePermission,
+  TProjectsService
+} from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ProjectPermissionSet } from "../../models/permissions/project-permission-set";
 import { ProjectMemberKind, ProjectMemberRules } from "../../models/project-member-rules";
-import { TOrgProjectPage, TProjectFolderGrantPermissions, TProjectsStores, TProjectStore } from "../dependencies";
-import { TProjectPermissionService, TProjectRolePermission } from "../project-permission/service";
+import { TProjectManagementStores } from "../stores";
 
 export type TGrantAdminAccessResult = {
   project: Pick<TProjects, "id" | "name" | "orgId">;
@@ -145,12 +151,12 @@ type TSubject = Extract<ProjectPermissionSet[1], string>;
 
 export class ProjectMembershipService implements TProjectMembershipService {
   constructor(
-    // Folder grants included: Secrets registers it, and Projects never imports Secrets.
+    // Folder grants included: Secrets registers it with Projects Core.
     private readonly folderGrantPermissions: TProjectFolderGrantPermissions,
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly membershipService: TMembershipService,
-    private readonly projectStore: TProjectStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectsStores>,
+    private readonly projectsService: Pick<TProjectsService, "findProject" | "listOrgProjects" | "within">,
+    private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>,
     private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermissionByRoles">,
     private readonly licenseService: Pick<TLicenseService, "getPlan">
   ) {}
@@ -165,12 +171,12 @@ export class ProjectMembershipService implements TProjectMembershipService {
     offset?: number;
   }) {
     await this.assertCanAccessAllProjects(actor);
-    return this.projectStore.listOrgProjects(actor.org.id, page);
+    return this.projectsService.listOrgProjects(actor.org.id, page);
   }
 
   async grantAdminAccessAsOrgAdmin({ actor, projectId }: { actor: TActorContext; projectId: string }) {
     await this.assertCanAccessAllProjects(actor);
-    const project = await this.projectStore.findById(projectId);
+    const project = await this.projectsService.findProject(projectId);
     if (!project || project.orgId !== actor.org.id) {
       throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
     }
@@ -360,7 +366,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
 
   within(tx: TTransaction): TProjectMembershipTransaction {
     const memberships = this.membershipService.within(tx);
-    const projects = this.transactionRunner.within(tx);
+    const projects = this.projectsService.within(tx);
     return {
       addMembers: async ({ addition: { scope, rootOrgId, roles, customRoleIds }, actors, ifAlreadyMember }) => {
         const { added } = await memberships.addMembers({
@@ -387,7 +393,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
         return removed;
       },
       retainAdminFor: async (projectId) => {
-        const project = await projects.run(({ stores }) => stores.projectStore.findById(projectId));
+        const project = await projects.findProject(projectId);
         return project ? ProjectMemberRules.retainAdminIn(project) : undefined;
       }
     };
@@ -411,7 +417,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
   }
 
   private async findProject(projectId: string) {
-    const project = await this.projectStore.findById(projectId);
+    const project = await this.projectsService.findProject(projectId);
     if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
     return project;
   }

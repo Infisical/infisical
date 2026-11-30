@@ -10,7 +10,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import type { TProjectAccessNotifier } from "@app/domains/platform/projects/ce/module";
+import type { TProjectAccessNotifier } from "@app/domains/platform/project-management/ce/module";
 import { TSecretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
 import { TAgentProxyCaServiceFactory } from "@app/ee/services/agent-proxy-ca/agent-proxy-ca-service";

@@ -7,14 +7,14 @@ import {
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
+import { PROJECT_SOFT_DELETE_GRACE_MS } from "@app/domains/platform/projects/ce/module";
 
-import { PROJECT_SOFT_DELETE_GRACE_MS } from "../../models/project-deletion";
-import { buildProjects } from "../../testing/build-projects";
+import { buildProjectManagement } from "../../testing/build-project-management";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 const arrange = ({ type = ProjectType.SecretManager }: { type?: ProjectType } = {}) => {
-  const projects = buildProjects();
+  const projects = buildProjectManagement();
   const org = actorOrg();
   const project = projects.projectStore.add({ orgId: org.id, type });
   const row = projects.projectLifecycleStore.add({

@@ -11,14 +11,14 @@ import {
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub
-} from "../../models/permissions/project-permission-set";
+} from "@app/domains/platform/projects/ce/module";
+
 import { ProjectMemberKind } from "../../models/project-member-rules";
-import { buildProjects } from "../../testing/build-projects";
+import { buildProjectManagement } from "../../testing/build-project-management";
 
 const permanent = (role: string): TRoleInput => ({ role, isTemporary: false });
 
@@ -31,7 +31,7 @@ const arrange = async ({
   actorRoles?: { role: string; customRoleId?: string }[];
   shouldUseNewPrivilegeSystem?: boolean;
 } = {}) => {
-  const projects = buildProjects();
+  const projects = buildProjectManagement();
   const org = actorOrg({ shouldUseNewPrivilegeSystem });
   const project = projects.projectStore.add({ orgId: org.id, type });
   const scope = { scope: AccessScope.Project as const, orgId: org.id, projectId: project.id };

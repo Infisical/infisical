@@ -1,6 +1,6 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
 import { NotificationType, TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
-import type { TProjectAccessNotifier } from "@app/domains/platform/projects/ce/module";
+import type { TProjectAccessNotifier } from "@app/domains/platform/project-management/ce/module";
 
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";

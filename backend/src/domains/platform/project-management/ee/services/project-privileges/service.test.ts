@@ -7,6 +7,7 @@ import { ActorPermission, ActorRef } from "@app/domains/platform/access-control/
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import {
   ProjectPermission,
+  TProjectFolderGrantPermissions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSecretActions,
@@ -15,7 +16,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { FolderGrantPermissionsRegistration } from "../../../ce/services/helpers/folder-grant-permissions-registration";
 import { InMemoryProjectPrivilegeLookupStore } from "../../testing/in-memory-project-privilege-lookup-store";
 import { ProjectPrivilegeService } from "./service";
 
@@ -84,11 +84,10 @@ const setup = ({
     : [];
   const actorPermission = permissionOf(actorRules, [{ type: ActorType.USER, id: ACTOR_ID }]);
   const targetPermission = permissionOf([], targetMembers);
-  const folderGrantPermissions = new FolderGrantPermissionsRegistration();
-  folderGrantPermissions.register({
+  const folderGrantPermissions: TProjectFolderGrantPermissions = {
     getProjectPermissionWithFolderGrants: async ({ actor }) =>
       actor.principal.id === ACTOR_ID ? actorPermission : targetPermission
-  });
+  };
   const actorContextService = {
     forPrincipal: async ({ principal }: { principal: unknown }) =>
       ({ principal, org: { id: ORG_ID } }) as unknown as TActorContext,
@@ -536,27 +535,5 @@ describe("ProjectPrivilegeService reads and deletes", () => {
       new EntityNotFoundError({ message: `Membership with id ${projectMembership.id} not found` })
     );
     await expect(notAUser).rejects.toThrow(EntityNotFoundError);
-  });
-});
-
-describe("FolderGrantPermissionsRegistration", () => {
-  test("should refuse to answer before Secrets registers, and refuse a second registration", async () => {
-    // Setup
-    const registration = new FolderGrantPermissionsRegistration();
-    const permissions = { getProjectPermissionWithFolderGrants: async () => ({}) as ProjectPermission };
-
-    // Action
-    let beforeRegistering: unknown;
-    try {
-      await registration.getProjectPermissionWithFolderGrants({ actor: actorContext(), projectId: PROJECT_ID });
-    } catch (error) {
-      beforeRegistering = error;
-    }
-    registration.register(permissions);
-    const registerAgain = () => registration.register(permissions);
-
-    // Assert
-    expect((beforeRegistering as Error).message).toContain("never registered");
-    expect(registerAgain).toThrow("already registered");
   });
 });

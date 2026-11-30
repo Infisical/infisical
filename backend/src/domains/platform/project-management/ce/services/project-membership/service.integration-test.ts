@@ -6,7 +6,7 @@ import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 
-import { buildProjectsModule } from "../../testing/projects-module";
+import { buildProjectManagementModule } from "../../testing/project-management-module";
 import { TProjectMemberAddition } from "./service";
 
 // Polls pg_locks until a session waits on the advisory key, so the test knows the add is blocked on it rather than
@@ -29,7 +29,7 @@ describe("ProjectMembershipService on Postgres", () => {
   // A legacy membership service adding a user to a project in its own Knex transaction, as membership-user does.
   test("should never leave a project member without org access when the add races an org removal", async () => {
     // Setup
-    const { projectMembershipService } = buildProjectsModule(h.db);
+    const { projectMembershipService } = buildProjectManagementModule(h.db).projectManagement;
     const org = await h.factories.organization();
     const user = await h.factories.user();
     const orgMembership = await h.factories.orgMembership({ orgId: org.id, userId: user.id });
@@ -66,7 +66,7 @@ describe("ProjectMembershipService on Postgres", () => {
 
   test("should write nothing when the caller's transaction rolls back after the add", async () => {
     // Setup
-    const { projectMembershipService } = buildProjectsModule(h.db);
+    const { projectMembershipService } = buildProjectManagementModule(h.db).projectManagement;
     const org = await h.factories.organization();
     const user = await h.factories.user();
     await h.factories.orgMembership({ orgId: org.id, userId: user.id });

@@ -33,10 +33,10 @@ import {
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import type { TInitialProjectMember } from "@app/domains/platform/projects/ce/module";
+import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
+import { TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
 import {
   ProjectDeletion,
-  TProjectLifecycleService,
   TProjectsService,
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
@@ -495,7 +495,7 @@ export const projectServiceFactory = ({
         creator = ActorRef.identity(actor.principal.id);
       }
 
-      const project = await projectsService.within(sealKnexTransaction(tx)).createProject({
+      const project = await projectLifecycleService.within(sealKnexTransaction(tx)).createProject({
         project: {
           orgId: organization.id,
           name: workspaceName,

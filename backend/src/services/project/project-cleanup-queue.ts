@@ -1,6 +1,6 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import type { TProjectLifecycleService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";

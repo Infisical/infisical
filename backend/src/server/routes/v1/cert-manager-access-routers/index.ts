@@ -1,4 +1,4 @@
-import type { TProjectRoleService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectRoleService } from "@app/domains/platform/project-management/ce/module";
 
 import { registerCertManagerAccessGroupsRouter } from "./groups-router";
 import { registerCertManagerAccessIdentitiesRouter } from "./identities-router";

@@ -923,7 +923,7 @@ export const registerRoutes = async (
   });
 
   const membershipGroupService = membershipGroupServiceFactory({
-    projectMembershipService: domains.projects.projectMembershipService,
+    projectMembershipService: domains.projectManagement.projectMembershipService,
     orgMembershipService: domains.organizations.orgMembershipService,
     orgPermissionService,
     secretsPermissionService,
@@ -1237,7 +1237,7 @@ export const registerRoutes = async (
 
   const membershipIdentityService = membershipIdentityServiceFactory({
     orgMembershipService: domains.organizations.orgMembershipService,
-    projectMembershipService: domains.projects.projectMembershipService,
+    projectMembershipService: domains.projectManagement.projectMembershipService,
     membershipService: domains.accessControl.membershipService,
     orgPermissionService,
     secretsPermissionService,
@@ -1259,7 +1259,7 @@ export const registerRoutes = async (
   const orgInviteQuota = orgInviteQuotaFactory({ keyStore, licenseService, orgMembershipDAL });
   const membershipUserService = membershipUserServiceFactory({
     membershipService: domains.accessControl.membershipService,
-    projectMembershipService: domains.projects.projectMembershipService,
+    projectMembershipService: domains.projectManagement.projectMembershipService,
     orgPermissionService,
     secretsPermissionService,
     orgInviteQuota,
@@ -1806,7 +1806,7 @@ export const registerRoutes = async (
   });
 
   const projectMembershipService = projectMembershipServiceFactory({
-    projectMembershipService: domains.projects.projectMembershipService,
+    projectMembershipService: domains.projectManagement.projectMembershipService,
     projectPermissionService,
     secretsPermissionService,
     projectMembershipDAL,
@@ -2192,7 +2192,7 @@ export const registerRoutes = async (
   // Project create applies a template by name; the template itself is Projects' (EE).
   const projectTemplateService: Pick<TProjectTemplateServiceFactory, "findProjectTemplateByName"> = {
     findProjectTemplateByName: async (name, actor) =>
-      (await domains.projectsEe.projectTemplateService.getTemplateByName({ name, actor })) as Awaited<
+      (await domains.projectManagementEe.projectTemplateService.getTemplateByName({ name, actor })) as Awaited<
         ReturnType<TProjectTemplateServiceFactory["findProjectTemplateByName"]>
       >
   };
@@ -2512,7 +2512,7 @@ export const registerRoutes = async (
     applicationPermissionService,
     projectDAL,
     projectsService,
-    projectLifecycleService: domains.projects.projectLifecycleService,
+    projectLifecycleService: domains.projectManagement.projectLifecycleService,
     projectQueue: projectQueueService,
     secretValueTrackingService,
     userDAL,
@@ -3547,7 +3547,7 @@ export const registerRoutes = async (
     cronJob,
     queueService,
     projectDAL,
-    projectLifecycleService: domains.projects.projectLifecycleService,
+    projectLifecycleService: domains.projectManagement.projectLifecycleService,
     userDAL,
     kmsDataKeyService,
     certificateAuthoritySecretDAL,

@@ -77,20 +77,11 @@ export type TProjectLifecycleStore = {
   deleteById(projectId: string): Promise<TProjects | null>;
 };
 
-// Tells a project's other admins that an org admin made themself its admin. Called after the grant committed, only
-// when it created the membership.
 // The project permission Secrets resolves, folder grants included: what member and privilege changes are checked
 // against. Secrets is built after Projects, so it registers this from createDomains
 // (ProjectsModule.registerFolderGrantPermissions).
 export type TProjectFolderGrantPermissions = {
   getProjectPermissionWithFolderGrants(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
-};
-
-export type TProjectAccessNotifier = {
-  notifyOrgAdminSelfGrant(input: {
-    project: { id: string; name: string; orgId: string };
-    orgAdminUserId: string;
-  }): Promise<void>;
 };
 
 export type TProjectCache = {

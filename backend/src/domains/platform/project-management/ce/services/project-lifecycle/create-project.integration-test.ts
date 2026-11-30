@@ -8,13 +8,24 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 
-import { buildProjectsModule } from "../../testing/projects-module";
+import { buildProjectManagementModule } from "../../testing/project-management-module";
+import { TCreateProjectInput } from "./service";
 
-// The limit checks project and identity create run on the caller's transaction (see ../../../AGENTS.md).
-describe("ProjectsService.within", () => {
+// Project create and the workspace limit check, both on the caller's transaction (see ../../../AGENTS.md).
+describe("ProjectLifecycleService.within(tx).createProject", () => {
   const h = setupIntegration();
 
-  const build = () => buildProjectsModule(h.db).projectsService;
+  const build = () => {
+    const { projects, projectManagement } = buildProjectManagementModule(h.db);
+    return {
+      within: (tx: ReturnType<typeof sealKnexTransaction>) => ({
+        lockAndCountWorkspaces: (orgId: string) => projects.projectsService.within(tx).lockAndCountWorkspaces(orgId),
+        createProject: (input: TCreateProjectInput) =>
+          projectManagement.projectLifecycleService.within(tx).createProject(input)
+      }),
+      countWorkspaces: (orgId: string) => projects.projectsService.countWorkspaces(orgId)
+    };
+  };
 
   const orgTree = async () => {
     const root = await h.factories.organization();

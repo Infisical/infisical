@@ -29,8 +29,9 @@ import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { OrganizationsEeModule } from "./platform/organizations/ee/module";
+import { ProjectManagementModule } from "./platform/project-management/ce/module";
+import { ProjectManagementEeModule } from "./platform/project-management/ee/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
-import { ProjectsEeModule } from "./platform/projects/ee/module";
 import { SecretsModule } from "./secrets-manager/secrets/ce/module";
 
 type TKmsCoreEnvConfig = Pick<
@@ -150,7 +151,7 @@ export type {
   TSubOrgService
 } from "./platform/organizations/ee/module";
 
-// Projects' EE routers, for the same reason.
+// Project Management's EE routers, for the same reason.
 export {
   ProjectsEeAuditEvent,
   ProjectsEeTelemetryEvent,
@@ -161,13 +162,13 @@ export {
   registerProjectRoleRouter,
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter
-} from "./platform/projects/ee/module";
+} from "./platform/project-management/ee/module";
 export type {
   TProjectPrivilegeService,
   TProjectsEeAuditLog,
   TProjectsEeTelemetry,
   TProjectTemplateService
-} from "./platform/projects/ee/module";
+} from "./platform/project-management/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
@@ -279,29 +280,13 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService,
     roleService: accessControl.roleService,
     groupService: accessControl.groupService,
-    membershipService: accessControl.membershipService,
-    eventEmitterService: events.eventEmitterService,
     orgPermissionService: organizations.orgPermissionService,
-    licenseService: license.licenseService,
     projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined,
     onProjectAccess: deps.onProjectAccess
   });
   const { projectsService } = projects;
   const { projectPermissionService, projectResourcePermissionService } = projects;
-  const projectsEe = new ProjectsEeModule({
-    db: deps.db,
-    orgPermissionService: organizations.orgPermissionService,
-    projectPermissionService,
-    licenseService: license.licenseService,
-    kmsDataKeyService: kmsCore.kmsDataKeyService,
-    kmsKeyService: kmsCore.kmsKeyService,
-    actorContextService: organizations.actorContextService,
-    membershipService: accessControl.membershipService,
-    privilegeService: accessControl.privilegeService,
-    folderGrantPermissions: projects.folderGrantPermissions
-  });
-
   // Products.
   const secrets = new SecretsModule({
     db: deps.db,
@@ -329,6 +314,31 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorGrantsService: accessControl.actorGrantsService
   });
 
+  // The project admin plane: built after the products so it may depend on them. No product depends on it.
+  const projectManagement = new ProjectManagementModule({
+    db: deps.db,
+    projectsService,
+    projectPermissionService,
+    folderGrantPermissions: projects.folderGrantPermissions,
+    orgPermissionService: organizations.orgPermissionService,
+    membershipService: accessControl.membershipService,
+    roleService: accessControl.roleService,
+    eventEmitterService: events.eventEmitterService,
+    licenseService: license.licenseService
+  });
+  const projectManagementEe = new ProjectManagementEeModule({
+    db: deps.db,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    licenseService: license.licenseService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    kmsKeyService: kmsCore.kmsKeyService,
+    actorContextService: organizations.actorContextService,
+    membershipService: accessControl.membershipService,
+    privilegeService: accessControl.privilegeService,
+    folderGrantPermissions: projects.folderGrantPermissions
+  });
+
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.
   const billing = new BillingEeModule({
     orgPermissionService: organizations.orgPermissionService,
@@ -352,7 +362,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     active_certs: certManager.usageCounters.active_certs,
     wildcard_certs: certManager.usageCounters.wildcard_certs
   });
-  // An additional privilege is checked against the project permission folder grants add to, which Secrets resolves.
+  // Project Management checks member and privilege changes against the project permission folder grants add to,
+  // which Secrets resolves.
   projects.registerFolderGrantPermissions(secrets.secretsPermissionService);
 
   const auditLogEe = new AuditLogEeModule({
@@ -388,7 +399,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizations,
     organizationsEe,
     projects,
-    projectsEe,
+    projectManagement,
+    projectManagementEe,
     secrets,
     pam,
     certManager,

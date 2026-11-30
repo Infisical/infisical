@@ -36,7 +36,7 @@ export { registerProjectKmsRouter } from "./router/project-kms-router";
 export { registerProjectRoleRouter } from "./router/project-role-router";
 export { registerProjectTemplateRouter } from "./router/project-template-router";
 
-export type TProjectsEeDeps = {
+export type TProjectManagementEeDeps = {
   db: TDbClient;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
@@ -46,12 +46,13 @@ export type TProjectsEeDeps = {
   actorContextService: TActorContextService;
   membershipService: TMembershipService;
   privilegeService: TPrivilegeService;
-  // Projects' registration, which Secrets fills after it is built (ProjectsModule.registerFolderGrantPermissions).
+  // Projects Core's registration, which Secrets fills after it is built (ProjectsModule.registerFolderGrantPermissions).
   folderGrantPermissions: TProjectFolderGrantPermissions;
 };
 
-// Projects' paid features: project templates, the project's own encryption key, and additional privileges.
-export class ProjectsEeModule {
+// Project Management's paid features: project templates, the project's own encryption key, and additional
+// privileges.
+export class ProjectManagementEeModule {
   readonly projectEncryptionService: TProjectEncryptionService;
 
   readonly projectTemplateService: TProjectTemplateService;
@@ -69,7 +70,7 @@ export class ProjectsEeModule {
     membershipService,
     privilegeService,
     folderGrantPermissions
-  }: TProjectsEeDeps) {
+  }: TProjectManagementEeDeps) {
     this.projectPrivilegeService = new ProjectPrivilegeService(
       folderGrantPermissions,
       actorContextService,

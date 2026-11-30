@@ -8,10 +8,12 @@ import { ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectMemberRules,
+  TProjectMemberAddition,
+  TProjectMembershipService
+} from "@app/domains/platform/project-management/ce/module";
+import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub,
-  TProjectMemberAddition,
-  TProjectMembershipService,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";

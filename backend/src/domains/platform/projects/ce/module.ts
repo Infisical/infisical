@@ -3,14 +3,7 @@ import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TransactionRunner } from "@app/domains/lib/transactions";
-import {
-  TActorGrantsService,
-  TGroupService,
-  TMembershipService,
-  TRoleService
-} from "@app/domains/platform/access-control/ce/module";
-import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
-import type { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TActorGrantsService, TGroupService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { ProjectCache } from "./data-access/project-cache";
@@ -20,19 +13,16 @@ import { ProjectStore } from "./data-access/project-store";
 import { TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectFolderGrantPermissions, TProjectsStores } from "./services/dependencies";
 import { FolderGrantPermissionsRegistration } from "./services/helpers/folder-grant-permissions-registration";
-import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
-import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
   ProjectResourcePermissionService,
   TProjectResourcePermissionService
 } from "./services/project-resource-permission/service";
-import { ProjectRoleService, TProjectRoleService } from "./services/project-roles/service";
 import { ProjectsService, TProjectsService } from "./services/projects/service";
 
 export * from "./models/project";
 export * from "./models/project-deletion";
-export { ProjectDeletedEventV1 } from "./services/helpers/project-events";
+export * from "./models/new-project";
 export * from "./models/project-access";
 export * from "./models/permissions/project-oauth-scopes";
 export * from "./models/project-permission";
@@ -52,49 +42,15 @@ export type {
   TProjectResourcePermissionService,
   TResourceRef
 } from "./services/project-resource-permission/service";
-export type {
-  TDeletedProject,
-  TProjectLifecycleService,
-  TProjectLifecycleTransaction
-} from "./services/project-lifecycle/service";
-export { ProjectMemberKind, ProjectMemberRules } from "./models/project-member-rules";
-export type {
-  TAuthorizeProjectMemberAddInput,
-  TAuthorizeProjectMemberRemovalInput,
-  TAuthorizeProjectMemberUpdateInput,
-  TGrantAdminAccessResult,
-  TProjectMemberAddition,
-  TProjectMemberChange,
-  TProjectMemberRemoval,
-  TProjectMembershipService,
-  TProjectMembershipTransaction
-} from "./services/project-membership/service";
-export type {
-  TCreateProjectInput,
-  TInitialProjectMember,
-  TProjectsTransaction,
-  TProjectTemplateRole
-} from "./services/projects/projects-transaction";
+export type { TProjectsTransaction } from "./services/projects/projects-transaction";
 export type { TProjectsService } from "./services/projects/service";
 export type {
-  TCreateProjectRoleInput,
-  TProjectRoleRule,
-  TProjectRoleService,
-  TProjectRoleView,
-  TUpdateProjectRoleInput
-} from "./services/project-roles/service";
-export type {
   TDeletedProjectView,
+  TOrgProjectPage,
   TProjectAccessListener,
-  TProjectAccessNotifier,
   TProjectFolderGrantPermissions,
   TProjectName
 } from "./services/dependencies";
-export { ProjectsAuditEvent } from "./router/audit";
-export type { TProjectsAuditLog } from "./router/audit";
-export { deletedBySchema, registerDeletedProjectRouter } from "./router/deleted-project-router";
-export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
-export type { TProjectsRouterDeps } from "./router/types";
 
 export type TProjectsDeps = {
   db: TDbClient;
@@ -102,10 +58,7 @@ export type TProjectsDeps = {
   actorGrantsService: TActorGrantsService;
   roleService: TRoleService;
   groupService: TGroupService;
-  membershipService: TMembershipService;
-  eventEmitterService: TEventEmitterService;
   orgPermissionService: TOrgPermissionService;
-  licenseService: Pick<TLicenseService, "getPlan">;
   // Only for products whose roles differ from the standard ones.
   projectRoles: TProjectRoles[];
   // Seconds a cached project is served unchecked. 0 checks on every read (tests).
@@ -120,14 +73,8 @@ export class ProjectsModule {
 
   readonly projectResourcePermissionService: TProjectResourcePermissionService;
 
-  readonly projectLifecycleService: TProjectLifecycleService;
-
-  readonly projectMembershipService: TProjectMembershipService;
-
-  readonly projectRoleService: TProjectRoleService;
-
-  // What Secrets registers once it is built: the folder-grant-aware project permission that member and privilege
-  // changes are checked against. Reading it before the registration throws.
+  // What Secrets registers once it is built: the folder-grant-aware project permission that Project Management checks
+  // member and privilege changes against. Reading it before the registration throws.
   readonly folderGrantPermissions: TProjectFolderGrantPermissions;
 
   private readonly folderGrantRegistration = new FolderGrantPermissionsRegistration();
@@ -138,10 +85,7 @@ export class ProjectsModule {
     actorGrantsService,
     roleService,
     groupService,
-    membershipService,
-    eventEmitterService,
     orgPermissionService,
-    licenseService,
     projectRoles,
     cacheMarkerTtlSeconds,
     onProjectAccess
@@ -173,31 +117,8 @@ export class ProjectsModule {
     this.projectsService = new ProjectsService(
       projectStore,
       new ProjectIdentityStore(connection),
-      transactionRunner,
-      membershipService
-    );
-    this.projectLifecycleService = new ProjectLifecycleService(
-      this.projectPermissionService,
-      orgPermissionService,
       new ProjectLifecycleStore(connection),
-      transactionRunner,
-      membershipService,
-      eventEmitterService
-    );
-    this.projectMembershipService = new ProjectMembershipService(
-      this.folderGrantPermissions,
-      orgPermissionService,
-      membershipService,
-      projectStore,
-      transactionRunner,
-      this.projectPermissionService,
-      licenseService
-    );
-    this.projectRoleService = new ProjectRoleService(
-      this.projectPermissionService,
-      licenseService,
-      roleService,
-      projectStore
+      transactionRunner
     );
   }
 

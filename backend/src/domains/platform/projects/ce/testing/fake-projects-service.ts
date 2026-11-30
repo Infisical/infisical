@@ -34,10 +34,24 @@ export class FakeProjectsService implements TProjectsService {
 
   getProjectIdentityBreakdown: TProjectsService["getProjectIdentityBreakdown"] = async () => [];
 
+  listOrgProjects: TProjectsService["listOrgProjects"] = async () => ({ projects: [], count: 0 });
+
+  findIncludingDeleted = async () => null;
+
+  listDeletedProjects: TProjectsService["listDeletedProjects"] = async () => [];
+
+  softDeleteProject = async () => null;
+
+  expireDeletedProject = async () => null;
+
   within = () => ({
     lockAndCountWorkspaces: (orgId: string) => this.countWorkspaces(orgId),
-    createProject: async (): Promise<never> => {
+    insertProject: async (): Promise<never> => {
       throw new Error("FakeProjectsService doesn't create projects");
-    }
+    },
+    findProject: (projectId: string) => this.findProject(projectId),
+    findIncludingDeleted: async () => null,
+    restoreProject: async () => null,
+    deleteProject: async () => null
   });
 }

@@ -69,7 +69,8 @@ const auditAndTelemetry = (server: FastifyZodProvider) => {
 // Mounts Projects' EE routers under /api/v1, mapping their audit and telemetry events onto the catalogs.
 export const registerProjectsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLog, telemetry } = auditAndTelemetry(server);
-  const { projectRoleService, projectsService } = domains.projects;
+  const { projectsService } = domains.projects;
+  const { projectRoleService } = domains.projectManagement;
   await server.register(registerProjectRoleRouter, {
     prefix: "/projects",
     projectRoleService,
@@ -87,16 +88,16 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 
   await server.register(registerProjectKmsRouter, {
     prefix: "/projects",
-    projectEncryptionService: domains.projectsEe.projectEncryptionService,
+    projectEncryptionService: domains.projectManagementEe.projectEncryptionService,
     auditLog
   });
   await server.register(registerProjectTemplateRouter, {
     prefix: "/project-templates",
-    projectTemplateService: domains.projectsEe.projectTemplateService,
+    projectTemplateService: domains.projectManagementEe.projectTemplateService,
     auditLog,
     telemetry
   });
-  const { projectPrivilegeService } = domains.projectsEe;
+  const { projectPrivilegeService } = domains.projectManagementEe;
   await server.register(registerUserProjectPrivilegeRouter, {
     prefix: "/user-project-additional-privilege",
     projectPrivilegeService
@@ -110,7 +111,8 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 // The deprecated /api/v2/workspace role routes, which answer like /api/v1/projects.
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
   const { auditLog, telemetry } = auditAndTelemetry(server);
-  const { projectRoleService, projectsService } = domains.projects;
+  const { projectsService } = domains.projects;
+  const { projectRoleService } = domains.projectManagement;
   await server.register(registerDeprecatedProjectRoleV2Router, {
     prefix: "/workspace",
     projectRoleService,

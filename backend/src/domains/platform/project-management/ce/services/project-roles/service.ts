@@ -2,16 +2,15 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { Role, TRoleChanges, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
-import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
-
 import {
+  getPredefinedProjectRoles,
   isCustomProjectRole,
   ProjectPermissionActions,
-  ProjectPermissionSub
-} from "../../models/permissions/project-permission-set";
-import { getPredefinedProjectRoles } from "../../models/predefined-project-roles";
-import { TProjectStore } from "../dependencies";
-import { TProjectPermissionService } from "../project-permission/service";
+  ProjectPermissionSub,
+  TProjectPermissionService,
+  TProjectsService
+} from "@app/domains/platform/projects/ce/module";
+import { UnpackedPermissionSchema } from "@app/lib/casl/permission-schemas";
 
 // A role as the project role endpoints return it, built-in or custom.
 export type TProjectRoleView = {
@@ -82,7 +81,7 @@ export class ProjectRoleService implements TProjectRoleService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly roleService: TRoleService,
-    private readonly projectStore: Pick<TProjectStore, "findById">
+    private readonly projectsService: Pick<TProjectsService, "findProject">
   ) {}
 
   async createRole({ actor, projectId, slug, name, description, rules }: TCreateProjectRoleInput) {
@@ -131,14 +130,14 @@ export class ProjectRoleService implements TProjectRoleService {
     const notFound = new EntityNotFoundError({ message: `Role with id ${roleId} not found` });
     const role = await this.roleService.findProjectRole(roleId);
     if (!role?.projectId) throw notFound;
-    const project = await this.projectStore.findById(role.projectId);
+    const project = await this.projectsService.findProject(role.projectId);
     if (!project || project.orgId !== actor.org.id) throw notFound;
     await this.assertAllowed(actor, project.id, ProjectPermissionActions.Read);
     return customView(role);
   }
 
   private async builtInRoles(projectId: string): Promise<TProjectRoleView[]> {
-    const project = await this.projectStore.findById(projectId);
+    const project = await this.projectsService.findProject(projectId);
     if (!project) throw new RuleViolationError({ message: "Project not found" });
     return getPredefinedProjectRoles({ projectId: project.id, projectType: project.type }).map(builtInView);
   }

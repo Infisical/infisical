@@ -9,7 +9,7 @@ import {
   registerDeletedProjectRouter,
   registerOrgAdminProjectRouter,
   TProjectsRouterDeps
-} from "@app/domains/platform/projects/ce/module";
+} from "@app/domains/platform/project-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
@@ -134,8 +134,8 @@ const PROJECTS_AUDIT_EVENTS: Record<ProjectsAuditEvent, EventType> = {
 };
 
 const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TProjectsRouterDeps => ({
-  projectMembershipService: domains.projects.projectMembershipService,
-  projectLifecycleService: domains.projects.projectLifecycleService,
+  projectMembershipService: domains.projectManagement.projectMembershipService,
+  projectLifecycleService: domains.projectManagement.projectLifecycleService,
   projectAccessNotifier: server.services.projectAccessNotifier,
   auditLog: {
     record: (req, { type, projectId, metadata }) =>
@@ -325,7 +325,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
       await pkiRouter.register(registerCertificateInventoryViewRouter, { prefix: "/certificate-inventory-views" });
       await pkiRouter.register(registerCertManagerAccessRouter, {
         prefix: "/access",
-        projectRoleService: domains.projects.projectRoleService
+        projectRoleService: domains.projectManagement.projectRoleService
       });
       await pkiRouter.register(
         async (pkiSyncRouter) => {

@@ -1,12 +1,20 @@
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TProjects } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
-import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../../models/project";
-import { TProjectIdentityStore, TProjectName, TProjectsStores, TProjectStore } from "../dependencies";
+import { TSoftDeleteChanges } from "../../models/project-deletion";
+import {
+  TDeletedProjectView,
+  TOrgProjectPage,
+  TProjectIdentityStore,
+  TProjectLifecycleStore,
+  TProjectName,
+  TProjectsStores,
+  TProjectStore
+} from "../dependencies";
 import { ProjectsTransaction, TProjectsTransaction } from "./projects-transaction";
 
 export type TProjectsService = {
@@ -24,8 +32,16 @@ export type TProjectsService = {
     orgId?: string
   ): Promise<{ users: number; identities: number }>;
   getProjectIdentityBreakdown(projectType: ProjectType, orgId?: string): Promise<TIdentityOwnership[]>;
-  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and project create,
-  // whose environments and folders the caller still writes in the same transaction.
+  // Live projects of the org by name, any type, whether or not anyone is a member.
+  listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
+  // The row's deletion state. Each write changes nothing and returns null when the project isn't in the state it
+  // starts from, so concurrent writers can't both succeed. Rules are the caller's (Project Management).
+  findIncludingDeleted(projectId: string): Promise<TProjects | null>;
+  listDeletedProjects(orgId: string, type?: string): Promise<TDeletedProjectView[]>;
+  softDeleteProject(projectId: string, changes: TSoftDeleteChanges): Promise<TProjects | null>;
+  expireDeletedProject(projectId: string, changes: { slug: string; now: Date }): Promise<TProjects | null>;
+  // Joins the caller's transaction: a limit check that must be atomic with the write it guards, and the row writes
+  // of project create, restore and hard delete.
   within(tx: TTransaction): TProjectsTransaction;
 };
 
@@ -33,8 +49,8 @@ export class ProjectsService implements TProjectsService {
   constructor(
     private readonly projectStore: TProjectStore,
     private readonly projectIdentityStore: TProjectIdentityStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectsStores>,
-    private readonly membershipService: TMembershipService
+    private readonly projectLifecycleStore: TProjectLifecycleStore,
+    private readonly transactionRunner: TTransactionRunner<TProjectsStores>
   ) {}
 
   findProject(projectId: string): Promise<Project | null> {
@@ -67,7 +83,27 @@ export class ProjectsService implements TProjectsService {
     return this.projectIdentityStore.getProjectIdentityOwnershipBreakdown(projectType, orgId);
   }
 
+  listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }) {
+    return this.projectStore.listOrgProjects(orgId, page);
+  }
+
+  findIncludingDeleted(projectId: string) {
+    return this.projectLifecycleStore.findIncludingDeleted(projectId);
+  }
+
+  listDeletedProjects(orgId: string, type?: string) {
+    return this.projectLifecycleStore.listDeleted(orgId, type);
+  }
+
+  softDeleteProject(projectId: string, changes: TSoftDeleteChanges) {
+    return this.projectLifecycleStore.softDelete(projectId, changes);
+  }
+
+  expireDeletedProject(projectId: string, changes: { slug: string; now: Date }) {
+    return this.projectLifecycleStore.expire(projectId, changes);
+  }
+
   within(tx: TTransaction): TProjectsTransaction {
-    return new ProjectsTransaction(this.transactionRunner.within(tx), this.membershipService.within(tx));
+    return new ProjectsTransaction(this.transactionRunner.within(tx));
   }
 }

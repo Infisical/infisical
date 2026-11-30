@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
-import type { TProjectRoleService, TProjectsService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -12,6 +12,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
+import type { TProjectRoleService } from "../../ce/services/project-roles/service";
 import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent, TProjectsEeAuditLog, TProjectsEeTelemetry } from "./audit";
 
 export type TProjectRoleRouterDeps = {

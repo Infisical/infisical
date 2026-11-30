@@ -1,13 +1,12 @@
 import { getAdminMemberOnlyProductLabel, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
-
 import {
   ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub
-} from "./permissions/project-permission-set";
+} from "@app/domains/platform/projects/ce/module";
 
 export enum ProjectMemberKind {
   User = "user",

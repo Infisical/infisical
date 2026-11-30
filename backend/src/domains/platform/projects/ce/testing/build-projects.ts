@@ -1,29 +1,26 @@
 import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
-import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { TProjectRoles } from "../models/standard-project-roles";
 import { TProjectAccessListener, TProjectFolderGrantPermissions, TProjectsStores } from "../services/dependencies";
-import { ProjectLifecycleService } from "../services/project-lifecycle/service";
-import { ProjectMembershipService } from "../services/project-membership/service";
 import { ProjectPermissionService } from "../services/project-permission/service";
 import { ProjectResourcePermissionService } from "../services/project-resource-permission/service";
+import { ProjectsService } from "../services/projects/service";
 import { InMemoryProjectCache } from "./in-memory-project-cache";
 import { InMemoryProjectLifecycleStore } from "./in-memory-project-lifecycle-store";
 import { InMemoryProjectStore } from "./in-memory-project-store";
 
-// In-memory projects and Access Control, the lifecycle on its own in-memory rows (`projectLifecycleStore.add`), plus the real org permission service on the same grants. `seed` writes
-// memberships, roles and privileges; `projectStore.add` writes projects.
+// In-memory projects and Access Control, deleted projects on their own in-memory rows (`projectLifecycleStore.add`),
+// plus the real org permission service on the same grants. `seed` writes memberships, roles and privileges;
+// `projectStore.add` writes projects.
 export const buildProjects = ({
   projectRoles = [],
-  onProjectAccess,
-  licenseService = new FakeLicenseService()
+  onProjectAccess
 }: {
   projectRoles?: TProjectRoles[];
   onProjectAccess?: TProjectAccessListener;
-  licenseService?: FakeLicenseService;
 } = {}) => {
   const accessControl = buildAccessControl();
   const projectStore = new InMemoryProjectStore();
@@ -61,34 +58,25 @@ export const buildProjects = ({
       locks
     })
   );
-  const projectLifecycleService = new ProjectLifecycleService(
-    projectPermissionService,
-    orgPermissionService,
+  const projectsService = new ProjectsService(
+    projectStore,
+    {
+      countProjectIdentities: notModeled,
+      countProjectIdentitiesByKind: notModeled,
+      getProjectIdentityOwnershipBreakdown: notModeled
+    },
     projectLifecycleStore,
-    transactionRunner,
-    accessControl.membershipService,
-    accessControl.eventEmitterService
+    transactionRunner
   );
   // Stands in for Secrets' registration: the project permission without folder grants.
   const folderGrantPermissions: TProjectFolderGrantPermissions = {
     getProjectPermissionWithFolderGrants: (input) => projectPermissionService.getProjectPermission(input)
   };
-  const projectMembershipService = new ProjectMembershipService(
-    folderGrantPermissions,
-    orgPermissionService,
-    accessControl.membershipService,
-    projectStore,
-    transactionRunner,
-    projectPermissionService,
-    licenseService
-  );
   return {
     ...accessControl,
-    licenseService,
     folderGrantPermissions,
-    projectMembershipService,
+    projectsService,
     projectLifecycleStore,
-    projectLifecycleService,
     projectsTransactionRunner: transactionRunner,
     projectStore,
     projectCache,
