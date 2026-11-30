@@ -14,6 +14,11 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
 - Network reachability from the Gateway to the AD CS server on:
   - **TCP 135** (RPC endpoint mapper) and the server's **dynamic RPC port range** (default `49152-65535`) for MS-WCCE/MS-CSRA over DCOM
   - **TCP 445** (SMB) only if you rely on automatic CA-name discovery (reads the CA name over the Remote Registry service)
+- For the Kerberos method:
+  - An up-to-date Gateway
+  - Network reachability from the Gateway to a domain controller on TCP 88
+  - A Gateway host that uses your Active Directory DNS (otherwise, enter a domain controller in **KDC Address**)
+  - A Gateway host whose clock is within 5 minutes of your domain controllers
 
 ## Connection setup
 
@@ -26,19 +31,44 @@ Connect Infisical to Microsoft Active Directory Certificate Services (AD CS) thr
     Select the **Microsoft ADCS Connection** option from the connection options modal.
   </Step>
   <Step title="Configure Connection Details">
-    - **Name**: Friendly name for this connection (for example, `production-adcs`)
-    - **CA Host**: The network address the Gateway uses to reach your AD CS server. This can be a fully qualified domain name (for example, `ca01.corp.example.com`), a short hostname, or an IP address, as long as the Gateway can resolve and connect to it. Because the Gateway runs inside your network, this is almost always a private, internal address (a private DNS name or private IP) rather than a public one. Enter the address only: don't include a scheme (`https://`), port, or path, since AD CS is reached over DCOM (MS-WCCE).
-    - **Username**: Domain account in the form `DOMAIN\username` or `username@domain.com`
-    - **Password**: Password for the domain account
-    - **Gateway**: The Gateway that can reach the AD CS server
+    Enter the connection details:
 
-    A Gateway is required. The control plane cannot reach AD CS over DCOM directly, so every operation is relayed through the Gateway.
+    | Field | Description |
+    | --- | --- |
+    | **Name** | A name for this connection, such as `production-adcs` |
+    | **Method** | How the Gateway signs in to AD CS: **NTLM** or **Kerberos** (you can't change the method after you create the connection) |
+    | **Gateway** | The Gateway that can reach the AD CS server |
+    | **CA Host** | The address the Gateway uses to reach your AD CS server, without a scheme (`https://`), port, or path |
+
+    Then enter the credentials for the method:
+
+    <Tabs>
+      <Tab title="NTLM">
+        | Field | Description |
+        | --- | --- |
+        | **Username** | A domain account in the form `DOMAIN\username` or `username@domain.com` |
+        | **Password** | The account's password |
+
+        **CA Host** can be a fully qualified domain name (FQDN), such as `ca01.corp.example.com`, a short hostname, or an IP address, as long as the Gateway can resolve and connect to it.
+
+        <Note>
+          Use an FQDN instead of an IP address if you can. An FQDN keeps the connection working if the server's IP changes, and avoids certificate hostname mismatches.
+        </Note>
+      </Tab>
+      <Tab title="Kerberos">
+        | Field | Description |
+        | --- | --- |
+        | **Username** | The account's pre-Windows 2000 logon name, such as `svc-pki` |
+        | **Password** | The account's password |
+        | **Realm** | Your Active Directory domain's DNS name, such as `CORP.EXAMPLE.COM`, not the short name like `CORP` |
+        | **KDC Address** | A domain controller to sign in through, such as `dc01.corp.example.com` (optional; if you leave it blank, the Gateway finds one through DNS) |
+        | **SPN** | The CA server's service principal name (optional; defaults to `host/<CA Host>`) |
+
+        Enter the CA server's FQDN in **CA Host**, such as `ca01.corp.example.com`. If **CA Host** is an IP address or an alias, set **SPN** to `host/` followed by the server's FQDN.
+      </Tab>
+    </Tabs>
   </Step>
   <Step title="Connection Created">
     Your **Microsoft ADCS Connection** is now available for use.
   </Step>
 </Steps>
-
-<Note>
-  A fully qualified domain name is recommended over an IP address. It keeps the connection stable if the server's IP changes and avoids the certificate hostname mismatches an IP can introduce. An IP address works as long as the Gateway can reach the server over it.
-</Note>

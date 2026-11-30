@@ -1127,6 +1127,7 @@ export const gatewayV2ServiceFactory = ({
       outputMasking?: boolean;
       certificateScan?: boolean;
       windowsCertificateScan?: boolean;
+      adcsKerberos?: boolean;
       supported_account_types?: string[];
     };
   }) => {

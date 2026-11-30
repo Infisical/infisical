@@ -181,7 +181,7 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
 ## Limitations
 
 - Templates that require manual approval or are held by CA policy aren't supported. Requests are issued immediately.
-- Authentication uses NTLM. Kerberos isn't yet supported.
+- With Kerberos, the connection account and the CA must be in the same Active Directory domain.
 
 ## Troubleshooting
 
@@ -213,5 +213,26 @@ You can use AD CS in a few ways: as an **External CA** that issues certificates 
   </Accordion>
   <Accordion title="Gateway connectivity issues">
     Verify the Gateway can reach the AD CS host over DCOM (MS-WCCE) and that the domain account credentials are correct.
+  </Accordion>
+  <Accordion title="The domain controller doesn't recognize the SPN">
+    This error appears when **CA Host** on a Kerberos [connection](/integrations/app-connections/adcs) is an IP address or an alias. To list the CA server's names, run the following on a domain-joined machine, replacing `ca01` with the CA server's computer name:
+
+    ```powershell
+    setspn -L ca01
+    ```
+
+    Set **SPN** on the connection to `host/` followed by the FQDN in the output, such as `host/ca01.corp.example.com`.
+  </Accordion>
+  <Accordion title="The Gateway can't reach or find a domain controller">
+    A Kerberos connection needs TCP 88 open from the Gateway host to your domain controllers. Open the port, then check that the Gateway host's DNS can find a domain controller. On the Gateway host, run the following, replacing `CORP.EXAMPLE.COM` with your realm:
+
+    ```bash
+    nslookup -type=SRV _kerberos._tcp.CORP.EXAMPLE.COM
+    ```
+
+    If the command returns no domain controllers, set **KDC Address** on the [connection](/integrations/app-connections/adcs) to a domain controller, such as `dc01.corp.example.com`.
+  </Accordion>
+  <Accordion title="An NTLM connection fails on a domain that restricts NTLM">
+    If your domain restricts NTLM, a connection that uses the NTLM method can't sign in to AD CS. Create a [connection](/integrations/app-connections/adcs) with the **Kerberos** method, and use it for your CA instead of the NTLM connection.
   </Accordion>
 </AccordionGroup>

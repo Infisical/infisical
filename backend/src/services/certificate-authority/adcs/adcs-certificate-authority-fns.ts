@@ -151,7 +151,7 @@ type TADCSCertificateAuthorityFnsDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
 };
 
@@ -442,7 +442,7 @@ export const ADCSCertificateAuthorityFns = ({
       kmsId: certificateManagerKmsId
     });
 
-    const { credentials, gatewayId, gatewayPoolId } = await getAdcsConnectionCredentials(
+    const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
       appConnectionDAL,
       kmsDataKeyService
@@ -514,9 +514,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const enrollResult = await executeAdcsGatewayOperation<AdcsEnrollResult>(
       {
-        gatewayId,
-        gatewayPoolId,
-        credentials,
+        ...adcsConnection,
         endpoint: "/v1/enroll",
         caName: adcsCa.configuration.caName,
         params: { template: templateInput, csr: csrDerBase64 }
@@ -659,7 +657,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const adcsCa = castDbEntryToADCSCertificateAuthority(ca);
 
-    const { credentials, gatewayId, gatewayPoolId } = await getAdcsConnectionCredentials(
+    const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
       appConnectionDAL,
       kmsDataKeyService
@@ -667,9 +665,7 @@ export const ADCSCertificateAuthorityFns = ({
 
     const { templates } = await executeAdcsGatewayOperation<AdcsTemplatesResult>(
       {
-        gatewayId,
-        gatewayPoolId,
-        credentials,
+        ...adcsConnection,
         endpoint: "/v1/templates",
         caName: adcsCa.configuration.caName
       },
@@ -707,7 +703,7 @@ export const ADCSCertificateAuthorityFns = ({
     }
 
     const adcsCa = castDbEntryToADCSCertificateAuthority(ca);
-    const { credentials, gatewayId, gatewayPoolId } = await getAdcsConnectionCredentials(
+    const adcsConnection = await getAdcsConnectionCredentials(
       adcsCa.configuration.appConnectionId,
       appConnectionDAL,
       kmsDataKeyService
@@ -719,9 +715,7 @@ export const ADCSCertificateAuthorityFns = ({
     // with no leading "0x" — the form it is already stored in — so it is forwarded unchanged.
     await executeAdcsGatewayOperation<AdcsRevokeResult>(
       {
-        gatewayId,
-        gatewayPoolId,
-        credentials,
+        ...adcsConnection,
         endpoint: "/v1/revoke",
         caName: adcsCa.configuration.caName,
         params: { serialNumber, reason: ADCS_CRL_REASON_CODES[reason] }

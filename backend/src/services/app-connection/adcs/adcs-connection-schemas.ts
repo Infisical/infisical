@@ -1,3 +1,4 @@
+import RE2 from "re2";
 import { z } from "zod";
 
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -26,25 +27,96 @@ export const ADCSUsernamePasswordCredentialsSchema = z.object({
   password: z.string().trim().min(1, "Password required").max(255).describe("The account password.")
 });
 
+export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSchema.extend({
+  host: z
+    .string()
+    .trim()
+    .min(1, "CA host required")
+    .max(255)
+    .describe("The CA server's FQDN, for example ca01.corp.example.com. For an IP address or alias, also set the SPN."),
+  username: z
+    .string()
+    .trim()
+    .min(1, "Username required")
+    .max(255)
+    .describe("The account's pre-Windows 2000 logon name, for example svc-pki."),
+  realm: z
+    .string()
+    .trim()
+    .min(1, "Realm required")
+    .max(255)
+    .regex(new RE2(/^[A-Za-z0-9._-]+$/), "Realm must be a DNS domain name, such as CORP.EXAMPLE.COM")
+    .transform((v) => v.toUpperCase())
+    .describe(
+      "Your Active Directory domain's DNS name, for example CORP.EXAMPLE.COM. Not the short name like CORP. Stored in uppercase."
+    ),
+  kdcAddress: z
+    .string()
+    .trim()
+    .max(255)
+    .regex(
+      new RE2(/^[A-Za-z0-9._:[\]-]*$/),
+      "KDC Address must be a host name or IP address, optionally followed by a port"
+    )
+    .transform((v) => v || undefined)
+    .optional()
+    .describe(
+      "A domain controller to sign in through, as a host name or IP address with an optional port (default 88). Leave blank to find one through DNS."
+    ),
+  spn: z
+    .string()
+    .trim()
+    .max(500)
+    .regex(new RE2(/^[A-Za-z0-9._:/-]*$/), "SPN must look like host/ca01.corp.example.com, without a realm")
+    .transform((v) => v || undefined)
+    .optional()
+    .describe(
+      "The CA server's service principal name, for example host/ca01.corp.example.com. Leave blank to use host/<CA host>."
+    )
+});
+
 const BaseADCSConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnection.ADCS) });
 
-export const ADCSConnectionSchema = BaseADCSConnectionSchema.extend({
-  method: z.literal(ADCSConnectionMethod.UsernamePassword),
-  credentials: ADCSUsernamePasswordCredentialsSchema
-});
+export const ADCSConnectionSchema = z.intersection(
+  BaseADCSConnectionSchema,
+  z.discriminatedUnion("method", [
+    z.object({
+      method: z.literal(ADCSConnectionMethod.UsernamePassword),
+      credentials: ADCSUsernamePasswordCredentialsSchema
+    }),
+    z.object({
+      method: z.literal(ADCSConnectionMethod.Kerberos),
+      credentials: ADCSKerberosCredentialsSchema
+    })
+  ])
+);
 
 export const SanitizedADCSConnectionSchema = z.discriminatedUnion("method", [
   BaseADCSConnectionSchema.extend({
     method: z.literal(ADCSConnectionMethod.UsernamePassword),
     // Never return the password.
     credentials: ADCSUsernamePasswordCredentialsSchema.pick({ host: true, username: true })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.ADCS]} (Username and Password)` }))
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.ADCS]} (NTLM)` })),
+  BaseADCSConnectionSchema.extend({
+    method: z.literal(ADCSConnectionMethod.Kerberos),
+    credentials: ADCSKerberosCredentialsSchema.pick({
+      host: true,
+      username: true,
+      realm: true,
+      kdcAddress: true,
+      spn: true
+    })
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.ADCS]} (Kerberos)` }))
 ]);
 
 export const ValidateADCSConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal(ADCSConnectionMethod.UsernamePassword),
     credentials: ADCSUsernamePasswordCredentialsSchema
+  }),
+  z.object({
+    method: z.literal(ADCSConnectionMethod.Kerberos),
+    credentials: ADCSKerberosCredentialsSchema
   })
 ]);
 
@@ -54,7 +126,8 @@ export const CreateADCSConnectionSchema = ValidateADCSConnectionCredentialsSchem
 
 export const UpdateADCSConnectionSchema = z
   .object({
-    credentials: ADCSUsernamePasswordCredentialsSchema.optional()
+    // Kerberos first: a Kerberos body also satisfies the NTLM schema, which would strip its realm, KDC and SPN.
+    credentials: z.union([ADCSKerberosCredentialsSchema, ADCSUsernamePasswordCredentialsSchema]).optional()
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnection.ADCS, { supportsGateways: true }));
 

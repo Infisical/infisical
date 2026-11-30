@@ -10,6 +10,7 @@ import {
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
 
+import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, ADCSConnectionMethod } from "./adcs";
 import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
 
@@ -28,8 +29,9 @@ const actor = {
 class PermissionReached extends Error {}
 
 const buildService = (
-  connection: { orgId: string; projectId: string | null; app?: AppConnection },
-  abilities: { org?: unknown; project?: unknown } = {}
+  connection: { orgId: string; projectId: string | null; app?: AppConnection } & Record<string, unknown>,
+  abilities: { org?: unknown; project?: unknown } = {},
+  extraOverrides: Record<string, unknown> = {}
 ) => {
   const permissionService = {
     getOrgPermission: vi.fn(async () => {
@@ -58,7 +60,8 @@ const buildService = (
       }))
     },
     permissionService,
-    licenseService: new FakeLicenseService()
+    licenseService: new FakeLicenseService(),
+    ...extraOverrides
   };
 
   const deps = new Proxy(overrides, {
@@ -202,5 +205,109 @@ describe("validateAppConnectionUsageById refuses connections the caller cannot u
         actor
       )
     ).rejects.toThrow(BadRequestError);
+  });
+});
+
+describe("pool validation runs only on members that support the connection's method", () => {
+  const POOL_ID = "8f0c3a8e-5b1d-4d6e-9c2a-1e7f4b6d2a90";
+  const KERBEROS_CREDENTIALS = {
+    host: "ca01.corp.example.com",
+    username: "svc-pki",
+    password: "s3cret-pass",
+    realm: "CORP.EXAMPLE.COM"
+  };
+  const canManageOrgConnections = createMongoAbility([
+    { action: OrgPermissionAppConnectionActions.Create, subject: OrgPermissionSubjects.AppConnections },
+    { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections }
+  ]);
+
+  class ValidationReached extends Error {}
+
+  const buildPoolService = (connection: Record<string, unknown> = {}) => {
+    const runWithPoolFailover = vi.fn(async () => {
+      throw new ValidationReached();
+    });
+    const { service } = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        gatewayPoolId: POOL_ID,
+        isPlatformManagedCredentials: false,
+        ...connection
+      },
+      { org: canManageOrgConnections },
+      { gatewayPoolService: { resolveAttachableGatewayFromPool: vi.fn(), runWithPoolFailover } }
+    );
+    return { service, runWithPoolFailover };
+  };
+
+  const createOnPool = (service: TService, app: AppConnection, method: string, credentials: unknown) =>
+    service.createAppConnection(
+      { name: "conn", app, method, credentials, gatewayPoolId: POOL_ID } as unknown as Parameters<
+        TService["createAppConnection"]
+      >[0],
+      actor
+    );
+
+  test("create: ADCS Kerberos passes the Kerberos filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService();
+
+    await expect(
+      createOnPool(service, AppConnection.ADCS, ADCSConnectionMethod.Kerberos, KERBEROS_CREDENTIALS)
+    ).rejects.toBeInstanceOf(ValidationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith(
+      { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
+      expect.any(Function)
+    );
+  });
+
+  test.each([
+    [AppConnection.ADCS, ADCSConnectionMethod.UsernamePassword],
+    [AppConnection.LDAP, "simple-bind"]
+  ])("create: %s %s passes no filter", async (app, method) => {
+    const { service, runWithPoolFailover } = buildPoolService();
+
+    await expect(createOnPool(service, app, method, {})).rejects.toBeInstanceOf(ValidationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
+  });
+
+  test("update: ADCS Kerberos passes the Kerberos filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService({
+      app: AppConnection.ADCS,
+      method: ADCSConnectionMethod.Kerberos
+    });
+
+    await expect(
+      service.updateAppConnection(
+        AppConnection.ADCS,
+        { connectionId: CONNECTION_ID, credentials: KERBEROS_CREDENTIALS } as Parameters<
+          TService["updateAppConnection"]
+        >[1],
+        actor
+      )
+    ).rejects.toBeInstanceOf(ValidationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith(
+      { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
+      expect.any(Function)
+    );
+  });
+
+  test("update: ADCS NTLM passes no filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService({
+      app: AppConnection.ADCS,
+      method: ADCSConnectionMethod.UsernamePassword
+    });
+
+    await expect(
+      service.updateAppConnection(
+        AppConnection.ADCS,
+        {
+          connectionId: CONNECTION_ID,
+          credentials: { host: "ca01.corp.example.com", username: "CORP\\svc-pki", password: "s3cret-pass" }
+        } as Parameters<TService["updateAppConnection"]>[1],
+        actor
+      )
+    ).rejects.toBeInstanceOf(ValidationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
   });
 });

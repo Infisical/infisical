@@ -2,9 +2,15 @@ import { postGatewayRpc } from "./gateway-rpc";
 
 export type AdcsRpcEndpoint = "/v1/test" | "/v1/discover-ca" | "/v1/templates" | "/v1/enroll" | "/v1/revoke";
 
+export type AdcsRpcAuthMethod = "username-password" | "kerberos";
+
 export type AdcsRpcRequestBody = {
+  authMethod: AdcsRpcAuthMethod;
   username: string;
   password: string;
+  realm?: string;
+  kdcAddress?: string;
+  spn?: string;
   caName?: string;
   params?: Record<string, unknown>;
 };
@@ -77,7 +83,13 @@ export const describeAdcsDisposition = (
 export const ADCS_DISPOSITION_ISSUED = 3;
 
 export type AdcsRpcSuccess<T> = { ok: true; status: number; result: T };
-export type AdcsRpcFailure = { ok: false; status: number; errorMessage: string };
+export type AdcsRpcFailure = {
+  ok: false;
+  status: number;
+  errorMessage: string;
+  errorCode?: string;
+  errorDetails?: Record<string, unknown>;
+};
 export type AdcsRpcResponse<T> = AdcsRpcSuccess<T> | AdcsRpcFailure;
 
 // Enrollment can take longer than a simple property read (CA policy modules,
@@ -113,6 +125,16 @@ export const callAdcsEndpoint = async <T>(args: {
     }
     return { ok: true, status, result };
   }
-  const errEnv = (parsed as { error?: { message?: string } }).error;
-  return { ok: false, status, errorMessage: errEnv?.message ?? `Gateway returned HTTP ${status}` };
+  const errEnv = (parsed as { error?: { message?: unknown; code?: unknown; details?: unknown } }).error;
+  const errorDetails = errEnv?.details;
+  return {
+    ok: false,
+    status,
+    errorMessage: typeof errEnv?.message === "string" ? errEnv.message : `Gateway returned HTTP ${status}`,
+    errorCode: typeof errEnv?.code === "string" ? errEnv.code : undefined,
+    errorDetails:
+      errorDetails && typeof errorDetails === "object" && !Array.isArray(errorDetails)
+        ? (errorDetails as Record<string, unknown>)
+        : undefined
+  };
 };

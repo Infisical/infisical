@@ -807,7 +807,15 @@ export const isFederatedAppConnection = ({ app, method }: Pick<TAppConnection, "
     method === AzureKeyVaultConnectionMethod.ManagedIdentity) ||
   (app === AppConnection.GCP && method === GcpConnectionMethod.WorkloadIdentityFederation);
 
-export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) => {
+// ADCS shares its "username-password" value with other apps, so its NTLM label needs the app to be known.
+export const getAppConnectionMethodDetails = (
+  method: TAppConnection["method"],
+  app?: AppConnection
+) => {
+  if (app === AppConnection.ADCS && method === AdcsConnectionMethod.UsernamePassword) {
+    return { name: "NTLM", icon: LockIcon };
+  }
+
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
@@ -868,12 +876,14 @@ export const getAppConnectionMethodDetails = (method: TAppConnection["method"]) 
     case MySqlConnectionMethod.UsernameAndPassword:
     case OracleDBConnectionMethod.UsernameAndPassword:
     case AzureADCSConnectionMethod.UsernamePassword:
-    case AdcsConnectionMethod.UsernamePassword:
     case RedisConnectionMethod.UsernameAndPassword:
     case MongoDBConnectionMethod.UsernameAndPassword:
     case ClickHouseConnectionMethod.UsernameAndPassword:
+    case AdcsConnectionMethod.UsernamePassword:
     case UltraDNSConnectionMethod.UsernamePassword:
       return { name: "Username & Password", icon: LockIcon };
+    case AdcsConnectionMethod.Kerberos:
+      return { name: "Kerberos", icon: KeyRoundIcon };
     case SnowflakeConnectionMethod.UsernameAndToken:
       return { name: "Username & Token", icon: KeyRoundIcon };
     case HCVaultConnectionMethod.AccessToken:
