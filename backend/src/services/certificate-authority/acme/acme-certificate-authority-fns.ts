@@ -21,7 +21,7 @@ import { isDnsNameInZone, normalizeDnsName } from "@app/lib/dns-update";
 import { BadRequestError, CryptographyError, GatewayTimeoutError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
-import { logger } from "@app/lib/logger";
+import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, buildSsrfSafeAgent } from "@app/lib/validator";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -361,6 +361,20 @@ const ACME_REVOCATION_TIMEOUT_MS = 30 * 1000;
 
 const toAcmeProblemText = (value: unknown) =>
   typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MAX_ACME_PROBLEM_TEXT_LENGTH) : undefined;
+
+// The logger redacts by field name only, and acme-client puts the full directory URL in its error messages, so the
+// error is logged as its name and message with that URL sanitized, never as the raw error and its stack.
+export const toAcmeErrorLogFields = (err: unknown, directoryUrl: string) => {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as { code?: unknown } | null)?.code;
+  return {
+    errorName: err instanceof Error ? err.name : typeof err,
+    errorMessage: message.split(directoryUrl).join(sanitizeUrlForLog(directoryUrl)),
+    directoryUrl: sanitizeUrlForLog(directoryUrl),
+    ...(err instanceof AcmeProblemError ? { status: err.status, problemType: err.type } : {}),
+    ...(typeof code === "string" ? { code } : {})
+  };
+};
 
 const decryptAcmeAccountKey = async (
   credentials: Buffer,
@@ -1292,8 +1306,10 @@ export const AcmeCertificateAuthorityFns = ({
             // account key.
             await acmeClient.createAccount({ onlyReturnExisting: true });
           } catch (err) {
-            // acme-client's directory errors carry the full directory URL, so its message stays in the log.
-            logger.warn(err, `ACME account lookup for revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`);
+            logger.warn(
+              toAcmeErrorLogFields(err, acmeCa.configuration.directoryUrl),
+              `ACME account lookup for revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`
+            );
             // The SSRF interceptor refuses a disallowed directory address with a BadRequestError.
             if (err instanceof BadRequestError) throw err;
             if (isRateLimited(err)) throw rateLimitedError();
@@ -1326,7 +1342,10 @@ export const AcmeCertificateAuthorityFns = ({
       }
       // Only an ACME problem's own text reaches the user; acme-client and transport errors can carry the raw upstream
       // body or internal addresses, so they stay in the log.
-      logger.warn(err, `ACME certificate revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`);
+      logger.warn(
+        toAcmeErrorLogFields(err, acmeCa.configuration.directoryUrl),
+        `ACME certificate revocation failed [caId=${caId}] [serialNumber=${serialNumber}]`
+      );
       if (isRateLimited(err)) throw rateLimitedError();
       // Only a 4xx is a definite refusal. After a timeout, a lost connection or a 5xx the server may have revoked the
       // certificate, so this must not be a BadRequestError: approved-revocation settlement reads that as a refusal and
