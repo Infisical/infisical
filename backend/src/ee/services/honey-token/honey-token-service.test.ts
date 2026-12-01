@@ -95,7 +95,7 @@ const buildService = () => {
     folderDAL: {
       findSecretPathByFolderIds: async () => [{ path: "/app", environmentSlug: "prod", environmentName: "Production" }]
     },
-    notificationService: {
+    inAppNotificationService: {
       createUserNotifications: async (batch: typeof notifications) => {
         notifications.push(...batch);
       }

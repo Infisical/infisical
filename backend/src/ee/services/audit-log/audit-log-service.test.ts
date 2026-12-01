@@ -89,7 +89,7 @@ const createHarness = ({
     keyStore: keyStore as never,
     smtpService: {} as never,
     userDAL: {} as never,
-    notificationService: {} as never
+    inAppNotificationService: {} as never
   });
 
   const flush = startHandlers.get(QueueName.AuditLogCollapsedFlush);

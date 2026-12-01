@@ -1,3 +1,4 @@
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
@@ -6,7 +7,6 @@ import { TCertificateRequestServiceFactory } from "@app/services/certificate-req
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 import { TCertificateApprovalService } from "@app/services/certificate-v3/certificate-approval-fns";
 import { TCertificateRenewalServiceFactory } from "@app/services/certificate-v3/certificate-renewal-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";

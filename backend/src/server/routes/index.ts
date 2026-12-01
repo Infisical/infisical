@@ -466,9 +466,6 @@ import { mfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-
 import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
 import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { notificationQueueServiceFactory } from "@app/services/notification/notification-queue";
-import { notificationServiceFactory } from "@app/services/notification/notification-service";
-import { userNotificationDALFactory } from "@app/services/notification/user-notification-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
@@ -656,6 +653,7 @@ export const registerRoutes = async (
   const { accessBundlePermissionService } = domains.agentVault;
   const eventEmitter = legacyEventEmitter(domains.events.eventEmitterService);
   const { certManagerService } = domains.certManager;
+  const { inAppNotificationService } = domains.inAppNotifications;
 
   // An api-only deployment with no general-workers pod queues background work nobody consumes, so
   // the fleet reports itself in Redis and every api pod complains when the reports stop.
@@ -758,7 +756,6 @@ export const registerRoutes = async (
   const appConnectionDAL = appConnectionDALFactory(db);
   const hsmConnectorDAL = hsmConnectorDALFactory(db);
   const secretSyncDAL = secretSyncDALFactory(db, folderDAL);
-  const userNotificationDAL = userNotificationDALFactory(db);
   const pamSessionDAL = pamSessionDALFactory(db);
   const pamAccountDAL = pamAccountDALFactory(db);
 
@@ -998,13 +995,6 @@ export const registerRoutes = async (
     projectDAL,
     trustedIpDAL
   });
-
-  const notificationQueue = notificationQueueServiceFactory({
-    userNotificationDAL,
-    queueService
-  });
-
-  const notificationService = notificationServiceFactory({ notificationQueue, userNotificationDAL });
 
   const alertDAL = alertDALFactory(db);
   const alertChannelDAL = alertChannelDALFactory(db);
@@ -1256,7 +1246,7 @@ export const registerRoutes = async (
     keyStore,
     smtpService,
     userDAL,
-    notificationService,
+    inAppNotificationService,
     resolvePamAuditScope: pamAuditLogScopeResolverFactory({
       projectPermissionService,
       projectDAL,
@@ -1607,7 +1597,7 @@ export const registerRoutes = async (
     totpService,
     mfaRecoveryCodeService,
     auditLogService,
-    notificationService,
+    inAppNotificationService,
     membershipRoleDAL,
     membershipUserDAL,
     mfaLockoutService,
@@ -1829,7 +1819,7 @@ export const registerRoutes = async (
     smtpService,
     projectDAL,
     orgDAL,
-    notificationService,
+    inAppNotificationService,
     membershipRoleDAL,
     membershipUserDAL,
     projectMembershipDAL
@@ -1864,7 +1854,7 @@ export const registerRoutes = async (
     groupProjectDAL,
     secretReminderRecipientsDAL,
     usageMeteringService,
-    notificationService,
+    inAppNotificationService,
     membershipUserDAL,
     additionalPrivilegeDAL,
     approvalPolicyDAL,
@@ -2315,7 +2305,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsRootKeyService,
     orgDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService,
     userDAL,
     resourceAuthMethodService,
@@ -2336,7 +2326,7 @@ export const registerRoutes = async (
     gatewayV2DAL,
     relayDAL,
     orgDAL,
-    notificationService,
+    inAppNotificationService,
     eventEmitter,
     appConnectionDAL,
     dynamicSecretDAL,
@@ -2462,7 +2452,7 @@ export const registerRoutes = async (
     licenseService,
     gatewayV2Service,
     gatewayPoolService,
-    notificationService,
+    inAppNotificationService,
     projectSlackConfigDAL,
     projectMicrosoftTeamsConfigDAL,
     microsoftTeamsService,
@@ -2587,7 +2577,7 @@ export const registerRoutes = async (
     microsoftTeamsIntegrationDAL,
     projectTemplateService,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     identityDAL,
     membershipGroupDAL,
     membershipIdentityDAL,
@@ -2704,7 +2694,7 @@ export const registerRoutes = async (
     projectMicrosoftTeamsConfigDAL,
     microsoftTeamsService,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     queueService,
     telemetryService
   });
@@ -3192,7 +3182,7 @@ export const registerRoutes = async (
     licenseService,
     smtpService,
     kmsDataKeyService,
-    notificationService,
+    inAppNotificationService,
     projectMembershipDAL,
     projectDAL,
     pkiApplicationDAL
@@ -3293,7 +3283,7 @@ export const registerRoutes = async (
     orgDAL,
     projectMembershipDAL,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     keyStore,
     queueService,
     cronJob
@@ -3304,7 +3294,7 @@ export const registerRoutes = async (
     orgDAL,
     projectMembershipDAL,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     keyStore,
     queueService,
     cronJob
@@ -3404,7 +3394,7 @@ export const registerRoutes = async (
     resourceMetadataDAL,
     folderCommitService,
     folderVersionDAL,
-    notificationService,
+    inAppNotificationService,
     secretChangeRequestService,
     auditLogService,
     licenseService
@@ -3493,7 +3483,7 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     delegatedApprovalService,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     kmsDataKeyService,
     projectSlackConfigDAL,
     microsoftTeamsService,
@@ -3676,7 +3666,7 @@ export const registerRoutes = async (
     auditLogService,
     keyStore,
     alertService,
-    notificationService,
+    inAppNotificationService,
     projectMembershipDAL,
     orgDAL,
     userDAL
@@ -3872,7 +3862,7 @@ export const registerRoutes = async (
     keyStore,
     pkiSyncDAL,
     auditLogService,
-    notificationService,
+    inAppNotificationService,
     pkiApplicationDAL,
     projectDAL,
     certificateDAL,
@@ -3926,7 +3916,7 @@ export const registerRoutes = async (
     certificateAuthorityCertDAL,
     certificateSyncDAL,
     auditLogService,
-    notificationService,
+    inAppNotificationService,
     pkiApplicationDAL,
     gatewayV2Service,
     gatewayPoolService
@@ -4218,7 +4208,7 @@ export const registerRoutes = async (
     approvalRequestStepEligibleApproversDAL,
     approvalRequestApprovalsDAL,
     userGroupMembershipDAL,
-    notificationService,
+    inAppNotificationService,
     approvalRequestGrantsDAL,
     smtpService,
     userDAL,
@@ -4245,7 +4235,7 @@ export const registerRoutes = async (
     identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
     serviceTokenService,
     orgService,
-    userNotificationDAL,
+    inAppNotificationService,
     keyValueStoreDAL,
     approvalPolicyService,
     approvalRequestGrantsDAL,
@@ -4450,7 +4440,7 @@ export const registerRoutes = async (
     pamAccessRequestService,
     userDAL,
     userGroupMembershipDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService,
     alertService
   });
@@ -4938,7 +4928,7 @@ export const registerRoutes = async (
     orgDAL,
     keyStore,
     userGroupMembershipDAL,
-    notificationService,
+    inAppNotificationService,
     userDAL,
     auditLogService
   });
@@ -4981,7 +4971,7 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     userDAL,
     identityDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService,
     slackIntegrationDAL,
     kmsDataKeyService,
@@ -5013,7 +5003,7 @@ export const registerRoutes = async (
     projectMembershipDAL,
     orgDAL,
     userDAL,
-    notificationService
+    inAppNotificationService
   });
 
   await appConnectionCredentialRotationQueueFactory({
@@ -5022,7 +5012,7 @@ export const registerRoutes = async (
     appConnectionCredentialRotationDAL,
     appConnectionCredentialRotationService,
     smtpService,
-    notificationService,
+    inAppNotificationService,
     projectMembershipDAL,
     projectDAL,
     orgDAL
@@ -5056,7 +5046,7 @@ export const registerRoutes = async (
     instanceConfigService,
     keyStore,
     appConnectionDAL,
-    notificationService,
+    inAppNotificationService,
     telemetryService,
     eventEmitter
   });
@@ -5344,7 +5334,6 @@ export const registerRoutes = async (
     eventBus: eventBusService,
     projectEvents: projectEventsService,
     projectEventsSSE: projectEventsSSEService,
-    notification: notificationService,
     alert: alertService,
     alertChannelTest: alertChannelTestService,
     announcement: announcementService,
@@ -5415,6 +5404,7 @@ export const registerRoutes = async (
   await registerApiRoutes(server, {
     instanceConfigService,
     billing: domains.billing,
+    inAppNotifications: domains.inAppNotifications,
     isApiRunModeEnabled: envConfig.isApiRunModeEnabled
   });
 

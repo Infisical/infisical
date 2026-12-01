@@ -16,6 +16,7 @@ import { AccessControlModule } from "./platform/access-control/ce/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
 import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
+import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
@@ -139,6 +140,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
   });
 
+  const inAppNotifications = new InAppNotificationsModule({ db: deps.db, queueService: deps.queueService });
+
   const accessControl = new AccessControlModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -251,6 +254,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   return {
     accessControl,
     events,
+    inAppNotifications,
     license,
     billing,
     blocklist,

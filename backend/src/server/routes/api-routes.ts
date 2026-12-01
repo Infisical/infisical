@@ -2,6 +2,7 @@ import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
 import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
+import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
 import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
@@ -28,6 +29,7 @@ histogram.enable();
 type TApiRoutesDeps = {
   instanceConfigService: Pick<TInstanceConfigService, "getSettings" | "getOverridableEnv">;
   billing: TDomains["billing"];
+  inAppNotifications: TDomains["inAppNotifications"];
   isApiRunModeEnabled: boolean;
 };
 
@@ -35,7 +37,7 @@ type TApiRoutesDeps = {
 // building the services behind them: route definitions alone decide the OpenAPI spec.
 export const registerApiRoutes = async (
   server: FastifyZodProvider,
-  { instanceConfigService, billing, isApiRunModeEnabled }: TApiRoutesDeps
+  { instanceConfigService, billing, inAppNotifications, isApiRunModeEnabled }: TApiRoutesDeps
 ) => {
   server.route({
     method: "GET",
@@ -114,6 +116,12 @@ export const registerApiRoutes = async (
             await registerBillingRouter(orgServer, billing);
           },
           { prefix: "/organizations" }
+        );
+        await v1Server.register(
+          async (notificationsServer: FastifyZodProvider) => {
+            await registerInAppNotificationsRouter(notificationsServer, inAppNotifications);
+          },
+          { prefix: "/notifications" }
         );
         await v1Server.register(registerV1EERoutes);
         await v1Server.register(registerV1Routes);
