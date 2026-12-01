@@ -256,21 +256,34 @@ const AiConditionRow = ({
   ai,
   showErrors,
   onChange,
-  onRemove
+  onRemove,
+  onCatalogChange
 }: {
   condition: TDraftAiCondition;
   ai: TAi;
   showErrors: boolean;
   onChange: (condition: TDraftAiCondition) => void;
   onRemove: () => void;
+  onCatalogChange: () => void;
 }) => {
   const error = showErrors ? aiConditionError(condition) : null;
   const selected = condition.contextConnectionIds;
   const selectedIds = new Set(selected);
-  const availableIds = new Set(ai.contextConnections.map(({ id }) => id));
   const atLimit = selected.length >= AUTO_APPROVAL_LIMITS.aiContextConnections;
+  const create = useOrgConnectionCreateAction({
+    app: ai.contextApps.length === 1 && !atLimit ? (ai.contextApps[0] as AppConnection) : undefined,
+    onCreated: (connection) => {
+      onChange({ ...condition, contextConnectionIds: [...selected, connection.id] });
+      onCatalogChange();
+    }
+  });
+  const contextConnections = [
+    ...ai.contextConnections,
+    ...create.created.filter(({ id }) => !ai.contextConnections.some((entry) => entry.id === id))
+  ];
+  const availableIds = new Set(contextConnections.map(({ id }) => id));
   const options = [
-    ...ai.contextConnections.map((connection) => ({
+    ...contextConnections.map((connection) => ({
       value: connection.id,
       label: connection.name,
       meta: APP_CONNECTION_MAP[connection.app as AppConnection]?.name ?? connection.app,
@@ -347,7 +360,9 @@ const AiConditionRow = ({
               })
             }
             placeholder="Connections the AI can read from..."
+            footer={create.footer}
           />
+          {create.sheet}
         </Field>
         <Alert tone="warn">
           Requesters write the reason and form fields, and can try to instruct the AI through them.
@@ -366,7 +381,8 @@ const RuleCard = ({
   scope,
   showErrors,
   onChange,
-  onRemove
+  onRemove,
+  onCatalogChange
 }: {
   rule: TDraftRule;
   inputs: TAutoApprovalDraft["inputs"];
@@ -376,6 +392,7 @@ const RuleCard = ({
   showErrors: boolean;
   onChange: (rule: TDraftRule) => void;
   onRemove: () => void;
+  onCatalogChange: () => void;
 }) => {
   const choices = [
     ...inputs.flatMap(({ connectionId, subject: subjectId }) => {
@@ -526,6 +543,7 @@ const RuleCard = ({
                         condition={condition}
                         ai={ai}
                         showErrors={showErrors}
+                        onCatalogChange={onCatalogChange}
                         onChange={(next) =>
                           onChange({
                             ...rule,
@@ -660,7 +678,8 @@ const RulesSection = ({
   scope,
   showErrors,
   hasApprovers,
-  onChange
+  onChange,
+  onCatalogChange
 }: {
   draft: TAutoApprovalDraft;
   catalog: TAutoApprovalCatalogConnection[];
@@ -669,6 +688,7 @@ const RulesSection = ({
   showErrors: boolean;
   hasApprovers: boolean;
   onChange: (draft: TAutoApprovalDraft) => void;
+  onCatalogChange: () => void;
 }) => {
   const ruleLimitReached = draft.rules.length >= AUTO_APPROVAL_LIMITS.rules;
   return (
@@ -722,6 +742,7 @@ const RulesSection = ({
               ai={ai}
               scope={scope}
               showErrors={showErrors}
+              onCatalogChange={onCatalogChange}
               onChange={(next) =>
                 onChange({
                   ...draft,
@@ -936,6 +957,7 @@ export const AutoApprovalCard = ({
           showErrors={showErrors}
           hasApprovers={hasApprovers}
           onChange={onChange}
+          onCatalogChange={() => refetch()}
         />
       </Stack>
     );
