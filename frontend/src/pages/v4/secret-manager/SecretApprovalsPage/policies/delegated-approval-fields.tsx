@@ -14,6 +14,7 @@ import { DelegatedApprovalPolicyType } from "@app/hooks/api/delegatedApprovals/e
 import type { TDelegatedApprovalOption } from "@app/hooks/api/delegatedApprovals/types";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
 
+import { useConnectionCreateAction } from "../../../components/connection-create-action";
 import { useV4Adapter } from "../../../data/adapters";
 import { UpgradeGate } from "../../../license";
 import type { TApprovalPolicyFormSchema } from "./policy-form.schema";
@@ -31,47 +32,63 @@ const ConnectionField = ({
   option: TDelegatedApprovalOption;
   projectId: string;
 }) => {
-  const { control } = useFormContext<TApprovalPolicyFormSchema>();
+  const { control, setValue } = useFormContext<TApprovalPolicyFormSchema>();
   const { data: connections = [], isPending } = useV4Adapter("approvalPolicies").useAppConnections(
     option.connection,
     projectId
   );
+  const create = useConnectionCreateAction(projectId, {
+    app: option.connection,
+    onCreated: (connection) =>
+      setValue("delegatedApproval.connectionId", connection.id, {
+        shouldDirty: true,
+        shouldValidate: true
+      })
+  });
+  const pickable = [
+    ...connections,
+    ...create.created.filter(({ id }) => !connections.some((entry) => entry.id === id))
+  ];
   return (
-    <Controller
-      control={control}
-      name="delegatedApproval.connectionId"
-      render={({ field: { value, onChange }, fieldState: { error } }) => (
-        <Field
-          label="App connection"
-          help={
-            <DocumentationLink
-              href={DELEGATED_APPROVAL_DOCS_MAP[option.type].connection}
-              subject={`${APP_CONNECTION_MAP[option.connection].name} app connections`}
-            />
-          }
-          description={
-            !isPending && !connections.length
-              ? `You do not have access to any ${APP_CONNECTION_MAP[option.connection].name} connections. Contact an admin to create one.`
-              : value && `Infisical uses this connection to send requests to ${option.name}.`
-          }
-          error={error?.message}
-          wide
-        >
-          <Combobox
+    <>
+      <Controller
+        control={control}
+        name="delegatedApproval.connectionId"
+        render={({ field: { value, onChange }, fieldState: { error } }) => (
+          <Field
             label="App connection"
-            placeholder="Select an app connection"
-            loading={isPending}
-            invalid={Boolean(error)}
-            value={value ?? ""}
-            options={connections.map((connection) => ({
-              value: connection.id,
-              label: connection.name
-            }))}
-            onChange={onChange}
-          />
-        </Field>
-      )}
-    />
+            help={
+              <DocumentationLink
+                href={DELEGATED_APPROVAL_DOCS_MAP[option.type].connection}
+                subject={`${APP_CONNECTION_MAP[option.connection].name} app connections`}
+              />
+            }
+            description={
+              !isPending && !pickable.length && !create.footer
+                ? `You do not have access to any ${APP_CONNECTION_MAP[option.connection].name} connections. Contact an admin to create one.`
+                : value && `Infisical uses this connection to send requests to ${option.name}.`
+            }
+            error={error?.message}
+            wide
+          >
+            <Combobox
+              label="App connection"
+              placeholder="Select an app connection"
+              loading={isPending}
+              invalid={Boolean(error)}
+              value={value ?? ""}
+              options={pickable.map((connection) => ({
+                value: connection.id,
+                label: connection.name
+              }))}
+              footer={create.footer}
+              onChange={onChange}
+            />
+          </Field>
+        )}
+      />
+      {create.sheet}
+    </>
   );
 };
 
