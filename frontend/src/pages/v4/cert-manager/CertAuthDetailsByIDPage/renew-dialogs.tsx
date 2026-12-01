@@ -22,10 +22,23 @@ import { useV4Adapter } from "../../data/adapters";
 
 const invalidDate = (value: string) => !value || Number.isNaN(new Date(value).getTime());
 
-const sameLifetimeFromToday = (notBefore?: string, notAfter?: string) => {
+const suggestedNotAfter = ({
+  notBefore,
+  notAfter,
+  parentNotAfter
+}: {
+  notBefore?: string;
+  notAfter?: string;
+  parentNotAfter?: string;
+}) => {
   if (!notBefore || !notAfter) return "";
   const days = differenceInCalendarDays(parseISO(notAfter), parseISO(notBefore));
-  return days > 0 ? format(addDays(new Date(), days), "yyyy-MM-dd") : "";
+  if (days <= 0) return "";
+  const suggested = format(addDays(new Date(), days), "yyyy-MM-dd");
+  if (!parentNotAfter) return suggested;
+  const parentEnd = format(parseISO(parentNotAfter), "yyyy-MM-dd");
+  if (parentEnd <= format(new Date(), "yyyy-MM-dd")) return "";
+  return parentEnd < suggested ? parentEnd : suggested;
 };
 
 export const RenewCaDialog = ({
@@ -36,7 +49,7 @@ export const RenewCaDialog = ({
   onClose
 }: {
   caId: string;
-  validity: { notBefore?: string; notAfter?: string };
+  validity: { notBefore?: string; notAfter?: string; parentNotAfter?: string };
   signingConfig?: TCaSigningConfig | null;
   open: boolean;
   onClose: () => void;
@@ -47,7 +60,7 @@ export const RenewCaDialog = ({
   const adcs = adapter.useInstallCaCertificateAdcs();
   const formId = useId();
   const [picked, setPicked] = useState<string>();
-  const notAfter = picked ?? sameLifetimeFromToday(validity.notBefore, validity.notAfter);
+  const notAfter = picked ?? suggestedNotAfter(validity);
   const [error, setError] = useState<string>();
   const provider =
     (signingConfig?.type === CaSigningConfigType.VENAFI && "Venafi") ||
