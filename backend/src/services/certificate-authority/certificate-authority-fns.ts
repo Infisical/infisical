@@ -32,6 +32,7 @@ import type { TCaKeySourceServiceFactory } from "./ca-key-source/ca-key-source-s
 import { TCaKeyDetails } from "./ca-key-source/ca-key-source-types";
 import { buildLocalCaSigner, TCaCrlParams, TCaSigner } from "./ca-signer";
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
+import { caNotFoundError } from "./certificate-authority-errors";
 import { TCertificateAuthoritySecretDALFactory } from "./certificate-authority-secret-dal";
 import {
   TBuildIssuedCertificateChainDTO,
@@ -1095,7 +1096,7 @@ export const deleteCaAndReleaseExternalKey = async ({
 }: {
   caId: string;
   caName: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete">;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete" | "findById" | "primaryNode">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
 }) => {
@@ -1106,7 +1107,11 @@ export const deleteCaAndReleaseExternalKey = async ({
   const [deletedCa] = await certificateAuthorityDAL
     .delete({ id: caId, hasDeleteProtection: false })
     .catch(rethrowCaDeleteError);
-  if (!deletedCa) throw caDeleteProtectedError(caName);
+  if (!deletedCa) {
+    const remainingCa = await certificateAuthorityDAL.findById(caId, certificateAuthorityDAL.primaryNode());
+    if (!remainingCa) throw caNotFoundError(caId);
+    throw caDeleteProtectedError(caName);
+  }
   await releaseKeys();
 
   return keyDetails;

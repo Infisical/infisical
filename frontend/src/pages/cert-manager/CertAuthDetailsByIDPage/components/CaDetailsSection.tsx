@@ -39,6 +39,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -73,6 +74,7 @@ import { caKeys } from "@app/hooks/api/ca/queries";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
 import { CertKeySource, certKeySourceLabels } from "@app/hooks/api/signers";
+import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 type Props = {
@@ -180,7 +182,7 @@ export const CaDetailsSection = ({ caId }: Props) => {
     handleSubmit,
     reset,
     watch,
-    formState: { isSubmitting }
+    formState: { isSubmitting, isDirty }
   } = useForm<CaSettingsFormData>({
     resolver: zodResolver(caSettingsSchema),
     values: {
@@ -191,6 +193,14 @@ export const CaDetailsSection = ({ caId }: Props) => {
   });
 
   const watchEnabled = watch("autoRenewalEnabled");
+
+  const closeSettings = () => {
+    reset();
+    handlePopUpToggle("editSettings", false);
+  };
+
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty, onDiscard: closeSettings });
 
   if (!ca) {
     return <div />;
@@ -512,8 +522,9 @@ export const CaDetailsSection = ({ caId }: Props) => {
       <Dialog
         open={popUp.editSettings.isOpen}
         onOpenChange={(isOpen) => {
-          handlePopUpToggle("editSettings", isOpen);
-          if (!isOpen) reset();
+          if (isSubmitting) return;
+          if (isOpen) handlePopUpToggle("editSettings", true);
+          else requestDiscard();
         }}
       >
         <DialogContent isPending={isSubmitting}>
@@ -594,6 +605,13 @@ export const CaDetailsSection = ({ caId }: Props) => {
           </form>
         </DialogContent>
       </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your changes to this certificate authority's settings will be lost."
+      />
     </>
   );
 };

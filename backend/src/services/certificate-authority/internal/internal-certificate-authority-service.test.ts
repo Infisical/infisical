@@ -45,6 +45,7 @@ const buildService = ({
   };
 
   const findByIdWithAssociatedCa = vi.fn(async () => ca);
+  const updateCaRow = vi.fn();
 
   const internalCertificateAuthorityDAL = {
     update: vi.fn(async () => {
@@ -57,7 +58,7 @@ const buildService = ({
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa,
       primaryNode: vi.fn(() => PRIMARY),
-      updateById: vi.fn(),
+      updateById: updateCaRow,
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => {
         const result = await cb({});
         calls.push("commit");
@@ -78,7 +79,7 @@ const buildService = ({
     })
   } as never);
 
-  return { service, calls, internalCertificateAuthorityDAL, findByIdWithAssociatedCa };
+  return { service, calls, internalCertificateAuthorityDAL, findByIdWithAssociatedCa, updateCaRow };
 };
 
 describe("internal CA CRL validity", () => {
@@ -229,5 +230,19 @@ describe("internal CA delete protection", () => {
     await service.deleteCaById({ caId: CA_ID, actor });
 
     expect(deleteCaAndReleaseExternalKey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("internal CA delete protection updates", () => {
+  test("saves a protection-only change on the CA row", async () => {
+    const { service, updateCaRow } = buildService();
+
+    await service.updateCaById({ isInternal: true, caId: CA_ID, hasDeleteProtection: true });
+
+    expect(updateCaRow).toHaveBeenCalledWith(
+      CA_ID,
+      expect.objectContaining({ hasDeleteProtection: true }),
+      expect.anything()
+    );
   });
 });

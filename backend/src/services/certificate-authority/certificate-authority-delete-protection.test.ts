@@ -100,14 +100,18 @@ describe("certificate authority delete protection", () => {
 });
 
 describe("deleteCaAndReleaseExternalKey", () => {
-  const run = async (deletedRows: unknown[]) => {
+  const run = async (deletedRows: unknown[], remainingCa: unknown = { id: CA_ID }) => {
     const actual = await vi.importActual<typeof import("./certificate-authority-fns")>("./certificate-authority-fns");
     const releaseKeys = vi.fn();
     const deleteCa = vi.fn(async () => deletedRows);
     const result = actual.deleteCaAndReleaseExternalKey({
       caId: CA_ID,
       caName: "root-ca",
-      certificateAuthorityDAL: { delete: deleteCa },
+      certificateAuthorityDAL: {
+        delete: deleteCa,
+        findById: vi.fn(async () => remainingCa),
+        primaryNode: vi.fn(() => PRIMARY)
+      },
       certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
       caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) }
     } as never);
@@ -119,6 +123,13 @@ describe("deleteCaAndReleaseExternalKey", () => {
 
     await expect(result).rejects.toThrow('Certificate authority "root-ca" has delete protection enabled');
     expect(deleteCa).toHaveBeenCalledWith({ id: CA_ID, hasDeleteProtection: false });
+    expect(releaseKeys).not.toHaveBeenCalled();
+  });
+
+  test("reports a CA another request already deleted as not found and keeps the key", async () => {
+    const { result, releaseKeys } = await run([], null);
+
+    await expect(result).rejects.toThrow(`Certificate authority with ID '${CA_ID}' not found`);
     expect(releaseKeys).not.toHaveBeenCalled();
   });
 
