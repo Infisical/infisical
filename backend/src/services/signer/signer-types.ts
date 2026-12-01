@@ -123,9 +123,25 @@ export enum SigningActivityRange {
   SixMonths = "6m"
 }
 
+export enum SigningActivityOrderBy {
+  Total = "total",
+  Failed = "failed"
+}
+
+export const MAX_SIGNING_ACTIVITY_SIGNERS = 7;
+
 export type TGetSigningActivityTrendDTO = {
   range: SigningActivityRange;
   signerId?: string;
+  signerIds?: string[];
+  projectId: string;
+} & TActorInput;
+
+export type TGetSigningActivityBySignerDTO = {
+  range: SigningActivityRange;
+  signerIds?: string[];
+  orderBy: SigningActivityOrderBy;
+  orderDirection: OrderByDirection;
   projectId: string;
 } & TActorInput;
 

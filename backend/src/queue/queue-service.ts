@@ -11,6 +11,7 @@ import {
 } from "bullmq";
 
 import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
+import type { TCreateUserNotificationInput } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAuditLogStreamFlushJobData } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-types";
 import { TAuditLogCollapsedFlushJobData } from "@app/ee/services/audit-log/audit-log-types";
 import {
@@ -50,7 +51,6 @@ import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
 } from "@app/services/external-migration/external-migration-types";
-import { TCreateUserNotificationDTO } from "@app/services/notification/notification-types";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import {
   TQueuePkiSyncImportCertificatesByIdDTO,
@@ -554,7 +554,7 @@ export type TQueueJobTypes = {
   };
   [QueueName.UserNotification]: {
     name: QueueJobs.UserNotification;
-    payload: { notifications: TCreateUserNotificationDTO[] };
+    payload: { notifications: TCreateUserNotificationInput[] };
   };
   [QueueName.AlertDispatch]: {
     name: QueueJobs.AlertDispatch;

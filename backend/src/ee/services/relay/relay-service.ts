@@ -4,6 +4,7 @@ import * as x509 from "@peculiar/x509";
 
 import { OrgMembershipRole, OrgMembershipStatus, TRelays } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionRelayActions,
@@ -28,8 +29,6 @@ import {
 } from "@app/services/certificate-authority/certificate-authority-fns";
 import { constructPemChainFromCerts, prependCertToPemChain } from "@app/services/certificate/certificate-fns";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -54,7 +53,7 @@ export const relayServiceFactory = ({
   kmsRootKeyService,
   orgPermissionService,
   orgDAL,
-  notificationService,
+  inAppNotificationService,
   smtpService,
   userDAL,
   resourceAuthMethodService,
@@ -67,7 +66,7 @@ export const relayServiceFactory = ({
   kmsRootKeyService: TKmsRootKeyService;
   orgPermissionService: TOrgPermissionService;
   orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "find">;
   resourceAuthMethodService: Pick<TResourceAuthMethodServiceFactory, "initAtCreate" | "loadView">;
@@ -1220,7 +1219,7 @@ export const relayServiceFactory = ({
           const relayNames = relays.map((r) => `"${r.name}"`).join(", ");
           const body = `The following relay(s) in your organization may be offline as they haven't reported a heartbeat in over an hour: ${relayNames}. Please check their status.`;
 
-          await notificationService.createUserNotifications(
+          await inAppNotificationService.createUserNotifications(
             admins.map((admin) => ({
               userId: admin.user.id,
               orgId,

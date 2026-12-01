@@ -1,6 +1,11 @@
 import { ComponentProps, useRef, useState } from "react";
+import { ArrowLeftIcon } from "lucide-react";
 
-import { ComboboxDialogCreationConfig, DiscardChangesAlertDialog } from "@app/components/v3";
+import {
+  Button,
+  ComboboxDialogCreationConfig,
+  DiscardChangesAlertDialog
+} from "@app/components/v3";
 import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
 import { ProjectPermissionAppConnectionActions } from "@app/context/ProjectPermissionContext/types";
 import { APP_CONNECTION_MAP, isFederatedAppConnection } from "@app/helpers/appConnections";
@@ -8,10 +13,11 @@ import { useDiscardChangesGuard } from "@app/hooks";
 import { TAppConnection, TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { AppConnectionForm } from "@app/pages/organization/AppConnections/AppConnectionsPage/components/AppConnectionForm";
+import { AppConnectionsSelect } from "@app/pages/organization/AppConnections/AppConnectionsPage/components/AppConnectionList";
 
 // Shared by the project and organization pickers; each supplies its permission check and form scope
 export const useConnectionCreationDialog = <TOption,>(
-  app: AppConnection | undefined,
+  appOrApps: AppConnection | AppConnection[] | undefined,
   canCreate: boolean,
   formProps: Pick<ComponentProps<typeof AppConnectionForm>, "projectId" | "projectType">,
   onCreated: (connection: TAppConnection) => void
@@ -22,29 +28,45 @@ export const useConnectionCreationDialog = <TOption,>(
   // can only trust it once it exists, and selecting it earlier runs lookups (such as GCP project discovery) that
   // fail until then and are not refetched
   const [createdConnection, setCreatedConnection] = useState<TAppConnection | null>(null);
-  const cancelRef = useRef<VoidFunction>(() => {});
+  const [chosenApp, setChosenApp] = useState<AppConnection | null>(null);
+  const discardActionRef = useRef<VoidFunction>(() => {});
   // Bumped on dismissal so a create request that resolves after the dialog closed is ignored.
   const attemptRef = useRef(0);
 
   const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
     useDiscardChangesGuard({
       isDirty,
-      onDiscard: () => {
-        attemptRef.current += 1;
-        setIsDirty(false);
-        setCreatedConnection(null);
-        cancelRef.current();
-      }
+      onDiscard: () => discardActionRef.current()
     });
 
   const requestCancel = (cancel: VoidFunction) => {
-    cancelRef.current = cancel;
+    discardActionRef.current = () => {
+      attemptRef.current += 1;
+      setIsDirty(false);
+      setCreatedConnection(null);
+      setChosenApp(null);
+      cancel();
+    };
     requestDiscard();
   };
 
-  if (!app || !canCreate) return undefined;
+  const requestAppSelect = () => {
+    discardActionRef.current = () => {
+      attemptRef.current += 1;
+      setIsDirty(false);
+      setChosenApp(null);
+    };
+    requestDiscard();
+  };
 
-  const label = `Create ${APP_CONNECTION_MAP[app].name} Connection`;
+  const apps = [appOrApps ?? []].flat();
+  if (!apps.length || !canCreate) return undefined;
+
+  const app = apps.length === 1 ? apps[0] : chosenApp;
+  const label =
+    apps.length === 1
+      ? `Create ${APP_CONNECTION_MAP[apps[0]].name} Connection`
+      : "Create Connection";
   const attempt = attemptRef.current;
 
   return {
@@ -57,7 +79,24 @@ export const useConnectionCreationDialog = <TOption,>(
     onDismiss: requestCancel,
     renderForm: ({ complete, cancel }) => (
       <>
-        {createdConnection ? (
+        {apps.length > 1 && app && !createdConnection && (
+          <Button
+            variant="link"
+            size="xs"
+            className="mb-2 w-fit px-0"
+            isDisabled={isPending}
+            onClick={requestAppSelect}
+          >
+            <ArrowLeftIcon />
+            Select Another App
+          </Button>
+        )}
+        {/* eslint-disable-next-line no-nested-ternary */}
+        {!app ? (
+          <div className="max-h-[60vh] overflow-y-auto px-6 pb-6">
+            <AppConnectionsSelect apps={apps} onSelect={setChosenApp} />
+          </div>
+        ) : createdConnection ? (
           <AppConnectionForm
             appConnection={createdConnection}
             isNewConnection
@@ -67,6 +106,7 @@ export const useConnectionCreationDialog = <TOption,>(
             onComplete={(connection) => {
               if (attempt !== attemptRef.current) return;
               setCreatedConnection(null);
+              setChosenApp(null);
               onCreated(connection);
               complete();
             }}
@@ -87,6 +127,7 @@ export const useConnectionCreationDialog = <TOption,>(
                 setCreatedConnection(connection);
                 return;
               }
+              setChosenApp(null);
               onCreated(connection);
               complete();
             }}

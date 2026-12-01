@@ -1,3 +1,6 @@
+import { BadRequestError } from "@app/lib/errors";
+
+import { SecretSyncError } from "./secret-sync-errors";
 import {
   buildSyncPayload,
   getAncestorPaths,
@@ -307,5 +310,80 @@ describe("buildSyncPayload cross-folder duplicates", () => {
 
     expect(() => deduped.flatten()).not.toThrow();
     expect(Object.keys(deduped.flatten())).toEqual(["DB_URL"]);
+  });
+});
+
+describe("buildSyncPayload expansion failures", () => {
+  const secretRow = (key: string, value: string) => ({
+    id: `id-${key}`,
+    key,
+    folderId: "root",
+    encryptedValue: Buffer.from(value),
+    encryptedComment: null,
+    skipMultilineEncoding: false,
+    tags: [],
+    secretMetadata: []
+  });
+
+  const build = (
+    expandSecretReferences: (input: { value?: string; secretKey: string }) => Promise<string | undefined>,
+    keepUnexpandableSecretsByName = false
+  ) =>
+    buildSyncPayload(
+      {
+        projectId: "proj-1",
+        environment: "dev",
+        sourcePath: "/",
+        sourceFolderId: "root",
+        syncOptions: { includeAllSubFolders: false },
+        includeAllSubFolders: false,
+        includeImports: false,
+        keepUnexpandableSecretsByName
+      },
+      {
+        folderDAL: {
+          find: async () => [{ id: "root", name: "root", parentId: null, envId: "env-1", isReserved: false }],
+          findByManySecretPath: async () => []
+        },
+        projectEnvDAL: { findOne: async () => ({ id: "env-1", slug: "dev", projectId: "proj-1" }) },
+        secretV2BridgeDAL: {
+          findByFolderIds: async () => [secretRow("PLAIN", "ok"), secretRow("HUGE", `\${K}`)],
+          find: async () => []
+        },
+        secretImportDAL: { findByFolderIds: async () => [], findByIds: async () => [] },
+        expandSecretReferences,
+        decryptSecretValue: (value?: Buffer | null) => (value ? value.toString() : ""),
+        fnSecretsV2FromImportsDeps: {}
+      } as unknown as Parameters<typeof buildSyncPayload>[1]
+    );
+
+  test("refuses the whole payload, naming the secret, when a value is over the reference limits", async () => {
+    const refusal = new BadRequestError({ message: "Unable to expand the references in secret 'HUGE'" });
+    const payload = build(async ({ value, secretKey }) => {
+      if (secretKey === "HUGE") throw refusal;
+      return value;
+    });
+
+    await expect(payload).rejects.toBeInstanceOf(SecretSyncError);
+    await expect(payload).rejects.toThrow("Secret 'HUGE' could not be expanded, so the destination was left unchanged");
+    await expect(payload).rejects.toMatchObject({ secretKey: "HUGE", shouldRetry: false });
+  });
+
+  test("keeps retrying a failure that is not a refusal", async () => {
+    const payload = build(async () => {
+      throw new Error("connection reset");
+    });
+
+    await expect(payload).rejects.toThrow("(and 1 more)");
+    await expect(payload).rejects.toMatchObject({ shouldRetry: true });
+  });
+
+  test("keeps a secret that cannot be expanded by name when building a removal payload", async () => {
+    const payload = await build(async ({ value, secretKey }) => {
+      if (secretKey === "HUGE") throw new BadRequestError({ message: "over the limit" });
+      return value;
+    }, true);
+
+    expect(payload.secrets.map(({ key, value }) => `${key}=${value}`).sort()).toEqual(["HUGE=", "PLAIN=ok"]);
   });
 });

@@ -79,7 +79,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
   approvalPolicyDAL,
   delegatedApprovalService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   kmsDataKeyService,
   projectSlackConfigDAL,
   microsoftTeamsService,
@@ -480,7 +480,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           kmsDataKeyService,
           microsoftTeamsService,
           projectMicrosoftTeamsConfigDAL,
-          notificationService,
+          inAppNotificationService,
           smtpService
         }
       );
@@ -692,7 +692,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath,
             bypassReason: trimmedBypassReason
           },
-          { userDAL, userGroupMembershipDAL, notificationService, smtpService }
+          { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }
         );
       }
 
@@ -819,7 +819,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             kmsDataKeyService,
             microsoftTeamsService,
             projectMicrosoftTeamsConfigDAL,
-            notificationService,
+            inAppNotificationService,
             smtpService
           }
         );

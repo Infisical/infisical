@@ -103,7 +103,7 @@ export const secretChangeRequestServiceFactory = ({
   projectMicrosoftTeamsConfigDAL,
   microsoftTeamsService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   queueService,
   telemetryService
 }: TSecretChangeRequestServiceFactoryDep) => {
@@ -137,7 +137,7 @@ export const secretChangeRequestServiceFactory = ({
     secretChangeRequestDAL,
     validateSecrets,
     userDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService
   });
 
@@ -152,7 +152,7 @@ export const secretChangeRequestServiceFactory = ({
       projectMicrosoftTeamsConfigDAL,
       microsoftTeamsService,
       smtpService,
-      notificationService,
+      inAppNotificationService,
       queueService,
       telemetryService
     });

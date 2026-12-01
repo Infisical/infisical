@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { TApprovalRequests } from "@app/db/schemas";
-import { NotificationType } from "@app/services/notification/notification-types";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 
 import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
 import { ApprovalNotificationEvent, ApproverType } from "./approval-policy-enums";
@@ -17,12 +17,12 @@ const approvers = [
 ];
 
 const deliver = async (event: ApprovalNotificationEvent) => {
-  const notificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
+  const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
   const deps = {
     userGroupMembershipDAL: {
       find: vi.fn().mockResolvedValue([{ userId: "approver-1" }, { userId: "group-member" }])
     },
-    notificationService
+    inAppNotificationService
   } as unknown as TApprovalNotificationDeps;
   const resource = {
     buildNotification: async () => ({
@@ -32,7 +32,7 @@ const deliver = async (event: ApprovalNotificationEvent) => {
 
   await dispatchApprovalNotification({ event, request, resource, approvers }, deps);
 
-  return notificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
+  return inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
     (rows as { userId: string }[]).map((row) => row.userId)
   );
 };

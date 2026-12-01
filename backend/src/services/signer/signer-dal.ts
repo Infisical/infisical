@@ -192,6 +192,22 @@ export const signerDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findNamesByProjectId = async (projectId: string, signerIds?: string[], tx?: Knex) => {
+    try {
+      let query = (tx || db.replicaNode())(TableName.PkiSigners)
+        .where(`${TableName.PkiSigners}.projectId`, projectId)
+        .select(db.ref("id").withSchema(TableName.PkiSigners), db.ref("name").withSchema(TableName.PkiSigners));
+
+      if (signerIds) {
+        query = query.whereIn(`${TableName.PkiSigners}.id`, signerIds);
+      }
+
+      return (await query) as { id: string; name: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindSignerNamesByProjectId" });
+    }
+  };
+
   const countByProjectId = async (projectId: string, search?: string, signerIds?: string[], tx?: Knex) => {
     try {
       let query: Knex.QueryBuilder = (tx || db.replicaNode())(TableName.PkiSigners).where(
@@ -307,6 +323,7 @@ export const signerDALFactory = (db: TDbClient) => {
     findByIdWithCertificate,
     findByStatusWithCertificate,
     findByProjectId,
+    findNamesByProjectId,
     countByProjectId,
     findOneInOrgByCurrentHsmPublicKey,
     findByIdForUpdate
