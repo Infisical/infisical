@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipStatus, ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE, ResourceMembershipRole } from "@app/db/schemas/models";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { getConfig } from "@app/lib/config/env";
@@ -11,7 +12,6 @@ import { getCertificateDisplayName } from "@app/services/certificate/certificate
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";

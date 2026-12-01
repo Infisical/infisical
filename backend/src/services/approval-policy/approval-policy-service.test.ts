@@ -33,7 +33,7 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
   } as TApprovalRequests;
 
   const buildNotifyingService = () => {
-    const notificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
+    const inAppNotificationService = { createUserNotifications: vi.fn().mockResolvedValue(undefined) };
     const approvalRequestDAL = {
       findStepsByRequestId: vi
         .fn()
@@ -49,12 +49,12 @@ describe("approvalPolicyService.notifyApprovedActionFailed", () => {
     };
     const service = approvalPolicyServiceFactory({
       approvalRequestDAL,
-      notificationService,
+      inAppNotificationService,
       userGroupMembershipDAL: { find: vi.fn().mockResolvedValue([]) },
       resources: { [ApprovalPolicyType.CertRevocation]: revocationResource }
     } as unknown as TDeps);
     const notified = () =>
-      notificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
+      inAppNotificationService.createUserNotifications.mock.calls.flatMap(([rows]) =>
         (rows as { userId: string; body: string }[]).map(({ userId, body }) => ({ userId, body }))
       );
     return { service, approvalRequestDAL, notified };

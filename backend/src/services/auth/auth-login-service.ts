@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers, UserDeviceSchema } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
   LoginMethod,
   SignUpRefusal,
@@ -45,8 +46,6 @@ import { TokenType } from "../auth-token/auth-token-types";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { getDefaultOrgMembershipRole } from "../org/org-role-fns";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
@@ -92,7 +91,7 @@ type TAuthLoginServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   actorContextService: TActorContextService;
   ssoSessionService: TSsoSessionService;
   orgPermissionService: TOrgPermissionService;
@@ -114,7 +113,7 @@ export const authLoginServiceFactory = ({
   totpService,
   mfaRecoveryCodeService,
   auditLogService,
-  notificationService,
+  inAppNotificationService,
   membershipUserDAL,
   membershipRoleDAL,
   actorContextService,
@@ -136,7 +135,7 @@ export const authLoginServiceFactory = ({
       const newDeviceList = devices.concat([{ ip, userAgent }]);
       await userDAL.updateById(user.id, { devices: JSON.stringify(newDeviceList) }, tx);
 
-      await notificationService.createUserNotifications([
+      await inAppNotificationService.createUserNotifications([
         {
           userId: user.id,
           type: NotificationType.LOGIN_FROM_NEW_DEVICE,
@@ -1486,7 +1485,7 @@ export const authLoginServiceFactory = ({
         .filter(Boolean) as string[];
 
       if (adminEmails.length > 0) {
-        await notificationService.createUserNotifications(
+        await inAppNotificationService.createUserNotifications(
           orgAdmins
             .filter((admin) => admin.user.id !== user.id)
             .map((admin) => ({
