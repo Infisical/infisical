@@ -47,6 +47,7 @@ import {
   validateChannels,
   withoutErrors
 } from "../../cert-manager/SettingsPage/alert-model";
+import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { ConfirmAction } from "./confirm-action";
 
@@ -101,11 +102,13 @@ const DetailsStep = ({
           label="Event"
           value={eventType}
           disabled={isEditing}
-          options={PAM_EVENT_TYPES.map((event) => ({
-            value: event,
-            label: EVENT_LABELS[event] ?? event,
-            disabled: used.includes(event)
-          }))}
+          options={availableFirst(
+            PAM_EVENT_TYPES.map((event) => ({
+              value: event,
+              label: EVENT_LABELS[event] ?? event,
+              disabled: used.includes(event)
+            }))
+          )}
           onChange={(value) => {
             const next = value as AlertEventType;
             onChange({

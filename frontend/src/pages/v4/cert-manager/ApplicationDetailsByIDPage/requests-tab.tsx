@@ -14,6 +14,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { Link } from "@tanstack/react-router";
 
 import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificateRequestListItem } from "@app/hooks/api/certificates/types";
@@ -86,19 +87,24 @@ const RequestStatus = ({
   orgId: string;
   applicationName?: string;
 }) => {
+  const go = useGo();
   const meta = statusMeta[request.status] ?? { label: request.status, tone: "outline" };
   if (request.status === CertificateRequestStatus.PENDING_APPROVAL && request.approvalRequestId)
     return (
-      <Badge tone="warn" dot icon="external" asChild>
-        <a
-          href={orgHref(
-            orgId,
-            `/cert-manager/approvals/${request.approvalRequestId}${applicationName ? `?applicationName=${encodeURIComponent(applicationName)}` : ""}`
-          )}
-        >
-          Pending approval
-        </a>
-      </Badge>
+      <Tooltip content="Open approval request">
+        <Badge tone="warn" dot asChild>
+          <Link
+            {...go.link(
+              orgHref(
+                orgId,
+                `/cert-manager/approvals/${request.approvalRequestId}${applicationName ? `?applicationName=${encodeURIComponent(applicationName)}` : ""}`
+              )
+            )}
+          >
+            Pending approval
+          </Link>
+        </Badge>
+      </Tooltip>
     );
   const badge = (
     <Badge tone={meta.tone} dot>

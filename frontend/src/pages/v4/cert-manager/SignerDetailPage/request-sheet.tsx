@@ -25,6 +25,7 @@ import {
 } from "@app/hooks/api/signers/types";
 
 import { readableFailure } from "../../access/toast";
+import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { CODE_SIGNING_DOCS } from "../CodeSigningPage/signer-shared";
 
@@ -147,11 +148,13 @@ const ScopeFields = ({
                 aria-label="Scope parameter"
                 width="md"
                 value={entry.field}
-                options={SCOPE_FIELDS.map((field) => ({
-                  value: field,
-                  label: codeSigningScopeFieldLabels[field],
-                  disabled: field !== entry.field && used.has(field)
-                }))}
+                options={availableFirst(
+                  SCOPE_FIELDS.map((field) => ({
+                    value: field,
+                    label: codeSigningScopeFieldLabels[field],
+                    disabled: field !== entry.field && used.has(field)
+                  }))
+                )}
                 onValueChange={(next) => patch(entry.key, { field: next as CodeSigningScopeField })}
               />
             </Field>

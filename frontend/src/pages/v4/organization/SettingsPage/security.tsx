@@ -22,6 +22,7 @@ import { useFetchServerStatus } from "@app/hooks/api/serverDetails";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import { useOrgPageScope } from "../../shell/page-scope";
@@ -117,10 +118,12 @@ const MfaCard = ({ organization, canEdit }: { organization: Organization; canEdi
               label="Allowed methods"
               value={value.methods}
               disabled={!canEdit || pending}
-              options={MFA_METHODS.map((option) => ({
-                ...option,
-                disabled: option.value === MfaMethod.EMAIL && !isEmailAvailable
-              }))}
+              options={availableFirst(
+                MFA_METHODS.map((option) => ({
+                  ...option,
+                  disabled: option.value === MfaMethod.EMAIL && !isEmailAvailable
+                }))
+              )}
               onChange={(next) => {
                 if (!next.length) return;
                 gated(() => save({ ...value, methods: next as MfaMethod[] }));

@@ -5,6 +5,7 @@ import type { TGroupMembership } from "@app/hooks/api/groups/types";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
 import { failed } from "../../../access/toast";
+import { availableFirst } from "../../../components/available-first";
 import { isValidMemberEmail } from "./policy-form.schema";
 
 export const MEMBER_EMAIL_HINT = "Enter an exact project member email address.";
@@ -45,13 +46,15 @@ export const ApproverPicker = <TUser extends string, TGroup extends string>({
 }) => {
   const memberById = new Map(members.map((member) => [member.user.id, member] as const));
   const groupById = new Map(groups.map(({ group }) => [group.id, group] as const));
-  const memberOptions: MultiSelectOption[] = members.map((member) => ({
-    value: valueOf(userType, member.user.id),
-    label: getMemberLabel(member),
-    description: member.user.isOrgMembershipActive === false ? "Inactive" : member.user.username,
-    disabled: member.user.isOrgMembershipActive === false,
-    group: "Members"
-  }));
+  const memberOptions: MultiSelectOption[] = availableFirst(
+    members.map((member) => ({
+      value: valueOf(userType, member.user.id),
+      label: getMemberLabel(member),
+      description: member.user.isOrgMembershipActive === false ? "Inactive" : member.user.username,
+      disabled: member.user.isOrgMembershipActive === false,
+      group: "Members"
+    }))
+  );
   const groupOptions: MultiSelectOption[] = groups.map(({ group }) => ({
     value: valueOf(groupType, group.id),
     label: group.name,

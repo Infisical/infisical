@@ -7,6 +7,7 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 
+import { availableFirst } from "../../../components/available-first";
 import { BlindIndexAlert } from "./blind-index-alert";
 import {
   CONSTRAINT_OPTIONS,
@@ -145,12 +146,12 @@ export const ConstraintCard = ({
                     label="Applies to"
                     value={value}
                     onChange={onChange}
-                    options={[ConstraintTarget.SecretKey, ConstraintTarget.SecretValue].map(
-                      (target) => ({
+                    options={availableFirst(
+                      [ConstraintTarget.SecretKey, ConstraintTarget.SecretValue].map((target) => ({
                         value: target,
                         label: TARGET_LABELS[target],
                         disabled: otherTargets.has(target)
-                      })
+                      }))
                     )}
                   />
                 </Field>

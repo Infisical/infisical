@@ -83,6 +83,7 @@ import {
   withoutErrors
 } from "../cert-manager/SettingsPage/alert-model";
 import { useV4Adapter } from "../data/adapters";
+import { availableFirst } from "./available-first";
 
 const EVENT_LABELS: Record<AlertEventType, string> = {
   [AlertEventType.IdentityAuthenticationExpiry]: "Credential expiration",
@@ -318,11 +319,13 @@ const AlertSheet = ({
                     label="Event"
                     value={draft.eventType}
                     disabled={Boolean(alert) || eventTypes.length === 1}
-                    options={eventTypes.map((event) => ({
-                      value: event,
-                      label: EVENT_LABELS[event],
-                      disabled: used.has(event)
-                    }))}
+                    options={availableFirst(
+                      eventTypes.map((event) => ({
+                        value: event,
+                        label: EVENT_LABELS[event],
+                        disabled: used.has(event)
+                      }))
+                    )}
                     onChange={(value) => {
                       const next = value as AlertEventType;
                       update({

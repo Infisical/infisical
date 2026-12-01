@@ -34,6 +34,7 @@ import {
 
 import { useOrgId } from "../../../access/permissions";
 import { readableFailure, saved } from "../../../access/toast";
+import { availableFirst } from "../../../components/available-first";
 import { useV4Adapter } from "../../../data/adapters";
 import { certificateHref, useGo } from "../../../links";
 import { ruleKey } from "../policy-model";
@@ -531,12 +532,14 @@ export const RequestCertificateSheet = ({
               aria-label="Certificate profile"
               placeholder="Select a certificate profile"
               invalid={Boolean(errors.profileId)}
-              options={profileOptions.map(({ profile: option, isApiEnabled }) => ({
-                value: option.id,
-                label: option.slug,
-                disabled: !isApiEnabled,
-                description: isApiEnabled ? undefined : "API enrollment not configured"
-              }))}
+              options={availableFirst(
+                profileOptions.map(({ profile: option, isApiEnabled }) => ({
+                  value: option.id,
+                  label: option.slug,
+                  disabled: !isApiEnabled,
+                  group: isApiEnabled ? undefined : "API enrollment not configured"
+                }))
+              )}
               value={draft.profileId || undefined}
               onChange={(profileId) => patch({ profileId, customExtensions: [] })}
             />
