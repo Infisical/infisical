@@ -167,6 +167,8 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
+Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
+
 A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing
 can't undo the approval, would fail the approver's request for an approval that went through, and never reaches the
 requester. `approveRequest` runs it once, for the approval that completes the request. When the approved
@@ -289,7 +291,7 @@ the provider reads that field alone and ignores `state`.
 One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
 Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
 as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira is the first. Requester text and tool results are untrusted: they stay out of the system prompt, and the
+Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
 

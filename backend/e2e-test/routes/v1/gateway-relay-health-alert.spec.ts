@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 
 import { OrgMembershipRole, TableName } from "@app/db/schemas";
 import { EventsModule } from "@app/domains/platform/events/ce/module";
+import { InAppNotificationsModule, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { gatewayV2DalFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import {
   GATEWAY_OFFLINE_BATCH_SIZE,
@@ -22,9 +23,6 @@ import { relayServiceFactory } from "@app/ee/services/relay/relay-service";
 import { legacyEventEmitter } from "@app/lib/knex/event-emitter";
 import { initLogger } from "@app/lib/logger";
 import { ALERT_EVENT_CONSUMER } from "@app/services/alert/alert-event-consumer";
-import { notificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
-import { userNotificationDALFactory } from "@app/services/notification/user-notification-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { userDALFactory } from "@app/services/user/user-dal";
 
@@ -58,15 +56,12 @@ eventsModule.registerConsumer({
 const eventEmitter = legacyEventEmitter(eventsModule.eventEmitterService);
 
 const buildServices = () => {
-  const userNotificationDAL = userNotificationDALFactory(testDb);
-  const notificationService = notificationServiceFactory({
-    userNotificationDAL,
-    notificationQueue: {
-      pushUserNotifications: async (data) => {
-        await userNotificationDAL.batchInsert(data);
-      }
-    }
-  });
+  const notifications = new InAppNotificationsModule({ db: testDb as never, queueService: {} as never });
+  const inAppNotificationService = {
+    createUserNotifications: notifications.inAppNotificationService.deliverUserNotifications.bind(
+      notifications.inAppNotificationService
+    )
+  };
   const sent: TSentMail[] = [];
   const smtpService = {
     sendMail: async (mail: TSentMail) => {
@@ -79,13 +74,13 @@ const buildServices = () => {
   const gatewayV2Service = gatewayV2ServiceFactory({
     gatewayV2DAL,
     orgDAL,
-    notificationService,
+    inAppNotificationService,
     eventEmitter
   } as unknown as Parameters<typeof gatewayV2ServiceFactory>[0]);
   const relayService = relayServiceFactory({
     relayDAL: relayDalFactory(testDb),
     orgDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService,
     userDAL: userDALFactory(testDb),
     gatewayV2DAL

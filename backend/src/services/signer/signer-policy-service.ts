@@ -5,6 +5,7 @@ import {
   TSignerPermissionService
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -43,7 +44,6 @@ import {
 import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
 import { TSlackIntegrationDALFactory } from "../slack/slack-integration-dal";
 import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
@@ -86,7 +86,7 @@ type TSignerPolicyServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   signerPermissionService: TSignerPermissionService;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
 };
 
@@ -157,7 +157,7 @@ export const signerPolicyServiceFactory = ({
   userDAL,
   identityDAL,
   signerPermissionService,
-  notificationService,
+  inAppNotificationService,
   smtpService
 }: TSignerPolicyServiceFactoryDep) => {
   const $assertResourcePermission = async (
@@ -640,7 +640,7 @@ export const signerPolicyServiceFactory = ({
         resource: approvalResources[ApprovalPolicyType.CertCodeSigning]!,
         approvers: requestWithSteps.steps[0]?.approvers ?? []
       },
-      { userGroupMembershipDAL, userDAL, notificationService, smtpService, slackIntegrationDAL, kmsDataKeyService }
+      { userGroupMembershipDAL, userDAL, inAppNotificationService, smtpService, slackIntegrationDAL, kmsDataKeyService }
     );
 
     return requestWithSteps;
