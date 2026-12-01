@@ -97,6 +97,7 @@ describe("CertificateRequestService", () => {
     mockQueueService.cancelActiveJob.mockReturnValue(true);
     (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
     mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     service = certificateRequestServiceFactory({
       certificateRequestDAL: mockCertificateRequestDAL as TCertificateRequestDALFactory,
       certificateDAL: mockCertificateDAL,
