@@ -86,9 +86,7 @@ const CertificateAlertWizard = ({
   const form = useForm<TCertificateAlertForm>({
     resolver: zodResolver(certificateAlertFormSchema),
     mode: "onChange",
-    defaultValues: alert
-      ? toCertificateAlertForm(alert, members)
-      : emptyCertificateAlertForm()
+    defaultValues: alert ? toCertificateAlertForm(alert, members) : emptyCertificateAlertForm()
   });
   const eventType = useWatch({ control: form.control, name: "eventType" });
   const steps = getSteps(scope, eventType);

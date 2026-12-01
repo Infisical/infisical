@@ -75,6 +75,7 @@ export const ALERT_SCAN_LEAD_DAYS = 1;
 export const ALERT_SCAN_LEAD_INTERVAL = "1 day";
 
 export const MAX_CHANNELS_PER_ALERT = 10;
+export const MAX_ALERTS_PER_RESOURCE = 20;
 export const MAX_TARGET_IDS_PER_EVENT = 25;
 export const MAX_RECIPIENTS_PER_CHANNEL = 20;
 

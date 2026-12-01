@@ -38,6 +38,7 @@ const buildService = (opts?: {
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
   supportsMultipleAlertsPerEvent?: boolean;
+  existingAlertCount?: number;
   atOrgScope?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
@@ -154,6 +155,7 @@ const buildService = (opts?: {
         return [...alerts.values()].filter((row) => matches(row, filter));
       },
       findScopedDuplicate: async () => (opts?.duplicateExists ? { id: "dup" } : undefined),
+      countForResource: async () => opts?.existingAlertCount ?? 0,
       updateById: async (id: string, data: Record<string, unknown>) => {
         // Mirror knex, which throws "Empty .update() call detected!" on an empty patch.
         if (Object.keys(data).length === 0) throw new Error("Empty .update() call detected!");
@@ -418,6 +420,12 @@ describe("alert service", () => {
     const { service, alerts } = buildService({ duplicateExists: true, supportsMultipleAlertsPerEvent: true });
     await service.createAlert(validCreate);
     expect(alerts.size).toBe(1);
+  });
+
+  test("refuses another alert once the resource has the maximum when the provider allows several", async () => {
+    const { service, alerts } = buildService({ supportsMultipleAlertsPerEvent: true, existingAlertCount: 20 });
+    await expect(service.createAlert(validCreate)).rejects.toThrow("can have at most 20 alerts");
+    expect(alerts.size).toBe(0);
   });
 
   test("runs the provider resource-scope check when resourceId is set", async () => {

@@ -51,6 +51,7 @@ import {
   AlertRunStatus,
   AlertTelemetryAction,
   IResourceAlertProvider,
+  MAX_ALERTS_PER_RESOURCE,
   MAX_CHANNELS_PER_ALERT,
   MAX_RECIPIENTS_PER_CHANNEL,
   TAlertAuditInput,
@@ -353,6 +354,23 @@ export const alertServiceFactory = ({
       });
       if (duplicate) {
         throw new BadRequestError({ message: "An alert for this resource and event already exists" });
+      }
+    }
+
+    if (dto.resourceId && provider.supportsMultipleAlertsPerEvent) {
+      const alertCount = await alertDAL.countForResource({
+        orgId: dto.actor.org.id,
+        projectId,
+        resourceType: dto.resourceType,
+        resourceId: dto.resourceId
+      });
+      if (alertCount >= MAX_ALERTS_PER_RESOURCE) {
+        const resourceName = (await $getResourceNames(provider, dto.actor.org.id, [dto.resourceId])).get(
+          dto.resourceId
+        );
+        throw new BadRequestError({
+          message: `${resourceName ? `'${resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
+        });
       }
     }
 

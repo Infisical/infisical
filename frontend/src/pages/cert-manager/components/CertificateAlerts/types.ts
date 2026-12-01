@@ -389,10 +389,8 @@ export const STEP_FIELDS: Partial<Record<CertificateAlertStep, (keyof TCertifica
   [CertificateAlertStep.Channels]: ["channels"]
 };
 
-export const emptyCertificateAlertForm = (
-  eventType: TCertificateAlertEventType = CertificateApplicationAlertEventType.Expiry
-): TCertificateAlertForm => ({
-  eventType,
+export const emptyCertificateAlertForm = (): TCertificateAlertForm => ({
+  eventType: CertificateApplicationAlertEventType.Expiry,
   name: "",
   description: "",
   alertBefore: "30d",
