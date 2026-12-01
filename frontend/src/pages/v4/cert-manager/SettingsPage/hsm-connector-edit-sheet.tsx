@@ -20,7 +20,7 @@ import { z } from "zod";
 
 import type { THsmConnector } from "@app/hooks/api/hsmConnectors/types";
 
-import { saved } from "../../access/toast";
+import { saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import {
@@ -33,7 +33,8 @@ import {
   routeIds,
   routeOf,
   routeSchema,
-  slotLabelSchema
+  slotLabelSchema,
+  verifyFailure
 } from "./hsm-shared";
 
 const draftOf = (connector: THsmConnector) => ({
@@ -111,8 +112,17 @@ const EditForm = ({
       });
       saved(`HSM connector ${draft.name} updated`);
       onClose();
-    } catch {
+    } catch (error) {
       setPending(false);
+      const { field, message } = verifyFailure(
+        error,
+        "Infisical couldn't save the connector. Try again."
+      );
+      if (field) {
+        setErrors((current) => ({ ...current, [field]: message }));
+        return;
+      }
+      toast({ tone: "bad", title: "Could not update the HSM connector", description: message });
     }
   };
 

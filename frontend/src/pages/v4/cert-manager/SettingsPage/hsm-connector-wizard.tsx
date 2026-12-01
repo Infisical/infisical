@@ -7,7 +7,7 @@ import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
-import { readableFailure, saved } from "../../access/toast";
+import { saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { stepAside } from "../components/step-aside";
@@ -23,7 +23,8 @@ import {
   routeIds,
   routeSchema,
   slotLabelSchema,
-  useHsmRoutes
+  useHsmRoutes,
+  verifyFailure
 } from "./hsm-shared";
 
 const INITIAL = {
@@ -106,8 +107,8 @@ export const AddHsmConnectorSheet = ({
         }}
         completeLabel="Add HSM connector"
         onComplete={async () => {
-          await create
-            .mutateAsync({
+          try {
+            await create.mutateAsync({
               name: draft.name,
               description: draft.description.trim() || undefined,
               ...routeIds(draft.route),
@@ -116,10 +117,16 @@ export const AddHsmConnectorSheet = ({
                 pin: draft.pin,
                 keyNamePrefix: draft.keyNamePrefix.trim() || undefined
               }
-            })
-            .catch(readableFailure("Could not add the HSM connector."));
+            });
+          } catch (error) {
+            const { field, message } = verifyFailure(error, "Could not add the HSM connector.");
+            if (!field) throw new Error(message);
+            setErrors((current) => ({ ...current, [field]: message }));
+            return false;
+          }
           saved(`HSM connector ${draft.name} created and verified`);
           completed.current = true;
+          return true;
         }}
         steps={[
           {

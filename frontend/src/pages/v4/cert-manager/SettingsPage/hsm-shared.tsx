@@ -9,6 +9,7 @@ import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import type { THsmConnector } from "@app/hooks/api/hsmConnectors/types";
 import { slugSchema } from "@app/lib/schemas";
 
+import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { orgHref, useGo } from "../../links";
@@ -32,6 +33,22 @@ export const slotLabelSchema = z
   .max(128, "Use 128 characters or fewer");
 export const pinSchema = z.string().min(1, "Enter the PIN").max(512, "Use 512 characters or fewer");
 export const keyPrefixSchema = z.string().trim().max(64, "Use 64 characters or fewer").optional();
+
+const ROUND_TRIP_FAILURE = /^Test round trip failed \(([a-z0-9_]+)\): (.+)$/s;
+
+export const verifyFailure = (
+  error: unknown,
+  fallback: string
+): { field?: "pin" | "slotLabel"; message: string } => {
+  const message = errorMessage(error) ?? fallback;
+  const match = ROUND_TRIP_FAILURE.exec(message);
+  if (!match) return { message };
+  const [, code, detail] = match;
+  if (code.startsWith("pin_")) return { field: "pin", message: detail };
+  if (code.includes("slot") || code.includes("token"))
+    return { field: "slotLabel", message: detail };
+  return { message: detail };
+};
 
 export const firstIssue = (schema: z.ZodTypeAny, value: unknown) => {
   const result = schema.safeParse(value);

@@ -270,7 +270,13 @@ export const ManualInstallForm = ({ caId, formId, onPendingChange, onDone }: Ins
             }
           >
             {csr && (
-              <Snippet label="Certificate signing request" value={csr} maxLines={6} size="sm" />
+              <Snippet
+                label="Certificate signing request"
+                copyLabel="Copy CSR"
+                value={csr}
+                maxLines={6}
+                size="sm"
+              />
             )}
             {!csr && csrPending && <Skeleton height={96} />}
             {!csr && !csrPending && csrError ? (
