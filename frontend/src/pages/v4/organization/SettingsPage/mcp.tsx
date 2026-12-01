@@ -45,7 +45,6 @@ export const McpCard = ({
           subject="Infisical MCP"
         />
       }
-      description="Control how members connect AI tools to this organization through the Infisical MCP server."
     >
       <Switch
         layout="row"
@@ -57,7 +56,7 @@ export const McpCard = ({
         onCheckedChange={(checked) => (checked ? update(true) : setConfirmingOff(true))}
       />
       <AlertDialog open={confirmingOff} onOpenChange={setConfirmingOff}>
-        <AlertDialogContent tone="danger">
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Turn off MCP access?</AlertDialogTitle>
             <AlertDialogDescription>
