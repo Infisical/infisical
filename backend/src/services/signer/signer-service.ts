@@ -2927,7 +2927,12 @@ export const signerServiceFactory = ({
 
     const publicKeyDer = publicKeyObject.export({ format: "der", type: "spki" });
 
-    const keyAlgorithm = getKeyAlgorithmFamily(publicKeyObject);
+    // getKeyAlgorithmFamily answers RSA_4096 for every RSA key because sign keys its signing service on it,
+    // so the size a verifier needs comes from the key itself.
+    const keyAlgorithm =
+      publicKeyObject.asymmetricKeyType === "rsa"
+        ? `RSA_${publicKeyObject.asymmetricKeyDetails?.modulusLength}`
+        : getKeyAlgorithmFamily(publicKeyObject);
 
     return {
       publicKey: publicKeyDer.toString("base64"),
