@@ -145,7 +145,19 @@ export const assertCanDeleteCertificate = async (dto: TAssertCanEditCertificateD
 };
 
 // Revoking and deleting a certificate both need Delete. An actor with only the request action may still ask for
-// either, so the caller must refuse them unless an approval policy covers the certificate.
+// either, so the caller must refuse them unless an approval policy covers the certificate. Every check of this rule,
+// at request time and when an approved action runs, reads it here.
+const certificateActionAccess = (
+  permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>,
+  requestAction: ApplicationCertificatePermissionActions
+) => ({
+  canActDirectly: permission.can({
+    action: ApplicationCertificatePermissionActions.Delete,
+    subject: ApplicationPermissionSub.Certificates
+  }),
+  canRequest: permission.can({ action: requestAction, subject: ApplicationPermissionSub.Certificates })
+});
+
 const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificateDTO>(
   dto: T,
   {
@@ -168,18 +180,16 @@ const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificate
     applicationId: certificate.applicationId
   });
 
-  const canActDirectly = permission.can({
-    action: ApplicationCertificatePermissionActions.Delete,
-    subject: ApplicationPermissionSub.Certificates
-  });
-  if (!canActDirectly) {
+  const { canActDirectly, canRequest } = certificateActionAccess(permission, requestAction);
+  // Asserted rather than returned, so the refusal carries the denied action.
+  if (!canActDirectly && !canRequest) {
     permission.assert({ action: requestAction, subject: ApplicationPermissionSub.Certificates });
   }
 
   return canActDirectly;
 };
 
-// The same rule as assertCanActOrRequestApproval, answered without throwing, for an actor checked outside their own
+// certificateActionAccess answered without throwing, for an actor checked outside their own
 // request (the requester of an approved action). Leaving the org or the Application is refused as a
 // PermissionDeniedError, which means they can't ask; any other error is the caller's to handle.
 export const canActOrRequestCertificateAction = async ({
@@ -202,12 +212,8 @@ export const canActOrRequestCertificateAction = async ({
     if (error instanceof PermissionDeniedError) return false;
     throw error;
   }
-  return (
-    permission.can({
-      action: ApplicationCertificatePermissionActions.Delete,
-      subject: ApplicationPermissionSub.Certificates
-    }) || permission.can({ action: requestAction, subject: ApplicationPermissionSub.Certificates })
-  );
+  const { canActDirectly, canRequest } = certificateActionAccess(permission, requestAction);
+  return canActDirectly || canRequest;
 };
 
 export const assertCanRevokeOrRequestRevocation = async (

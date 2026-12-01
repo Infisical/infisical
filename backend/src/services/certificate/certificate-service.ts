@@ -953,7 +953,8 @@ export const certificateServiceFactory = ({
     }
 
     // Read before anything is written: a failed read after a commit would answer with an error for a request that
-    // was opened or a certificate that was deleted. A certificate assigned to an Application can't move to another.
+    // was opened or a certificate that was deleted. The direct delete re-checks the Application under the lock
+    // (expectedCoverage), and deleting the Application deletes the request opened here, so the name stays the right one.
     const applicationName = await $resolveApplicationName(cert.applicationId);
 
     if (approval && cert.applicationId) {
@@ -1680,7 +1681,11 @@ export const certificateServiceFactory = ({
     const orgId = approvalRequest.organizationId;
     try {
       if (!(await $hasActiveOrgAccess(target, orgId))) {
-        return `${requester} can no longer sign in to the organization, ${notRun} ${askAgain}`;
+        const lostAccess =
+          target.type === ActorType.USER
+            ? "can no longer sign in to the organization"
+            : "no longer has access to the organization";
+        return `${requester} ${lostAccess}, ${notRun} ${askAgain}`;
       }
       const actor = await buildMemberActorContext({ actorContextService, userDAL, identityDAL }, { target, orgId });
       const canStillRequest = await canActOrRequestCertificateAction({
@@ -1999,11 +2004,16 @@ export const certificateServiceFactory = ({
           pkiSyncIdsHoldingCertificate: outcome.pkiSyncIdsHoldingCertificate
         };
       }
-      // No expectedCoverage: a certificate assigned to an Application can't move, so only a signer can stop it here.
-      return {
-        kind: ApprovedDeletionOutcomeKind.Failed,
-        reason: `Certificate '${getCertificateDisplayName({ commonName, friendlyName, serialNumber })}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
-      };
+      if (outcome.kind === CertificateSoftDeleteOutcomeKind.UsedBySigner) {
+        return {
+          kind: ApprovedDeletionOutcomeKind.Failed,
+          reason: `Certificate '${getCertificateDisplayName({ commonName, friendlyName, serialNumber })}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
+        };
+      }
+      // Never reached: no expectedCoverage is passed, because deleting the request's Application deletes the request
+      // too (pkiApplicationService), so an approved request's certificate isn't re-checked against another one.
+      const unexpected: CertificateSoftDeleteOutcomeKind.CoverageChanged = outcome.kind;
+      throw new Error(`Unexpected outcome for an approved deletion [outcome=${unexpected}]`);
     } catch (error) {
       logger.error(
         error,

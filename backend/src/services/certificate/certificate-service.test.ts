@@ -504,7 +504,10 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
         machineIdentityId: "identity-1"
       });
 
-      expectRefused(ctx, noOrgAccess("deploy-bot"));
+      expectRefused(
+        ctx,
+        `'deploy-bot' no longer has access to the organization, so the approved ${c.noun} didn't run. Someone who can still request it has to request it again.`
+      );
     });
 
     it("refuses, rather than acting unchecked, when the requester's org access can't be read", async () => {
