@@ -5529,6 +5529,21 @@ const (
 	PreviewPkiAlertCertificatesV1JSONBodyFiltersOperatorStartsWith PreviewPkiAlertCertificatesV1JSONBodyFiltersOperator = "starts_with"
 )
 
+// Defines values for ListPkiApplicationsParamsOrderBy.
+const (
+	ListPkiApplicationsParamsOrderByCertificateCount ListPkiApplicationsParamsOrderBy = "certificateCount"
+	ListPkiApplicationsParamsOrderByCreatedAt        ListPkiApplicationsParamsOrderBy = "createdAt"
+	ListPkiApplicationsParamsOrderByMemberCount      ListPkiApplicationsParamsOrderBy = "memberCount"
+	ListPkiApplicationsParamsOrderByName             ListPkiApplicationsParamsOrderBy = "name"
+	ListPkiApplicationsParamsOrderByProfileCount     ListPkiApplicationsParamsOrderBy = "profileCount"
+)
+
+// Defines values for ListPkiApplicationsParamsOrderDirection.
+const (
+	ListPkiApplicationsParamsOrderDirectionAsc  ListPkiApplicationsParamsOrderDirection = "asc"
+	ListPkiApplicationsParamsOrderDirectionDesc ListPkiApplicationsParamsOrderDirection = "desc"
+)
+
 // Defines values for GetPkiApplicationEnrollment200JSONResponseBodyCaType.
 const (
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeAcme           GetPkiApplicationEnrollment200JSONResponseBodyCaType = "acme"
@@ -5744,6 +5759,18 @@ const (
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities4Type.
 const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities4TypeAwsPca ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities4Type = "aws-pca"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderAzureDns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "azure-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderCloudflare  ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "cloudflare"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderDnsMadeEasy ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "dns-made-easy"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderGcpCloudDns ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderPowerdns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "powerdns"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderRfc2136     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "rfc2136"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderRoute53     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "route53"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProviderUltradns    ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationPurpose.
@@ -6330,6 +6357,18 @@ const (
 	CreateAzureAdCsCertificateAuthorityV1200JSONResponseBodyTypeAzureAdCs CreateAzureAdCsCertificateAuthorityV1200JSONResponseBodyType = "azure-ad-cs"
 )
 
+// Defines values for CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider.
+const (
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderAzureDns    CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "azure-dns"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderCloudflare  CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "cloudflare"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderDnsMadeEasy CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderGcpCloudDns CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderPowerdns    CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "powerdns"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderRfc2136     CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "rfc2136"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderRoute53     CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "route53"
+	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderUltradns    CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "ultradns"
+)
+
 // Defines values for CreateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose.
 const (
 	CreateDigicertCertificateAuthorityV1JSONBodyConfigurationPurposeCodeSigning CreateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose = "code_signing"
@@ -6341,6 +6380,18 @@ const (
 	CreateDigicertCertificateAuthorityV1JSONBodyStatusActive             CreateDigicertCertificateAuthorityV1JSONBodyStatus = "active"
 	CreateDigicertCertificateAuthorityV1JSONBodyStatusDisabled           CreateDigicertCertificateAuthorityV1JSONBodyStatus = "disabled"
 	CreateDigicertCertificateAuthorityV1JSONBodyStatusPendingCertificate CreateDigicertCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider.
+const (
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderAzureDns    CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "azure-dns"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderCloudflare  CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "cloudflare"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderDnsMadeEasy CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderGcpCloudDns CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderPowerdns    CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "powerdns"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRfc2136     CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "rfc2136"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRoute53     CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "route53"
+	CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderUltradns    CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose.
@@ -6361,6 +6412,18 @@ const (
 	CreateDigicertCertificateAuthorityV1200JSONResponseBodyTypeDigicert CreateDigicertCertificateAuthorityV1200JSONResponseBodyType = "digicert"
 )
 
+// Defines values for DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider.
+const (
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderAzureDns    DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "azure-dns"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderCloudflare  DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "cloudflare"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderDnsMadeEasy DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderGcpCloudDns DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderPowerdns    DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "powerdns"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRfc2136     DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "rfc2136"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRoute53     DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "route53"
+	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderUltradns    DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "ultradns"
+)
+
 // Defines values for DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose.
 const (
 	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurposeCodeSigning DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose = "code_signing"
@@ -6377,6 +6440,18 @@ const (
 // Defines values for DeleteDigicertCertificateAuthorityV1200JSONResponseBodyType.
 const (
 	DeleteDigicertCertificateAuthorityV1200JSONResponseBodyTypeDigicert DeleteDigicertCertificateAuthorityV1200JSONResponseBodyType = "digicert"
+)
+
+// Defines values for GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider.
+const (
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderAzureDns    GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "azure-dns"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderCloudflare  GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "cloudflare"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderDnsMadeEasy GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderGcpCloudDns GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderPowerdns    GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "powerdns"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRfc2136     GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "rfc2136"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRoute53     GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "route53"
+	GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderUltradns    GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose.
@@ -6397,6 +6472,18 @@ const (
 	GetDigicertCertificateAuthorityV1200JSONResponseBodyTypeDigicert GetDigicertCertificateAuthorityV1200JSONResponseBodyType = "digicert"
 )
 
+// Defines values for UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider.
+const (
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderAzureDns    UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "azure-dns"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderCloudflare  UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "cloudflare"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderDnsMadeEasy UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderGcpCloudDns UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderPowerdns    UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "powerdns"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderRfc2136     UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "rfc2136"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderRoute53     UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "route53"
+	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProviderUltradns    UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider = "ultradns"
+)
+
 // Defines values for UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose.
 const (
 	UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationPurposeCodeSigning UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose = "code_signing"
@@ -6408,6 +6495,18 @@ const (
 	UpdateDigicertCertificateAuthorityV1JSONBodyStatusActive             UpdateDigicertCertificateAuthorityV1JSONBodyStatus = "active"
 	UpdateDigicertCertificateAuthorityV1JSONBodyStatusDisabled           UpdateDigicertCertificateAuthorityV1JSONBodyStatus = "disabled"
 	UpdateDigicertCertificateAuthorityV1JSONBodyStatusPendingCertificate UpdateDigicertCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider.
+const (
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderAzureDns    UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "azure-dns"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderCloudflare  UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "cloudflare"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderDnsMadeEasy UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "dns-made-easy"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderGcpCloudDns UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "gcp-cloud-dns"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderPowerdns    UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "powerdns"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRfc2136     UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "rfc2136"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderRoute53     UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "route53"
+	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProviderUltradns    UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider = "ultradns"
 )
 
 // Defines values for UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose.
@@ -9325,6 +9424,20 @@ const (
 	UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStoresWebHosting    UpdatePkiDiscoveryJSONBodyTargetConfigCertificateStores = "WebHosting"
 )
 
+// Defines values for ListSignersParamsOrderBy.
+const (
+	ListSignersParamsOrderByCertificateNotAfter ListSignersParamsOrderBy = "certificateNotAfter"
+	ListSignersParamsOrderByCreatedAt           ListSignersParamsOrderBy = "createdAt"
+	ListSignersParamsOrderByLastSignedAt        ListSignersParamsOrderBy = "lastSignedAt"
+	ListSignersParamsOrderByName                ListSignersParamsOrderBy = "name"
+)
+
+// Defines values for ListSignersParamsOrderDirection.
+const (
+	ListSignersParamsOrderDirectionAsc  ListSignersParamsOrderDirection = "asc"
+	ListSignersParamsOrderDirectionDesc ListSignersParamsOrderDirection = "desc"
+)
+
 // Defines values for CreateSignerJSONBodyCertificateKeySource.
 const (
 	CreateSignerJSONBodyCertificateKeySourceHsm       CreateSignerJSONBodyCertificateKeySource = "hsm"
@@ -11816,6 +11929,19 @@ const (
 // Defines values for CreateDynamicSecretJSONBodyProvider30Type.
 const (
 	CreateDynamicSecretJSONBodyProvider30TypeNeon CreateDynamicSecretJSONBodyProvider30Type = "neon"
+)
+
+// Defines values for CreateDynamicSecretJSONBodyProvider31InputsRole.
+const (
+	CreateDynamicSecretJSONBodyProvider31InputsRoleAdmin      CreateDynamicSecretJSONBodyProvider31InputsRole = "admin"
+	CreateDynamicSecretJSONBodyProvider31InputsRoleReader     CreateDynamicSecretJSONBodyProvider31InputsRole = "reader"
+	CreateDynamicSecretJSONBodyProvider31InputsRoleReadwriter CreateDynamicSecretJSONBodyProvider31InputsRole = "readwriter"
+	CreateDynamicSecretJSONBodyProvider31InputsRoleWriter     CreateDynamicSecretJSONBodyProvider31InputsRole = "writer"
+)
+
+// Defines values for CreateDynamicSecretJSONBodyProvider31Type.
+const (
+	CreateDynamicSecretJSONBodyProvider31TypePlanetscale CreateDynamicSecretJSONBodyProvider31Type = "planetscale"
 )
 
 // Defines values for ListEmailDomains200JSONResponseBodyEmailDomainsVerificationRecordType.
@@ -33844,13 +33970,26 @@ type PreviewPkiAlertCertificatesV1JSONBody_Filters_Value struct {
 
 // ListPkiApplicationsParams defines parameters for ListPkiApplications.
 type ListPkiApplicationsParams struct {
-	Search         *string `form:"search,omitempty" json:"search,omitempty"`
-	Limit          *int    `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset         *int    `form:"offset,omitempty" json:"offset,omitempty"`
+	// Search Filter applications whose name or description contains this text.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int    `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// OrderBy The column to order applications by.
+	OrderBy *ListPkiApplicationsParamsOrderBy `form:"orderBy,omitempty" json:"orderBy,omitempty"`
+
+	// OrderDirection The direction to order applications in.
+	OrderDirection *ListPkiApplicationsParamsOrderDirection `form:"orderDirection,omitempty" json:"orderDirection,omitempty"`
 	ApplicationIds *struct {
 		union json.RawMessage
 	} `form:"applicationIds,omitempty" json:"applicationIds,omitempty"`
 }
+
+// ListPkiApplicationsParamsOrderBy defines parameters for ListPkiApplications.
+type ListPkiApplicationsParamsOrderBy string
+
+// ListPkiApplicationsParamsOrderDirection defines parameters for ListPkiApplications.
+type ListPkiApplicationsParamsOrderDirection string
 
 // ListPkiApplicationsParamsApplicationIds0 defines parameters for ListPkiApplications.
 type ListPkiApplicationsParamsApplicationIds0 = interface{}
@@ -34199,6 +34338,21 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		// AppConnectionId The ID of the DigiCert app connection to issue through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
+		// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+		DnsZones *[]struct {
+			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			HostedZoneId string `json:"hostedZoneId"`
+
+			// Provider The DNS provider that hosts the zone.
+			Provider ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider `json:"provider"`
+
+			// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+			ZoneName string `json:"zoneName"`
+		} `json:"dnsZones,omitempty"`
+
 		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 		OrganizationId int `json:"organizationId"`
 
@@ -34233,6 +34387,9 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5Status `json:"status"`
 	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5Type   `json:"type"`
 }
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationDnsZonesProvider string
 
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationPurpose defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities5ConfigurationPurpose string
@@ -34589,6 +34746,18 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 		// AppConnectionId The ID of the DigiCert app connection to issue through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
+		// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+		DnsZones *[]struct {
+			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			HostedZoneId string `json:"hostedZoneId"`
+
+			// Provider The DNS provider that hosts the zone.
+			Provider CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider `json:"provider"`
+		} `json:"dnsZones,omitempty"`
+
 		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 		OrganizationId int `json:"organizationId"`
 
@@ -34625,11 +34794,17 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 	Status CreateDigicertCertificateAuthorityV1JSONBodyStatus `json:"status"`
 }
 
+// CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider defines parameters for CreateDigicertCertificateAuthorityV1.
+type CreateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider string
+
 // CreateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose defines parameters for CreateDigicertCertificateAuthorityV1.
 type CreateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose string
 
 // CreateDigicertCertificateAuthorityV1JSONBodyStatus defines parameters for CreateDigicertCertificateAuthorityV1.
 type CreateDigicertCertificateAuthorityV1JSONBodyStatus string
+
+// CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider defines parameters for CreateDigicertCertificateAuthorityV1.
+type CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider string
 
 // CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose defines parameters for CreateDigicertCertificateAuthorityV1.
 type CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose string
@@ -34640,6 +34815,9 @@ type CreateDigicertCertificateAuthorityV1200JSONResponseBodyStatus string
 // CreateDigicertCertificateAuthorityV1200JSONResponseBodyType defines parameters for CreateDigicertCertificateAuthorityV1.
 type CreateDigicertCertificateAuthorityV1200JSONResponseBodyType string
 
+// DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider defines parameters for DeleteDigicertCertificateAuthorityV1.
+type DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider string
+
 // DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose defines parameters for DeleteDigicertCertificateAuthorityV1.
 type DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose string
 
@@ -34648,6 +34826,9 @@ type DeleteDigicertCertificateAuthorityV1200JSONResponseBodyStatus string
 
 // DeleteDigicertCertificateAuthorityV1200JSONResponseBodyType defines parameters for DeleteDigicertCertificateAuthorityV1.
 type DeleteDigicertCertificateAuthorityV1200JSONResponseBodyType string
+
+// GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider defines parameters for GetDigicertCertificateAuthorityV1.
+type GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider string
 
 // GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose defines parameters for GetDigicertCertificateAuthorityV1.
 type GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose string
@@ -34664,6 +34845,18 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 	Configuration *struct {
 		// AppConnectionId The ID of the DigiCert app connection to issue through.
 		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+		DnsZones *[]struct {
+			// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+			HostedZoneId string `json:"hostedZoneId"`
+
+			// Provider The DNS provider that hosts the zone.
+			Provider UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider `json:"provider"`
+		} `json:"dnsZones,omitempty"`
 
 		// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 		OrganizationId int `json:"organizationId"`
@@ -34700,11 +34893,17 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 	Status *UpdateDigicertCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
 }
 
+// UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider defines parameters for UpdateDigicertCertificateAuthorityV1.
+type UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationDnsZonesProvider string
+
 // UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1JSONBodyConfigurationPurpose string
 
 // UpdateDigicertCertificateAuthorityV1JSONBodyStatus defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1JSONBodyStatus string
+
+// UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider defines parameters for UpdateDigicertCertificateAuthorityV1.
+type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider string
 
 // UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationPurpose string
@@ -37371,8 +37570,22 @@ type ListSignersParams struct {
 	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
 	Offset    *int    `form:"offset,omitempty" json:"offset,omitempty"`
 	Limit     *int    `form:"limit,omitempty" json:"limit,omitempty"`
-	Search    *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Search Filter signers whose name or certificate common name contains this text.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// OrderBy The column to order signers by. Signers with no value for the column are listed last.
+	OrderBy *ListSignersParamsOrderBy `form:"orderBy,omitempty" json:"orderBy,omitempty"`
+
+	// OrderDirection The direction to order signers in.
+	OrderDirection *ListSignersParamsOrderDirection `form:"orderDirection,omitempty" json:"orderDirection,omitempty"`
 }
+
+// ListSignersParamsOrderBy defines parameters for ListSigners.
+type ListSignersParamsOrderBy string
+
+// ListSignersParamsOrderDirection defines parameters for ListSigners.
+type ListSignersParamsOrderDirection string
 
 // CreateSignerJSONBody defines parameters for CreateSigner.
 type CreateSignerJSONBody struct {
@@ -42451,6 +42664,36 @@ type CreateDynamicSecretJSONBody_Provider_30_Inputs struct {
 // CreateDynamicSecretJSONBodyProvider30Type defines parameters for CreateDynamicSecret.
 type CreateDynamicSecretJSONBodyProvider30Type string
 
+// CreateDynamicSecretJSONBodyProvider31 defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider31 struct {
+	Inputs struct {
+		// Branch Branch the passwords are created on.
+		Branch *string `json:"branch,omitempty"`
+
+		// Database Name of the PlanetScale database.
+		Database string `json:"database"`
+
+		// Organization Name of the PlanetScale organization.
+		Organization string `json:"organization"`
+
+		// Role Access level of each lease's password.
+		Role *CreateDynamicSecretJSONBodyProvider31InputsRole `json:"role,omitempty"`
+
+		// ServiceToken PlanetScale service token used to create and delete the password of each lease.
+		ServiceToken string `json:"serviceToken"`
+
+		// ServiceTokenId ID of the PlanetScale service token.
+		ServiceTokenId string `json:"serviceTokenId"`
+	} `json:"inputs"`
+	Type CreateDynamicSecretJSONBodyProvider31Type `json:"type"`
+}
+
+// CreateDynamicSecretJSONBodyProvider31InputsRole defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider31InputsRole string
+
+// CreateDynamicSecretJSONBodyProvider31Type defines parameters for CreateDynamicSecret.
+type CreateDynamicSecretJSONBodyProvider31Type string
+
 // CreateDynamicSecretJSONBody_Provider defines parameters for CreateDynamicSecret.
 type CreateDynamicSecretJSONBody_Provider struct {
 	union json.RawMessage
@@ -44502,8 +44745,11 @@ type UpdateOrganizationJSONBody struct {
 	KmsProductEnabled                    *bool    `json:"kmsProductEnabled,omitempty"`
 	MaxSharedSecretLifetime              *float32 `json:"maxSharedSecretLifetime,omitempty"`
 	MaxSharedSecretViewLimit             *float32 `json:"maxSharedSecretViewLimit,omitempty"`
-	Name                                 *string  `json:"name,omitempty"`
-	PkiProductEnabled                    *bool    `json:"pkiProductEnabled,omitempty"`
+
+	// McpEnabled Whether members can connect MCP clients to the organization. Turning it off refuses new connections and every tool call, and keeps existing connections for when it's turned back on. Only a parent organization has this setting.
+	McpEnabled        *bool   `json:"mcpEnabled,omitempty"`
+	Name              *string `json:"name,omitempty"`
+	PkiProductEnabled *bool   `json:"pkiProductEnabled,omitempty"`
 
 	// RequireGatewayPools Require resources in the organization to connect through a gateway pool instead of an individual gateway
 	RequireGatewayPools   *bool `json:"requireGatewayPools,omitempty"`
@@ -75445,6 +75691,32 @@ func (t *CreateDynamicSecretJSONBody_Provider) MergeCreateDynamicSecretJSONBodyP
 	return err
 }
 
+// AsCreateDynamicSecretJSONBodyProvider31 returns the union data inside the CreateDynamicSecretJSONBody_Provider as a CreateDynamicSecretJSONBodyProvider31
+func (t CreateDynamicSecretJSONBody_Provider) AsCreateDynamicSecretJSONBodyProvider31() (CreateDynamicSecretJSONBodyProvider31, error) {
+	var body CreateDynamicSecretJSONBodyProvider31
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateDynamicSecretJSONBodyProvider31 overwrites any union data inside the CreateDynamicSecretJSONBody_Provider as the provided CreateDynamicSecretJSONBodyProvider31
+func (t *CreateDynamicSecretJSONBody_Provider) FromCreateDynamicSecretJSONBodyProvider31(v CreateDynamicSecretJSONBodyProvider31) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateDynamicSecretJSONBodyProvider31 performs a merge with any union data inside the CreateDynamicSecretJSONBody_Provider, using the provided CreateDynamicSecretJSONBodyProvider31
+func (t *CreateDynamicSecretJSONBody_Provider) MergeCreateDynamicSecretJSONBodyProvider31(v CreateDynamicSecretJSONBodyProvider31) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateDynamicSecretJSONBody_Provider) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -87481,6 +87753,7 @@ type ListAdminOrganizationsResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Members                               []struct {
 				MembershipId string  `json:"membershipId"`
 				Role         string  `json:"role"`
@@ -87562,6 +87835,7 @@ type DeleteAdminOrganizationResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			OrgWideSecretValueTrackingEnabled     *bool               `json:"orgWideSecretValueTrackingEnabled,omitempty"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
@@ -93022,6 +93296,8 @@ func (c *ClientWithResponses) ListPkiApplicationsWithResponse(ctx context.Contex
 		req.queryParam("search", params.Search)
 		req.queryParam("limit", params.Limit)
 		req.queryParam("offset", params.Offset)
+		req.queryParam("orderBy", params.OrderBy)
+		req.queryParam("orderDirection", params.OrderDirection)
 		req.queryParam("applicationIds", params.ApplicationIds)
 	}
 	res := new(ListPkiApplicationsResponse)
@@ -94244,6 +94520,21 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 			// AppConnectionId The ID of the DigiCert app connection to issue through.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
+			// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+			DnsZones *[]struct {
+				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				HostedZoneId string `json:"hostedZoneId"`
+
+				// Provider The DNS provider that hosts the zone.
+				Provider CreateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider `json:"provider"`
+
+				// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+				ZoneName string `json:"zoneName"`
+			} `json:"dnsZones,omitempty"`
+
 			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 			OrganizationId int `json:"organizationId"`
 
@@ -94301,6 +94592,21 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 			// AppConnectionId The ID of the DigiCert app connection to issue through.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
+			// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+			DnsZones *[]struct {
+				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				HostedZoneId string `json:"hostedZoneId"`
+
+				// Provider The DNS provider that hosts the zone.
+				Provider DeleteDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider `json:"provider"`
+
+				// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+				ZoneName string `json:"zoneName"`
+			} `json:"dnsZones,omitempty"`
+
 			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 			OrganizationId int `json:"organizationId"`
 
@@ -94353,6 +94659,21 @@ type GetDigicertCertificateAuthorityV1Response struct {
 			// AppConnectionId The ID of the DigiCert app connection to issue through.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
+			// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+			DnsZones *[]struct {
+				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				HostedZoneId string `json:"hostedZoneId"`
+
+				// Provider The DNS provider that hosts the zone.
+				Provider GetDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider `json:"provider"`
+
+				// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+				ZoneName string `json:"zoneName"`
+			} `json:"dnsZones,omitempty"`
+
 			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 			OrganizationId int `json:"organizationId"`
 
@@ -94404,6 +94725,21 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 		Configuration struct {
 			// AppConnectionId The ID of the DigiCert app connection to issue through.
 			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// DnsZones The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.
+			DnsZones *[]struct {
+				// AppConnectionId The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.
+				AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+				// HostedZoneId The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).
+				HostedZoneId string `json:"hostedZoneId"`
+
+				// Provider The DNS provider that hosts the zone.
+				Provider UpdateDigicertCertificateAuthorityV1200JSONResponseBodyConfigurationDnsZonesProvider `json:"provider"`
+
+				// ZoneName The domain name of the zone, read from the DNS provider when the zone is linked.
+				ZoneName string `json:"zoneName"`
+			} `json:"dnsZones,omitempty"`
 
 			// OrganizationId The numeric ID of the DigiCert CertCentral organization listed on issued certificates.
 			OrganizationId int `json:"organizationId"`
@@ -97999,6 +98335,8 @@ func (c *ClientWithResponses) ListSignersWithResponse(ctx context.Context, param
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
 		req.queryParam("search", params.Search)
+		req.queryParam("orderBy", params.OrderBy)
+		req.queryParam("orderDirection", params.OrderDirection)
 	}
 	res := new(ListSignersResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -105249,6 +105587,7 @@ type ListOrganizationsResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			OrgAuthMethod                         string              `json:"orgAuthMethod"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
@@ -105821,6 +106160,7 @@ type GetOrganizationByIdResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			PamProjectId                          *string             `json:"pamProjectId"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
@@ -105873,6 +106213,7 @@ type UpdateOrganizationResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
 			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
@@ -115338,6 +115679,7 @@ type CreateOrganizationResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
 			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
@@ -115393,6 +115735,7 @@ type UpgradePrivilegeSystemResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
 			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
@@ -115490,6 +115833,7 @@ type DeleteOrganizationResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
 			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`
@@ -117756,6 +118100,7 @@ type ListUserOrganizationsResponse struct {
 			KmsProductEnabled                     *bool               `json:"kmsProductEnabled,omitempty"`
 			MaxSharedSecretLifetime               *float32            `json:"maxSharedSecretLifetime,omitempty"`
 			MaxSharedSecretViewLimit              *float32            `json:"maxSharedSecretViewLimit,omitempty"`
+			McpEnabled                            *bool               `json:"mcpEnabled,omitempty"`
 			Name                                  string              `json:"name"`
 			ParentOrgId                           *openapi_types.UUID `json:"parentOrgId,omitempty"`
 			PkiProductEnabled                     *bool               `json:"pkiProductEnabled,omitempty"`

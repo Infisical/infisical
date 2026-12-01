@@ -286,16 +286,15 @@ export const SigningActivitySignerPicker = ({
               <XIcon className="size-3" />
             </button>
           )}
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={isOpen}
-            aria-label="Select signers"
-            onClick={() => setIsOpen((open) => !open)}
-            className="flex shrink-0 items-center rounded-xs text-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <ChevronDownIcon className="size-4" />
-          </button>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Select signers"
+              className="flex shrink-0 items-center rounded-xs text-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <ChevronDownIcon className="size-4" />
+            </button>
+          </PopoverTrigger>
         </div>
       </PopoverAnchor>
       <PopoverContent
