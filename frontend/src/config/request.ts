@@ -21,6 +21,12 @@ export const apiRequest = axios.create({
 });
 
 const TOKEN_EXPIRED_MESSAGE = "your token has expired. please re-authenticate.";
+const SESSION_INVALID_MESSAGE = "your session is no longer valid, please re-authenticate";
+
+type AuthRequestConfig = AxiosRequestConfig & {
+  infisicalRetry?: boolean;
+  infisicalSessionToken?: boolean;
+};
 
 const getAuthorizationHeader = (config?: AxiosRequestConfig) => {
   const headers = config?.headers;
@@ -32,6 +38,7 @@ const getAuthorizationHeader = (config?: AxiosRequestConfig) => {
 };
 
 apiRequest.interceptors.request.use((config) => {
+  const requestConfig = config as AuthRequestConfig;
   const tabProjectId = getTabCertManagerProjectIdForRequest(config.url);
   const body = config.data as { projectId?: unknown } | undefined;
   const { params } = config;
@@ -67,6 +74,7 @@ apiRequest.interceptors.request.use((config) => {
     } else if (token) {
       // eslint-disable-next-line no-param-reassign
       config.headers.Authorization = `Bearer ${token}`;
+      requestConfig.infisicalSessionToken = true;
     } else if (signupTempToken) {
       // eslint-disable-next-line no-param-reassign
       config.headers.Authorization = `Bearer ${signupTempToken}`;
@@ -98,6 +106,9 @@ export const isTokenExpiredError = (data?: { message?: string; error?: string } 
 
   if (data.error === "TokenError") return data.message?.toLowerCase() === TOKEN_EXPIRED_MESSAGE;
   if (data.error === "StaleSession") return true;
+  if (data.error === "InvalidToken") {
+    return data.message?.toLowerCase() === SESSION_INVALID_MESSAGE;
+  }
   if (data.error) return false;
 
   const lower = data.message?.toLowerCase() || "";
@@ -112,18 +123,16 @@ apiRequest.interceptors.response.use(
   (response) => response,
   async (error) => {
     const { response, config } = error;
-    const currentToken = getAuthToken();
-    const reqAuthHeader = getAuthorizationHeader(config);
-    const isSessionToken = Boolean(currentToken && reqAuthHeader === `Bearer ${currentToken}`);
+    const requestConfig = config as AuthRequestConfig;
 
     if (
       response &&
       (response.status === 401 || response.status === 403) &&
       isTokenExpiredError(response.data) &&
-      isSessionToken &&
-      !(config as AxiosRequestConfig & { infisicalRetry?: boolean }).infisicalRetry
+      requestConfig.infisicalSessionToken &&
+      !requestConfig.infisicalRetry
     ) {
-      (config as AxiosRequestConfig & { infisicalRetry?: boolean }).infisicalRetry = true;
+      requestConfig.infisicalRetry = true;
 
       try {
         // Deduplicate concurrent refresh attempts

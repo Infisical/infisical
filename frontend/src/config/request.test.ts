@@ -34,6 +34,11 @@ const expiredResponse = {
   message: "Your token has expired. Please re-authenticate."
 };
 
+const revokedSessionResponse = {
+  error: "InvalidToken",
+  message: "Your session is no longer valid, please re-authenticate"
+};
+
 const responseFor = (config: InternalAxiosRequestConfig, data: unknown, status = 403) =>
   new AxiosError("Request failed", "ERR_BAD_REQUEST", config, undefined, {
     data,
@@ -71,11 +76,14 @@ describe("request auth refresh boundary", () => {
     apiRequest.defaults.adapter = adapter;
   });
 
-  it("refreshes and retries an expired current session token", async () => {
+  it.each([
+    ["expired", expiredResponse],
+    ["revoked", revokedSessionResponse]
+  ])("refreshes and retries an %s current session token", async (_label, response) => {
     const authorizationHeaders: string[] = [];
     apiRequest.defaults.adapter = async (config) => {
       authorizationHeaders.push(authorizationHeader(config));
-      if (authorizationHeaders.length === 1) throw responseFor(config, expiredResponse);
+      if (authorizationHeaders.length === 1) throw responseFor(config, response);
       return successResponse(config);
     };
     mocks.fetchAuthToken.mockResolvedValue({ token: "refreshed-session-token" });
@@ -87,6 +95,40 @@ describe("request auth refresh boundary", () => {
       "Bearer session-token",
       "Bearer refreshed-session-token"
     ]);
+  });
+
+  it("retries a late expired response after another request refreshes the session", async () => {
+    let releaseLateResponse = () => {};
+    const sessionRefreshed = new Promise<void>((resolve) => {
+      releaseLateResponse = resolve;
+    });
+    const authorizationHeaders: Record<string, string[]> = { early: [], late: [] };
+
+    apiRequest.defaults.adapter = async (config) => {
+      const request = config.url === "/early" ? "early" : "late";
+      authorizationHeaders[request].push(authorizationHeader(config));
+
+      if (authorizationHeaders[request].length === 1) {
+        if (request === "late") await sessionRefreshed;
+        throw responseFor(config, expiredResponse);
+      }
+
+      if (request === "early") releaseLateResponse();
+      return successResponse(config);
+    };
+    mocks.fetchAuthToken.mockImplementation(async () => {
+      mocks.authToken = "refreshed-session-token";
+      return { token: "refreshed-session-token" };
+    });
+
+    await expect(
+      Promise.all([apiRequest.get("/early"), apiRequest.get("/late")])
+    ).resolves.toHaveLength(2);
+
+    expect(authorizationHeaders).toEqual({
+      early: ["Bearer session-token", "Bearer refreshed-session-token"],
+      late: ["Bearer session-token", "Bearer refreshed-session-token"]
+    });
   });
 
   it("does not refresh an ordinary permission 403", async () => {
@@ -158,9 +200,13 @@ describe("request auth refresh boundary", () => {
 });
 
 describe("isTokenExpiredError", () => {
-  it("only accepts the backend's canonical TokenError expiration payload", () => {
+  it("only accepts the backend's canonical session expiration payloads", () => {
     expect(isTokenExpiredError(expiredResponse)).toBe(true);
+    expect(isTokenExpiredError(revokedSessionResponse)).toBe(true);
     expect(isTokenExpiredError({ error: "TokenError", message: "invalid signature" })).toBe(false);
+    expect(isTokenExpiredError({ error: "InvalidToken", message: "invalid signature" })).toBe(
+      false
+    );
     expect(isTokenExpiredError({ error: "PermissionDenied", message: "token expired" })).toBe(
       false
     );
