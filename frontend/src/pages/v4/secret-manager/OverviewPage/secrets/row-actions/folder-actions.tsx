@@ -33,7 +33,8 @@ const toGrant = (access: TFolderAccess | null): FolderGrant | undefined =>
         permission: access.permission,
         isTemporary: access.isTemporary,
         temporaryRange: access.temporaryRange,
-        temporaryAccessEndTime: access.temporaryAccessEndTime
+        temporaryAccessEndTime: access.temporaryAccessEndTime,
+        isPermissionRecursive: access.isPermissionRecursive
       }
     : undefined;
 
@@ -58,7 +59,8 @@ const fromUser =
       isProjectAdmin: user.membership.isProjectAdmin,
       roles: user.membership.roles.map((role) => role.name),
       inProject: true,
-      hasAccess
+      hasAccess,
+      inheritedGrant: toGrant(user.inheritedFolderRBACAccess)
     },
     toGrant(user.folderRBACAccess)
   ];
@@ -73,7 +75,8 @@ const fromIdentity =
       isProjectAdmin: identity.membership.isProjectAdmin,
       roles: identity.membership.roles.map((role) => role.name),
       inProject: true,
-      hasAccess
+      hasAccess,
+      inheritedGrant: toGrant(identity.inheritedFolderRBACAccess)
     },
     toGrant(identity.folderRBACAccess)
   ];
