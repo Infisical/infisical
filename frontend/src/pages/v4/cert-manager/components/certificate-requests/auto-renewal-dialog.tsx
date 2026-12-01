@@ -82,6 +82,7 @@ const AutoRenewalForm = ({ cert, onClose }: { cert: TCertificate; onClose: () =>
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title={title()}
         open
         onOpenChange={(next) => {

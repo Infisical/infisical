@@ -387,6 +387,7 @@ export function CreateHoneyTokenFlow({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         open={open}
         onCancel={() => {

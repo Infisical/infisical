@@ -174,6 +174,7 @@ export const HookFormSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         open
         onOpenChange={(next) => {
           if (next || completed.current) {

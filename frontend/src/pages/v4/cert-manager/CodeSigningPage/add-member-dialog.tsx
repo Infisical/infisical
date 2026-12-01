@@ -79,6 +79,7 @@ export const SignerAddMemberDialog = ({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title="Add members"
         description="Pick users, machine identities or groups, and the role they get on this signer."
         open

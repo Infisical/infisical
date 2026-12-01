@@ -434,6 +434,7 @@ export const AddDataSourceSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title="Add data source"
         open={open}

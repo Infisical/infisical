@@ -1380,6 +1380,7 @@ export const ServiceSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={title}
         open

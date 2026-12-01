@@ -163,6 +163,7 @@ export function GrantAccessDialog({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title="Grant organization user access"
         open
         onOpenChange={(next) => {

@@ -278,6 +278,7 @@ const AssignAccessDialog = ({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         onOpenChange={(open) => {
           if (open) return;

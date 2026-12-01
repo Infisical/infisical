@@ -680,6 +680,7 @@ const JobSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant={isEdit || type ? "accent" : "primary"}
         layout="aside"
         title={type ? <DiscoveryTypeLabel type={type}>{title}</DiscoveryTypeLabel> : title}
         badges={

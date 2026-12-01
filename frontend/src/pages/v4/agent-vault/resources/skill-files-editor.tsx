@@ -114,6 +114,7 @@ const SkillNewEntryDialog = ({
     <div onSubmit={(event) => event.stopPropagation()}>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         onOpenChange={(open) => !open && !completed.current && requestDiscard()}
         title={`New ${noun}`}

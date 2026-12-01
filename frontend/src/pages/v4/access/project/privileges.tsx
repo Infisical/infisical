@@ -369,6 +369,7 @@ const PrivilegeSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         open
         onOpenChange={(next) => {

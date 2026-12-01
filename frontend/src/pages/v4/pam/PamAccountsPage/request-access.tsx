@@ -669,6 +669,7 @@ const NewRequestSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="md"
         open={open}
         onOpenChange={(next) => {
@@ -687,7 +688,7 @@ const NewRequestSheet = ({
         steps={[
           {
             title: "Request",
-            completeVariant: breakGlassOnSubmit ? "destructive" : "primary",
+            completeVariant: breakGlassOnSubmit ? "destructive" : "accent",
             completeIcon: breakGlassOnSubmit ? undefined : "send",
             disabledReason: context.loaded ? undefined : "Loading approvers",
             validate: () => validateDraft(draft, breakGlassOnSubmit, requireReason),

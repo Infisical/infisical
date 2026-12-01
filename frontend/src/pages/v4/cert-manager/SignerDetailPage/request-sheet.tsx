@@ -311,6 +311,7 @@ const RequestSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="md"
         title={isPreApprove ? "Pre-approve signing" : "Request to sign"}
         badges={

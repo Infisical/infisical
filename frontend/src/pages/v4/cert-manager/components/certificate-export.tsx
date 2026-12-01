@@ -151,6 +151,7 @@ const ExportCertificateForm = ({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title={`Export ${name}`}
         open
         onOpenChange={(next) => {

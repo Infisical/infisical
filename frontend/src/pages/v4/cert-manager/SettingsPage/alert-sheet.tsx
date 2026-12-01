@@ -423,6 +423,7 @@ export const AlertWizard = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         open={open}
         onOpenChange={(next) => {

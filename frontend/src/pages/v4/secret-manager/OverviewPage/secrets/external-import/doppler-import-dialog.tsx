@@ -95,6 +95,7 @@ export function DopplerImportDialog({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         title={
           <ProviderLabel kind="app-connection" value={AppConnection.Doppler}>
