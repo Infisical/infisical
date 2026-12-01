@@ -397,8 +397,6 @@ func (p scepProfile) mustChallenge(t *testing.T, as *harness.Principal) string {
 
 // certificates maps the serial of each certificate the profile issued to its ID, as the
 // tenant admin finds them through the profile's certificate requests.
-// ListCertificateProfileCertificates would be the direct read, but it fails
-// (TestCertificateProfile_KnownIssues).
 func (p scepProfile) certificates(t *testing.T) map[string]uuid.UUID {
 	t.Helper()
 	out := map[string]uuid.UUID{}
