@@ -466,7 +466,7 @@ import { objectStorageServiceFactory } from "@app/services/object-storage/object
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
 import { offlineUsageReportServiceFactory } from "@app/services/offline-usage-report/offline-usage-report-service";
 import { oidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
-import { PendingProjectAccessNotifier } from "@app/services/org-admin/pending-project-access-notifier";
+import { projectAccessNotifierFactory } from "@app/services/org-admin/project-access-notifier";
 import { orgAssetDALFactory } from "@app/services/org-asset/org-asset-dal";
 import { orgMembershipDALFactory } from "@app/services/org-membership/org-membership-dal";
 import { orgProductStatsDALFactory } from "@app/services/org-product-stats/org-product-stats-dal";
@@ -1776,7 +1776,7 @@ export const registerRoutes = async (
     kmsKeyService
   });
 
-  const projectAccessNotifier = PendingProjectAccessNotifier({
+  const projectAccessNotifier = projectAccessNotifierFactory({
     projectMembershipDAL,
     inAppNotificationService,
     smtpService

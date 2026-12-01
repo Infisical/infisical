@@ -467,7 +467,7 @@ declare module "fastify" {
     userActivation: TUserActivationServiceFactory;
     userEngagement: TUserEngagementServiceFactory;
     externalKms: TExternalKmsServiceFactory;
-    // TODO(in-app-notifications): goes when In-app Notifications provides the notifier.
+    // The org-admin grant router's notifier; built at the top level because it sends mail through legacy services.
     projectAccessNotifier: TProjectAccessNotifier;
     slack: TSlackServiceFactory;
     workflowIntegration: TWorkflowIntegrationServiceFactory;

@@ -31,8 +31,8 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
 - **Org admins and projects:** `projectMembershipService` lists an org's projects for an org admin and makes an org
   admin a project's admin (`grantAdminAccessAsOrgAdmin`, checked under the org-access locks). Telling the project's
   other admins is `TProjectAccessNotifier`, a router dependency called after the grant commits, only for a new
-  membership. `PendingProjectAccessNotifier` (legacy `services/org-admin/`) stands in until In-app Notifications
-  provides one; replace it before this work ships.
+  membership. `projectAccessNotifierFactory` (`services/org-admin/project-access-notifier.ts`) implements it at the
+  top level: the in-app notification goes through the In-app Notifications domain, the email through legacy SMTP.
 - **Project user, identity and group memberships:** decided by `projectMembershipService` and written through Access
   Control. Callers that still own a transaction (legacy `membership-user`, `membership-identity`, `membership-group`,
   `project-membership`, because project keys, Agent Vault values, alert recipients and approval policies sit in it)

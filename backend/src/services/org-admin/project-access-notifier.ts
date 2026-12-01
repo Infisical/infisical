@@ -5,9 +5,10 @@ import type { TProjectAccessNotifier } from "@app/domains/platform/project-manag
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 
-// TODO(in-app-notifications): replace with the In-app Notifications domain's notifier before this branch's PR is raised.
-// Until then it tells the project's other admins the way it always has: an in-app notification and an email.
-export const PendingProjectAccessNotifier = ({
+// Tells a project's other admins that an org admin gave themselves access: an in-app notification through the In-app
+// Notifications domain and an email (email is Alerting's, not that domain's). Built at the top level because it reads
+// the project's members and sends mail through legacy services.
+export const projectAccessNotifierFactory = ({
   projectMembershipDAL,
   inAppNotificationService,
   smtpService
