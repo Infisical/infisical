@@ -71,7 +71,7 @@ const setup = (type: ProjectType = ProjectType.SecretManager) => {
     roleDAL: { find: vi.fn(async () => [{ slug: "inviter" }, { slug: "reader" }]) },
     orgDAL: { findOne: vi.fn(async () => ({ name: "Acme" })) },
     userDAL: { findById: vi.fn(async () => ({ email: "requester@example.com", firstName: "R", lastName: "Q" })) },
-    projectAccessRequestDAL: { upsertPendingRequest: vi.fn() },
+    projectAccessRequestDAL: { upsertPendingRequest },
     inAppNotificationService: { createUserNotifications: vi.fn() },
     smtpService: { sendMail }
   } as unknown as Parameters<typeof projectServiceFactory>[0]);
