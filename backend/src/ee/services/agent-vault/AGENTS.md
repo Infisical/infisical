@@ -1228,6 +1228,9 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   refusing the upload, and takes providers, prompt bands and reasons this server doesn't know yet as plain bounded
   strings, which then read as unpriced. A request whose tokens the proxy couldn't read is never counted as zero: it is
   stored with its reason, and the UI says what each reason means and how to fix it.
+- **A session keeps at most 50 model rows and 16 reason rows** (`capSessionLlmUsageRows`, under the
+  `AgentVaultSessionLlmUsage` advisory lock), since the proxy names them and a hostile one could grow them without
+  bound. Past the cap, new names share one `other` row that keeps their tokens, cost and counts.
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**

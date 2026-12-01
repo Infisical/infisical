@@ -7,7 +7,12 @@ import {
 export const ESTIMATED_COST_NOTE =
   "Estimated at list API prices. Negotiated discounts and credits are not included. For a Claude Pro or Max subscription, this is what the same usage would cost on the API, not what the subscription costs.";
 
-const LLM_PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI" };
+// "other" is where a session puts models and reasons past its row limit.
+const LLM_PROVIDER_LABELS: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  other: "Other"
+};
 
 // The provider comes from the proxy, so a name like "__proto__" must not reach the prototype.
 export const llmProviderLabel = (provider: string) =>

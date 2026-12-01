@@ -17,13 +17,85 @@ export type TLlmUsageRowDelta = {
 
 export type TLlmUnknownUsageRowDelta = { provider: string; reason: string; requests: number };
 
+// The proxy names the models and reasons, so a hostile one could grow a session's rows without bound. Past these caps
+// new names share one row, keeping their tokens, cost and counts but not the name.
+export const AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION = 50;
+export const AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION = 16;
+export const AGENT_VAULT_LLM_USAGE_OTHER = "other";
+
+export const llmUsageRowKey = (provider: string, name: string) => `${provider}\u0000${name}`;
+
+export const AGENT_VAULT_LLM_USAGE_COUNTERS = [
+  "requests",
+  "inputTokens",
+  "outputTokens",
+  "cacheReadInputTokens",
+  "cacheWrite5mInputTokens",
+  "cacheWrite1hInputTokens",
+  "webSearchRequests",
+  "estimatedCostNanoUsd",
+  "unpricedRequests"
+] as const;
+
+const capRows = <T extends { provider: string; requests: number }>(
+  rows: T[],
+  existingKeys: Set<string>,
+  {
+    max,
+    keyOf,
+    toOther,
+    add
+  }: { max: number; keyOf: (row: T) => string; toOther: (row: T) => T; add: (a: T, b: T) => T }
+) => {
+  const keys = new Set(existingKeys);
+  const capped = new Map<string, T>();
+  for (const row of rows) {
+    let target = row;
+    if (!keys.has(keyOf(row))) {
+      // One slot stays free for the shared row.
+      if (keys.size < max - 1) {
+        keys.add(keyOf(row));
+      } else {
+        target = toOther(row);
+        keys.add(keyOf(target));
+      }
+    }
+    const key = keyOf(target);
+    const existing = capped.get(key);
+    capped.set(key, existing ? add(existing, target) : { ...target });
+  }
+  return [...capped.keys()].sort().map((key) => capped.get(key) as T);
+};
+
+export const capSessionLlmUsageRows = (rows: TLlmUsageRowDelta[], existingKeys: Set<string>) =>
+  capRows(rows, existingKeys, {
+    max: AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION,
+    keyOf: (row) => llmUsageRowKey(row.provider, row.model),
+    toOther: (row) => ({ ...row, provider: AGENT_VAULT_LLM_USAGE_OTHER, model: "" }),
+    add: (a, b) => ({
+      ...a,
+      ...(Object.fromEntries(AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, a[column] + b[column]])) as Pick<
+        TLlmUsageRowDelta,
+        (typeof AGENT_VAULT_LLM_USAGE_COUNTERS)[number]
+      >)
+    })
+  });
+
+export const capSessionLlmUnknownRows = (rows: TLlmUnknownUsageRowDelta[], existingKeys: Set<string>) =>
+  capRows(rows, existingKeys, {
+    max: AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION,
+    keyOf: (row) => llmUsageRowKey(row.provider, row.reason),
+    toOther: (row) => ({ ...row, provider: AGENT_VAULT_LLM_USAGE_OTHER, reason: AGENT_VAULT_LLM_USAGE_OTHER }),
+    add: (a, b) => ({ ...a, requests: a.requests + b.requests })
+  });
+
 // Prices each call on its own (speed, tier, region and prompt band all change the price), then sums per stored row.
 // Sorted so concurrent chunks for one session take the rows' locks in the same order.
 export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
   const rows = new Map<string, TLlmUsageRowDelta>();
   for (const call of usage.calls) {
     const model = call.model ?? "";
-    const key = `${call.provider}\u0000${model}`;
+    const key = llmUsageRowKey(call.provider, model);
     const row = rows.get(key) ?? {
       provider: call.provider,
       model,
@@ -56,7 +128,7 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
 
   const unknown = new Map<string, TLlmUnknownUsageRowDelta>();
   for (const entry of usage.unknown) {
-    const key = `${entry.provider}\u0000${entry.reason}`;
+    const key = llmUsageRowKey(entry.provider, entry.reason);
     const row = unknown.get(key) ?? { provider: entry.provider, reason: entry.reason, requests: 0 };
     row.requests += entry.requests;
     unknown.set(key, row);

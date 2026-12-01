@@ -2,7 +2,15 @@ import { describe, expect, test, vi } from "vitest";
 
 import { logger } from "@app/lib/logger";
 
-import { priceChunkLlmUsage, toSessionLlmUsageView } from "./agent-vault-llm-usage-fns";
+import {
+  AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION,
+  AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION,
+  capSessionLlmUnknownRows,
+  capSessionLlmUsageRows,
+  llmUsageRowKey,
+  priceChunkLlmUsage,
+  toSessionLlmUsageView
+} from "./agent-vault-llm-usage-fns";
 import { AgentVaultSessionLogLlmUsageSchema } from "./agent-vault-llm-usage-schemas";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -129,5 +137,60 @@ describe("AgentVaultSessionLogLlmUsageSchema", () => {
   test("is optional", () => {
     expect(AgentVaultSessionLogLlmUsageSchema.parse(undefined)).toBeUndefined();
     expect(AgentVaultSessionLogLlmUsageSchema.parse(usage)).toEqual(usage);
+  });
+});
+
+describe("capSessionLlmUsageRows", () => {
+  const row = (model: string, requests = 1) => ({
+    provider: "anthropic",
+    model,
+    requests,
+    inputTokens: 10,
+    outputTokens: 5,
+    cacheReadInputTokens: 0,
+    cacheWrite5mInputTokens: 0,
+    cacheWrite1hInputTokens: 0,
+    webSearchRequests: 0,
+    estimatedCostNanoUsd: 100,
+    unpricedRequests: 0
+  });
+  const keysFor = (count: number) =>
+    new Set(Array.from({ length: count }, (_, index) => llmUsageRowKey("anthropic", `existing-${index}`)));
+
+  test("keeps every model while the session is under its limit", () => {
+    const capped = capSessionLlmUsageRows([row("a"), row("b")], keysFor(3));
+    expect(capped.map((capRow) => capRow.model)).toEqual(["a", "b"]);
+  });
+
+  test("a model the session already has never moves to the shared row", () => {
+    const existing = keysFor(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION);
+    existing.add(llmUsageRowKey("anthropic", "known"));
+    expect(capSessionLlmUsageRows([row("known")], existing)).toEqual([row("known")]);
+  });
+
+  test("past the limit, new models share one row that keeps their tokens and cost", () => {
+    const capped = capSessionLlmUsageRows(
+      [row("new-1", 2), row("new-2", 3)],
+      keysFor(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION - 1)
+    );
+    expect(capped).toEqual([
+      { ...row("", 5), provider: "other", inputTokens: 20, outputTokens: 10, estimatedCostNanoUsd: 200 }
+    ]);
+  });
+
+  test("a burst of made-up models from one chunk never takes the session past its limit", () => {
+    const burst = Array.from({ length: 500 }, (_, index) => row(`made-up-${index}`));
+    const capped = capSessionLlmUsageRows(burst, new Set());
+    expect(capped).toHaveLength(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION);
+    expect(capped.reduce((total, capRow) => total + capRow.requests, 0)).toBe(500);
+  });
+});
+
+describe("capSessionLlmUnknownRows", () => {
+  test("past the limit, new reasons share one row that keeps their counts", () => {
+    const burst = Array.from({ length: 40 }, (_, index) => ({ provider: "openai", reason: `r${index}`, requests: 1 }));
+    const capped = capSessionLlmUnknownRows(burst, new Set());
+    expect(capped).toHaveLength(AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION);
+    expect(capped.find((capRow) => capRow.provider === "other")).toMatchObject({ reason: "other", requests: 25 });
   });
 });

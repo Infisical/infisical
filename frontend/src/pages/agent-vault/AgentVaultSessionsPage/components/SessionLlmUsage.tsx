@@ -114,8 +114,10 @@ const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
             >
               <span className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate">
-                  {model.model ?? "Unnamed model"}{" "}
-                  <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+                  {model.model ?? "Other models"}{" "}
+                  {model.provider !== "other" && (
+                    <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+                  )}
                 </span>
                 <span className="shrink-0 tabular-nums">
                   {formatEstimatedCostUsd(model.estimatedCostUsd)}

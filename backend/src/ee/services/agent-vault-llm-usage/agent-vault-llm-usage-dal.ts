@@ -2,47 +2,62 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
+import { PgSqlLock } from "@app/keystore/keystore";
 import { DatabaseError } from "@app/lib/errors";
 
-import { TLlmUnknownUsageRowDelta, TLlmUsageRowDelta } from "./agent-vault-llm-usage-fns";
+import {
+  AGENT_VAULT_LLM_USAGE_COUNTERS,
+  capSessionLlmUnknownRows,
+  capSessionLlmUsageRows,
+  llmUsageRowKey,
+  TLlmUnknownUsageRowDelta,
+  TLlmUsageRowDelta
+} from "./agent-vault-llm-usage-fns";
 
 export type TAgentVaultLlmUsageDALFactory = ReturnType<typeof agentVaultLlmUsageDALFactory>;
 
-const USAGE_COUNTERS = [
-  "requests",
-  "inputTokens",
-  "outputTokens",
-  "cacheReadInputTokens",
-  "cacheWrite5mInputTokens",
-  "cacheWrite1hInputTokens",
-  "webSearchRequests",
-  "estimatedCostNanoUsd",
-  "unpricedRequests"
-] as const;
-
-const addExcluded = (db: TDbClient, table: TableName, columns: readonly string[]) =>
-  Object.fromEntries(columns.map((column) => [column, db.raw(`?? + excluded.??`, [`${table}.${column}`, column])]));
+const addExcluded = (conn: Knex, table: TableName, columns: readonly string[]) =>
+  Object.fromEntries(columns.map((column) => [column, conn.raw(`?? + excluded.??`, [`${table}.${column}`, column])]));
 
 export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
-  // One statement per table, so chunks from several proxies add up rather than overwrite each other. The caller
-  // passes rows with distinct keys in a fixed order.
+  // Chunks from several proxies add up rather than overwrite each other. The session lock makes the row caps exact
+  // when two chunks arrive at once, and keeps the transaction to a few small statements.
   const addChunkUsage = async (
     sessionId: string,
     { rows, unknownRows }: { rows: TLlmUsageRowDelta[]; unknownRows: TLlmUnknownUsageRowDelta[] }
   ) => {
     try {
-      if (rows.length) {
-        await db(TableName.AgentVaultSessionLlmUsage)
-          .insert(rows.map((row) => ({ sessionId, ...row })))
-          .onConflict(["sessionId", "provider", "model"])
-          .merge(addExcluded(db, TableName.AgentVaultSessionLlmUsage, USAGE_COUNTERS));
-      }
-      if (unknownRows.length) {
-        await db(TableName.AgentVaultSessionLlmUnknownUsage)
-          .insert(unknownRows.map((row) => ({ sessionId, ...row })))
-          .onConflict(["sessionId", "provider", "reason"])
-          .merge(addExcluded(db, TableName.AgentVaultSessionLlmUnknownUsage, ["requests"]));
-      }
+      await db.transaction(async (tx) => {
+        await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.AgentVaultSessionLlmUsage(sessionId)]);
+
+        if (rows.length) {
+          const existing = (await tx(TableName.AgentVaultSessionLlmUsage)
+            .where({ sessionId })
+            .select("provider", "model")) as { provider: string; model: string }[];
+          const capped = capSessionLlmUsageRows(
+            rows,
+            new Set(existing.map((row) => llmUsageRowKey(row.provider, row.model)))
+          );
+          await tx(TableName.AgentVaultSessionLlmUsage)
+            .insert(capped.map((row) => ({ sessionId, ...row })))
+            .onConflict(["sessionId", "provider", "model"])
+            .merge(addExcluded(tx, TableName.AgentVaultSessionLlmUsage, AGENT_VAULT_LLM_USAGE_COUNTERS));
+        }
+
+        if (unknownRows.length) {
+          const existing = (await tx(TableName.AgentVaultSessionLlmUnknownUsage)
+            .where({ sessionId })
+            .select("provider", "reason")) as { provider: string; reason: string }[];
+          const capped = capSessionLlmUnknownRows(
+            unknownRows,
+            new Set(existing.map((row) => llmUsageRowKey(row.provider, row.reason)))
+          );
+          await tx(TableName.AgentVaultSessionLlmUnknownUsage)
+            .insert(capped.map((row) => ({ sessionId, ...row })))
+            .onConflict(["sessionId", "provider", "reason"])
+            .merge(addExcluded(tx, TableName.AgentVaultSessionLlmUnknownUsage, ["requests"]));
+        }
+      });
     } catch (error) {
       throw new DatabaseError({ error, name: "Add agent vault session LLM usage" });
     }
@@ -54,7 +69,7 @@ export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
       const conn = tx || db.replicaNode();
       const rows = await conn(TableName.AgentVaultSessionLlmUsage)
         .whereIn("sessionId", sessionIds)
-        .select("sessionId", "provider", "model", ...USAGE_COUNTERS);
+        .select("sessionId", "provider", "model", ...AGENT_VAULT_LLM_USAGE_COUNTERS);
       const unknownRows = await conn(TableName.AgentVaultSessionLlmUnknownUsage)
         .whereIn("sessionId", sessionIds)
         .select("sessionId", "provider", "reason", "requests");
@@ -64,9 +79,9 @@ export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
           sessionId: row.sessionId,
           provider: row.provider,
           model: row.model,
-          ...(Object.fromEntries(USAGE_COUNTERS.map((column) => [column, Number(row[column])])) as Pick<
+          ...(Object.fromEntries(AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, Number(row[column])])) as Pick<
             TLlmUsageRowDelta,
-            (typeof USAGE_COUNTERS)[number]
+            (typeof AGENT_VAULT_LLM_USAGE_COUNTERS)[number]
           >)
         })),
         unknownRows: (unknownRows as Record<string, string>[]).map((row) => ({
