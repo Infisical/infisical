@@ -923,9 +923,9 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `profile_not_found` | The profile isn't attached to the application (the message lists the profiles you can use) |
 | `profile_not_api_enabled` | The profile is attached to the application without API enrollment, so the CLI can't issue from it |
 | `profile_required` | `certificates issue` ran without `--certificate-profile`, and the application doesn't have exactly one profile with API enrollment |
-| `certificate_not_found` | The certificate doesn't exist, or it belongs to another application, so nothing was changed |
+| `certificate_not_found` | The certificate doesn't exist, or you can read it but it belongs to another application, so nothing was changed. When Infisical won't let you read it, the code is `permission_denied` |
 | `certificate_not_renewable` | Infisical can't renew the certificate, for example because it isn't linked to a certificate profile or wasn't issued through API enrollment (the message has the reason) |
-| `certificate_request_not_found` | The certificate request doesn't exist, or it belongs to another application |
+| `certificate_request_not_found` | The certificate request doesn't exist, or you can read it but it belongs to another application. When Infisical won't let you read it, the code is `permission_denied` |
 | `certificate_request_pending` | The certificate request isn't issued yet, so nothing was written |
 | `certificate_request_rejected` | The certificate request was rejected or failed (the message has the reason) |
 | `certificate_revocation_pending` | The CLI couldn't confirm the revocation before `--timeout`: the request is still waiting for approval, or it was approved and the certificate isn't revoked yet. The message says which. Check the certificate's status before you revoke it again |
