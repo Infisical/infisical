@@ -219,10 +219,12 @@ export const describeUserNotificationStoreContract = (name: string, setup: TSetu
       // Setup
       const { store, transaction, newUser } = await setup();
       const userId = await newUser();
-      const expired = [40, 30, 20].map((days) => notificationFor(userId, { createdAt: daysAgo(days) }));
-      const kept = notificationFor(userId, { createdAt: daysAgo(5) });
+      const expired = [90, 80, 70].map((days) => notificationFor(userId, { createdAt: daysAgo(days) }));
+      const kept = notificationFor(userId, { createdAt: daysAgo(50) });
       await store.insert([...expired, kept]);
-      const prune = () => transaction((bound) => bound.deleteCreatedBefore(daysAgo(10), 2));
+      // Pruning ignores the user, and the Postgres store shares one database across this file's tests, so the
+      // cutoff sits older than anything the other tests insert.
+      const prune = () => transaction((bound) => bound.deleteCreatedBefore(daysAgo(60), 2));
 
       // Action
       const batches = [await prune(), await prune(), await prune()];
