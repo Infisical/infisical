@@ -512,18 +512,8 @@ export const pamWebAccessServiceFactory = ({
           sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
           return;
         }
-        if (grant.expiresAt) {
-          const grantRemainingMs = new Date(grant.expiresAt).getTime() - Date.now();
-          if (grantRemainingMs <= 0) {
-            sendMessage(socket, {
-              type: TerminalServerMessageType.Output,
-              data: `${SessionEndReason.ApprovalRevoked}\n`
-            });
-            sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
-            return;
-          }
-          sessionDurationCapMs = Math.min(sessionDurationCapMs, grantRemainingMs);
-        }
+        // A session on a device-bound grant lasts as long as that device's grant, not another device's
+        let approvedUntil = grant.expiresAt ? new Date(grant.expiresAt) : null;
         if (deviceSerialNumber && account.projectId) {
           const deviceGrant = await pamDevicePostureService.findActiveDeviceGrant({
             account: { id: account.id, projectId: account.projectId, folderId: account.folderId },
@@ -538,12 +528,19 @@ export const pamWebAccessServiceFactory = ({
             sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
             return;
           }
-          if (deviceGrant.expiresAt) {
-            sessionDurationCapMs = Math.min(
-              sessionDurationCapMs,
-              new Date(deviceGrant.expiresAt).getTime() - Date.now()
-            );
+          approvedUntil = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt) : null;
+        }
+        if (approvedUntil) {
+          const grantRemainingMs = approvedUntil.getTime() - Date.now();
+          if (grantRemainingMs <= 0) {
+            sendMessage(socket, {
+              type: TerminalServerMessageType.Output,
+              data: `${SessionEndReason.ApprovalRevoked}\n`
+            });
+            sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
+            return;
           }
+          sessionDurationCapMs = Math.min(sessionDurationCapMs, grantRemainingMs);
         }
       }
 
