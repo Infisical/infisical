@@ -1,5 +1,5 @@
 import { AccessScope, TAdditionalPrivileges } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
   Actor,
@@ -99,7 +99,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly projectsService: TProjectsService,
-    private readonly actorContextService: TActorContextService,
+    private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly membershipService: TMembershipService,
     private readonly privilegeService: TPrivilegeService,
     private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore

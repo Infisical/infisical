@@ -1,5 +1,5 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
-import { TActorContext } from "@app/domains/lib/actor-context";
+import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -88,7 +88,7 @@ const NO_PLAN_FLAGS = { customRoles: false, temporaryAccess: false };
 export class SubOrgService implements TSubOrgService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly actorContextService: TActorContextService,
+    private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly subOrgStore: TSubOrgStore,
@@ -205,10 +205,14 @@ export class SubOrgService implements TSubOrgService {
     };
   }
 
-  private rootOrgActor(actor: TActorContext): Promise<TActorContext> | TActorContext {
-    return actor.org.id === actor.org.rootOrgId
-      ? actor
-      : this.actorContextService.forPrincipal({ principal: actor.principal, orgId: actor.org.rootOrgId });
+  // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
+  private async rootOrgActor(actor: TActorContext): Promise<TActorContext> {
+    if (actor.org.id === actor.org.rootOrgId) return actor;
+    const root = await this.actorContextService.forPrincipal({
+      principal: actor.principal,
+      orgId: actor.org.rootOrgId
+    });
+    return { ...root, audit: actor.audit };
   }
 
   private async assertAllowed(checkedAs: TActorContext, action: OrgPermissionSubOrgActions) {

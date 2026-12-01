@@ -2,9 +2,9 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
-import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectMemberRules,

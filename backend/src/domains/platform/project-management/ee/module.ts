@@ -1,4 +1,5 @@
 import { TDbClient } from "@app/db";
+import type { TActorContextBase } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import type { TMembershipService, TPrivilegeService } from "@app/domains/platform/access-control/ce/module";
@@ -45,7 +46,7 @@ export type TProjectManagementEeDeps = {
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  actorContextService: TActorContextService;
+  actorContextService: TActorContextService<TActorContextBase>;
   membershipService: TMembershipService;
   privilegeService: TPrivilegeService;
   // Folder grants, for GET /projects/:projectId/permissions only.

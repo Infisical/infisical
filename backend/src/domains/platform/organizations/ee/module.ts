@@ -1,4 +1,5 @@
 import { TDbClient } from "@app/db";
+import type { TActorContextBase } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TGroupManagementService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
@@ -36,7 +37,7 @@ export type TOrganizationsEeDeps = {
   orgPermissionService: TOrgPermissionService;
   licenseService: TLicenseService;
   groupManagementService: TGroupManagementService;
-  actorContextService: TActorContextService;
+  actorContextService: TActorContextService<TActorContextBase>;
   membershipService: TMembershipService;
   organizationsService: TOrganizationsService;
 };

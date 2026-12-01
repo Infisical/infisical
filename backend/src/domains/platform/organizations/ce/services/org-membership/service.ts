@@ -1,5 +1,5 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
-import { TActorContext } from "@app/domains/lib/actor-context";
+import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
@@ -159,7 +159,7 @@ const membershipNotFound = (membershipId: string) =>
 export class OrgMembershipService implements TOrgMembershipService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly actorContextService: TActorContextService,
+    private readonly actorContextService: TActorContextService<TActorContextBase>,
     private readonly licenseService: TLicenseService,
     private readonly membershipService: TMembershipService,
     private readonly groupService: TGroupService,
@@ -572,10 +572,11 @@ export class OrgMembershipService implements TOrgMembershipService {
 
   // Groups live in the root org, so linking one into a sub-org is decided by the actor's root org permission.
   private async assertCanLinkRootGroups(actor: TActorContext) {
-    const rootActor = await this.actorContextService.forPrincipal({
-      principal: actor.principal,
-      orgId: actor.org.rootOrgId
-    });
+    // A sub-org's plan is its root's, so the actor's audit configuration holds for the root too.
+    const rootActor: TActorContext = {
+      ...(await this.actorContextService.forPrincipal({ principal: actor.principal, orgId: actor.org.rootOrgId })),
+      audit: actor.audit
+    };
     const rootPermission = await this.orgPermissionService.getOrgPermission({ actor: rootActor });
     rootPermission.assert({
       action: OrgPermissionSubOrgActions.LinkGroup,
