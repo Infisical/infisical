@@ -68,8 +68,12 @@ const assertTokenIssuedOnConnectionInstance = ({
   const connectionInstanceUrl = resolveGitLabInstanceUrl(auth.instanceUrl);
   if (!issuedOnInstanceUrl || issuedOnInstanceUrl === connectionInstanceUrl) return;
 
+  // the message is saved as the rotation's status, so it names only origins: a URL's userinfo or query can hold credentials
+  const issuedOn = new URL(issuedOnInstanceUrl).origin;
+  const connectionOrigin = new URL(connectionInstanceUrl).origin;
+
   throw new BadRequestError({
-    message: `GitLab token '${tokenId}' of ${resourceLabel} was issued on ${issuedOnInstanceUrl}, but the connection now points to ${connectionInstanceUrl}. Point the connection back to ${issuedOnInstanceUrl}, or delete this rotation without revoking its tokens and create a new one.`
+    message: `GitLab token '${tokenId}' of ${resourceLabel} was issued on ${issuedOn}, but the connection now points to ${connectionOrigin}. Point the connection back to ${issuedOn}, or delete this rotation without revoking its tokens and create a new one.`
   });
 };
 

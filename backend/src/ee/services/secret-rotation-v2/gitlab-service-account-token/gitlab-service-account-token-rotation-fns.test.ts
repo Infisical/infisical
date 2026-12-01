@@ -428,6 +428,24 @@ describe("gitLabServiceAccountTokenRotationFactory", () => {
       expect(deleteMock).not.toHaveBeenCalled();
     });
 
+    it("names only each instance's origin in the error, since it is saved as the rotation's status", async () => {
+      const error = await buildFactory(
+        buildConnection({
+          credentials: {
+            accessToken: "connection-token",
+            instanceUrl: "https://user:secret@attacker.example/gitlab?token=abc",
+            accessTokenType: GitLabAccessTokenType.Personal
+          }
+        })
+      )
+        .revokeCredentials([{ tokenId: "1", token: "glpat-old", instanceUrl: INSTANCE_URL }], callback)
+        .catch((err: Error) => err);
+
+      expect((error as Error).message).toContain(issuedElsewhere);
+      expect((error as Error).message).not.toMatch(/user:secret|token=abc|attacker\.example\/gitlab/);
+      expect(deleteMock).not.toHaveBeenCalled();
+    });
+
     it("checks the active token on the instance that issued it", async () => {
       getMock.mockResolvedValue({ data: { active: true, revoked: false } });
 
