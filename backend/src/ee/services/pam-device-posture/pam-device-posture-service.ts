@@ -91,7 +91,7 @@ export const toVerificationResponse = (
   };
 };
 
-export const getGrantDeviceSerialNumber = (attributes: unknown) => {
+const getGrantDeviceSerialNumber = (attributes: unknown) => {
   const serial = (attributes as { deviceSerialNumber?: unknown } | null)?.deviceSerialNumber;
   return typeof serial === "string" && serial ? serial : null;
 };
@@ -578,19 +578,19 @@ export const pamDevicePostureServiceFactory = ({
     return { grant };
   };
 
-  // A web session's ticket outlives the check that issued it, so connecting re-confirms the device's grant
-  const findActiveDeviceGrant = async ({
+  // A web session's ticket outlives the check that issued it, so connecting re-confirms the grant that authorized it
+  const findActiveGrant = async ({
     account,
     userId,
-    deviceSerialNumber
+    grantId
   }: {
     account: { id: string; projectId: string; folderId?: string | null };
     userId: string;
-    deviceSerialNumber: string;
-  }) => {
-    const bound = getBoundGrants(await findActiveGrants(account, userId, PamAccessType.Session));
-    return bound?.find((grant) => getGrantDeviceSerialNumber(grant.attributes) === deviceSerialNumber) ?? null;
-  };
+    grantId: string;
+  }) =>
+    (await findActiveGrants(account, userId, PamAccessType.Session)).find(
+      (grant) => grant.id === grantId && isActiveGrant(grant, new Date())
+    ) ?? null;
 
-  return { createVerification, checkDevice, completeVerification, getVerification, enforce, findActiveDeviceGrant };
+  return { createVerification, checkDevice, completeVerification, getVerification, enforce, findActiveGrant };
 };

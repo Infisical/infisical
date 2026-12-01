@@ -561,7 +561,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
             reason: z.string().nullable().optional(),
             maxSessionDurationMs: z.number().optional(),
             selectedHost: z.string().nullable().optional(),
-            deviceSerialNumber: z.string().nullable().optional(),
+            grantId: z.string().uuid().nullable().optional(),
             auditLogInfo: z.object({
               ipAddress: z.string().optional(),
               userAgent: z.string().optional(),
@@ -606,7 +606,7 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
           reason: payload.reason,
           maxSessionDurationMs: payload.maxSessionDurationMs,
           selectedHost: payload.selectedHost,
-          deviceSerialNumber: payload.deviceSerialNumber,
+          grantId: payload.grantId,
           preAuthMessages,
           preAuthHandler
         });
