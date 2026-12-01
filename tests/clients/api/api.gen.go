@@ -1335,12 +1335,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections62App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections62AppWinrm ListAppConnections200JSONResponseBodyAppConnections62App = "winrm"
+	ListAppConnections200JSONResponseBodyAppConnections62AppAdcs ListAppConnections200JSONResponseBodyAppConnections62App = "adcs"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections62Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections62MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections62Method = "username-password"
+	ListAppConnections200JSONResponseBodyAppConnections62MethodKerberos ListAppConnections200JSONResponseBodyAppConnections62Method = "kerberos"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections62RotationRotationStatus.
@@ -1351,12 +1351,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections63App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections63AppRedis ListAppConnections200JSONResponseBodyAppConnections63App = "redis"
+	ListAppConnections200JSONResponseBodyAppConnections63AppWinrm ListAppConnections200JSONResponseBodyAppConnections63App = "winrm"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections63Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections63MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections63Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections63MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections63Method = "username-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections63RotationRotationStatus.
@@ -1367,7 +1367,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections64App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections64AppMongodb ListAppConnections200JSONResponseBodyAppConnections64App = "mongodb"
+	ListAppConnections200JSONResponseBodyAppConnections64AppRedis ListAppConnections200JSONResponseBodyAppConnections64App = "redis"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections64Method.
@@ -1383,12 +1383,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections65App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections65AppLaravelForge ListAppConnections200JSONResponseBodyAppConnections65App = "laravel-forge"
+	ListAppConnections200JSONResponseBodyAppConnections65AppMongodb ListAppConnections200JSONResponseBodyAppConnections65App = "mongodb"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections65Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections65MethodApiToken ListAppConnections200JSONResponseBodyAppConnections65Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections65MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections65Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections65RotationRotationStatus.
@@ -1399,12 +1399,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections66App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections66AppChef ListAppConnections200JSONResponseBodyAppConnections66App = "chef"
+	ListAppConnections200JSONResponseBodyAppConnections66AppLaravelForge ListAppConnections200JSONResponseBodyAppConnections66App = "laravel-forge"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections66Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections66MethodUserKey ListAppConnections200JSONResponseBodyAppConnections66Method = "user-key"
+	ListAppConnections200JSONResponseBodyAppConnections66MethodApiToken ListAppConnections200JSONResponseBodyAppConnections66Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections66RotationRotationStatus.
@@ -1415,12 +1415,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections67App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections67AppDnsMadeEasy ListAppConnections200JSONResponseBodyAppConnections67App = "dns-made-easy"
+	ListAppConnections200JSONResponseBodyAppConnections67AppChef ListAppConnections200JSONResponseBodyAppConnections67App = "chef"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections67Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections67MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections67Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections67MethodUserKey ListAppConnections200JSONResponseBodyAppConnections67Method = "user-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections67RotationRotationStatus.
@@ -1431,18 +1431,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections68App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections68AppUltradns ListAppConnections200JSONResponseBodyAppConnections68App = "ultradns"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentProduction ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment = "production"
-	ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironmentTest       ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment = "test"
+	ListAppConnections200JSONResponseBodyAppConnections68AppDnsMadeEasy ListAppConnections200JSONResponseBodyAppConnections68App = "dns-made-easy"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections68Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections68MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections68Method = "username-password"
+	ListAppConnections200JSONResponseBodyAppConnections68MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections68Method = "api-key-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections68RotationRotationStatus.
@@ -1453,12 +1447,18 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections69App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections69AppAzureDns ListAppConnections200JSONResponseBodyAppConnections69App = "azure-dns"
+	ListAppConnections200JSONResponseBodyAppConnections69AppUltradns ListAppConnections200JSONResponseBodyAppConnections69App = "ultradns"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironmentProduction ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment = "production"
+	ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironmentTest       ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment = "test"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections69Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections69MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections69Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections69MethodUsernamePassword ListAppConnections200JSONResponseBodyAppConnections69Method = "username-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections69RotationRotationStatus.
@@ -1474,7 +1474,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections70Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections70MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections70Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections70MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections70Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections70RotationRotationStatus.
@@ -1485,12 +1485,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections71App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections71AppOctopusDeploy ListAppConnections200JSONResponseBodyAppConnections71App = "octopus-deploy"
+	ListAppConnections200JSONResponseBodyAppConnections71AppAzureDns ListAppConnections200JSONResponseBodyAppConnections71App = "azure-dns"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections71Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections71MethodApiKey ListAppConnections200JSONResponseBodyAppConnections71Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections71MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections71Method = "managed-identity"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections71RotationRotationStatus.
@@ -1501,12 +1501,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections72App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections72AppSmb ListAppConnections200JSONResponseBodyAppConnections72App = "smb"
+	ListAppConnections200JSONResponseBodyAppConnections72AppOctopusDeploy ListAppConnections200JSONResponseBodyAppConnections72App = "octopus-deploy"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections72Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections72MethodCredentials ListAppConnections200JSONResponseBodyAppConnections72Method = "credentials"
+	ListAppConnections200JSONResponseBodyAppConnections72MethodApiKey ListAppConnections200JSONResponseBodyAppConnections72Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections72RotationRotationStatus.
@@ -1517,12 +1517,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections73App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections73AppSsh ListAppConnections200JSONResponseBodyAppConnections73App = "ssh"
+	ListAppConnections200JSONResponseBodyAppConnections73AppSmb ListAppConnections200JSONResponseBodyAppConnections73App = "smb"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections73Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections73MethodPassword ListAppConnections200JSONResponseBodyAppConnections73Method = "password"
+	ListAppConnections200JSONResponseBodyAppConnections73MethodCredentials ListAppConnections200JSONResponseBodyAppConnections73Method = "credentials"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections73RotationRotationStatus.
@@ -1538,7 +1538,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections74Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections74MethodSshKey ListAppConnections200JSONResponseBodyAppConnections74Method = "ssh-key"
+	ListAppConnections200JSONResponseBodyAppConnections74MethodPassword ListAppConnections200JSONResponseBodyAppConnections74Method = "password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections74RotationRotationStatus.
@@ -1549,12 +1549,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections75App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections75AppDbt ListAppConnections200JSONResponseBodyAppConnections75App = "dbt"
+	ListAppConnections200JSONResponseBodyAppConnections75AppSsh ListAppConnections200JSONResponseBodyAppConnections75App = "ssh"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections75Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections75MethodApiToken ListAppConnections200JSONResponseBodyAppConnections75Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections75MethodSshKey ListAppConnections200JSONResponseBodyAppConnections75Method = "ssh-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections75RotationRotationStatus.
@@ -1565,12 +1565,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections76App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections76AppOpenRouter ListAppConnections200JSONResponseBodyAppConnections76App = "open-router"
+	ListAppConnections200JSONResponseBodyAppConnections76AppDbt ListAppConnections200JSONResponseBodyAppConnections76App = "dbt"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections76Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections76MethodApiKey ListAppConnections200JSONResponseBodyAppConnections76Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections76MethodApiToken ListAppConnections200JSONResponseBodyAppConnections76Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections76RotationRotationStatus.
@@ -1581,7 +1581,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections77App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections77AppOpenai ListAppConnections200JSONResponseBodyAppConnections77App = "openai"
+	ListAppConnections200JSONResponseBodyAppConnections77AppOpenRouter ListAppConnections200JSONResponseBodyAppConnections77App = "open-router"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections77Method.
@@ -1597,7 +1597,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections78App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections78AppAnthropic ListAppConnections200JSONResponseBodyAppConnections78App = "anthropic"
+	ListAppConnections200JSONResponseBodyAppConnections78AppOpenai ListAppConnections200JSONResponseBodyAppConnections78App = "openai"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections78Method.
@@ -1613,7 +1613,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections79App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections79AppDevin ListAppConnections200JSONResponseBodyAppConnections79App = "devin"
+	ListAppConnections200JSONResponseBodyAppConnections79AppAnthropic ListAppConnections200JSONResponseBodyAppConnections79App = "anthropic"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections79Method.
@@ -1629,12 +1629,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections80App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections80AppAzureEntraId ListAppConnections200JSONResponseBodyAppConnections80App = "azure-entra-id"
+	ListAppConnections200JSONResponseBodyAppConnections80AppDevin ListAppConnections200JSONResponseBodyAppConnections80App = "devin"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections80Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections80MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections80Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections80MethodApiKey ListAppConnections200JSONResponseBodyAppConnections80Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections80RotationRotationStatus.
@@ -1650,7 +1650,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections81Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections81MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections81Method = "managed-identity"
+	ListAppConnections200JSONResponseBodyAppConnections81MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections81Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections81RotationRotationStatus.
@@ -1661,12 +1661,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections82App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections82AppMicrosoftIntune ListAppConnections200JSONResponseBodyAppConnections82App = "microsoft-intune"
+	ListAppConnections200JSONResponseBodyAppConnections82AppAzureEntraId ListAppConnections200JSONResponseBodyAppConnections82App = "azure-entra-id"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections82Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections82MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections82Method = "client-secret"
+	ListAppConnections200JSONResponseBodyAppConnections82MethodManagedIdentity ListAppConnections200JSONResponseBodyAppConnections82Method = "managed-identity"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections82RotationRotationStatus.
@@ -1677,22 +1677,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections83App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections83AppVenafi ListAppConnections200JSONResponseBodyAppConnections83App = "venafi"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionAu ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "au"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionCa ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "ca"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "eu"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionSg ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "sg"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUk ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "uk"
-	ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion = "us"
+	ListAppConnections200JSONResponseBodyAppConnections83AppMicrosoftIntune ListAppConnections200JSONResponseBodyAppConnections83App = "microsoft-intune"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections83Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections83MethodApiKey ListAppConnections200JSONResponseBodyAppConnections83Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections83MethodClientSecret ListAppConnections200JSONResponseBodyAppConnections83Method = "client-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections83RotationRotationStatus.
@@ -1703,12 +1693,22 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections84App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections84AppVenafiTpp ListAppConnections200JSONResponseBodyAppConnections84App = "venafi-tpp"
+	ListAppConnections200JSONResponseBodyAppConnections84AppVenafi ListAppConnections200JSONResponseBodyAppConnections84App = "venafi"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionAu ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "au"
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionCa ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "ca"
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "eu"
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionSg ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "sg"
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionUk ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "uk"
+	ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion = "us"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections84Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections84MethodOauth ListAppConnections200JSONResponseBodyAppConnections84Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections84MethodApiKey ListAppConnections200JSONResponseBodyAppConnections84Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections84RotationRotationStatus.
@@ -1719,12 +1719,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections85App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections85AppExternalInfisical ListAppConnections200JSONResponseBodyAppConnections85App = "external-infisical"
+	ListAppConnections200JSONResponseBodyAppConnections85AppVenafiTpp ListAppConnections200JSONResponseBodyAppConnections85App = "venafi-tpp"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections85Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections85MethodMachineIdentityUniversalAuth ListAppConnections200JSONResponseBodyAppConnections85Method = "machine-identity-universal-auth"
+	ListAppConnections200JSONResponseBodyAppConnections85MethodOauth ListAppConnections200JSONResponseBodyAppConnections85Method = "oauth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections85RotationRotationStatus.
@@ -1735,12 +1735,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections86App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections86AppNetscaler ListAppConnections200JSONResponseBodyAppConnections86App = "netscaler"
+	ListAppConnections200JSONResponseBodyAppConnections86AppExternalInfisical ListAppConnections200JSONResponseBodyAppConnections86App = "external-infisical"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections86Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections86MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections86Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections86MethodMachineIdentityUniversalAuth ListAppConnections200JSONResponseBodyAppConnections86Method = "machine-identity-universal-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections86RotationRotationStatus.
@@ -1751,7 +1751,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections87App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections87AppPaloAltoNetworks ListAppConnections200JSONResponseBodyAppConnections87App = "palo-alto-networks"
+	ListAppConnections200JSONResponseBodyAppConnections87AppNetscaler ListAppConnections200JSONResponseBodyAppConnections87App = "netscaler"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections87Method.
@@ -1767,7 +1767,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections88App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections88AppKempLoadmaster ListAppConnections200JSONResponseBodyAppConnections88App = "kemp-loadmaster"
+	ListAppConnections200JSONResponseBodyAppConnections88AppPaloAltoNetworks ListAppConnections200JSONResponseBodyAppConnections88App = "palo-alto-networks"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections88Method.
@@ -1783,12 +1783,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections89App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections89AppImperva ListAppConnections200JSONResponseBodyAppConnections89App = "imperva"
+	ListAppConnections200JSONResponseBodyAppConnections89AppKempLoadmaster ListAppConnections200JSONResponseBodyAppConnections89App = "kemp-loadmaster"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections89Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections89MethodApiKey ListAppConnections200JSONResponseBodyAppConnections89Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections89MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections89Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections89RotationRotationStatus.
@@ -1799,12 +1799,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections90App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections90AppDoppler ListAppConnections200JSONResponseBodyAppConnections90App = "doppler"
+	ListAppConnections200JSONResponseBodyAppConnections90AppImperva ListAppConnections200JSONResponseBodyAppConnections90App = "imperva"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections90Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections90MethodApiToken ListAppConnections200JSONResponseBodyAppConnections90Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections90MethodApiKey ListAppConnections200JSONResponseBodyAppConnections90Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections90RotationRotationStatus.
@@ -1815,12 +1815,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections91App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections91AppOvh ListAppConnections200JSONResponseBodyAppConnections91App = "ovh"
+	ListAppConnections200JSONResponseBodyAppConnections91AppDoppler ListAppConnections200JSONResponseBodyAppConnections91App = "doppler"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections91Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections91MethodCertificate ListAppConnections200JSONResponseBodyAppConnections91Method = "certificate"
+	ListAppConnections200JSONResponseBodyAppConnections91MethodApiToken ListAppConnections200JSONResponseBodyAppConnections91Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections91RotationRotationStatus.
@@ -1836,7 +1836,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections92Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections92MethodBearerToken ListAppConnections200JSONResponseBodyAppConnections92Method = "bearer-token"
+	ListAppConnections200JSONResponseBodyAppConnections92MethodCertificate ListAppConnections200JSONResponseBodyAppConnections92Method = "certificate"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections92RotationRotationStatus.
@@ -1847,12 +1847,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections93App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections93AppOna ListAppConnections200JSONResponseBodyAppConnections93App = "ona"
+	ListAppConnections200JSONResponseBodyAppConnections93AppOvh ListAppConnections200JSONResponseBodyAppConnections93App = "ovh"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections93Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections93MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections93Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections93MethodBearerToken ListAppConnections200JSONResponseBodyAppConnections93Method = "bearer-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections93RotationRotationStatus.
@@ -1863,18 +1863,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections94App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections94AppDigicert ListAppConnections200JSONResponseBodyAppConnections94App = "digicert"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion = "eu"
-	ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion = "us"
+	ListAppConnections200JSONResponseBodyAppConnections94AppOna ListAppConnections200JSONResponseBodyAppConnections94App = "ona"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections94Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections94MethodApiKey ListAppConnections200JSONResponseBodyAppConnections94Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections94MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections94Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections94RotationRotationStatus.
@@ -1885,7 +1879,13 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections95App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections95AppGodaddy ListAppConnections200JSONResponseBodyAppConnections95App = "godaddy"
+	ListAppConnections200JSONResponseBodyAppConnections95AppDigicert ListAppConnections200JSONResponseBodyAppConnections95App = "digicert"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegionEu ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion = "eu"
+	ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegionUs ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion = "us"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections95Method.
@@ -1901,12 +1901,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections96App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections96AppTravisCi ListAppConnections200JSONResponseBodyAppConnections96App = "travis-ci"
+	ListAppConnections200JSONResponseBodyAppConnections96AppGodaddy ListAppConnections200JSONResponseBodyAppConnections96App = "godaddy"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections96Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections96MethodApiToken ListAppConnections200JSONResponseBodyAppConnections96Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections96MethodApiKey ListAppConnections200JSONResponseBodyAppConnections96Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections96RotationRotationStatus.
@@ -1917,12 +1917,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97AppSalesforce ListAppConnections200JSONResponseBodyAppConnections97App = "salesforce"
+	ListAppConnections200JSONResponseBodyAppConnections97AppTravisCi ListAppConnections200JSONResponseBodyAppConnections97App = "travis-ci"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections97MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections97Method = "client-credentials"
+	ListAppConnections200JSONResponseBodyAppConnections97MethodApiToken ListAppConnections200JSONResponseBodyAppConnections97Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections97RotationRotationStatus.
@@ -1933,12 +1933,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98AppSnowflake ListAppConnections200JSONResponseBodyAppConnections98App = "snowflake"
+	ListAppConnections200JSONResponseBodyAppConnections98AppSalesforce ListAppConnections200JSONResponseBodyAppConnections98App = "salesforce"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections98MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections98Method = "username-and-token"
+	ListAppConnections200JSONResponseBodyAppConnections98MethodClientCredentials ListAppConnections200JSONResponseBodyAppConnections98Method = "client-credentials"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections98RotationRotationStatus.
@@ -1949,12 +1949,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99AppDatadog ListAppConnections200JSONResponseBodyAppConnections99App = "datadog"
+	ListAppConnections200JSONResponseBodyAppConnections99AppSnowflake ListAppConnections200JSONResponseBodyAppConnections99App = "snowflake"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections99MethodToken ListAppConnections200JSONResponseBodyAppConnections99Method = "token"
+	ListAppConnections200JSONResponseBodyAppConnections99MethodUsernameAndToken ListAppConnections200JSONResponseBodyAppConnections99Method = "username-and-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections99RotationRotationStatus.
@@ -1970,7 +1970,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections100MethodApiKey ListAppConnections200JSONResponseBodyAppConnections100Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections100MethodToken ListAppConnections200JSONResponseBodyAppConnections100Method = "token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections100RotationRotationStatus.
@@ -1981,12 +1981,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections101App = "f5-big-ip"
+	ListAppConnections200JSONResponseBodyAppConnections101AppDatadog ListAppConnections200JSONResponseBodyAppConnections101App = "datadog"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections101MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections101Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections101MethodApiKey ListAppConnections200JSONResponseBodyAppConnections101Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections101RotationRotationStatus.
@@ -1997,12 +1997,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102AppConvex ListAppConnections200JSONResponseBodyAppConnections102App = "convex"
+	ListAppConnections200JSONResponseBodyAppConnections102AppF5BigIp ListAppConnections200JSONResponseBodyAppConnections102App = "f5-big-ip"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections102MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections102Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections102MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections102Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections102RotationRotationStatus.
@@ -2013,12 +2013,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103AppRundeck ListAppConnections200JSONResponseBodyAppConnections103App = "rundeck"
+	ListAppConnections200JSONResponseBodyAppConnections103AppConvex ListAppConnections200JSONResponseBodyAppConnections103App = "convex"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections103MethodApiToken ListAppConnections200JSONResponseBodyAppConnections103Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections103MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections103Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections103RotationRotationStatus.
@@ -2029,7 +2029,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections104AppPortainer ListAppConnections200JSONResponseBodyAppConnections104App = "portainer"
+	ListAppConnections200JSONResponseBodyAppConnections104AppRundeck ListAppConnections200JSONResponseBodyAppConnections104App = "rundeck"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections104Method.
@@ -2045,7 +2045,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections105AppJenkins ListAppConnections200JSONResponseBodyAppConnections105App = "jenkins"
+	ListAppConnections200JSONResponseBodyAppConnections105AppPortainer ListAppConnections200JSONResponseBodyAppConnections105App = "portainer"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections105Method.
@@ -2061,7 +2061,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections106AppCoolify ListAppConnections200JSONResponseBodyAppConnections106App = "coolify"
+	ListAppConnections200JSONResponseBodyAppConnections106AppJenkins ListAppConnections200JSONResponseBodyAppConnections106App = "jenkins"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections106Method.
@@ -2077,12 +2077,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107AppQovery ListAppConnections200JSONResponseBodyAppConnections107App = "qovery"
+	ListAppConnections200JSONResponseBodyAppConnections107AppCoolify ListAppConnections200JSONResponseBodyAppConnections107App = "coolify"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections107MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections107Method = "access-token"
+	ListAppConnections200JSONResponseBodyAppConnections107MethodApiToken ListAppConnections200JSONResponseBodyAppConnections107Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections107RotationRotationStatus.
@@ -2093,12 +2093,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108AppLitellm ListAppConnections200JSONResponseBodyAppConnections108App = "litellm"
+	ListAppConnections200JSONResponseBodyAppConnections108AppQovery ListAppConnections200JSONResponseBodyAppConnections108App = "qovery"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections108MethodApiKey ListAppConnections200JSONResponseBodyAppConnections108Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections108MethodAccessToken ListAppConnections200JSONResponseBodyAppConnections108Method = "access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections108RotationRotationStatus.
@@ -2109,7 +2109,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections109AppFireworks ListAppConnections200JSONResponseBodyAppConnections109App = "fireworks"
+	ListAppConnections200JSONResponseBodyAppConnections109AppLitellm ListAppConnections200JSONResponseBodyAppConnections109App = "litellm"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections109Method.
@@ -2125,7 +2125,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections110AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections110App = "nutanix-prism-central"
+	ListAppConnections200JSONResponseBodyAppConnections110AppFireworks ListAppConnections200JSONResponseBodyAppConnections110App = "fireworks"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections110Method.
@@ -2146,7 +2146,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections111MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections111Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections111MethodApiKey ListAppConnections200JSONResponseBodyAppConnections111Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections111RotationRotationStatus.
@@ -2157,12 +2157,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112AppPowerdns ListAppConnections200JSONResponseBodyAppConnections112App = "powerdns"
+	ListAppConnections200JSONResponseBodyAppConnections112AppNutanixPrismCentral ListAppConnections200JSONResponseBodyAppConnections112App = "nutanix-prism-central"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections112MethodApiKey ListAppConnections200JSONResponseBodyAppConnections112Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections112MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections112Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections112RotationRotationStatus.
@@ -2173,12 +2173,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113AppSpacelift ListAppConnections200JSONResponseBodyAppConnections113App = "spacelift"
+	ListAppConnections200JSONResponseBodyAppConnections113AppPowerdns ListAppConnections200JSONResponseBodyAppConnections113App = "powerdns"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key-secret"
+	ListAppConnections200JSONResponseBodyAppConnections113MethodApiKey ListAppConnections200JSONResponseBodyAppConnections113Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections113RotationRotationStatus.
@@ -2189,12 +2189,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114AppDaytona ListAppConnections200JSONResponseBodyAppConnections114App = "daytona"
+	ListAppConnections200JSONResponseBodyAppConnections114AppSpacelift ListAppConnections200JSONResponseBodyAppConnections114App = "spacelift"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKey ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections114MethodApiKeySecret ListAppConnections200JSONResponseBodyAppConnections114Method = "api-key-secret"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections114RotationRotationStatus.
@@ -2205,12 +2205,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115AppStripe ListAppConnections200JSONResponseBodyAppConnections115App = "stripe"
+	ListAppConnections200JSONResponseBodyAppConnections115AppDaytona ListAppConnections200JSONResponseBodyAppConnections115App = "daytona"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections115MethodOauth ListAppConnections200JSONResponseBodyAppConnections115Method = "oauth"
+	ListAppConnections200JSONResponseBodyAppConnections115MethodApiKey ListAppConnections200JSONResponseBodyAppConnections115Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections115RotationRotationStatus.
@@ -2221,12 +2221,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116AppKeeper ListAppConnections200JSONResponseBodyAppConnections116App = "keeper"
+	ListAppConnections200JSONResponseBodyAppConnections116AppStripe ListAppConnections200JSONResponseBodyAppConnections116App = "stripe"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections116MethodApiKey ListAppConnections200JSONResponseBodyAppConnections116Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections116MethodOauth ListAppConnections200JSONResponseBodyAppConnections116Method = "oauth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections116RotationRotationStatus.
@@ -2237,12 +2237,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117AppHpeIlo ListAppConnections200JSONResponseBodyAppConnections117App = "hpe-ilo"
+	ListAppConnections200JSONResponseBodyAppConnections117AppKeeper ListAppConnections200JSONResponseBodyAppConnections117App = "keeper"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections117MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections117Method = "basic-auth"
+	ListAppConnections200JSONResponseBodyAppConnections117MethodApiKey ListAppConnections200JSONResponseBodyAppConnections117Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections117RotationRotationStatus.
@@ -2253,7 +2253,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections118AppServicenow ListAppConnections200JSONResponseBodyAppConnections118App = "servicenow"
+	ListAppConnections200JSONResponseBodyAppConnections118AppHpeIlo ListAppConnections200JSONResponseBodyAppConnections118App = "hpe-ilo"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections118Method.
@@ -2269,12 +2269,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections119App = "s3-compatible"
+	ListAppConnections200JSONResponseBodyAppConnections119AppServicenow ListAppConnections200JSONResponseBodyAppConnections119App = "servicenow"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections119MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections119Method = "access-key"
+	ListAppConnections200JSONResponseBodyAppConnections119MethodBasicAuth ListAppConnections200JSONResponseBodyAppConnections119Method = "basic-auth"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections119RotationRotationStatus.
@@ -2285,12 +2285,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120AppJira ListAppConnections200JSONResponseBodyAppConnections120App = "jira"
+	ListAppConnections200JSONResponseBodyAppConnections120AppS3Compatible ListAppConnections200JSONResponseBodyAppConnections120App = "s3-compatible"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections120MethodApiToken ListAppConnections200JSONResponseBodyAppConnections120Method = "api-token"
+	ListAppConnections200JSONResponseBodyAppConnections120MethodAccessKey ListAppConnections200JSONResponseBodyAppConnections120Method = "access-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections120RotationRotationStatus.
@@ -2306,7 +2306,7 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections121MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections121Method = "personal-access-token"
+	ListAppConnections200JSONResponseBodyAppConnections121MethodApiToken ListAppConnections200JSONResponseBodyAppConnections121Method = "api-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections121RotationRotationStatus.
@@ -2317,12 +2317,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122AppClickhouse ListAppConnections200JSONResponseBodyAppConnections122App = "clickhouse"
+	ListAppConnections200JSONResponseBodyAppConnections122AppJira ListAppConnections200JSONResponseBodyAppConnections122App = "jira"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections122MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections122Method = "username-and-password"
+	ListAppConnections200JSONResponseBodyAppConnections122MethodPersonalAccessToken ListAppConnections200JSONResponseBodyAppConnections122Method = "personal-access-token"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatus.
@@ -2333,12 +2333,12 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections123App = "incident-io"
+	ListAppConnections200JSONResponseBodyAppConnections123AppClickhouse ListAppConnections200JSONResponseBodyAppConnections123App = "clickhouse"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections123MethodApiKey ListAppConnections200JSONResponseBodyAppConnections123Method = "api-key"
+	ListAppConnections200JSONResponseBodyAppConnections123MethodUsernameAndPassword ListAppConnections200JSONResponseBodyAppConnections123Method = "username-and-password"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatus.
@@ -2349,27 +2349,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections124App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections124AppIncidentIo ListAppConnections200JSONResponseBodyAppConnections124App = "incident-io"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections124Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodApiKey ListAppConnections200JSONResponseBodyAppConnections124Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections125App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections125Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -20774,22 +20790,19 @@ type ListAppConnections200JSONResponseBodyAppConnections62 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections62App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Host The Windows host's DNS name (FQDN) or IP address.
+		// Host The CA server's FQDN, for example ca01.corp.example.com. For an IP address or alias, also set the SPN.
 		Host string `json:"host"`
 
-		// Port The WinRM port. 5985 for HTTP with NTLM message encryption, 5986 for HTTPS.
-		Port *int `json:"port,omitempty"`
+		// KdcAddress A domain controller to sign in through, as a host name or IP address with an optional port (default 88). Leave blank to find one through DNS.
+		KdcAddress *string `json:"kdcAddress,omitempty"`
 
-		// SslCertificate CA certificate (PEM) used to verify a self-signed WinRM HTTPS listener (HTTPS only).
-		SslCertificate *string `json:"sslCertificate,omitempty"`
+		// Realm Your Active Directory domain's DNS name, for example CORP.EXAMPLE.COM. Not the short name like CORP. Stored in uppercase.
+		Realm string `json:"realm"`
 
-		// SslEnabled Connect over HTTPS. When disabled, HTTP with NTLM message encryption is used.
-		SslEnabled *bool `json:"sslEnabled,omitempty"`
+		// Spn The CA server's service principal name, for example host/ca01.corp.example.com. Leave blank to use host/<CA host>.
+		Spn *string `json:"spn,omitempty"`
 
-		// SslRejectUnauthorized Verify the listener's TLS certificate (HTTPS only).
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username Windows login: DOMAIN\user or user@domain.
+		// Username The account's pre-Windows 2000 logon name, for example svc-pki.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -20851,12 +20864,23 @@ type ListAppConnections200JSONResponseBodyAppConnections63 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections63App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Host                  string  `json:"host"`
-		Port                  float32 `json:"port"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslEnabled            bool    `json:"sslEnabled"`
-		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
-		Username              string  `json:"username"`
+		// Host The Windows host's DNS name (FQDN) or IP address.
+		Host string `json:"host"`
+
+		// Port The WinRM port. 5985 for HTTP with NTLM message encryption, 5986 for HTTPS.
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate CA certificate (PEM) used to verify a self-signed WinRM HTTPS listener (HTTPS only).
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Connect over HTTPS. When disabled, HTTP with NTLM message encryption is used.
+		SslEnabled *bool `json:"sslEnabled,omitempty"`
+
+		// SslRejectUnauthorized Verify the listener's TLS certificate (HTTPS only).
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username Windows login: DOMAIN\user or user@domain.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -20917,12 +20941,11 @@ type ListAppConnections200JSONResponseBodyAppConnections64 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections64App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  float32 `json:"port"`
-		TlsCertificate        *string `json:"tlsCertificate,omitempty"`
-		TlsEnabled            bool    `json:"tlsEnabled"`
-		TlsRejectUnauthorized bool    `json:"tlsRejectUnauthorized"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
 		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -20981,9 +21004,17 @@ type ListAppConnections200JSONResponseBodyAppConnections64RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections65 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections65 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections65App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections65App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		TlsCertificate        *string `json:"tlsCertificate,omitempty"`
+		TlsEnabled            bool    `json:"tlsEnabled"`
+		TlsRejectUnauthorized bool    `json:"tlsRejectUnauthorized"`
+		Username              string  `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -21040,18 +21071,9 @@ type ListAppConnections200JSONResponseBodyAppConnections65RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections66 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections66 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections66App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// OrgName The short name of the Chef organization to connect to.
-		OrgName string `json:"orgName"`
-
-		// ServerUrl The URL of the Chef server to connect to.
-		ServerUrl *string `json:"serverUrl,omitempty"`
-
-		// UserName The username used to access Chef.
-		UserName string `json:"userName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections66App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -21111,7 +21133,14 @@ type ListAppConnections200JSONResponseBodyAppConnections67 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections67App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		ApiKey string `json:"apiKey"`
+		// OrgName The short name of the Chef organization to connect to.
+		OrgName string `json:"orgName"`
+
+		// ServerUrl The URL of the Chef server to connect to.
+		ServerUrl *string `json:"serverUrl,omitempty"`
+
+		// UserName The username used to access Chef.
+		UserName string `json:"userName"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -21172,11 +21201,7 @@ type ListAppConnections200JSONResponseBodyAppConnections68 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections68App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Environment The UltraDNS API to connect to: production (api.ultradns.com) or test (the UltraDNS customer test environment at test-api.ultradns.com).
-		Environment ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment `json:"environment"`
-
-		// Username The username of the UltraDNS user. The user can't have Two Factor Mobile Authentication enabled.
-		Username string `json:"username"`
+		ApiKey string `json:"apiKey"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -21226,9 +21251,6 @@ type ListAppConnections200JSONResponseBodyAppConnections68 struct {
 // ListAppConnections200JSONResponseBodyAppConnections68App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections68App string
 
-// ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections68CredentialsEnvironment string
-
 // ListAppConnections200JSONResponseBodyAppConnections68Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections68Method string
 
@@ -21240,11 +21262,11 @@ type ListAppConnections200JSONResponseBodyAppConnections69 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections69App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// SubscriptionId Subscription ID must be a valid GUID
-		SubscriptionId string `json:"subscriptionId"`
+		// Environment The UltraDNS API to connect to: production (api.ultradns.com) or test (the UltraDNS customer test environment at test-api.ultradns.com).
+		Environment ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment `json:"environment"`
 
-		// TenantId Tenant ID must be a valid GUID
-		TenantId string `json:"tenantId"`
+		// Username The username of the UltraDNS user. The user can't have Two Factor Mobile Authentication enabled.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -21294,6 +21316,9 @@ type ListAppConnections200JSONResponseBodyAppConnections69 struct {
 // ListAppConnections200JSONResponseBodyAppConnections69App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections69App string
 
+// ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections69CredentialsEnvironment string
+
 // ListAppConnections200JSONResponseBodyAppConnections69Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections69Method string
 
@@ -21305,16 +21330,6 @@ type ListAppConnections200JSONResponseBodyAppConnections70 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections70App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// ClientId Client ID must be a valid GUID
-		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
-
 		// SubscriptionId Subscription ID must be a valid GUID
 		SubscriptionId string `json:"subscriptionId"`
 
@@ -21380,8 +21395,21 @@ type ListAppConnections200JSONResponseBodyAppConnections71 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections71App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Octopus Deploy instance URL to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// ClientId Client ID must be a valid GUID
+		ClientId string `json:"clientId"`
+
+		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
+		FederatedCredential struct {
+			Audience          string  `json:"audience"`
+			IssuerUrl         *string `json:"issuerUrl"`
+			SubjectIdentifier string  `json:"subjectIdentifier"`
+		} `json:"federatedCredential"`
+
+		// SubscriptionId Subscription ID must be a valid GUID
+		SubscriptionId string `json:"subscriptionId"`
+
+		// TenantId Tenant ID must be a valid GUID
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -21442,10 +21470,8 @@ type ListAppConnections200JSONResponseBodyAppConnections72 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections72App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Domain   *string `json:"domain,omitempty"`
-		Host     string  `json:"host"`
-		Port     float32 `json:"port"`
-		Username string  `json:"username"`
+		// InstanceUrl The Octopus Deploy instance URL to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -21503,13 +21529,10 @@ type ListAppConnections200JSONResponseBodyAppConnections72RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections73 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections73 struct {
-	App           ListAppConnections200JSONResponseBodyAppConnections73App `json:"app"`
-	Configuration *struct {
-		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
-		BlockedUsers *string `json:"blockedUsers,omitempty"`
-	} `json:"configuration,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
+	App         ListAppConnections200JSONResponseBodyAppConnections73App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
+		Domain   *string `json:"domain,omitempty"`
 		Host     string  `json:"host"`
 		Port     float32 `json:"port"`
 		Username string  `json:"username"`
@@ -21637,28 +21660,28 @@ type ListAppConnections200JSONResponseBodyAppConnections74RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections75 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections75 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections75App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
+	App           ListAppConnections200JSONResponseBodyAppConnections75App `json:"app"`
+	Configuration *struct {
+		// BlockedUsers A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu').
+		BlockedUsers *string `json:"blockedUsers,omitempty"`
+	} `json:"configuration,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
 	Credentials struct {
-		// AccountId The account ID of your DBT account.
-		AccountId string `json:"accountId"`
-
-		// InstanceUrl The base URL of your DBT instance.
-		InstanceUrl string `json:"instanceUrl"`
+		Host     string  `json:"host"`
+		Port     float32 `json:"port"`
+		Username string  `json:"username"`
 	} `json:"credentials"`
-	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
-	Description                  *string             `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID  `json:"id"`
-	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
-
-	// Method The method used to authenticate with DBT.
-	Method  ListAppConnections200JSONResponseBodyAppConnections75Method `json:"method"`
-	Name    string                                                      `json:"name"`
-	OrgId   openapi_types.UUID                                          `json:"orgId"`
-	Project *struct {
+	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
+	Description                  *string                                                     `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                          `json:"id"`
+	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections75Method `json:"method"`
+	Name                         string                                                      `json:"name"`
+	OrgId                        openapi_types.UUID                                          `json:"orgId"`
+	Project                      *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -21704,20 +21727,28 @@ type ListAppConnections200JSONResponseBodyAppConnections75RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections76 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections76 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections76App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
-	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
-	Description                  *string                                                     `json:"description,omitempty"`
-	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
-	GatewayPoolId                *openapi_types.UUID                                         `json:"gatewayPoolId,omitempty"`
-	Id                           openapi_types.UUID                                          `json:"id"`
-	IsAutoRotationEnabled        *bool                                                       `json:"isAutoRotationEnabled,omitempty"`
-	IsPlatformManagedCredentials *bool                                                       `json:"isPlatformManagedCredentials,omitempty"`
-	Method                       ListAppConnections200JSONResponseBodyAppConnections76Method `json:"method"`
-	Name                         string                                                      `json:"name"`
-	OrgId                        openapi_types.UUID                                          `json:"orgId"`
-	Project                      *struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections76App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// AccountId The account ID of your DBT account.
+		AccountId string `json:"accountId"`
+
+		// InstanceUrl The base URL of your DBT instance.
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
+	CredentialsHash              *string             `json:"credentialsHash,omitempty"`
+	Description                  *string             `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID  `json:"id"`
+	IsAutoRotationEnabled        *bool               `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool               `json:"isPlatformManagedCredentials,omitempty"`
+
+	// Method The method used to authenticate with DBT.
+	Method  ListAppConnections200JSONResponseBodyAppConnections76Method `json:"method"`
+	Name    string                                                      `json:"name"`
+	OrgId   openapi_types.UUID                                          `json:"orgId"`
+	Project *struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
@@ -21940,12 +21971,9 @@ type ListAppConnections200JSONResponseBodyAppConnections79RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections80 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections80 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections80App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		ClientId string `json:"clientId"`
-		TenantId string `json:"tenantId"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections80App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22006,13 +22034,6 @@ type ListAppConnections200JSONResponseBodyAppConnections81 struct {
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
 		ClientId string `json:"clientId"`
-
-		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
-		FederatedCredential struct {
-			Audience          string  `json:"audience"`
-			IssuerUrl         *string `json:"issuerUrl"`
-			SubjectIdentifier string  `json:"subjectIdentifier"`
-		} `json:"federatedCredential"`
 		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -22075,6 +22096,13 @@ type ListAppConnections200JSONResponseBodyAppConnections82 struct {
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
 		ClientId string `json:"clientId"`
+
+		// FederatedCredential The values to add to a federated credential on the managed identity. The issuer is null when SITE_URL is not set.
+		FederatedCredential struct {
+			Audience          string  `json:"audience"`
+			IssuerUrl         *string `json:"issuerUrl"`
+			SubjectIdentifier string  `json:"subjectIdentifier"`
+		} `json:"federatedCredential"`
 		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
@@ -22136,8 +22164,8 @@ type ListAppConnections200JSONResponseBodyAppConnections83 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections83App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Region The region of the Venafi TLS Protect Cloud instance
-		Region ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion `json:"region"`
+		ClientId string `json:"clientId"`
+		TenantId string `json:"tenantId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22187,9 +22215,6 @@ type ListAppConnections200JSONResponseBodyAppConnections83 struct {
 // ListAppConnections200JSONResponseBodyAppConnections83App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections83App string
 
-// ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections83CredentialsRegion string
-
 // ListAppConnections200JSONResponseBodyAppConnections83Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections83Method string
 
@@ -22201,14 +22226,8 @@ type ListAppConnections200JSONResponseBodyAppConnections84 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections84App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// ClientId The OAuth client ID registered in the Venafi TPP API Integration. Used for token-based authentication.
-		ClientId string `json:"clientId"`
-
-		// TppUrl The HTTPS URL of the Venafi TPP instance (e.g., 'https://tpp.example.com'). Must use HTTPS.
-		TppUrl string `json:"tppUrl"`
-
-		// Username The username used to authenticate with Venafi TPP. Supports formats: 'DOMAIN\\username', 'username@domain.com', or local usernames.
-		Username string `json:"username"`
+		// Region The region of the Venafi TLS Protect Cloud instance
+		Region ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion `json:"region"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22258,6 +22277,9 @@ type ListAppConnections200JSONResponseBodyAppConnections84 struct {
 // ListAppConnections200JSONResponseBodyAppConnections84App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections84App string
 
+// ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections84CredentialsRegion string
+
 // ListAppConnections200JSONResponseBodyAppConnections84Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections84Method string
 
@@ -22269,8 +22291,14 @@ type ListAppConnections200JSONResponseBodyAppConnections85 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections85App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		InstanceUrl             string             `json:"instanceUrl"`
-		MachineIdentityClientId openapi_types.UUID `json:"machineIdentityClientId"`
+		// ClientId The OAuth client ID registered in the Venafi TPP API Integration. Used for token-based authentication.
+		ClientId string `json:"clientId"`
+
+		// TppUrl The HTTPS URL of the Venafi TPP instance (e.g., 'https://tpp.example.com'). Must use HTTPS.
+		TppUrl string `json:"tppUrl"`
+
+		// Username The username used to authenticate with Venafi TPP. Supports formats: 'DOMAIN\\username', 'username@domain.com', or local usernames.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22331,11 +22359,8 @@ type ListAppConnections200JSONResponseBodyAppConnections86 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections86App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		InstanceUrl             string             `json:"instanceUrl"`
+		MachineIdentityClientId openapi_types.UUID `json:"machineIdentityClientId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22396,20 +22421,11 @@ type ListAppConnections200JSONResponseBodyAppConnections87 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections87App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Hostname The IP address or hostname of the management interface of the firewall or Panorama.
-		Hostname string `json:"hostname"`
-
-		// Port The HTTPS port of the management interface. Defaults to 443.
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The PEM-encoded CA certificate to trust for the management interface's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject the management interface's TLS certificate if it isn't trusted.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The username of the PAN-OS administrator to connect with.
-		Username string `json:"username"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22470,11 +22486,20 @@ type ListAppConnections200JSONResponseBodyAppConnections88 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections88App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// Hostname The IP address or hostname of the management interface of the firewall or Panorama.
+		Hostname string `json:"hostname"`
+
+		// Port The HTTPS port of the management interface. Defaults to 443.
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The PEM-encoded CA certificate to trust for the management interface's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject the management interface's TLS certificate if it isn't trusted.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The username of the PAN-OS administrator to connect with.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22535,11 +22560,11 @@ type ListAppConnections200JSONResponseBodyAppConnections89 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections89App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// AccountId The numeric Imperva account ID to act on. Set it to manage websites in a sub-account. Defaults to the account the API key belongs to.
-		AccountId *string `json:"accountId,omitempty"`
-
-		// ApiId The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.
-		ApiId string `json:"apiId"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -22597,9 +22622,15 @@ type ListAppConnections200JSONResponseBodyAppConnections89RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections90 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections90 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections90App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections90App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// AccountId The numeric Imperva account ID to act on. Set it to manage websites in a sub-account. Defaults to the account the API key belongs to.
+		AccountId *string `json:"accountId,omitempty"`
+
+		// ApiId The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.
+		ApiId string `json:"apiId"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22656,15 +22687,9 @@ type ListAppConnections200JSONResponseBodyAppConnections90RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections91 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections91 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections91App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
-		OkmsDomain string `json:"okmsDomain"`
-
-		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
-		OkmsId openapi_types.UUID `json:"okmsId"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections91App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22786,9 +22811,15 @@ type ListAppConnections200JSONResponseBodyAppConnections92RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections93 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections93 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections93App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections93App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// OkmsDomain The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').
+		OkmsDomain string `json:"okmsDomain"`
+
+		// OkmsId The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.
+		OkmsId openapi_types.UUID `json:"okmsId"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22845,12 +22876,9 @@ type ListAppConnections200JSONResponseBodyAppConnections93RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections94 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections94 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections94App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// Region The CertCentral region the API key belongs to (us or eu).
-		Region ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion `json:"region"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections94App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22899,9 +22927,6 @@ type ListAppConnections200JSONResponseBodyAppConnections94 struct {
 // ListAppConnections200JSONResponseBodyAppConnections94App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections94App string
 
-// ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections94CredentialsRegion string
-
 // ListAppConnections200JSONResponseBodyAppConnections94Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections94Method string
 
@@ -22910,9 +22935,12 @@ type ListAppConnections200JSONResponseBodyAppConnections94RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections95 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections95 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections95App    `json:"app"`
-	CreatedAt                    time.Time                                                   `json:"createdAt"`
-	Credentials                  map[string]interface{}                                      `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections95App `json:"app"`
+	CreatedAt   time.Time                                                `json:"createdAt"`
+	Credentials struct {
+		// Region The CertCentral region the API key belongs to (us or eu).
+		Region ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion `json:"region"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -22960,6 +22988,9 @@ type ListAppConnections200JSONResponseBodyAppConnections95 struct {
 
 // ListAppConnections200JSONResponseBodyAppConnections95App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections95App string
+
+// ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections95CredentialsRegion string
 
 // ListAppConnections200JSONResponseBodyAppConnections95Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections95Method string
@@ -23028,12 +23059,9 @@ type ListAppConnections200JSONResponseBodyAppConnections96RotationRotationStatus
 
 // ListAppConnections200JSONResponseBodyAppConnections97 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections97 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections97App `json:"app"`
-	CreatedAt   time.Time                                                `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The instance URL of the Salesforce org to connect to.
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections97App    `json:"app"`
+	CreatedAt                    time.Time                                                   `json:"createdAt"`
+	Credentials                  map[string]interface{}                                      `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                         `json:"gatewayId,omitempty"`
@@ -23093,11 +23121,8 @@ type ListAppConnections200JSONResponseBodyAppConnections98 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections98App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
-		Account string `json:"account"`
-
-		// Username The username (login name) used to authenticate with Snowflake.
-		Username string `json:"username"`
+		// InstanceUrl The instance URL of the Salesforce org to connect to.
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -23158,8 +23183,11 @@ type ListAppConnections200JSONResponseBodyAppConnections99 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections99App `json:"app"`
 	CreatedAt   time.Time                                                `json:"createdAt"`
 	Credentials struct {
-		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
-		Url string `json:"url"`
+		// Account The Snowflake account identifier (e.g., xy12345.us-east-1).
+		Account string `json:"account"`
+
+		// Username The username (login name) used to authenticate with Snowflake.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                     `json:"credentialsHash,omitempty"`
 	Description                  *string                                                     `json:"description,omitempty"`
@@ -23282,11 +23310,8 @@ type ListAppConnections200JSONResponseBodyAppConnections101 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections101App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
+		// Url The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').
+		Url string `json:"url"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23347,8 +23372,11 @@ type ListAppConnections200JSONResponseBodyAppConnections102 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections102App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
-		InstanceUrl *string `json:"instanceUrl,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23409,8 +23437,8 @@ type ListAppConnections200JSONResponseBodyAppConnections103 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections103App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Rundeck instance URL to connect to.
-		InstanceUrl string `json:"instanceUrl"`
+		// InstanceUrl The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided.
+		InstanceUrl *string `json:"instanceUrl,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23471,7 +23499,7 @@ type ListAppConnections200JSONResponseBodyAppConnections104 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections104App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Portainer instance URL to connect to.
+		// InstanceUrl The Rundeck instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -23533,11 +23561,8 @@ type ListAppConnections200JSONResponseBodyAppConnections105 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections105App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
+		// InstanceUrl The Portainer instance URL to connect to.
 		InstanceUrl string `json:"instanceUrl"`
-
-		// Username The username of the Jenkins user that owns the API token.
-		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23598,8 +23623,11 @@ type ListAppConnections200JSONResponseBodyAppConnections106 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections106App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		// InstanceUrl The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').
 		InstanceUrl string `json:"instanceUrl"`
+
+		// Username The username of the Jenkins user that owns the API token.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23657,9 +23685,12 @@ type ListAppConnections200JSONResponseBodyAppConnections106RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections107 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections107 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections107App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections107App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// InstanceUrl The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').
+		InstanceUrl string `json:"instanceUrl"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -23716,12 +23747,9 @@ type ListAppConnections200JSONResponseBodyAppConnections107RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections108 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections108 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections108App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
-		InstanceUrl string `json:"instanceUrl"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections108App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -23781,8 +23809,8 @@ type ListAppConnections200JSONResponseBodyAppConnections109 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections109App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccountId The Fireworks account ID used to identify the Fireworks account.
-		AccountId string `json:"accountId"`
+		// InstanceUrl The base URL of your LiteLLM instance (e.g. https://litellm.example.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23843,10 +23871,8 @@ type ListAppConnections200JSONResponseBodyAppConnections110 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections110App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		Hostname              string  `json:"hostname"`
-		Port                  *int    `json:"port,omitempty"`
-		SslCertificate        *string `json:"sslCertificate,omitempty"`
-		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		// AccountId The Fireworks account ID used to identify the Fireworks account.
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23911,7 +23937,6 @@ type ListAppConnections200JSONResponseBodyAppConnections111 struct {
 		Port                  *int    `json:"port,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
-		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -23972,17 +23997,11 @@ type ListAppConnections200JSONResponseBodyAppConnections112 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections112App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
-		ApiUrl string `json:"apiUrl"`
-
-		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
-		ServerId *string `json:"serverId,omitempty"`
-
-		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+		Hostname              string  `json:"hostname"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized *bool   `json:"sslRejectUnauthorized,omitempty"`
+		Username              string  `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24043,8 +24062,17 @@ type ListAppConnections200JSONResponseBodyAppConnections113 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections113App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		ApiKeyId string `json:"apiKeyId"`
-		ApiUrl   string `json:"apiUrl"`
+		// ApiUrl The base URL of the PowerDNS web server, excluding the /api/v1 path.
+		ApiUrl string `json:"apiUrl"`
+
+		// ServerId The PowerDNS API server ID. Leave unset unless you connect through a proxy fronting several servers; the Authoritative Server always reports 'localhost'.
+		ServerId *string `json:"serverId,omitempty"`
+
+		// SslCertificate A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether to reject PowerDNS TLS certificates that are not trusted. Defaults to true.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24105,8 +24133,8 @@ type ListAppConnections200JSONResponseBodyAppConnections114 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections114App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
-		OrganizationId string `json:"organizationId"`
+		ApiKeyId string `json:"apiKeyId"`
+		ApiUrl   string `json:"apiUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24167,7 +24195,8 @@ type ListAppConnections200JSONResponseBodyAppConnections115 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections115App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		AccountId string `json:"accountId"`
+		// OrganizationId The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created.
+		OrganizationId string `json:"organizationId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24228,8 +24257,7 @@ type ListAppConnections200JSONResponseBodyAppConnections116 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections116App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
-		InstanceUrl string `json:"instanceUrl"`
+		AccountId string `json:"accountId"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24290,20 +24318,8 @@ type ListAppConnections200JSONResponseBodyAppConnections117 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections117App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Hostname The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').
-		Hostname string `json:"hostname"`
-
-		// Port The HTTPS port of the HPE iLO Redfish API (default: 443).
-		Port *int `json:"port,omitempty"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the iLO interface's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
-
-		// Username The iLO local account username used to authenticate with the Redfish API.
-		Username string `json:"username"`
+		// InstanceUrl The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com).
+		InstanceUrl string `json:"instanceUrl"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24364,10 +24380,19 @@ type ListAppConnections200JSONResponseBodyAppConnections118 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections118App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
-		InstanceUrl string `json:"instanceUrl"`
+		// Hostname The hostname or IP address of the HPE iLO management interface (e.g., 'ilo.example.com').
+		Hostname string `json:"hostname"`
 
-		// Username The User ID of the ServiceNow integration user.
+		// Port The HTTPS port of the HPE iLO Redfish API (default: 443).
+		Port *int `json:"port,omitempty"`
+
+		// SslCertificate The CA certificate (PEM format) used to verify the iLO interface's TLS certificate.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for iLO interfaces using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
+
+		// Username The iLO local account username used to authenticate with the Redfish API.
 		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
@@ -24429,14 +24454,11 @@ type ListAppConnections200JSONResponseBodyAppConnections119 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections119App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
-		AccessKeyId string `json:"accessKeyId"`
+		// InstanceUrl The base URL of the ServiceNow instance to connect with, without a path or trailing slash.
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
-		Endpoint string `json:"endpoint"`
-
-		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
-		Region *string `json:"region,omitempty"`
+		// Username The User ID of the ServiceNow integration user.
+		Username string `json:"username"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24497,11 +24519,14 @@ type ListAppConnections200JSONResponseBodyAppConnections120 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections120App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Email The email address of the Atlassian account that owns the API token.
-		Email openapi_types.Email `json:"email"`
+		// AccessKeyId The Access Key ID used to authenticate with the storage provider.
+		AccessKeyId string `json:"accessKeyId"`
 
-		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
-		InstanceUrl string `json:"instanceUrl"`
+		// Endpoint The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.
+		Endpoint string `json:"endpoint"`
+
+		// Region The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint.
+		Region *string `json:"region,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24562,14 +24587,11 @@ type ListAppConnections200JSONResponseBodyAppConnections121 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections121App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
+		// Email The email address of the Atlassian account that owns the API token.
+		Email openapi_types.Email `json:"email"`
+
 		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
 		InstanceUrl string `json:"instanceUrl"`
-
-		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
-		SslCertificate *string `json:"sslCertificate,omitempty"`
-
-		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
-		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24630,26 +24652,14 @@ type ListAppConnections200JSONResponseBodyAppConnections122 struct {
 	App         ListAppConnections200JSONResponseBodyAppConnections122App `json:"app"`
 	CreatedAt   time.Time                                                 `json:"createdAt"`
 	Credentials struct {
-		// Database The name of the database to connect to.
-		Database string `json:"database"`
+		// InstanceUrl The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).
+		InstanceUrl string `json:"instanceUrl"`
 
-		// Host The hostname of the database server.
-		Host string `json:"host"`
-
-		// Port The port number of the database.
-		Port int `json:"port"`
-
-		// SslCertificate The SSL certificate to use for connection.
+		// SslCertificate The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate.
 		SslCertificate *string `json:"sslCertificate,omitempty"`
 
-		// SslEnabled Whether or not to use SSL when connecting to the database.
-		SslEnabled bool `json:"sslEnabled"`
-
-		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
-		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
-
-		// Username The username to connect to the database with.
-		Username string `json:"username"`
+		// SslRejectUnauthorized Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.
+		SslRejectUnauthorized *bool `json:"sslRejectUnauthorized,omitempty"`
 	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
@@ -24707,9 +24717,30 @@ type ListAppConnections200JSONResponseBodyAppConnections122RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections123 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections123 struct {
-	App                          ListAppConnections200JSONResponseBodyAppConnections123App    `json:"app"`
-	CreatedAt                    time.Time                                                    `json:"createdAt"`
-	Credentials                  map[string]interface{}                                       `json:"credentials"`
+	App         ListAppConnections200JSONResponseBodyAppConnections123App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Database The name of the database to connect to.
+		Database string `json:"database"`
+
+		// Host The hostname of the database server.
+		Host string `json:"host"`
+
+		// Port The port number of the database.
+		Port int `json:"port"`
+
+		// SslCertificate The SSL certificate to use for connection.
+		SslCertificate *string `json:"sslCertificate,omitempty"`
+
+		// SslEnabled Whether or not to use SSL when connecting to the database.
+		SslEnabled bool `json:"sslEnabled"`
+
+		// SslRejectUnauthorized Whether or not to reject unauthorized SSL certificates.
+		SslRejectUnauthorized bool `json:"sslRejectUnauthorized"`
+
+		// Username The username to connect to the database with.
+		Username string `json:"username"`
+	} `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -24766,21 +24797,9 @@ type ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections124 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections124App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -24829,14 +24848,85 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 // ListAppConnections200JSONResponseBodyAppConnections124App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124App string
 
-// ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections124Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections125 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections125Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections125App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125App string
+
+// ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections125Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -50009,6 +50099,7 @@ type GatewayHeartbeatJSONBody0 = interface{}
 // GatewayHeartbeatJSONBody1 defines parameters for GatewayHeartbeat.
 type GatewayHeartbeatJSONBody1 struct {
 	Capabilities *struct {
+		AdcsKerberos                      *bool     `json:"adcsKerberos,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
@@ -57371,6 +57462,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections124 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections124
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections124(v ListAppConnections200JSONResponseBodyAppConnections124) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections125 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections125
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections125() (ListAppConnections200JSONResponseBodyAppConnections125, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections125
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections125 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections125 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
