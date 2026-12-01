@@ -185,8 +185,18 @@ const readStatusSetter = async (
   const later = entries.slice(0, index);
   if (later.some(isAssigneeChange)) return fail(`${identifier} was reassigned after its status was set`);
 
+  const isSetter = (id?: string | null) => Boolean(setter.id) && id === setter.id;
+  // Linear can group description edits by several people into one entry credited to one of them
+  const describedByOthers = (entry: TLinearHistoryEntry) =>
+    Boolean(entry.updatedDescription) && (entry.descriptionUpdatedBy ?? []).some(({ id }) => !isSetter(id));
   const changedByOthers = [
-    ...new Set(later.filter((entry) => !setter.id || entry.actor?.id !== setter.id).flatMap(listContentChanges))
+    ...new Set([
+      ...(describedByOthers(entries[index]) ? ["description"] : []),
+      ...later.flatMap((entry) => {
+        if (!isSetter(entry.actor?.id)) return listContentChanges(entry);
+        return describedByOthers(entry) ? ["description"] : [];
+      })
+    ])
   ];
   if (changedByOthers.length) {
     return fail(

@@ -202,13 +202,6 @@ export const getRuleError = (rule: TDraftRule): string | null => {
   return null;
 };
 
-export const isRuleComplete = (
-  rule: TDraftRule,
-  catalog: TAutoApprovalCatalogConnection[] | undefined
-) =>
-  !getRuleError(rule) &&
-  !rule.conditions.some((condition) => getConditionError(condition, catalog));
-
 // Checks that only mean something beside another check on the same record, like who set a status without which status
 export const getMissingRequiredChecks = (
   rule: TDraftRule,
@@ -232,6 +225,14 @@ export const getMissingRequiredChecks = (
       )
       .map((required) => ({ condition, required }));
   });
+
+export const isRuleComplete = (
+  rule: TDraftRule,
+  catalog: TAutoApprovalCatalogConnection[] | undefined
+) =>
+  !getRuleError(rule) &&
+  !rule.conditions.some((condition) => getConditionError(condition, catalog)) &&
+  getMissingRequiredChecks(rule, catalog).length === 0;
 
 // The rule checks a record without this check, like an assignee check or the reuse check
 export const getSubjectsMissingCheck = (

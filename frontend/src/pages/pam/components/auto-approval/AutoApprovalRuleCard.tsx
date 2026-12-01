@@ -343,9 +343,15 @@ export const AutoApprovalRuleCard = ({
 }: Props) => {
   const nameInputId = useId();
   const choices = getSubjectChoices(inputs, catalog);
-  const ruleError = showErrors ? getRuleError(rule) : null;
+  const missingRequiredChecks = getMissingRequiredChecks(rule, catalog);
+  const ruleError = showErrors
+    ? (getRuleError(rule) ??
+      (missingRequiredChecks.length
+        ? `Add a ${missingRequiredChecks[0].required.name} check`
+        : null))
+    : null;
   const missingChecks = [
-    ...getMissingRequiredChecks(rule, catalog).map(({ condition, required }) => ({
+    ...missingRequiredChecks.map(({ condition, required }) => ({
       condition,
       constraint: required.constraint,
       message: () => `Without a ${required.name} check, this rule ${required.reason}.`,

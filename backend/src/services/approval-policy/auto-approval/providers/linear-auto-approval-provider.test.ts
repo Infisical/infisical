@@ -363,6 +363,33 @@ describe("resolving a Linear issue", () => {
       });
     });
 
+    test("refuses description edits by others grouped into an entry credited to the setter", async () => {
+      expect(
+        (
+          await setterOf([
+            moved(lead, 2, { updatedDescription: true, descriptionUpdatedBy: [{ id: "u-lead" }, { id: "u-dev" }] })
+          ])
+        )?.reason
+      ).toContain("changed its description afterward");
+      expect(
+        (
+          await setterOf([
+            {
+              id: "e3",
+              createdAt: "2026-01-03T00:00:00Z",
+              actor: lead,
+              updatedDescription: true,
+              descriptionUpdatedBy: [{ id: "u-dev" }]
+            },
+            moved(lead, 2)
+          ])
+        )?.reason
+      ).toContain("changed its description afterward");
+      expect(
+        await setterOf([moved(lead, 2, { updatedDescription: true, descriptionUpdatedBy: [{ id: "u-lead" }] })])
+      ).toEqual({ email: "lead@acme.com", reason: null });
+    });
+
     test("refuses a status change that doesn't match the status the checks read", async () => {
       expect((await setterOf([moved(lead, 3, { fromStateId: "approved", toStateId: "rejected" })]))?.reason).toBe(
         "ENG-123's status changed while Infisical was checking it. Submit the request again."

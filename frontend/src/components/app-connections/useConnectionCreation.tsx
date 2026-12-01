@@ -48,6 +48,7 @@ export const useConnectionCreationDialog = <TOption,>(
 
   const requestAppSelect = () => {
     discardActionRef.current = () => {
+      attemptRef.current += 1;
       setIsDirty(false);
       setChosenApp(null);
     };

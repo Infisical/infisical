@@ -80,6 +80,7 @@ export type TLinearHistoryEntry = {
   fromTitle?: string | null;
   toTitle?: string | null;
   updatedDescription?: boolean | null;
+  descriptionUpdatedBy?: { id?: string | null }[] | null;
   addedLabelIds?: string[] | null;
   removedLabelIds?: string[] | null;
   fromTeamId?: string | null;

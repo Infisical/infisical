@@ -226,7 +226,7 @@ export const getLinearIssueHistory = async (
   const fields = `nodes {
     id createdAt actor { id name displayName email } botActor { name }
     fromStateId toStateId fromAssigneeId toAssigneeId
-    fromTitle toTitle updatedDescription addedLabelIds removedLabelIds fromTeamId toTeamId
+    fromTitle toTitle updatedDescription descriptionUpdatedBy { id } addedLabelIds removedLabelIds fromTeamId toTeamId
   } pageInfo { hasNextPage }`;
   type THistoryPage = { nodes: TLinearHistoryEntry[]; pageInfo?: { hasNextPage?: boolean } };
   const data = await linearGraphql<{ issue?: { historyFirst?: THistoryPage; historyLast?: THistoryPage } | null }>(
