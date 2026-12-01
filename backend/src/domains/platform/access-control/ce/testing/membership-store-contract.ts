@@ -502,7 +502,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     });
   });
 
-  describe(`MembershipQueryStore.findOrgsWithActiveMembership contract (${name})`, () => {
+  describe(`MembershipStore.findOrgMembershipsReaching contract (${name})`, () => {
     test("should let a direct row decide, and a group row only where there is none", async () => {
       // Setup
       const { seed, membershipStore, newOrg, newUser } = await arrange();
@@ -542,10 +542,12 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       await seed.membership({ scope: AccessScope.Organization, orgId: unlisted, actor: { userId: user } });
 
       // Action
-      const orgs = await membershipStore.findOrgsWithActiveMembership({
-        actor: { type: ActorType.USER, id: user },
+      const actor = { type: ActorType.USER as const, id: user };
+      const memberships = await membershipStore.findOrgMembershipsReaching({
+        actor,
         orgIds: [active, deactivated, viaGroup, inactiveGroup]
       });
+      const orgs = Membership.activeOrgIds(memberships, actor);
 
       // Assert
       expect([...orgs].sort()).toEqual([active, viaGroup].sort());

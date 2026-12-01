@@ -14,7 +14,6 @@ import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 
-import { ActiveOrgMemberships } from "../models/active-org-memberships";
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
@@ -450,11 +449,11 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findOrgsWithActiveMembership(
+  async findOrgMembershipsReaching(
     { actor, orgIds }: { actor: TGrantActor; orgIds: string[] },
     options?: TReadOptions
-  ): Promise<Set<string>> {
-    if (!orgIds.length) return new Set();
+  ): Promise<Membership[]> {
+    if (!orgIds.length) return [];
     try {
       const knex = this.connection.reader(options);
       const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
@@ -474,14 +473,10 @@ export class MembershipStore implements TMembershipStore {
               knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
             );
         })
-        .select(
-          knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
-          knex.ref("isActive").withSchema(TableName.Membership),
-          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
-        )) as { orgId: string; isActive: boolean; directActorId: string | null }[];
-      return ActiveOrgMemberships.fromRows(rows, actor.id).toSet();
+        .select(`${TableName.Membership}.*`)) as TMemberships[];
+      return await MembershipStore.withRoles(knex, rows);
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find orgs with active membership" });
+      throw new DatabaseError({ error, name: "Find org memberships reaching actor" });
     }
   }
 

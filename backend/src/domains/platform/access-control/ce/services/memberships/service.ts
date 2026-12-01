@@ -86,8 +86,8 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.findReachableProjects(actor);
   }
 
-  findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>> {
-    return this.membershipStore.findOrgsWithActiveMembership(input);
+  async findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>> {
+    return Membership.activeOrgIds(await this.membershipStore.findOrgMembershipsReaching(input), input.actor);
   }
 
   async resolveRoles({

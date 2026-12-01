@@ -136,12 +136,11 @@ export type TMembershipStore = {
   // Every project the actor holds a project membership in, directly or through one of its groups, whatever the
   // membership's state: what the project listings have always counted. isDirect when a direct row exists.
   findReachableProjects(actor: TGrantActor, options?: TReadOptions): Promise<TReachableProject[]>;
-  // Of these orgs, those where the actor's effective org membership is active: its direct row when it has one whose
-  // status is accepted or unset, otherwise any such row of one of its groups.
-  findOrgsWithActiveMembership(
+  // The actor's org memberships in these orgs, its own and its groups', whose status is accepted or unset.
+  findOrgMembershipsReaching(
     input: { actor: TGrantActor; orgIds: string[] },
     options?: TReadOptions
-  ): Promise<Set<string>>;
+  ): Promise<Membership[]>;
   listGroupMemberships(
     scope: TGroupMembershipScope,
     filter: TGroupMembershipFilter,

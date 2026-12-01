@@ -181,6 +181,23 @@ export class Membership {
     return actor.type === ActorType.USER ? ActorRef.user(actor.id) : ActorRef.identity(actor.id);
   }
 
+  // Of these org memberships of one actor (its own and its groups'), the orgs where it is active: its own row decides
+  // on its own; without one, any active group row does.
+  static activeOrgIds(memberships: Membership[], actor: { type: ActorType; id: string }): Set<string> {
+    const direct = new Map<string, boolean>();
+    const viaGroup = new Set<string>();
+    memberships.forEach((membership) => {
+      const { type, id } = membership.actor;
+      if (type === actor.type && id === actor.id) direct.set(membership.orgId, membership.isActive);
+      else if (membership.isActive) viaGroup.add(membership.orgId);
+    });
+    const active = new Set([...direct].filter(([, isActive]) => isActive).map(([orgId]) => orgId));
+    viaGroup.forEach((orgId) => {
+      if (!direct.has(orgId)) active.add(orgId);
+    });
+    return active;
+  }
+
   // Replaces every role assignment. Same rules as a new membership.
   changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
     Membership.assertValidRoles(this.actorRef, roles);

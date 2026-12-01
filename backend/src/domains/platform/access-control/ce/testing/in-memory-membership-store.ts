@@ -2,7 +2,6 @@ import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
-import { ActiveOrgMemberships } from "../models/active-org-memberships";
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import {
@@ -264,16 +263,10 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
   }
 
-  async findOrgsWithActiveMembership({
-    actor,
-    orgIds
-  }: {
-    actor: TGrantActor;
-    orgIds: string[];
-  }): Promise<Set<string>> {
+  async findOrgMembershipsReaching({ actor, orgIds }: { actor: TGrantActor; orgIds: string[] }): Promise<Membership[]> {
     const groupIds = this.groupIdsOf(actor);
     const column = InMemoryMembershipStore.directColumn(actor);
-    const rows = [...this.grantStore.rows.memberships.values()]
+    return [...this.grantStore.rows.memberships.values()]
       .filter(
         (membership) =>
           membership.scope === AccessScope.Organization &&
@@ -281,12 +274,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
           (!membership.status || membership.status === OrgMembershipStatus.Accepted) &&
           (membership[column] === actor.id || (membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
       )
-      .map((membership) => ({
-        orgId: membership.scopeOrgId,
-        isActive: Boolean(membership.isActive),
-        directActorId: membership[column] ?? null
-      }));
-    return ActiveOrgMemberships.fromRows(rows, actor.id).toSet();
+      .map((membership) => this.restore(membership));
   }
 
   async findGroupMembership(scope: TGroupMembershipScope, groupId: string): Promise<TGroupMembershipView | null> {

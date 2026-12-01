@@ -1,4 +1,5 @@
 import { AccessScope, OrgMembershipStatus, ProjectMembershipRole, TemporaryPermissionMode } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorRef } from "./actor-ref";
 import { Membership } from "./membership";
@@ -150,5 +151,31 @@ describe("Membership.accept", () => {
 
     // Assert
     expect(accept).toThrow("Only an organization membership can be accepted");
+  });
+});
+
+describe("Membership.activeOrgIds", () => {
+  test("should let the actor's own row decide, and a group row only where it has none", () => {
+    // Setup
+    const userId = "22222222-2222-4222-8222-222222222222";
+    const groupId = "44444444-4444-4444-8444-444444444444";
+    const inOrg = (orgId: string, actor: ActorRef, isActive = true) => {
+      const membership = create({ scope: { scope: AccessScope.Organization, orgId }, actor });
+      if (!isActive) membership.deactivate();
+      return membership;
+    };
+    const memberships = [
+      inOrg("org-active", ActorRef.user(userId)),
+      inOrg("org-deactivated", ActorRef.user(userId), false),
+      inOrg("org-deactivated", ActorRef.group(groupId)),
+      inOrg("org-via-group", ActorRef.group(groupId)),
+      inOrg("org-idle-group", ActorRef.group(groupId), false)
+    ];
+
+    // Action
+    const active = Membership.activeOrgIds(memberships, { type: ActorType.USER, id: userId });
+
+    // Assert
+    expect([...active].sort()).toEqual(["org-active", "org-via-group"]);
   });
 });

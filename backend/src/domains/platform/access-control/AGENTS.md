@@ -58,7 +58,8 @@ permission from what Access Control returns.
 - **Reads for project listings:** `membershipService.findReachableProjects(actor)` (every project the actor holds a
   project membership in, directly or through one of its groups, whatever the row's state, with `isDirect`) and
   `findOrgsWithActiveMembership({ actor, orgIds })` (an actor's direct org row decides on its own; without one, any
-  active group row does; status accepted or unset). Both read the replica through a pool-bound `MembershipQueryStore`.
+  active group row does; status accepted or unset: `Membership.activeOrgIds`). Both read the replica through
+  `MembershipStore`.
 - **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
   `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.
   Last-admin: the guard lock, then the count, then the write. Org access: the tenant lock (shared, or exclusive above
