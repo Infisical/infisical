@@ -27132,6 +27132,1665 @@ func (e UpdateCertRequestApprovalPolicy500JSONResponseBodyStatusCode) Valid() bo
 	}
 }
 
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyBypassers0Type.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyBypassers0TypeUser CreatePamAccessApprovalPolicyJSONBodyBypassers0Type = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicyJSONBodyBypassers0Type enum.
+func (e CreatePamAccessApprovalPolicyJSONBodyBypassers0Type) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicyJSONBodyBypassers0TypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyBypassers1Type.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyBypassers1TypeGroup CreatePamAccessApprovalPolicyJSONBodyBypassers1Type = "group"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicyJSONBodyBypassers1Type enum.
+func (e CreatePamAccessApprovalPolicyJSONBodyBypassers1Type) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicyJSONBodyBypassers1TypeGroup:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelHard CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "hard"
+	CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelSoft CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "soft"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel enum.
+func (e CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelHard:
+		return true
+	case CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelSoft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyScope.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyScopePamFolder      CreatePamAccessApprovalPolicyJSONBodyScope = "pam-folder"
+	CreatePamAccessApprovalPolicyJSONBodyScopePkiApplication CreatePamAccessApprovalPolicyJSONBodyScope = "pki-application"
+	CreatePamAccessApprovalPolicyJSONBodyScopePkiSigner      CreatePamAccessApprovalPolicyJSONBodyScope = "pki-signer"
+	CreatePamAccessApprovalPolicyJSONBodyScopeProject        CreatePamAccessApprovalPolicyJSONBodyScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicyJSONBodyScope enum.
+func (e CreatePamAccessApprovalPolicyJSONBodyScope) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicyJSONBodyScopePamFolder:
+		return true
+	case CreatePamAccessApprovalPolicyJSONBodyScopePkiApplication:
+		return true
+	case CreatePamAccessApprovalPolicyJSONBodyScopePkiSigner:
+		return true
+	case CreatePamAccessApprovalPolicyJSONBodyScopeProject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyStepsApproversType.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeGroup CreatePamAccessApprovalPolicyJSONBodyStepsApproversType = "group"
+	CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeUser  CreatePamAccessApprovalPolicyJSONBodyStepsApproversType = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicyJSONBodyStepsApproversType enum.
+func (e CreatePamAccessApprovalPolicyJSONBodyStepsApproversType) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeGroup:
+		return true
+	case CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0TypeUser CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0TypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1TypeGroup CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type = "group"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1TypeGroup:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelHard CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "hard"
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelSoft CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "soft"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelHard:
+		return true
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelSoft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "group"
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType enum.
+func (e CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup:
+		return true
+	case CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCodeN400 CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode = 400
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCodeN400:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCodeN401 CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode = 401
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCodeN401:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCodeN403 CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode = 403
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCodeN403:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCodeN404 CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode = 404
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCodeN404:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCodeN422 CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode = 422
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCodeN422:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode.
+const (
+	CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCodeN500 CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode = 500
+)
+
+// Valid indicates whether the value is a known member of the CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode enum.
+func (e CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCodeN500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePamFolder      GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope = "pam-folder"
+	GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePkiApplication GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope = "pki-application"
+	GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePkiSigner      GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope = "pki-signer"
+	GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopeProject        GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope = "project"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePamFolder:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePkiApplication:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopePkiSigner:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScopeProject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hpe-ilo"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "aws"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "chef"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "convex"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "devin"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hpe-ilo"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "1password"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "okta"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "openai"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "railway"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redis"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "render"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "smb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hpe-ilo"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hpe-ilo"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
+	GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm:
+		return true
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCodeN400 GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode = 400
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCodeN400:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCodeN401 GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode = 401
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCodeN401:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCodeN403 GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode = 403
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCodeN403:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCodeN404 GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode = 404
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCodeN404:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCodeN422 GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode = 422
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCodeN422:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode.
+const (
+	GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCodeN500 GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode = 500
+)
+
+// Valid indicates whether the value is a known member of the GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode enum.
+func (e GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCodeN500:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
 const (
 	ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProductsAgentVault     ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts = "agent-vault"
@@ -105396,6 +107055,96 @@ func (e ListOrganizationPlans500JSONResponseBodyStatusCode) Valid() bool {
 	}
 }
 
+// Defines values for CreatePamFolder400JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder400JSONResponseBodyStatusCodeN400 CreatePamFolder400JSONResponseBodyStatusCode = 400
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder400JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder400JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder400JSONResponseBodyStatusCodeN400:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamFolder401JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder401JSONResponseBodyStatusCodeN401 CreatePamFolder401JSONResponseBodyStatusCode = 401
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder401JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder401JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder401JSONResponseBodyStatusCodeN401:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamFolder403JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder403JSONResponseBodyStatusCodeN403 CreatePamFolder403JSONResponseBodyStatusCode = 403
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder403JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder403JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder403JSONResponseBodyStatusCodeN403:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamFolder404JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder404JSONResponseBodyStatusCodeN404 CreatePamFolder404JSONResponseBodyStatusCode = 404
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder404JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder404JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder404JSONResponseBodyStatusCodeN404:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamFolder422JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder422JSONResponseBodyStatusCodeN422 CreatePamFolder422JSONResponseBodyStatusCode = 422
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder422JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder422JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder422JSONResponseBodyStatusCodeN422:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreatePamFolder500JSONResponseBodyStatusCode.
+const (
+	CreatePamFolder500JSONResponseBodyStatusCodeN500 CreatePamFolder500JSONResponseBodyStatusCode = 500
+)
+
+// Valid indicates whether the value is a known member of the CreatePamFolder500JSONResponseBodyStatusCode enum.
+func (e CreatePamFolder500JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case CreatePamFolder500JSONResponseBodyStatusCodeN500:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SendPasswordSetupEmail400JSONResponseBodyStatusCode.
 const (
 	SendPasswordSetupEmail400JSONResponseBodyStatusCodeN400 SendPasswordSetupEmail400JSONResponseBodyStatusCode = 400
@@ -119760,6 +121509,96 @@ const (
 func (e GetSecretApprovalRequest500JSONResponseBodyStatusCode) Valid() bool {
 	switch e {
 	case GetSecretApprovalRequest500JSONResponseBodyStatusCodeN500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCodeN400 SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode = 400
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCodeN400:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCodeN401 SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode = 401
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCodeN401:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCodeN403 SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode = 403
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCodeN403:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCodeN404 SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode = 404
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCodeN404:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCodeN422 SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode = 422
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCodeN422:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode.
+const (
+	SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCodeN500 SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode = 500
+)
+
+// Valid indicates whether the value is a known member of the SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode enum.
+func (e SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCodeN500:
 		return true
 	default:
 		return false
@@ -140943,6 +142782,1365 @@ const (
 func (e CreateSecretApprovalPolicy500JSONResponseBodyStatusCode) Valid() bool {
 	switch e {
 	case CreateSecretApprovalPolicy500JSONResponseBodyStatusCodeN500:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "anthropic"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "auth0"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-entra-id"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-key-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "bitbucket"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "camunda"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "checkly"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "chef"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "circleci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "clickhouse"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloud-66"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "cloudflare"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "convex"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "coolify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "databricks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "datadog"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "daytona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dbt"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "devin"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digicert"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "digital-ocean"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "dns-made-easy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "doppler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "external-infisical"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "f5-big-ip"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "fireworks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "flyio"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gcp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "github-radar"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "gitlab"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "godaddy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hpe-ilo"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jenkins"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "jira"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "keeper"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "kemp-loadmaster"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "laravel-forge"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ldap"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "litellm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "microsoft-intune"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mongodb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mssql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "mysql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "1password"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netlify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "netscaler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "northflank"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "nutanix-prism-central"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "octopus-deploy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "okta"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "open-router"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "openai"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "oracledb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ovh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "palo-alto-networks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "portainer"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "postgres"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rundeck"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "s3-compatible"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "salesforce"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "servicenow"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "smb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "snowflake"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "spacelift"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ssh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "stripe"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "supabase"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "teamcity"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "terraform-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "travis-ci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "trigger-dev"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "ultradns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "venafi-tpp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "vercel"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "windmill"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "winrm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAnthropic:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAuth0:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureEntraId:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureKeyVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsBitbucket:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCamunda:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCheckly:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsChef:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCircleci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsClickhouse:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloud66:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCloudflare:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsConvex:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsCoolify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatabricks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDatadog:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDaytona:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDbt:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDevin:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigicert:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDigitalOcean:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDnsMadeEasy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsDoppler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsExternalInfisical:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsF5BigIp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFireworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsFlyio:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGcp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithub:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGithubRadar:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGitlab:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsGodaddy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJenkins:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsJira:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKeeper:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsKempLoadmaster:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLaravelForge:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLdap:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsLitellm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMicrosoftIntune:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMongodb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMssql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsMysql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsN1password:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetlify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNetscaler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNorthflank:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsNutanixPrismCentral:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOctopusDeploy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOkta:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOna:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenRouter:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOpenai:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOracledb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsOvh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPaloAltoNetworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPortainer:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPostgres:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsRundeck:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsS3Compatible:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSalesforce:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsServicenow:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSmb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSnowflake:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSpacelift:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSsh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsStripe:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsSupabase:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTeamcity:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTerraformCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTravisCi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsTriggerDev:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsUltradns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVenafiTpp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsVercel:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWindmill:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsWinrm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "anthropic"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "auth0"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "aws"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-entra-id"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "azure-key-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "bitbucket"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "camunda"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "checkly"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "chef"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "circleci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "clickhouse"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloud-66"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "cloudflare"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "convex"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "coolify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "databricks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "datadog"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "daytona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dbt"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "devin"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digicert"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "digital-ocean"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "dns-made-easy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "doppler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "external-infisical"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "f5-big-ip"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "fireworks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "flyio"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gcp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "github-radar"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "gitlab"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "godaddy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "hpe-ilo"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jenkins"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "jira"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "keeper"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "kemp-loadmaster"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "laravel-forge"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ldap"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "litellm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "microsoft-intune"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mongodb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mssql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "mysql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "1password"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netlify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "netscaler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "northflank"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "nutanix-prism-central"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "octopus-deploy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "okta"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "open-router"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "openai"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "oracledb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ovh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "palo-alto-networks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "portainer"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "postgres"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "railway"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "redis"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "render"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "rundeck"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "s3-compatible"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "salesforce"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "servicenow"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "smb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "snowflake"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "spacelift"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ssh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "stripe"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "supabase"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "teamcity"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "terraform-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "travis-ci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "trigger-dev"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "ultradns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "venafi-tpp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "vercel"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "windmill"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "winrm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAnthropic:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAuth0:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAws:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureDns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureEntraId:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsAzureKeyVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsBitbucket:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCamunda:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCheckly:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsChef:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCircleci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsClickhouse:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloud66:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCloudflare:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsConvex:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsCoolify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatabricks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDatadog:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDaytona:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDbt:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDevin:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigicert:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDigitalOcean:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDnsMadeEasy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsDoppler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsExternalInfisical:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsF5BigIp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFireworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsFlyio:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGcp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithub:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGithubRadar:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGitlab:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsGodaddy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHeroku:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsHumanitec:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsImperva:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJenkins:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsJira:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKeeper:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsKempLoadmaster:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLaravelForge:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLdap:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsLitellm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMicrosoftIntune:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMongodb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMssql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsMysql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsN1password:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetlify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNetscaler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNorthflank:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsNutanixPrismCentral:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOctopusDeploy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOkta:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOna:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenRouter:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOpenai:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOracledb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsOvh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPaloAltoNetworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPortainer:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPostgres:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsPowerdns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsQovery:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRailway:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRedis:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRender:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRfc2136:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsRundeck:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsS3Compatible:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSalesforce:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsServicenow:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSmb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSnowflake:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSpacelift:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSsh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsStripe:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsSupabase:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTeamcity:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTerraformCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTravisCi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsTriggerDev:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsUltradns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVenafiTpp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsVercel:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWindmill:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsWinrm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "many"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "none"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue = "one"
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueMany:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueNone:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValueOne:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "anthropic"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "auth0"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-entra-id"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-key-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "bitbucket"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "camunda"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "checkly"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "chef"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "circleci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "clickhouse"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloud-66"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "cloudflare"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "convex"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "coolify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "databricks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "datadog"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "daytona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dbt"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "devin"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digicert"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "digital-ocean"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "dns-made-easy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "doppler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "external-infisical"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "f5-big-ip"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "fireworks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "flyio"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gcp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "github-radar"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "gitlab"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "godaddy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "hpe-ilo"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jenkins"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "jira"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "keeper"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "kemp-loadmaster"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "laravel-forge"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ldap"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "litellm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "microsoft-intune"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mongodb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mssql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "mysql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "1password"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netlify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "netscaler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "northflank"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "nutanix-prism-central"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "octopus-deploy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "okta"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "open-router"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "openai"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "oracledb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ovh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "palo-alto-networks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "portainer"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "postgres"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "rundeck"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "s3-compatible"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "salesforce"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "servicenow"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "smb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "snowflake"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "spacelift"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ssh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "stripe"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "supabase"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "teamcity"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "terraform-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "travis-ci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "trigger-dev"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "ultradns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "venafi-tpp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "vercel"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "windmill"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "winrm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAnthropic:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAuth0:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAws:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureEntraId:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureKeyVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsBitbucket:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCamunda:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCheckly:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsChef:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCircleci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsClickhouse:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloud66:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCloudflare:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsConvex:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsCoolify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatabricks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDatadog:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDaytona:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDbt:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDevin:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigicert:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDigitalOcean:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDnsMadeEasy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsDoppler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsExternalInfisical:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsF5BigIp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFireworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsFlyio:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGcp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithub:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGithubRadar:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGitlab:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsGodaddy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJenkins:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsJira:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKeeper:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsKempLoadmaster:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLaravelForge:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLdap:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsLitellm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMicrosoftIntune:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMongodb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMssql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsMysql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsN1password:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetlify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNetscaler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNorthflank:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsNutanixPrismCentral:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOctopusDeploy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOkta:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOna:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenRouter:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOpenai:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOracledb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsOvh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPaloAltoNetworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPortainer:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPostgres:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRender:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsRundeck:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsS3Compatible:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSalesforce:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsServicenow:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSmb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSnowflake:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSpacelift:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSsh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsStripe:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsSupabase:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTeamcity:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTerraformCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTravisCi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsTriggerDev:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsUltradns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVenafiTpp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsVercel:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWindmill:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsWinrm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "anthropic"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "auth0"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-entra-id"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-key-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "bitbucket"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "camunda"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "checkly"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "chef"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "circleci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "clickhouse"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloud-66"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "cloudflare"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "convex"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "coolify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "databricks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "datadog"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "daytona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dbt"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "devin"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digicert"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "digital-ocean"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "dns-made-easy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "doppler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical     GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "external-infisical"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "f5-big-ip"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "fireworks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "flyio"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gcp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "github-radar"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "gitlab"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "godaddy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hpe-ilo"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jenkins"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "jira"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "keeper"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "kemp-loadmaster"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "laravel-forge"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ldap"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "litellm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune       GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "microsoft-intune"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mongodb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mssql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "mysql"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "1password"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netlify"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "netscaler"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "northflank"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "nutanix-prism-central"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy         GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "octopus-deploy"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta                  GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "okta"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ona"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "open-router"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "openai"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "oracledb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ovh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "palo-alto-networks"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "portainer"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "postgres"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck               GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rundeck"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible          GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "s3-compatible"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "salesforce"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "servicenow"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "smb"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "snowflake"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "spacelift"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh                   GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ssh"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "stripe"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "supabase"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "teamcity"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud        GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "terraform-cloud"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "travis-ci"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev            GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "trigger-dev"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "ultradns"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp             GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "venafi-tpp"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "vercel"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill              GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "windmill"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm                 GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "winrm"
+	GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix                GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps = "zabbix"
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAnthropic:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAuth0:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureEntraId:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureKeyVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsBitbucket:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCamunda:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCheckly:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsChef:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCircleci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsClickhouse:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloud66:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCloudflare:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsConvex:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsCoolify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatabricks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDatadog:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDaytona:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDbt:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDevin:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigicert:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDigitalOcean:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDnsMadeEasy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsDoppler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsExternalInfisical:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsF5BigIp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFireworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsFlyio:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGcp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithub:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGithubRadar:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGitlab:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsGodaddy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJenkins:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsJira:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKeeper:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsKempLoadmaster:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLaravelForge:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLdap:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsLitellm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMicrosoftIntune:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMongodb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMssql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsMysql:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsN1password:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetlify:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNetscaler:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNorthflank:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsNutanixPrismCentral:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOci:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOctopusDeploy:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOkta:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOna:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenRouter:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOpenai:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOracledb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsOvh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPaloAltoNetworks:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPortainer:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPostgres:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsRundeck:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsS3Compatible:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSalesforce:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsServicenow:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSmb:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSnowflake:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSpacelift:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSsh:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsStripe:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsSupabase:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTeamcity:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTerraformCloud:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTravisCi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsTriggerDev:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsUltradns:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafi:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVenafiTpp:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsVercel:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWindmill:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsWinrm:
+		return true
+	case GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterAppsZabbix:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCodeN400 GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode = 400
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCodeN400:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCodeN401 GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode = 401
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCodeN401:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCodeN403 GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode = 403
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCodeN403:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCodeN404 GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode = 404
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCodeN404:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCodeN422 GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode = 422
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCodeN422:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode.
+const (
+	GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCodeN500 GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode = 500
+)
+
+// Valid indicates whether the value is a known member of the GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode enum.
+func (e GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode) Valid() bool {
+	switch e {
+	case GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCodeN500:
 		return true
 	default:
 		return false
@@ -171037,7 +174235,7 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -171531,7 +174729,7 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -171640,6 +174838,201 @@ type UpdateCertRequestApprovalPolicy422JSONResponseBodyStatusCode float32
 
 // UpdateCertRequestApprovalPolicy500JSONResponseBodyStatusCode defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy500JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicyJSONBody defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBody struct {
+	// AutoApproval Rules that approve a request instantly when another system already vouches for it. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged.
+	AutoApproval *struct {
+		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
+		Inputs []struct {
+			// ConnectionId The ID of the App Connection the record is read through.
+			ConnectionId openapi_types.UUID `json:"connectionId"`
+
+			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+			Subject string `json:"subject"`
+		} `json:"inputs"`
+
+		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
+		Rules []struct {
+			// Conditions Every condition in a rule must pass for the rule to approve.
+			Conditions []struct {
+				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
+				Constraint string `json:"constraint"`
+
+				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
+				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
+
+				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
+				Prompt *string `json:"prompt,omitempty"`
+
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				Subject string `json:"subject"`
+
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
+				Values []string `json:"values"`
+			} `json:"conditions"`
+
+			// Name A name that tells approvers why the rule approved a request.
+			Name string `json:"name"`
+		} `json:"rules"`
+	} `json:"autoApproval,omitempty"`
+	BypassForMachineIdentities *bool                                                   `json:"bypassForMachineIdentities,omitempty"`
+	Bypassers                  *[]CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item `json:"bypassers,omitempty"`
+	Conditions                 []map[string]interface{}                                `json:"conditions"`
+	Constraints                struct {
+		AccessDuration struct {
+			Max string `json:"max"`
+			Min string `json:"min"`
+		} `json:"accessDuration"`
+	} `json:"constraints"`
+	EnforcementLevel *CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
+	MaxRequestTtl    *string                                                `json:"maxRequestTtl,omitempty"`
+	Name             string                                                 `json:"name"`
+	Scope            CreatePamAccessApprovalPolicyJSONBodyScope             `json:"scope"`
+	ScopeId          openapi_types.UUID                                     `json:"scopeId"`
+	Steps            []struct {
+		Approvers []struct {
+			Id   openapi_types.UUID                                      `json:"id"`
+			Type CreatePamAccessApprovalPolicyJSONBodyStepsApproversType `json:"type"`
+		} `json:"approvers"`
+		Name              *string `json:"name,omitempty"`
+		NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+		RequiredApprovals float32 `json:"requiredApprovals"`
+	} `json:"steps"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers0 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers0 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type CreatePamAccessApprovalPolicyJSONBodyBypassers0Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers0Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers0Type string
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers1 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers1 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type CreatePamAccessApprovalPolicyJSONBodyBypassers1Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers1Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers1Type string
+
+// CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel string
+
+// CreatePamAccessApprovalPolicyJSONBodyScope defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyScope string
+
+// CreatePamAccessApprovalPolicyJSONBodyStepsApproversType defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyStepsApproversType string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
+
+// CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode float32
+
+// CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalogParams defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalogParams struct {
+	// Scope The scope of the policy the rules are for.
+	Scope GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope `form:"scope" json:"scope"`
+
+	// Id The ID of the scope.
+	Id openapi_types.UUID `form:"id" json:"id"`
+}
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalogParamsScope string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode float32
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode defines parameters for GetPamAccessApprovalPolicyAutoApprovalCatalog.
+type GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode float32
 
 // ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 defines parameters for ListAuditLogStreams.
 type ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 struct {
@@ -200350,6 +203743,33 @@ type ListOrganizationPlans422JSONResponseBodyStatusCode float32
 // ListOrganizationPlans500JSONResponseBodyStatusCode defines parameters for ListOrganizationPlans.
 type ListOrganizationPlans500JSONResponseBodyStatusCode float32
 
+// CreatePamFolderJSONBody defines parameters for CreatePamFolder.
+type CreatePamFolderJSONBody struct {
+	// Description Optional description
+	Description *string `json:"description,omitempty"`
+
+	// Name Name for the folder
+	Name string `json:"name"`
+}
+
+// CreatePamFolder400JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder400JSONResponseBodyStatusCode float32
+
+// CreatePamFolder401JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder401JSONResponseBodyStatusCode float32
+
+// CreatePamFolder403JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder403JSONResponseBodyStatusCode float32
+
+// CreatePamFolder404JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder404JSONResponseBodyStatusCode float32
+
+// CreatePamFolder422JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder422JSONResponseBodyStatusCode float32
+
+// CreatePamFolder500JSONResponseBodyStatusCode defines parameters for CreatePamFolder.
+type CreatePamFolder500JSONResponseBodyStatusCode float32
+
 // SendPasswordSetupEmail400JSONResponseBodyStatusCode defines parameters for SendPasswordSetupEmail.
 type SendPasswordSetupEmail400JSONResponseBodyStatusCode float32
 
@@ -205256,6 +208676,39 @@ type GetSecretApprovalRequest422JSONResponseBodyStatusCode float32
 
 // GetSecretApprovalRequest500JSONResponseBodyStatusCode defines parameters for GetSecretApprovalRequest.
 type GetSecretApprovalRequest500JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApprovalJSONBody defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApprovalJSONBody struct {
+	// AutoApprovalInputs The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field.
+	AutoApprovalInputs *[]struct {
+		// ConnectionId The ID of the App Connection the record is read through.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+		Subject string `json:"subject"`
+
+		// Value The value the requester entered, such as 'PAY-123' or a link to the ticket.
+		Value string `json:"value"`
+	} `json:"autoApprovalInputs,omitempty"`
+}
+
+// SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode float32
+
+// SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode defines parameters for SubmitSecretApprovalRequestAutoApproval.
+type SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode float32
 
 // MergeSecretApprovalRequestJSONBody defines parameters for MergeSecretApprovalRequest.
 type MergeSecretApprovalRequestJSONBody struct {
@@ -212346,7 +215799,7 @@ type CreateSecretApprovalPolicyJSONBody struct {
 	Approvals            *float32                                            `json:"approvals,omitempty"`
 	Approvers            []CreateSecretApprovalPolicyJSONBody_Approvers_Item `json:"approvers"`
 
-	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 	AutoApproval *struct {
 		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
 		Inputs []struct {
@@ -212376,7 +215829,7 @@ type CreateSecretApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -212478,6 +215931,45 @@ type CreateSecretApprovalPolicy422JSONResponseBodyStatusCode float32
 // CreateSecretApprovalPolicy500JSONResponseBodyStatusCode defines parameters for CreateSecretApprovalPolicy.
 type CreateSecretApprovalPolicy500JSONResponseBodyStatusCode float32
 
+// GetSecretApprovalPolicyAutoApprovalCatalogParams defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalogParams struct {
+	// ProjectId The ID of the project the policy belongs to.
+	ProjectId string `form:"projectId" json:"projectId"`
+}
+
+// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps string
+
+// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps string
+
+// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue string
+
+// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps string
+
+// GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps string
+
+// GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode float32
+
+// GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode float32
+
+// GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode float32
+
+// GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode float32
+
+// GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode float32
+
+// GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode defines parameters for GetSecretApprovalPolicyAutoApprovalCatalog.
+type GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode float32
+
 // GetSecretApprovalPolicyBoardParams defines parameters for GetSecretApprovalPolicyBoard.
 type GetSecretApprovalPolicyBoardParams struct {
 	ProjectId   string `form:"projectId" json:"projectId"`
@@ -212551,7 +216043,7 @@ type UpdateSecretApprovalPolicyJSONBody struct {
 	Approvals            *float32                                            `json:"approvals,omitempty"`
 	Approvers            []UpdateSecretApprovalPolicyJSONBody_Approvers_Item `json:"approvers"`
 
-	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+	// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 	AutoApproval *struct {
 		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
 		Inputs []struct {
@@ -212581,7 +216073,7 @@ type UpdateSecretApprovalPolicyJSONBody struct {
 				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
 				Subject string `json:"subject"`
 
-				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'; secret change policies also take machine identities as 'identity:<id>'.
 				Values []string `json:"values"`
 			} `json:"conditions"`
 
@@ -216401,6 +219893,9 @@ type RejectCertRequestApprovalRequestJSONRequestBody RejectCertRequestApprovalRe
 // UpdateCertRequestApprovalPolicyJSONRequestBody defines body for UpdateCertRequestApprovalPolicy for application/json ContentType.
 type UpdateCertRequestApprovalPolicyJSONRequestBody UpdateCertRequestApprovalPolicyJSONBody
 
+// CreatePamAccessApprovalPolicyJSONRequestBody defines body for CreatePamAccessApprovalPolicy for application/json ContentType.
+type CreatePamAccessApprovalPolicyJSONRequestBody CreatePamAccessApprovalPolicyJSONBody
+
 // CreateAzureAuditLogStreamJSONRequestBody defines body for CreateAzureAuditLogStream for application/json ContentType.
 type CreateAzureAuditLogStreamJSONRequestBody CreateAzureAuditLogStreamJSONBody
 
@@ -217127,6 +220622,9 @@ type CancelBillingTrialJSONRequestBody CancelBillingTrialJSONBody
 // ConfirmBillingTrialPaymentJSONRequestBody defines body for ConfirmBillingTrialPayment for application/json ContentType.
 type ConfirmBillingTrialPaymentJSONRequestBody ConfirmBillingTrialPaymentJSONBody
 
+// CreatePamFolderJSONRequestBody defines body for CreatePamFolder for application/json ContentType.
+type CreatePamFolderJSONRequestBody CreatePamFolderJSONBody
+
 // SetupPasswordJSONRequestBody defines body for SetupPassword for application/json ContentType.
 type SetupPasswordJSONRequestBody SetupPasswordJSONBody
 
@@ -217303,6 +220801,9 @@ type BatchMergeSecretApprovalRequestsJSONRequestBody BatchMergeSecretApprovalReq
 
 // BatchReviewSecretApprovalRequestsJSONRequestBody defines body for BatchReviewSecretApprovalRequests for application/json ContentType.
 type BatchReviewSecretApprovalRequestsJSONRequestBody BatchReviewSecretApprovalRequestsJSONBody
+
+// SubmitSecretApprovalRequestAutoApprovalJSONRequestBody defines body for SubmitSecretApprovalRequestAutoApproval for application/json ContentType.
+type SubmitSecretApprovalRequestAutoApprovalJSONRequestBody SubmitSecretApprovalRequestAutoApprovalJSONBody
 
 // MergeSecretApprovalRequestJSONRequestBody defines body for MergeSecretApprovalRequest for application/json ContentType.
 type MergeSecretApprovalRequestJSONRequestBody MergeSecretApprovalRequestJSONBody
@@ -236205,6 +239706,130 @@ func (t UpdateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item
 }
 
 func (t *UpdateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicyJSONBodyBypassers0 returns the union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsCreatePamAccessApprovalPolicyJSONBodyBypassers0() (CreatePamAccessApprovalPolicyJSONBodyBypassers0, error) {
+	var body CreatePamAccessApprovalPolicyJSONBodyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicyJSONBodyBypassers0 overwrites any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromCreatePamAccessApprovalPolicyJSONBodyBypassers0(v CreatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicyJSONBodyBypassers0 performs a merge with any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeCreatePamAccessApprovalPolicyJSONBodyBypassers0(v CreatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicyJSONBodyBypassers1 returns the union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsCreatePamAccessApprovalPolicyJSONBodyBypassers1() (CreatePamAccessApprovalPolicyJSONBodyBypassers1, error) {
+	var body CreatePamAccessApprovalPolicyJSONBodyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicyJSONBodyBypassers1 overwrites any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromCreatePamAccessApprovalPolicyJSONBodyBypassers1(v CreatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicyJSONBodyBypassers1 performs a merge with any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeCreatePamAccessApprovalPolicyJSONBodyBypassers1(v CreatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 returns the union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0() (CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0, error) {
+	var body CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 overwrites any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 performs a merge with any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 returns the union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1() (CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1, error) {
+	var body CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 overwrites any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 performs a merge with any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -262037,6 +265662,23 @@ type ClientInterface interface {
 	// Update approval policy.
 	UpdateCertRequestApprovalPolicy(ctx context.Context, policyId openapi_types.UUID, body UpdateCertRequestApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreatePamAccessApprovalPolicyWithBody performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Create approval policy.
+	CreatePamAccessApprovalPolicyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePamAccessApprovalPolicy performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Create approval policy.
+	CreatePamAccessApprovalPolicy(ctx context.Context, body CreatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPamAccessApprovalPolicyAutoApprovalCatalog performs a GET /api/v1/approval-policies/pam-access/auto-approval/catalog (the `GetPamAccessApprovalPolicyAutoApprovalCatalog` operationId) request.
+	//
+	// List the App Connections auto-approval rules can use for a policy's scope, with what each one can check
+	GetPamAccessApprovalPolicyAutoApprovalCatalog(ctx context.Context, params *GetPamAccessApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAuditLogStreams performs a GET /api/v1/audit-log-streams (the `ListAuditLogStreams` operationId) request.
 	ListAuditLogStreams(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -266131,6 +269773,18 @@ type ClientInterface interface {
 	// ListOrganizationPlans performs a GET /api/v1/organizations/{organizationId}/plans (the `ListOrganizationPlans` operationId) request.
 	ListOrganizationPlans(ctx context.Context, organizationId string, params *ListOrganizationPlansParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreatePamFolderWithBody performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Create a new PAM folder.
+	CreatePamFolderWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePamFolder performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Create a new PAM folder.
+	CreatePamFolder(ctx context.Context, body CreatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SendPasswordSetupEmail performs a POST /api/v1/password/email/password-setup (the `SendPasswordSetupEmail` operationId) request.
 	SendPasswordSetupEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -267080,6 +270734,18 @@ type ClientInterface interface {
 
 	// GetSecretApprovalRequest performs a GET /api/v1/secret-approval-requests/{id} (the `GetSecretApprovalRequest` operationId) request.
 	GetSecretApprovalRequest(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitSecretApprovalRequestAutoApprovalWithBody performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+	SubmitSecretApprovalRequestAutoApprovalWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SubmitSecretApprovalRequestAutoApproval performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+	SubmitSecretApprovalRequestAutoApproval(ctx context.Context, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MergeSecretApprovalRequestWithBody performs a POST /api/v1/secret-approval-requests/{id}/merge (the `MergeSecretApprovalRequest` operationId) request,
 	// with any type of body and a specified content type.
@@ -268121,6 +271787,11 @@ type ClientInterface interface {
 	// CreateSecretApprovalPolicy performs a POST /api/v2/secret-approvals (the `CreateSecretApprovalPolicy` operationId) request.
 	// Takes a body of the `application/json` content type.
 	CreateSecretApprovalPolicy(ctx context.Context, body CreateSecretApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSecretApprovalPolicyAutoApprovalCatalog performs a GET /api/v2/secret-approvals/auto-approval/catalog (the `GetSecretApprovalPolicyAutoApprovalCatalog` operationId) request.
+	//
+	// List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one
+	GetSecretApprovalPolicyAutoApprovalCatalog(ctx context.Context, params *GetSecretApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSecretApprovalPolicyBoard performs a GET /api/v2/secret-approvals/board (the `GetSecretApprovalPolicyBoard` operationId) request.
 	GetSecretApprovalPolicyBoard(ctx context.Context, params *GetSecretApprovalPolicyBoardParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -271373,6 +275044,53 @@ func (c *Client) UpdateCertRequestApprovalPolicyWithBody(ctx context.Context, po
 // Update approval policy.
 func (c *Client) UpdateCertRequestApprovalPolicy(ctx context.Context, policyId openapi_types.UUID, body UpdateCertRequestApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCertRequestApprovalPolicyRequest(c.Server, policyId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePamAccessApprovalPolicyWithBody performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Create approval policy.
+func (c *Client) CreatePamAccessApprovalPolicyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePamAccessApprovalPolicyRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePamAccessApprovalPolicy performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Create approval policy.
+func (c *Client) CreatePamAccessApprovalPolicy(ctx context.Context, body CreatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePamAccessApprovalPolicyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalog performs a GET /api/v1/approval-policies/pam-access/auto-approval/catalog (the `GetPamAccessApprovalPolicyAutoApprovalCatalog` operationId) request.
+//
+// List the App Connections auto-approval rules can use for a policy's scope, with what each one can check
+func (c *Client) GetPamAccessApprovalPolicyAutoApprovalCatalog(ctx context.Context, params *GetPamAccessApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPamAccessApprovalPolicyAutoApprovalCatalogRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -283625,6 +287343,38 @@ func (c *Client) ListOrganizationPlans(ctx context.Context, organizationId strin
 	return c.Client.Do(req)
 }
 
+// CreatePamFolderWithBody performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request,
+// with any type of body and a specified content type.
+//
+// Create a new PAM folder.
+func (c *Client) CreatePamFolderWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePamFolderRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePamFolder performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Create a new PAM folder.
+func (c *Client) CreatePamFolder(ctx context.Context, body CreatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePamFolderRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SendPasswordSetupEmail performs a POST /api/v1/password/email/password-setup (the `SendPasswordSetupEmail` operationId) request.
 func (c *Client) SendPasswordSetupEmail(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSendPasswordSetupEmailRequest(c.Server)
@@ -286595,6 +290345,38 @@ func (c *Client) GetSecretApprovalRequestCount(ctx context.Context, params *GetS
 // GetSecretApprovalRequest performs a GET /api/v1/secret-approval-requests/{id} (the `GetSecretApprovalRequest` operationId) request.
 func (c *Client) GetSecretApprovalRequest(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSecretApprovalRequestRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitSecretApprovalRequestAutoApprovalWithBody performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request,
+// with any type of body and a specified content type.
+//
+// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+func (c *Client) SubmitSecretApprovalRequestAutoApprovalWithBody(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitSecretApprovalRequestAutoApprovalRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SubmitSecretApprovalRequestAutoApproval performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+func (c *Client) SubmitSecretApprovalRequestAutoApproval(ctx context.Context, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSubmitSecretApprovalRequestAutoApprovalRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -289926,6 +293708,21 @@ func (c *Client) CreateSecretApprovalPolicyWithBody(ctx context.Context, content
 // Takes a body of the `application/json` content type.
 func (c *Client) CreateSecretApprovalPolicy(ctx context.Context, body CreateSecretApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateSecretApprovalPolicyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSecretApprovalPolicyAutoApprovalCatalog performs a GET /api/v2/secret-approvals/auto-approval/catalog (the `GetSecretApprovalPolicyAutoApprovalCatalog` operationId) request.
+//
+// List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one
+func (c *Client) GetSecretApprovalPolicyAutoApprovalCatalog(ctx context.Context, params *GetSecretApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSecretApprovalPolicyAutoApprovalCatalogRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -296898,6 +300695,104 @@ func NewUpdateCertRequestApprovalPolicyRequestWithBody(server string, policyId o
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreatePamAccessApprovalPolicyRequest calls the generic CreatePamAccessApprovalPolicy builder with application/json body
+func NewCreatePamAccessApprovalPolicyRequest(server string, body CreatePamAccessApprovalPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePamAccessApprovalPolicyRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePamAccessApprovalPolicyRequestWithBody constructs an http.Request for the CreatePamAccessApprovalPolicy method, with any body, and a specified content type
+func NewCreatePamAccessApprovalPolicyRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/approval-policies/pam-access")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetPamAccessApprovalPolicyAutoApprovalCatalogRequest constructs an http.Request for the GetPamAccessApprovalPolicyAutoApprovalCatalog method
+func NewGetPamAccessApprovalPolicyAutoApprovalCatalogRequest(server string, params *GetPamAccessApprovalPolicyAutoApprovalCatalogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/approval-policies/pam-access/auto-approval/catalog")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -321622,6 +325517,46 @@ func NewListOrganizationPlansRequest(server string, organizationId string, param
 	return req, nil
 }
 
+// NewCreatePamFolderRequest calls the generic CreatePamFolder builder with application/json body
+func NewCreatePamFolderRequest(server string, body CreatePamFolderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePamFolderRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePamFolderRequestWithBody constructs an http.Request for the CreatePamFolder method, with any body, and a specified content type
+func NewCreatePamFolderRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/pam/folders")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSendPasswordSetupEmailRequest constructs an http.Request for the SendPasswordSetupEmail method
 func NewSendPasswordSetupEmailRequest(server string) (*http.Request, error) {
 	var err error
@@ -328912,6 +332847,53 @@ func NewGetSecretApprovalRequestRequest(server string, id openapi_types.UUID) (*
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewSubmitSecretApprovalRequestAutoApprovalRequest calls the generic SubmitSecretApprovalRequestAutoApproval builder with application/json body
+func NewSubmitSecretApprovalRequestAutoApprovalRequest(server string, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSubmitSecretApprovalRequestAutoApprovalRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewSubmitSecretApprovalRequestAutoApprovalRequestWithBody constructs an http.Request for the SubmitSecretApprovalRequestAutoApproval method, with any body, and a specified content type
+func NewSubmitSecretApprovalRequestAutoApprovalRequestWithBody(server string, id openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/secret-approval-requests/%s/auto-approval", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -336401,6 +340383,56 @@ func NewCreateSecretApprovalPolicyRequestWithBody(server string, contentType str
 	return req, nil
 }
 
+// NewGetSecretApprovalPolicyAutoApprovalCatalogRequest constructs an http.Request for the GetSecretApprovalPolicyAutoApprovalCatalog method
+func NewGetSecretApprovalPolicyAutoApprovalCatalogRequest(server string, params *GetSecretApprovalPolicyAutoApprovalCatalogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v2/secret-approvals/auto-approval/catalog")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "projectId", params.ProjectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetSecretApprovalPolicyBoardRequest constructs an http.Request for the GetSecretApprovalPolicyBoard method
 func NewGetSecretApprovalPolicyBoardRequest(server string, params *GetSecretApprovalPolicyBoardParams) (*http.Request, error) {
 	var err error
@@ -341768,6 +345800,27 @@ type ClientWithResponsesInterface interface {
 	// Update approval policy.
 	UpdateCertRequestApprovalPolicyWithResponse(ctx context.Context, policyId openapi_types.UUID, body UpdateCertRequestApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCertRequestApprovalPolicyResponse, error)
 
+	// CreatePamAccessApprovalPolicyWithBodyWithResponse performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Create approval policy.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreatePamAccessApprovalPolicyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error)
+
+	// CreatePamAccessApprovalPolicyWithResponse performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Create approval policy.
+	CreatePamAccessApprovalPolicyWithResponse(ctx context.Context, body CreatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error)
+
+	// GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse performs a GET /api/v1/approval-policies/pam-access/auto-approval/catalog (the `GetPamAccessApprovalPolicyAutoApprovalCatalog` operationId) request.
+	//
+	// List the App Connections auto-approval rules can use for a policy's scope, with what each one can check
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetPamAccessApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetPamAccessApprovalPolicyAutoApprovalCatalogResponse, error)
+
 	// ListAuditLogStreamsWithResponse performs a GET /api/v1/audit-log-streams (the `ListAuditLogStreams` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -347008,6 +351061,20 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	ListOrganizationPlansWithResponse(ctx context.Context, organizationId string, params *ListOrganizationPlansParams, reqEditors ...RequestEditorFn) (*ListOrganizationPlansResponse, error)
 
+	// CreatePamFolderWithBodyWithResponse performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Create a new PAM folder.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreatePamFolderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error)
+
+	// CreatePamFolderWithResponse performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Create a new PAM folder.
+	CreatePamFolderWithResponse(ctx context.Context, body CreatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error)
+
 	// SendPasswordSetupEmailWithResponse performs a POST /api/v1/password/email/password-setup (the `SendPasswordSetupEmail` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -348251,6 +352318,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetSecretApprovalRequestWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetSecretApprovalRequestResponse, error)
+
+	// SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error)
+
+	// SubmitSecretApprovalRequestAutoApprovalWithResponse performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+	SubmitSecretApprovalRequestAutoApprovalWithResponse(ctx context.Context, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error)
 
 	// MergeSecretApprovalRequestWithBodyWithResponse performs a POST /api/v1/secret-approval-requests/{id}/merge (the `MergeSecretApprovalRequest` operationId) request,
 	// with any type of body and a specified content type.
@@ -349624,6 +353705,13 @@ type ClientWithResponsesInterface interface {
 	// CreateSecretApprovalPolicyWithResponse performs a POST /api/v2/secret-approvals (the `CreateSecretApprovalPolicy` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	CreateSecretApprovalPolicyWithResponse(ctx context.Context, body CreateSecretApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSecretApprovalPolicyResponse, error)
+
+	// GetSecretApprovalPolicyAutoApprovalCatalogWithResponse performs a GET /api/v2/secret-approvals/auto-approval/catalog (the `GetSecretApprovalPolicyAutoApprovalCatalog` operationId) request.
+	//
+	// List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetSecretApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetSecretApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetSecretApprovalPolicyAutoApprovalCatalogResponse, error)
 
 	// GetSecretApprovalPolicyBoardWithResponse performs a GET /api/v2/secret-approvals/board (the `GetSecretApprovalPolicyBoard` operationId) request.
 	//
@@ -372315,6 +376403,490 @@ func (r UpdateCertRequestApprovalPolicyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateCertRequestApprovalPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePamAccessApprovalPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Policy struct {
+			AutoApproval *struct {
+				Inputs []struct {
+					ConnectionId openapi_types.UUID `json:"connectionId"`
+					Id           openapi_types.UUID `json:"id"`
+					Subject      string             `json:"subject"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+						Constraint           string               `json:"constraint"`
+						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+						Id                   openapi_types.UUID   `json:"id"`
+						Prompt               *string              `json:"prompt"`
+						Subject              string               `json:"subject"`
+						Values               []string             `json:"values"`
+					} `json:"conditions"`
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			BypassForMachineIdentities *bool                                                                     `json:"bypassForMachineIdentities,omitempty"`
+			Bypassers                  *[]CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+			Conditions                 struct {
+				Conditions []map[string]interface{}                                                `json:"conditions"`
+				Version    CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+			} `json:"conditions"`
+			Constraints struct {
+				Constraints struct {
+					AccessDuration struct {
+						Max string `json:"max"`
+						Min string `json:"min"`
+					} `json:"accessDuration"`
+				} `json:"constraints"`
+				Version CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+			} `json:"constraints"`
+			CreatedAt        time.Time                                                               `json:"createdAt"`
+			EnforcementLevel *CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+			Id               openapi_types.UUID                                                      `json:"id"`
+			IsActive         *bool                                                                   `json:"isActive,omitempty"`
+			MaxRequestTtl    *string                                                                 `json:"maxRequestTtl,omitempty"`
+			Name             string                                                                  `json:"name"`
+			OrganizationId   openapi_types.UUID                                                      `json:"organizationId"`
+			ProjectId        string                                                                  `json:"projectId"`
+			ScopeId          *openapi_types.UUID                                                     `json:"scopeId,omitempty"`
+			ScopeType        *string                                                                 `json:"scopeType,omitempty"`
+			Steps            []struct {
+				Approvers []struct {
+					Id   openapi_types.UUID                                                       `json:"id"`
+					Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				Name              *string `json:"name,omitempty"`
+				NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+				RequiredApprovals float32 `json:"requiredApprovals"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"policy"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *struct {
+		Details    interface{}                                                `json:"details,omitempty"`
+		Error      string                                                     `json:"error"`
+		Message    string                                                     `json:"message"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *struct {
+		Error      string                                                     `json:"error"`
+		Message    string                                                     `json:"message"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *struct {
+		Details    interface{}                                                `json:"details,omitempty"`
+		Error      string                                                     `json:"error"`
+		Message    string                                                     `json:"message"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *struct {
+		Error      string                                                     `json:"error"`
+		Message    string                                                     `json:"message"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *struct {
+		Error      string                                                     `json:"error"`
+		Message    interface{}                                                `json:"message,omitempty"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *struct {
+		Error      string                                                     `json:"error"`
+		Message    string                                                     `json:"message"`
+		ReqId      string                                                     `json:"reqId"`
+		StatusCode CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON200() *struct {
+	Policy struct {
+		AutoApproval *struct {
+			Inputs []struct {
+				ConnectionId openapi_types.UUID `json:"connectionId"`
+				Id           openapi_types.UUID `json:"id"`
+				Subject      string             `json:"subject"`
+			} `json:"inputs"`
+			Rules []struct {
+				Conditions []struct {
+					ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+					Constraint           string               `json:"constraint"`
+					ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+					Id                   openapi_types.UUID   `json:"id"`
+					Prompt               *string              `json:"prompt"`
+					Subject              string               `json:"subject"`
+					Values               []string             `json:"values"`
+				} `json:"conditions"`
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+			} `json:"rules"`
+		} `json:"autoApproval,omitempty"`
+		BypassForMachineIdentities *bool                                                                     `json:"bypassForMachineIdentities,omitempty"`
+		Bypassers                  *[]CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+		Conditions                 struct {
+			Conditions []map[string]interface{}                                                `json:"conditions"`
+			Version    CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+		} `json:"conditions"`
+		Constraints struct {
+			Constraints struct {
+				AccessDuration struct {
+					Max string `json:"max"`
+					Min string `json:"min"`
+				} `json:"accessDuration"`
+			} `json:"constraints"`
+			Version CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+		} `json:"constraints"`
+		CreatedAt        time.Time                                                               `json:"createdAt"`
+		EnforcementLevel *CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+		Id               openapi_types.UUID                                                      `json:"id"`
+		IsActive         *bool                                                                   `json:"isActive,omitempty"`
+		MaxRequestTtl    *string                                                                 `json:"maxRequestTtl,omitempty"`
+		Name             string                                                                  `json:"name"`
+		OrganizationId   openapi_types.UUID                                                      `json:"organizationId"`
+		ProjectId        string                                                                  `json:"projectId"`
+		ScopeId          *openapi_types.UUID                                                     `json:"scopeId,omitempty"`
+		ScopeType        *string                                                                 `json:"scopeType,omitempty"`
+		Steps            []struct {
+			Approvers []struct {
+				Id   openapi_types.UUID                                                       `json:"id"`
+				Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+			} `json:"approvers"`
+			Name              *string `json:"name,omitempty"`
+			NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+			RequiredApprovals float32 `json:"requiredApprovals"`
+		} `json:"steps"`
+		Type      string    `json:"type"`
+		UpdatedAt time.Time `json:"updatedAt"`
+	} `json:"policy"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON400() *struct {
+	Details    interface{}                                                `json:"details,omitempty"`
+	Error      string                                                     `json:"error"`
+	Message    string                                                     `json:"message"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON401() *struct {
+	Error      string                                                     `json:"error"`
+	Message    string                                                     `json:"message"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON403() *struct {
+	Details    interface{}                                                `json:"details,omitempty"`
+	Error      string                                                     `json:"error"`
+	Message    string                                                     `json:"message"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON404() *struct {
+	Error      string                                                     `json:"error"`
+	Message    string                                                     `json:"message"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON422() *struct {
+	Error      string                                                     `json:"error"`
+	Message    interface{}                                                `json:"message,omitempty"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON422
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreatePamAccessApprovalPolicyResponse) GetJSON500() *struct {
+	Error      string                                                     `json:"error"`
+	Message    string                                                     `json:"message"`
+	ReqId      string                                                     `json:"reqId"`
+	StatusCode CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePamAccessApprovalPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePamAccessApprovalPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePamAccessApprovalPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePamAccessApprovalPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPamAccessApprovalPolicyAutoApprovalCatalogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Ai struct {
+			ContextApps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+			ContextConnections []struct {
+				App   string             `json:"app"`
+				Id    openapi_types.UUID `json:"id"`
+				Name  string             `json:"name"`
+				Tools []struct {
+					Description string `json:"description"`
+					Name        string `json:"name"`
+				} `json:"tools"`
+			} `json:"contextConnections"`
+			Model *string `json:"model"`
+		} `json:"ai"`
+		Apps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+		Connections []struct {
+			App      string             `json:"app"`
+			Id       openapi_types.UUID `json:"id"`
+			Name     string             `json:"name"`
+			Subjects []struct {
+				Constraints []struct {
+					HasOptions bool                                                                                                `json:"hasOptions"`
+					Id         string                                                                                              `json:"id"`
+					Label      string                                                                                              `json:"label"`
+					Value      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+				} `json:"constraints"`
+				Id    string `json:"id"`
+				Input *struct {
+					Label       string `json:"label"`
+					Placeholder string `json:"placeholder"`
+				} `json:"input"`
+				Label string `json:"label"`
+			} `json:"subjects"`
+		} `json:"connections"`
+		FieldApps     []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+		RequesterApps []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *struct {
+		Details    interface{}                                                                `json:"details,omitempty"`
+		Error      string                                                                     `json:"error"`
+		Message    string                                                                     `json:"message"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *struct {
+		Error      string                                                                     `json:"error"`
+		Message    string                                                                     `json:"message"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *struct {
+		Details    interface{}                                                                `json:"details,omitempty"`
+		Error      string                                                                     `json:"error"`
+		Message    string                                                                     `json:"message"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *struct {
+		Error      string                                                                     `json:"error"`
+		Message    string                                                                     `json:"message"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *struct {
+		Error      string                                                                     `json:"error"`
+		Message    interface{}                                                                `json:"message,omitempty"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *struct {
+		Error      string                                                                     `json:"error"`
+		Message    string                                                                     `json:"message"`
+		ReqId      string                                                                     `json:"reqId"`
+		StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON200() *struct {
+	Ai struct {
+		ContextApps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+		ContextConnections []struct {
+			App   string             `json:"app"`
+			Id    openapi_types.UUID `json:"id"`
+			Name  string             `json:"name"`
+			Tools []struct {
+				Description string `json:"description"`
+				Name        string `json:"name"`
+			} `json:"tools"`
+		} `json:"contextConnections"`
+		Model *string `json:"model"`
+	} `json:"ai"`
+	Apps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+	Connections []struct {
+		App      string             `json:"app"`
+		Id       openapi_types.UUID `json:"id"`
+		Name     string             `json:"name"`
+		Subjects []struct {
+			Constraints []struct {
+				HasOptions bool                                                                                                `json:"hasOptions"`
+				Id         string                                                                                              `json:"id"`
+				Label      string                                                                                              `json:"label"`
+				Value      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+			} `json:"constraints"`
+			Id    string `json:"id"`
+			Input *struct {
+				Label       string `json:"label"`
+				Placeholder string `json:"placeholder"`
+			} `json:"input"`
+			Label string `json:"label"`
+		} `json:"subjects"`
+	} `json:"connections"`
+	FieldApps     []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+	RequesterApps []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON400() *struct {
+	Details    interface{}                                                                `json:"details,omitempty"`
+	Error      string                                                                     `json:"error"`
+	Message    string                                                                     `json:"message"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON401() *struct {
+	Error      string                                                                     `json:"error"`
+	Message    string                                                                     `json:"message"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON403() *struct {
+	Details    interface{}                                                                `json:"details,omitempty"`
+	Error      string                                                                     `json:"error"`
+	Message    string                                                                     `json:"message"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON404() *struct {
+	Error      string                                                                     `json:"error"`
+	Message    string                                                                     `json:"message"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON422() *struct {
+	Error      string                                                                     `json:"error"`
+	Message    interface{}                                                                `json:"message,omitempty"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON422
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetJSON500() *struct {
+	Error      string                                                                     `json:"error"`
+	Message    string                                                                     `json:"message"`
+	ReqId      string                                                                     `json:"reqId"`
+	StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPamAccessApprovalPolicyAutoApprovalCatalogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -474552,6 +479124,169 @@ func (r ListOrganizationPlansResponse) ContentType() string {
 	return ""
 }
 
+type CreatePamFolderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Folder struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"folder"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *struct {
+		Details    interface{}                                  `json:"details,omitempty"`
+		Error      string                                       `json:"error"`
+		Message    string                                       `json:"message"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder400JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *struct {
+		Error      string                                       `json:"error"`
+		Message    string                                       `json:"message"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder401JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *struct {
+		Details    interface{}                                  `json:"details,omitempty"`
+		Error      string                                       `json:"error"`
+		Message    string                                       `json:"message"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder403JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *struct {
+		Error      string                                       `json:"error"`
+		Message    string                                       `json:"message"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder404JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *struct {
+		Error      string                                       `json:"error"`
+		Message    interface{}                                  `json:"message,omitempty"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder422JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *struct {
+		Error      string                                       `json:"error"`
+		Message    string                                       `json:"message"`
+		ReqId      string                                       `json:"reqId"`
+		StatusCode CreatePamFolder500JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreatePamFolderResponse) GetJSON200() *struct {
+	Folder struct {
+		CreatedAt   time.Time          `json:"createdAt"`
+		Description *string            `json:"description,omitempty"`
+		Id          openapi_types.UUID `json:"id"`
+		Name        string             `json:"name"`
+		UpdatedAt   time.Time          `json:"updatedAt"`
+	} `json:"folder"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreatePamFolderResponse) GetJSON400() *struct {
+	Details    interface{}                                  `json:"details,omitempty"`
+	Error      string                                       `json:"error"`
+	Message    string                                       `json:"message"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder400JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreatePamFolderResponse) GetJSON401() *struct {
+	Error      string                                       `json:"error"`
+	Message    string                                       `json:"message"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder401JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreatePamFolderResponse) GetJSON403() *struct {
+	Details    interface{}                                  `json:"details,omitempty"`
+	Error      string                                       `json:"error"`
+	Message    string                                       `json:"message"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder403JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreatePamFolderResponse) GetJSON404() *struct {
+	Error      string                                       `json:"error"`
+	Message    string                                       `json:"message"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder404JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r CreatePamFolderResponse) GetJSON422() *struct {
+	Error      string                                       `json:"error"`
+	Message    interface{}                                  `json:"message,omitempty"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder422JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON422
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreatePamFolderResponse) GetJSON500() *struct {
+	Error      string                                       `json:"error"`
+	Message    string                                       `json:"message"`
+	ReqId      string                                       `json:"reqId"`
+	StatusCode CreatePamFolder500JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePamFolderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePamFolderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePamFolderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePamFolderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SendPasswordSetupEmailResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -500030,9 +504765,61 @@ type GetSecretApprovalRequestResponse struct {
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
 		Approval struct {
-			BypassReason  *string `json:"bypassReason,omitempty"`
-			CommitMessage *string `json:"commitMessage,omitempty"`
-			Commits       []struct {
+			// AutoApproval The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+
+			// AutoApprovalAttemptsRemaining How many more times the user or machine identity that opened the request can submit it for auto-approval.
+			AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+			// AutoApprovalAttemptsUsed How many times the user or machine identity that opened the request has submitted it for auto-approval.
+			AutoApprovalAttemptsUsed float32 `json:"autoApprovalAttemptsUsed"`
+
+			// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.
+			AutoApprovalInputs []struct {
+				ConnectionId   openapi_types.UUID `json:"connectionId"`
+				ConnectionName string             `json:"connectionName"`
+				Label          string             `json:"label"`
+				Placeholder    string             `json:"placeholder"`
+				Subject        string             `json:"subject"`
+			} `json:"autoApprovalInputs"`
+
+			// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
+			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CommitMessage  *string    `json:"commitMessage,omitempty"`
+			Commits        []struct {
 				Actor *struct {
 					ActorId      *string `json:"actorId,omitempty"`
 					ActorType    *string `json:"actorType,omitempty"`
@@ -500212,9 +504999,61 @@ type GetSecretApprovalRequestResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetSecretApprovalRequestResponse) GetJSON200() *struct {
 	Approval struct {
-		BypassReason  *string `json:"bypassReason,omitempty"`
-		CommitMessage *string `json:"commitMessage,omitempty"`
-		Commits       []struct {
+		// AutoApproval The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.
+		AutoApproval *struct {
+			ApprovedAt       *time.Time `json:"approvedAt"`
+			ApprovedByRuleId *string    `json:"approvedByRuleId"`
+			Inputs           []struct {
+				Label string  `json:"label"`
+				Url   *string `json:"url"`
+				Value string  `json:"value"`
+			} `json:"inputs"`
+			Rules []struct {
+				Conditions []struct {
+					Ai *struct {
+						Approve   bool    `json:"approve"`
+						Error     *string `json:"error"`
+						Model     string  `json:"model"`
+						Reason    string  `json:"reason"`
+						ToolCalls []struct {
+							ConnectionName *string     `json:"connectionName"`
+							Error          *string     `json:"error"`
+							Input          interface{} `json:"input,omitempty"`
+							Summary        *string     `json:"summary"`
+							Tool           string      `json:"tool"`
+						} `json:"toolCalls"`
+					} `json:"ai"`
+					Description string  `json:"description"`
+					Id          string  `json:"id"`
+					Passed      bool    `json:"passed"`
+					Reason      *string `json:"reason"`
+				} `json:"conditions"`
+				Id     string `json:"id"`
+				Name   string `json:"name"`
+				Passed bool   `json:"passed"`
+			} `json:"rules"`
+		} `json:"autoApproval,omitempty"`
+
+		// AutoApprovalAttemptsRemaining How many more times the user or machine identity that opened the request can submit it for auto-approval.
+		AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+		// AutoApprovalAttemptsUsed How many times the user or machine identity that opened the request has submitted it for auto-approval.
+		AutoApprovalAttemptsUsed float32 `json:"autoApprovalAttemptsUsed"`
+
+		// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.
+		AutoApprovalInputs []struct {
+			ConnectionId   openapi_types.UUID `json:"connectionId"`
+			ConnectionName string             `json:"connectionName"`
+			Label          string             `json:"label"`
+			Placeholder    string             `json:"placeholder"`
+			Subject        string             `json:"subject"`
+		} `json:"autoApprovalInputs"`
+
+		// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
+		AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+		BypassReason   *string    `json:"bypassReason,omitempty"`
+		CommitMessage  *string    `json:"commitMessage,omitempty"`
+		Commits        []struct {
 			Actor *struct {
 				ActorId      *string `json:"actorId,omitempty"`
 				ActorType    *string `json:"actorType,omitempty"`
@@ -500433,6 +505272,203 @@ func (r GetSecretApprovalRequestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetSecretApprovalRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SubmitSecretApprovalRequestAutoApprovalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// Approval The secret change request after the check.
+		Approval struct {
+			BypassReason          *string             `json:"bypassReason,omitempty"`
+			CommitMessage         *string             `json:"commitMessage,omitempty"`
+			CommitterIdentityId   *openapi_types.UUID `json:"committerIdentityId,omitempty"`
+			CommitterUserId       *openapi_types.UUID `json:"committerUserId,omitempty"`
+			Conflicts             interface{}         `json:"conflicts,omitempty"`
+			CreatedAt             time.Time           `json:"createdAt"`
+			FolderId              openapi_types.UUID  `json:"folderId"`
+			HasMerged             *bool               `json:"hasMerged,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			IsReplicated          *bool               `json:"isReplicated,omitempty"`
+			PolicyId              openapi_types.UUID  `json:"policyId"`
+			Slug                  string              `json:"slug"`
+			Status                *string             `json:"status,omitempty"`
+			StatusChangedByUserId *openapi_types.UUID `json:"statusChangedByUserId,omitempty"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"approval"`
+
+		// AutoApprovalAttemptsRemaining How many more times the request can be checked against the auto-approval rules.
+		AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+		// AutoApprovedAt When a rule approved the request, or null when no rule approved it.
+		AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *struct {
+		Details    interface{}                                                          `json:"details,omitempty"`
+		Error      string                                                               `json:"error"`
+		Message    string                                                               `json:"message"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *struct {
+		Error      string                                                               `json:"error"`
+		Message    string                                                               `json:"message"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *struct {
+		Details    interface{}                                                          `json:"details,omitempty"`
+		Error      string                                                               `json:"error"`
+		Message    string                                                               `json:"message"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *struct {
+		Error      string                                                               `json:"error"`
+		Message    string                                                               `json:"message"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *struct {
+		Error      string                                                               `json:"error"`
+		Message    interface{}                                                          `json:"message,omitempty"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *struct {
+		Error      string                                                               `json:"error"`
+		Message    string                                                               `json:"message"`
+		ReqId      string                                                               `json:"reqId"`
+		StatusCode SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON200() *struct {
+	// Approval The secret change request after the check.
+	Approval struct {
+		BypassReason          *string             `json:"bypassReason,omitempty"`
+		CommitMessage         *string             `json:"commitMessage,omitempty"`
+		CommitterIdentityId   *openapi_types.UUID `json:"committerIdentityId,omitempty"`
+		CommitterUserId       *openapi_types.UUID `json:"committerUserId,omitempty"`
+		Conflicts             interface{}         `json:"conflicts,omitempty"`
+		CreatedAt             time.Time           `json:"createdAt"`
+		FolderId              openapi_types.UUID  `json:"folderId"`
+		HasMerged             *bool               `json:"hasMerged,omitempty"`
+		Id                    openapi_types.UUID  `json:"id"`
+		IsReplicated          *bool               `json:"isReplicated,omitempty"`
+		PolicyId              openapi_types.UUID  `json:"policyId"`
+		Slug                  string              `json:"slug"`
+		Status                *string             `json:"status,omitempty"`
+		StatusChangedByUserId *openapi_types.UUID `json:"statusChangedByUserId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
+	} `json:"approval"`
+
+	// AutoApprovalAttemptsRemaining How many more times the request can be checked against the auto-approval rules.
+	AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+	// AutoApprovedAt When a rule approved the request, or null when no rule approved it.
+	AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON400() *struct {
+	Details    interface{}                                                          `json:"details,omitempty"`
+	Error      string                                                               `json:"error"`
+	Message    string                                                               `json:"message"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON401() *struct {
+	Error      string                                                               `json:"error"`
+	Message    string                                                               `json:"message"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON403() *struct {
+	Details    interface{}                                                          `json:"details,omitempty"`
+	Error      string                                                               `json:"error"`
+	Message    string                                                               `json:"message"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON404() *struct {
+	Error      string                                                               `json:"error"`
+	Message    string                                                               `json:"message"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON422() *struct {
+	Error      string                                                               `json:"error"`
+	Message    interface{}                                                          `json:"message,omitempty"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON422
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetJSON500() *struct {
+	Error      string                                                               `json:"error"`
+	Message    string                                                               `json:"message"`
+	ReqId      string                                                               `json:"reqId"`
+	StatusCode SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SubmitSecretApprovalRequestAutoApprovalResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -530577,7 +535613,7 @@ type ListSecretApprovalPoliciesResponse struct {
 				Type ListSecretApprovalPolicies200JSONResponseBodyApprovalsApproversType `json:"type"`
 			} `json:"approvers"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -530683,7 +535719,7 @@ func (r ListSecretApprovalPoliciesResponse) GetJSON200() *struct {
 			Type ListSecretApprovalPolicies200JSONResponseBodyApprovalsApproversType `json:"type"`
 		} `json:"approvers"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -530836,7 +535872,7 @@ type CreateSecretApprovalPolicyResponse struct {
 			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 			Approvals            *float32 `json:"approvals,omitempty"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -530934,7 +535970,7 @@ func (r CreateSecretApprovalPolicyResponse) GetJSON200() *struct {
 		AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 		Approvals            *float32 `json:"approvals,omitempty"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531074,6 +536110,225 @@ func (r CreateSecretApprovalPolicyResponse) ContentType() string {
 	return ""
 }
 
+type GetSecretApprovalPolicyAutoApprovalCatalogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Ai struct {
+			ContextApps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+			ContextConnections []struct {
+				App   string             `json:"app"`
+				Id    openapi_types.UUID `json:"id"`
+				Name  string             `json:"name"`
+				Tools []struct {
+					Description string `json:"description"`
+					Name        string `json:"name"`
+				} `json:"tools"`
+			} `json:"contextConnections"`
+			Model *string `json:"model"`
+		} `json:"ai"`
+		Apps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+		Connections []struct {
+			App      string             `json:"app"`
+			Id       openapi_types.UUID `json:"id"`
+			Name     string             `json:"name"`
+			Subjects []struct {
+				Constraints []struct {
+					HasOptions bool                                                                                             `json:"hasOptions"`
+					Id         string                                                                                           `json:"id"`
+					Label      string                                                                                           `json:"label"`
+					Value      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+				} `json:"constraints"`
+				Id    string `json:"id"`
+				Input *struct {
+					Label       string `json:"label"`
+					Placeholder string `json:"placeholder"`
+				} `json:"input"`
+				Label string `json:"label"`
+			} `json:"subjects"`
+		} `json:"connections"`
+		FieldApps     []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+		RequesterApps []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *struct {
+		Details    interface{}                                                             `json:"details,omitempty"`
+		Error      string                                                                  `json:"error"`
+		Message    string                                                                  `json:"message"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *struct {
+		Error      string                                                                  `json:"error"`
+		Message    string                                                                  `json:"message"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *struct {
+		Details    interface{}                                                             `json:"details,omitempty"`
+		Error      string                                                                  `json:"error"`
+		Message    string                                                                  `json:"message"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *struct {
+		Error      string                                                                  `json:"error"`
+		Message    string                                                                  `json:"message"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *struct {
+		Error      string                                                                  `json:"error"`
+		Message    interface{}                                                             `json:"message,omitempty"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *struct {
+		Error      string                                                                  `json:"error"`
+		Message    string                                                                  `json:"message"`
+		ReqId      string                                                                  `json:"reqId"`
+		StatusCode GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON200() *struct {
+	Ai struct {
+		ContextApps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+		ContextConnections []struct {
+			App   string             `json:"app"`
+			Id    openapi_types.UUID `json:"id"`
+			Name  string             `json:"name"`
+			Tools []struct {
+				Description string `json:"description"`
+				Name        string `json:"name"`
+			} `json:"tools"`
+		} `json:"contextConnections"`
+		Model *string `json:"model"`
+	} `json:"ai"`
+	Apps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+	Connections []struct {
+		App      string             `json:"app"`
+		Id       openapi_types.UUID `json:"id"`
+		Name     string             `json:"name"`
+		Subjects []struct {
+			Constraints []struct {
+				HasOptions bool                                                                                             `json:"hasOptions"`
+				Id         string                                                                                           `json:"id"`
+				Label      string                                                                                           `json:"label"`
+				Value      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+			} `json:"constraints"`
+			Id    string `json:"id"`
+			Input *struct {
+				Label       string `json:"label"`
+				Placeholder string `json:"placeholder"`
+			} `json:"input"`
+			Label string `json:"label"`
+		} `json:"subjects"`
+	} `json:"connections"`
+	FieldApps     []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+	RequesterApps []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON400() *struct {
+	Details    interface{}                                                             `json:"details,omitempty"`
+	Error      string                                                                  `json:"error"`
+	Message    string                                                                  `json:"message"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON401() *struct {
+	Error      string                                                                  `json:"error"`
+	Message    string                                                                  `json:"message"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON403() *struct {
+	Details    interface{}                                                             `json:"details,omitempty"`
+	Error      string                                                                  `json:"error"`
+	Message    string                                                                  `json:"message"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON404() *struct {
+	Error      string                                                                  `json:"error"`
+	Message    string                                                                  `json:"message"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON422() *struct {
+	Error      string                                                                  `json:"error"`
+	Message    interface{}                                                             `json:"message,omitempty"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON422
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetJSON500() *struct {
+	Error      string                                                                  `json:"error"`
+	Message    string                                                                  `json:"message"`
+	ReqId      string                                                                  `json:"reqId"`
+	StatusCode GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
+} {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSecretApprovalPolicyAutoApprovalCatalogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetSecretApprovalPolicyBoardResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -531083,7 +536338,7 @@ type GetSecretApprovalPolicyBoardResponse struct {
 			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 			Approvals            *float32 `json:"approvals,omitempty"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531184,7 +536439,7 @@ func (r GetSecretApprovalPolicyBoardResponse) GetJSON200() *struct {
 		AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 		Approvals            *float32 `json:"approvals,omitempty"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531336,7 +536591,7 @@ type DeleteSecretApprovalPolicyResponse struct {
 			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 			Approvals            *float32 `json:"approvals,omitempty"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531434,7 +536689,7 @@ func (r DeleteSecretApprovalPolicyResponse) GetJSON200() *struct {
 		AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 		Approvals            *float32 `json:"approvals,omitempty"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531588,7 +536843,7 @@ type GetSecretApprovalPolicyResponse struct {
 				Username *string                                                         `json:"username,omitempty"`
 			} `json:"approvers"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531696,7 +536951,7 @@ func (r GetSecretApprovalPolicyResponse) GetJSON200() *struct {
 			Username *string                                                         `json:"username,omitempty"`
 		} `json:"approvers"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531850,7 +537105,7 @@ type UpdateSecretApprovalPolicyResponse struct {
 			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 			Approvals            *float32 `json:"approvals,omitempty"`
 
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 			AutoApproval *struct {
 				Inputs []struct {
 					ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -531948,7 +537203,7 @@ func (r UpdateSecretApprovalPolicyResponse) GetJSON200() *struct {
 		AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 		Approvals            *float32 `json:"approvals,omitempty"`
 
-		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+		// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 		AutoApproval *struct {
 			Inputs []struct {
 				ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -549963,6 +555218,45 @@ func (c *ClientWithResponses) UpdateCertRequestApprovalPolicyWithResponse(ctx co
 	return ParseUpdateCertRequestApprovalPolicyResponse(rsp)
 }
 
+// CreatePamAccessApprovalPolicyWithBodyWithResponse performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request,
+// with any type of body and a specified content type.
+//
+// Create approval policy.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreatePamAccessApprovalPolicyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error) {
+	rsp, err := c.CreatePamAccessApprovalPolicyWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePamAccessApprovalPolicyResponse(rsp)
+}
+
+// CreatePamAccessApprovalPolicyWithResponse performs a POST /api/v1/approval-policies/pam-access (the `CreatePamAccessApprovalPolicy` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Create approval policy.
+func (c *ClientWithResponses) CreatePamAccessApprovalPolicyWithResponse(ctx context.Context, body CreatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error) {
+	rsp, err := c.CreatePamAccessApprovalPolicy(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePamAccessApprovalPolicyResponse(rsp)
+}
+
+// GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse performs a GET /api/v1/approval-policies/pam-access/auto-approval/catalog (the `GetPamAccessApprovalPolicyAutoApprovalCatalog` operationId) request.
+//
+// # List the App Connections auto-approval rules can use for a policy's scope, with what each one can check
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetPamAccessApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetPamAccessApprovalPolicyAutoApprovalCatalogResponse, error) {
+	rsp, err := c.GetPamAccessApprovalPolicyAutoApprovalCatalog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPamAccessApprovalPolicyAutoApprovalCatalogResponse(rsp)
+}
+
 // ListAuditLogStreamsWithResponse performs a GET /api/v1/audit-log-streams (the `ListAuditLogStreams` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -560093,6 +565387,32 @@ func (c *ClientWithResponses) ListOrganizationPlansWithResponse(ctx context.Cont
 	return ParseListOrganizationPlansResponse(rsp)
 }
 
+// CreatePamFolderWithBodyWithResponse performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request,
+// with any type of body and a specified content type.
+//
+// Create a new PAM folder.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreatePamFolderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error) {
+	rsp, err := c.CreatePamFolderWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePamFolderResponse(rsp)
+}
+
+// CreatePamFolderWithResponse performs a POST /api/v1/pam/folders (the `CreatePamFolder` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Create a new PAM folder.
+func (c *ClientWithResponses) CreatePamFolderWithResponse(ctx context.Context, body CreatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error) {
+	rsp, err := c.CreatePamFolder(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePamFolderResponse(rsp)
+}
+
 // SendPasswordSetupEmailWithResponse performs a POST /api/v1/password/email/password-setup (the `SendPasswordSetupEmail` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -562556,6 +567876,32 @@ func (c *ClientWithResponses) GetSecretApprovalRequestWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseGetSecretApprovalRequestResponse(rsp)
+}
+
+// SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request,
+// with any type of body and a specified content type.
+//
+// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SubmitSecretApprovalRequestAutoApprovalWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error) {
+	rsp, err := c.SubmitSecretApprovalRequestAutoApprovalWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitSecretApprovalRequestAutoApprovalResponse(rsp)
+}
+
+// SubmitSecretApprovalRequestAutoApprovalWithResponse performs a POST /api/v1/secret-approval-requests/{id}/auto-approval (the `SubmitSecretApprovalRequestAutoApproval` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.
+func (c *ClientWithResponses) SubmitSecretApprovalRequestAutoApprovalWithResponse(ctx context.Context, id openapi_types.UUID, body SubmitSecretApprovalRequestAutoApprovalJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitSecretApprovalRequestAutoApprovalResponse, error) {
+	rsp, err := c.SubmitSecretApprovalRequestAutoApproval(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSubmitSecretApprovalRequestAutoApprovalResponse(rsp)
 }
 
 // MergeSecretApprovalRequestWithBodyWithResponse performs a POST /api/v1/secret-approval-requests/{id}/merge (the `MergeSecretApprovalRequest` operationId) request,
@@ -565303,6 +570649,19 @@ func (c *ClientWithResponses) CreateSecretApprovalPolicyWithResponse(ctx context
 		return nil, err
 	}
 	return ParseCreateSecretApprovalPolicyResponse(rsp)
+}
+
+// GetSecretApprovalPolicyAutoApprovalCatalogWithResponse performs a GET /api/v2/secret-approvals/auto-approval/catalog (the `GetSecretApprovalPolicyAutoApprovalCatalog` operationId) request.
+//
+// # List the App Connections a secret change policy's auto-approval rules can use in a project, with the checks secret change policies allow on each one
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetSecretApprovalPolicyAutoApprovalCatalogWithResponse(ctx context.Context, params *GetSecretApprovalPolicyAutoApprovalCatalogParams, reqEditors ...RequestEditorFn) (*GetSecretApprovalPolicyAutoApprovalCatalogResponse, error) {
+	rsp, err := c.GetSecretApprovalPolicyAutoApprovalCatalog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSecretApprovalPolicyAutoApprovalCatalogResponse(rsp)
 }
 
 // GetSecretApprovalPolicyBoardWithResponse performs a GET /api/v2/secret-approvals/board (the `GetSecretApprovalPolicyBoard` operationId) request.
@@ -580844,6 +586203,301 @@ func ParseUpdateCertRequestApprovalPolicyResponse(rsp *http.Response) (*UpdateCe
 			Message    string                                                       `json:"message"`
 			ReqId      string                                                       `json:"reqId"`
 			StatusCode UpdateCertRequestApprovalPolicy500JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePamAccessApprovalPolicyResponse parses an HTTP response from a CreatePamAccessApprovalPolicyWithResponse call
+func ParseCreatePamAccessApprovalPolicyResponse(rsp *http.Response) (*CreatePamAccessApprovalPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePamAccessApprovalPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Policy struct {
+				AutoApproval *struct {
+					Inputs []struct {
+						ConnectionId openapi_types.UUID `json:"connectionId"`
+						Id           openapi_types.UUID `json:"id"`
+						Subject      string             `json:"subject"`
+					} `json:"inputs"`
+					Rules []struct {
+						Conditions []struct {
+							ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+							Constraint           string               `json:"constraint"`
+							ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+							Id                   openapi_types.UUID   `json:"id"`
+							Prompt               *string              `json:"prompt"`
+							Subject              string               `json:"subject"`
+							Values               []string             `json:"values"`
+						} `json:"conditions"`
+						Id   openapi_types.UUID `json:"id"`
+						Name string             `json:"name"`
+					} `json:"rules"`
+				} `json:"autoApproval,omitempty"`
+				BypassForMachineIdentities *bool                                                                     `json:"bypassForMachineIdentities,omitempty"`
+				Bypassers                  *[]CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+				Conditions                 struct {
+					Conditions []map[string]interface{}                                                `json:"conditions"`
+					Version    CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+				} `json:"conditions"`
+				Constraints struct {
+					Constraints struct {
+						AccessDuration struct {
+							Max string `json:"max"`
+							Min string `json:"min"`
+						} `json:"accessDuration"`
+					} `json:"constraints"`
+					Version CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				} `json:"constraints"`
+				CreatedAt        time.Time                                                               `json:"createdAt"`
+				EnforcementLevel *CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+				Id               openapi_types.UUID                                                      `json:"id"`
+				IsActive         *bool                                                                   `json:"isActive,omitempty"`
+				MaxRequestTtl    *string                                                                 `json:"maxRequestTtl,omitempty"`
+				Name             string                                                                  `json:"name"`
+				OrganizationId   openapi_types.UUID                                                      `json:"organizationId"`
+				ProjectId        string                                                                  `json:"projectId"`
+				ScopeId          *openapi_types.UUID                                                     `json:"scopeId,omitempty"`
+				ScopeType        *string                                                                 `json:"scopeType,omitempty"`
+				Steps            []struct {
+					Approvers []struct {
+						Id   openapi_types.UUID                                                       `json:"id"`
+						Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+					} `json:"approvers"`
+					Name              *string `json:"name,omitempty"`
+					NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+					RequiredApprovals float32 `json:"requiredApprovals"`
+				} `json:"steps"`
+				Type      string    `json:"type"`
+				UpdatedAt time.Time `json:"updatedAt"`
+			} `json:"policy"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest struct {
+			Details    interface{}                                                `json:"details,omitempty"`
+			Error      string                                                     `json:"error"`
+			Message    string                                                     `json:"message"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy400JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest struct {
+			Error      string                                                     `json:"error"`
+			Message    string                                                     `json:"message"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy401JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest struct {
+			Details    interface{}                                                `json:"details,omitempty"`
+			Error      string                                                     `json:"error"`
+			Message    string                                                     `json:"message"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy403JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest struct {
+			Error      string                                                     `json:"error"`
+			Message    string                                                     `json:"message"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy404JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest struct {
+			Error      string                                                     `json:"error"`
+			Message    interface{}                                                `json:"message,omitempty"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy422JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest struct {
+			Error      string                                                     `json:"error"`
+			Message    string                                                     `json:"message"`
+			ReqId      string                                                     `json:"reqId"`
+			StatusCode CreatePamAccessApprovalPolicy500JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPamAccessApprovalPolicyAutoApprovalCatalogResponse parses an HTTP response from a GetPamAccessApprovalPolicyAutoApprovalCatalogWithResponse call
+func ParseGetPamAccessApprovalPolicyAutoApprovalCatalogResponse(rsp *http.Response) (*GetPamAccessApprovalPolicyAutoApprovalCatalogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPamAccessApprovalPolicyAutoApprovalCatalogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Ai struct {
+				ContextApps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+				ContextConnections []struct {
+					App   string             `json:"app"`
+					Id    openapi_types.UUID `json:"id"`
+					Name  string             `json:"name"`
+					Tools []struct {
+						Description string `json:"description"`
+						Name        string `json:"name"`
+					} `json:"tools"`
+				} `json:"contextConnections"`
+				Model *string `json:"model"`
+			} `json:"ai"`
+			Apps        []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+			Connections []struct {
+				App      string             `json:"app"`
+				Id       openapi_types.UUID `json:"id"`
+				Name     string             `json:"name"`
+				Subjects []struct {
+					Constraints []struct {
+						HasOptions bool                                                                                                `json:"hasOptions"`
+						Id         string                                                                                              `json:"id"`
+						Label      string                                                                                              `json:"label"`
+						Value      GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+					} `json:"constraints"`
+					Id    string `json:"id"`
+					Input *struct {
+						Label       string `json:"label"`
+						Placeholder string `json:"placeholder"`
+					} `json:"input"`
+					Label string `json:"label"`
+				} `json:"subjects"`
+			} `json:"connections"`
+			FieldApps     []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+			RequesterApps []GetPamAccessApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest struct {
+			Details    interface{}                                                                `json:"details,omitempty"`
+			Error      string                                                                     `json:"error"`
+			Message    string                                                                     `json:"message"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest struct {
+			Error      string                                                                     `json:"error"`
+			Message    string                                                                     `json:"message"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest struct {
+			Details    interface{}                                                                `json:"details,omitempty"`
+			Error      string                                                                     `json:"error"`
+			Message    string                                                                     `json:"message"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest struct {
+			Error      string                                                                     `json:"error"`
+			Message    string                                                                     `json:"message"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest struct {
+			Error      string                                                                     `json:"error"`
+			Message    interface{}                                                                `json:"message,omitempty"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest struct {
+			Error      string                                                                     `json:"error"`
+			Message    string                                                                     `json:"message"`
+			ReqId      string                                                                     `json:"reqId"`
+			StatusCode GetPamAccessApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -646615,6 +652269,114 @@ func ParseListOrganizationPlansResponse(rsp *http.Response) (*ListOrganizationPl
 	return response, nil
 }
 
+// ParseCreatePamFolderResponse parses an HTTP response from a CreatePamFolderWithResponse call
+func ParseCreatePamFolderResponse(rsp *http.Response) (*CreatePamFolderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePamFolderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Folder struct {
+				CreatedAt   time.Time          `json:"createdAt"`
+				Description *string            `json:"description,omitempty"`
+				Id          openapi_types.UUID `json:"id"`
+				Name        string             `json:"name"`
+				UpdatedAt   time.Time          `json:"updatedAt"`
+			} `json:"folder"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest struct {
+			Details    interface{}                                  `json:"details,omitempty"`
+			Error      string                                       `json:"error"`
+			Message    string                                       `json:"message"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder400JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest struct {
+			Error      string                                       `json:"error"`
+			Message    string                                       `json:"message"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder401JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest struct {
+			Details    interface{}                                  `json:"details,omitempty"`
+			Error      string                                       `json:"error"`
+			Message    string                                       `json:"message"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder403JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest struct {
+			Error      string                                       `json:"error"`
+			Message    string                                       `json:"message"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder404JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest struct {
+			Error      string                                       `json:"error"`
+			Message    interface{}                                  `json:"message,omitempty"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder422JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest struct {
+			Error      string                                       `json:"error"`
+			Message    string                                       `json:"message"`
+			ReqId      string                                       `json:"reqId"`
+			StatusCode CreatePamFolder500JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSendPasswordSetupEmailResponse parses an HTTP response from a SendPasswordSetupEmailWithResponse call
 func ParseSendPasswordSetupEmailResponse(rsp *http.Response) (*SendPasswordSetupEmailResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -662985,9 +668747,61 @@ func ParseGetSecretApprovalRequestResponse(rsp *http.Response) (*GetSecretApprov
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Approval struct {
-				BypassReason  *string `json:"bypassReason,omitempty"`
-				CommitMessage *string `json:"commitMessage,omitempty"`
-				Commits       []struct {
+				// AutoApproval The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.
+				AutoApproval *struct {
+					ApprovedAt       *time.Time `json:"approvedAt"`
+					ApprovedByRuleId *string    `json:"approvedByRuleId"`
+					Inputs           []struct {
+						Label string  `json:"label"`
+						Url   *string `json:"url"`
+						Value string  `json:"value"`
+					} `json:"inputs"`
+					Rules []struct {
+						Conditions []struct {
+							Ai *struct {
+								Approve   bool    `json:"approve"`
+								Error     *string `json:"error"`
+								Model     string  `json:"model"`
+								Reason    string  `json:"reason"`
+								ToolCalls []struct {
+									ConnectionName *string     `json:"connectionName"`
+									Error          *string     `json:"error"`
+									Input          interface{} `json:"input,omitempty"`
+									Summary        *string     `json:"summary"`
+									Tool           string      `json:"tool"`
+								} `json:"toolCalls"`
+							} `json:"ai"`
+							Description string  `json:"description"`
+							Id          string  `json:"id"`
+							Passed      bool    `json:"passed"`
+							Reason      *string `json:"reason"`
+						} `json:"conditions"`
+						Id     string `json:"id"`
+						Name   string `json:"name"`
+						Passed bool   `json:"passed"`
+					} `json:"rules"`
+				} `json:"autoApproval,omitempty"`
+
+				// AutoApprovalAttemptsRemaining How many more times the user or machine identity that opened the request can submit it for auto-approval.
+				AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+				// AutoApprovalAttemptsUsed How many times the user or machine identity that opened the request has submitted it for auto-approval.
+				AutoApprovalAttemptsUsed float32 `json:"autoApprovalAttemptsUsed"`
+
+				// AutoApprovalInputs The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.
+				AutoApprovalInputs []struct {
+					ConnectionId   openapi_types.UUID `json:"connectionId"`
+					ConnectionName string             `json:"connectionName"`
+					Label          string             `json:"label"`
+					Placeholder    string             `json:"placeholder"`
+					Subject        string             `json:"subject"`
+				} `json:"autoApprovalInputs"`
+
+				// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
+				AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+				BypassReason   *string    `json:"bypassReason,omitempty"`
+				CommitMessage  *string    `json:"commitMessage,omitempty"`
+				Commits        []struct {
 					Actor *struct {
 						ActorId      *string `json:"actorId,omitempty"`
 						ActorType    *string `json:"actorType,omitempty"`
@@ -663191,6 +669005,131 @@ func ParseGetSecretApprovalRequestResponse(rsp *http.Response) (*GetSecretApprov
 			Message    string                                                `json:"message"`
 			ReqId      string                                                `json:"reqId"`
 			StatusCode GetSecretApprovalRequest500JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSubmitSecretApprovalRequestAutoApprovalResponse parses an HTTP response from a SubmitSecretApprovalRequestAutoApprovalWithResponse call
+func ParseSubmitSecretApprovalRequestAutoApprovalResponse(rsp *http.Response) (*SubmitSecretApprovalRequestAutoApprovalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SubmitSecretApprovalRequestAutoApprovalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// Approval The secret change request after the check.
+			Approval struct {
+				BypassReason          *string             `json:"bypassReason,omitempty"`
+				CommitMessage         *string             `json:"commitMessage,omitempty"`
+				CommitterIdentityId   *openapi_types.UUID `json:"committerIdentityId,omitempty"`
+				CommitterUserId       *openapi_types.UUID `json:"committerUserId,omitempty"`
+				Conflicts             interface{}         `json:"conflicts,omitempty"`
+				CreatedAt             time.Time           `json:"createdAt"`
+				FolderId              openapi_types.UUID  `json:"folderId"`
+				HasMerged             *bool               `json:"hasMerged,omitempty"`
+				Id                    openapi_types.UUID  `json:"id"`
+				IsReplicated          *bool               `json:"isReplicated,omitempty"`
+				PolicyId              openapi_types.UUID  `json:"policyId"`
+				Slug                  string              `json:"slug"`
+				Status                *string             `json:"status,omitempty"`
+				StatusChangedByUserId *openapi_types.UUID `json:"statusChangedByUserId,omitempty"`
+				UpdatedAt             time.Time           `json:"updatedAt"`
+			} `json:"approval"`
+
+			// AutoApprovalAttemptsRemaining How many more times the request can be checked against the auto-approval rules.
+			AutoApprovalAttemptsRemaining float32 `json:"autoApprovalAttemptsRemaining"`
+
+			// AutoApprovedAt When a rule approved the request, or null when no rule approved it.
+			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest struct {
+			Details    interface{}                                                          `json:"details,omitempty"`
+			Error      string                                                               `json:"error"`
+			Message    string                                                               `json:"message"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval400JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest struct {
+			Error      string                                                               `json:"error"`
+			Message    string                                                               `json:"message"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval401JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest struct {
+			Details    interface{}                                                          `json:"details,omitempty"`
+			Error      string                                                               `json:"error"`
+			Message    string                                                               `json:"message"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval403JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest struct {
+			Error      string                                                               `json:"error"`
+			Message    string                                                               `json:"message"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval404JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest struct {
+			Error      string                                                               `json:"error"`
+			Message    interface{}                                                          `json:"message,omitempty"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval422JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest struct {
+			Error      string                                                               `json:"error"`
+			Message    string                                                               `json:"message"`
+			ReqId      string                                                               `json:"reqId"`
+			StatusCode SubmitSecretApprovalRequestAutoApproval500JSONResponseBodyStatusCode `json:"statusCode"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -682167,7 +688106,7 @@ func ParseListSecretApprovalPoliciesResponse(rsp *http.Response) (*ListSecretApp
 					Type ListSecretApprovalPolicies200JSONResponseBodyApprovalsApproversType `json:"type"`
 				} `json:"approvers"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -682321,7 +688260,7 @@ func ParseCreateSecretApprovalPolicyResponse(rsp *http.Response) (*CreateSecretA
 				AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 				Approvals            *float32 `json:"approvals,omitempty"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -682451,6 +688390,142 @@ func ParseCreateSecretApprovalPolicyResponse(rsp *http.Response) (*CreateSecretA
 	return response, nil
 }
 
+// ParseGetSecretApprovalPolicyAutoApprovalCatalogResponse parses an HTTP response from a GetSecretApprovalPolicyAutoApprovalCatalogWithResponse call
+func ParseGetSecretApprovalPolicyAutoApprovalCatalogResponse(rsp *http.Response) (*GetSecretApprovalPolicyAutoApprovalCatalogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSecretApprovalPolicyAutoApprovalCatalogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Ai struct {
+				ContextApps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyAiContextApps `json:"contextApps"`
+				ContextConnections []struct {
+					App   string             `json:"app"`
+					Id    openapi_types.UUID `json:"id"`
+					Name  string             `json:"name"`
+					Tools []struct {
+						Description string `json:"description"`
+						Name        string `json:"name"`
+					} `json:"tools"`
+				} `json:"contextConnections"`
+				Model *string `json:"model"`
+			} `json:"ai"`
+			Apps        []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyApps `json:"apps"`
+			Connections []struct {
+				App      string             `json:"app"`
+				Id       openapi_types.UUID `json:"id"`
+				Name     string             `json:"name"`
+				Subjects []struct {
+					Constraints []struct {
+						HasOptions bool                                                                                             `json:"hasOptions"`
+						Id         string                                                                                           `json:"id"`
+						Label      string                                                                                           `json:"label"`
+						Value      GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyConnectionsSubjectsConstraintsValue `json:"value"`
+					} `json:"constraints"`
+					Id    string `json:"id"`
+					Input *struct {
+						Label       string `json:"label"`
+						Placeholder string `json:"placeholder"`
+					} `json:"input"`
+					Label string `json:"label"`
+				} `json:"subjects"`
+			} `json:"connections"`
+			FieldApps     []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyFieldApps     `json:"fieldApps"`
+			RequesterApps []GetSecretApprovalPolicyAutoApprovalCatalog200JSONResponseBodyRequesterApps `json:"requesterApps"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest struct {
+			Details    interface{}                                                             `json:"details,omitempty"`
+			Error      string                                                                  `json:"error"`
+			Message    string                                                                  `json:"message"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog400JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest struct {
+			Error      string                                                                  `json:"error"`
+			Message    string                                                                  `json:"message"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog401JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest struct {
+			Details    interface{}                                                             `json:"details,omitempty"`
+			Error      string                                                                  `json:"error"`
+			Message    string                                                                  `json:"message"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog403JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest struct {
+			Error      string                                                                  `json:"error"`
+			Message    string                                                                  `json:"message"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog404JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest struct {
+			Error      string                                                                  `json:"error"`
+			Message    interface{}                                                             `json:"message,omitempty"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog422JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest struct {
+			Error      string                                                                  `json:"error"`
+			Message    string                                                                  `json:"message"`
+			ReqId      string                                                                  `json:"reqId"`
+			StatusCode GetSecretApprovalPolicyAutoApprovalCatalog500JSONResponseBodyStatusCode `json:"statusCode"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetSecretApprovalPolicyBoardResponse parses an HTTP response from a GetSecretApprovalPolicyBoardWithResponse call
 func ParseGetSecretApprovalPolicyBoardResponse(rsp *http.Response) (*GetSecretApprovalPolicyBoardResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -682471,7 +688546,7 @@ func ParseGetSecretApprovalPolicyBoardResponse(rsp *http.Response) (*GetSecretAp
 				AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 				Approvals            *float32 `json:"approvals,omitempty"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -682624,7 +688699,7 @@ func ParseDeleteSecretApprovalPolicyResponse(rsp *http.Response) (*DeleteSecretA
 				AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 				Approvals            *float32 `json:"approvals,omitempty"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -682779,7 +688854,7 @@ func ParseGetSecretApprovalPolicyResponse(rsp *http.Response) (*GetSecretApprova
 					Username *string                                                         `json:"username,omitempty"`
 				} `json:"approvers"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`
@@ -682934,7 +689009,7 @@ func ParseUpdateSecretApprovalPolicyResponse(rsp *http.Response) (*UpdateSecretA
 				AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
 				Approvals            *float32 `json:"approvals,omitempty"`
 
-				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
+				// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
 				AutoApproval *struct {
 					Inputs []struct {
 						ConnectionId openapi_types.UUID `json:"connectionId"`

@@ -188,6 +188,12 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access'].post
+    update:
+      operationId: createPamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
+    update:
+      operationId: getPamAccessApprovalPolicyAutoApprovalCatalog
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema

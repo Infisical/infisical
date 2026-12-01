@@ -1109,3 +1109,8 @@ output-options:
     - createAzureDnsAppConnection
     - createPowerdnsAppConnection
     - createUltradnsAppConnection
+    - submitSecretApprovalRequestAutoApproval
+    - getSecretApprovalPolicyAutoApprovalCatalog
+    - createPamFolder
+    - createPamAccessApprovalPolicy
+    - getPamAccessApprovalPolicyAutoApprovalCatalog

@@ -16,3 +16,12 @@ func Open(tt *testing.T, adminURL, apiToken string) *ControlPlane {
 	tt.Helper()
 	return &ControlPlane{fakenet.Open[Site](tt, adminURL, Service.Host(), apiToken)}
 }
+
+// Issues seeds tickets, replacing any already there under the same key.
+func Issues(issues ...Issue) any {
+	byKey := make(map[string]Issue, len(issues))
+	for _, issue := range issues {
+		byKey[issue.Key] = issue
+	}
+	return Site{Issues: byKey}
+}
