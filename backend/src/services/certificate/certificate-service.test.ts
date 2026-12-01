@@ -2603,9 +2603,9 @@ describe("certificate revocation behind an approval policy", () => {
 
   it.each([
     [
-      "is still active, keeps the refusal",
+      "is still active, says to request revocation of the copy",
       CertStatus.ACTIVE,
-      "'Ada Lovelace' can no longer request revocation of certificates in Application 'web', so the approved revocation didn't run. Someone who can still request it has to request it again."
+      `Certificate '${applicationCertificate.friendlyName}' was deleted and imported again after this request was made. Request revocation of the imported certificate instead, so its approval policy applies.`
     ],
     ["was already revoked, records nothing", CertStatus.REVOKED, null]
   ])(
