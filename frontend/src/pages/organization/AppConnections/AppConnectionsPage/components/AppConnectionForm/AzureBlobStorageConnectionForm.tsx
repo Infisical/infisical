@@ -20,6 +20,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { APP_CONNECTION_MAP, getAppConnectionMethodDetails } from "@app/helpers/appConnections";
+import { isAzureStorageAccountName } from "@app/helpers/pamRecordingStorage";
 import { TAzureBlobStorageConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
@@ -35,15 +36,13 @@ type Props = {
   onSubmit: (formData: FormData) => Promise<void>;
 };
 
-const LOWERCASE_ALPHANUMERIC = "abcdefghijklmnopqrstuvwxyz0123456789";
-
 const accountNameSchema = z
   .string()
   .trim()
   .min(3, "Storage account name must be at least 3 characters")
   .max(24, "Storage account name cannot exceed 24 characters")
   .refine(
-    (name) => [...name].every((char) => LOWERCASE_ALPHANUMERIC.includes(char)),
+    isAzureStorageAccountName,
     "Storage account name can only contain lowercase letters and numbers"
   );
 
@@ -200,8 +199,8 @@ export const AzureBlobStorageConnectionForm = ({ appConnection, onSubmit }: Prop
                     onChange={(e) => onChange(e.target.value)}
                   />
                   <FieldDescription>
-                    The app registration needs the Storage Blob Data Contributor role on the storage
-                    account.
+                    The app registration needs the Storage Blob Delegator role on the storage
+                    account and the Storage Blob Data Contributor role on the recordings container.
                   </FieldDescription>
                   <FieldError errors={[error]} />
                 </Field>

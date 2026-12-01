@@ -28,6 +28,7 @@ export const PamRecordingS3ConfigSchema = z.object({
 });
 
 const AZURE_CONTAINER_NAME = new RE2(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+const CONTROL_CHARACTERS = new RE2("[\\x00-\\x1f\\x7f]");
 
 export const PamRecordingAzureBlobConfigSchema = z.object({
   container: z
@@ -42,12 +43,13 @@ export const PamRecordingAzureBlobConfigSchema = z.object({
   keyPrefix: z
     .string()
     .trim()
-    .max(256, "Key prefix cannot exceed 256 characters")
+    .max(256, "Blob name prefix cannot exceed 256 characters")
     .refine(
       (prefix) =>
+        !CONTROL_CHARACTERS.test(prefix) &&
         !["\\", "?", "#"].some((char) => prefix.includes(char)) &&
         !prefix.split("/").some((segment) => segment === "." || segment === ".."),
-      "Key prefix can't contain '.' or '..' folders, backslashes, '?' or '#'"
+      "Blob name prefix can't contain control characters, '.' or '..' folders, backslashes, '?' or '#'"
     )
     .optional()
 });

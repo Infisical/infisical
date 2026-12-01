@@ -32,7 +32,11 @@ import {
   resolveSelectedHost
 } from "../pam-account/pam-account-schemas";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
-import { combineGatewayOptions, recordingGatewayOptions } from "../pam-session-recording/pam-recording-backends";
+import {
+  assertGatewaySupportsRecording,
+  combineGatewayOptions,
+  recordingGatewayOptions
+} from "../pam-session-recording/pam-recording-backends";
 import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 import { decryptSessionKey, generateSessionRecordingSecrets } from "../pam-session-recording/pam-recording-secrets";
 import {
@@ -249,17 +253,6 @@ export const pamSessionServiceFactory = ({
     }
   };
 
-  const assertGatewaySupportsRecording = async (gatewayId: string, account: { templateSettings?: unknown }) => {
-    const { filter } = recordingGatewayOptions(account);
-    if (!filter) return;
-    const gateway = await gatewayV2DAL.findById(gatewayId);
-    if (!gateway || !filter(gateway)) {
-      throw new BadRequestError({
-        message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can record this account's sessions to Azure Blob Storage`
-      });
-    }
-  };
-
   // Called by the gateway
   const getSessionCredentials = async (sessionId: string, gatewayId: string, orgId: string) => {
     const session = await pamSessionDAL.findOne({ id: sessionId, gatewayId });
@@ -282,7 +275,7 @@ export const pamSessionServiceFactory = ({
 
     // Before activating the session or claiming recording secrets, so a refused fetch leaves nothing behind.
     await assertGatewayEnforcesOutputMasking(gatewayId, account);
-    await assertGatewaySupportsRecording(gatewayId, account);
+    await assertGatewaySupportsRecording(gatewayV2DAL, gatewayId, account);
 
     const connectionDetails = await decrypt(session.projectId, account.encryptedConnectionDetails);
     const credentials = await decrypt(session.projectId, account.encryptedCredentials);
@@ -852,7 +845,7 @@ export const pamSessionServiceFactory = ({
     }
 
     await assertGatewayEnforcesOutputMasking(effectiveGatewayId, account);
-    await assertGatewaySupportsRecording(effectiveGatewayId, account);
+    await assertGatewaySupportsRecording(gatewayV2DAL, effectiveGatewayId, account);
 
     if (awsIamThroughGateway) {
       const gateway = await gatewayV2DAL.findById(effectiveGatewayId);

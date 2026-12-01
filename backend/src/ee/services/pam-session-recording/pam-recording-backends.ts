@@ -1,14 +1,11 @@
+import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 
 export type TPamExternalRecordingBackend = Exclude<PamRecordingStorageBackend, PamRecordingStorageBackend.Postgres>;
-
-export const isExternalRecordingBackend = (
-  backend: PamRecordingStorageBackend | string | null | undefined
-): backend is TPamExternalRecordingBackend =>
-  backend === PamRecordingStorageBackend.AwsS3 || backend === PamRecordingStorageBackend.AzureBlob;
 
 export const PAM_RECORDING_BACKEND_DETAILS: Record<
   TPamExternalRecordingBackend,
@@ -33,12 +30,20 @@ export const PAM_RECORDING_BACKEND_DETAILS: Record<
   }
 };
 
+export const isExternalRecordingBackend = (
+  backend: PamRecordingStorageBackend | string | null | undefined
+): backend is TPamExternalRecordingBackend =>
+  typeof backend === "string" && Object.hasOwn(PAM_RECORDING_BACKEND_DETAILS, backend);
+
 export const describeRecordingConnectionApps = (backend: TPamExternalRecordingBackend) =>
   `${PAM_RECORDING_BACKEND_DETAILS[backend].connectionApps.map((app) => `an ${APP_CONNECTION_NAME_MAP[app]}`).join(" or ")} connection`;
 
 export const PAM_RECORDING_CONNECTION_APPS = Object.values(PAM_RECORDING_BACKEND_DETAILS).flatMap(
   (details) => details.connectionApps
 );
+
+const appNames = PAM_RECORDING_CONNECTION_APPS.map((app) => APP_CONNECTION_NAME_MAP[app]);
+export const PAM_RECORDING_CONNECTION_APP_NAMES = `${appNames.slice(0, -1).join(", ")} or ${appNames[appNames.length - 1]}`;
 
 export const PAM_GATEWAY_AZURE_BLOB_RECORDING_CAPABILITY = "azureBlobRecording";
 
@@ -57,6 +62,21 @@ export const recordingGatewayOptions = (account: { templateSettings?: unknown })
           "No healthy gateway in this account's gateway pool can record sessions to Azure Blob Storage. Update the pool's gateways to the latest version."
       }
     : {};
+
+export const assertGatewaySupportsRecording = async (
+  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">,
+  gatewayId: string,
+  account: { templateSettings?: unknown }
+) => {
+  const { filter } = recordingGatewayOptions(account);
+  if (!filter) return;
+  const gateway = await gatewayV2DAL.findById(gatewayId);
+  if (!gateway || !filter(gateway)) {
+    throw new BadRequestError({
+      message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can record this account's sessions to Azure Blob Storage`
+    });
+  }
+};
 
 export const combineGatewayOptions = (...options: TGatewayOptions[]): TGatewayOptions => {
   const active = options.filter((option) => option.filter);

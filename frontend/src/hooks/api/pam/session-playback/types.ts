@@ -17,6 +17,7 @@ export type TPamSessionPlayback = {
   sessionKey: string;
   projectId: string;
   storageBackend: TPamRecordingStorageBackend;
+  playbackLinkError: string | null;
   chunks: TPamPlaybackChunk[];
 };
 

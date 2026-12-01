@@ -16,8 +16,11 @@ type TAzureAccessToken = { token: string; expiresOnTimestamp: number };
 const AZURE_STORAGE_SCOPE = "https://storage.azure.com/.default";
 const DELEGATION_KEY_PROBE_MS = 5 * 60 * 1000;
 const CLIENT_CACHE_MAX_ENTRIES = 200;
-// One retry and a short per-try timeout, so a misspelled account name fails in seconds instead of minutes
-const AZURE_RETRY_OPTIONS = { maxTries: 2, tryTimeoutInMs: 15_000 };
+const AZURE_CALL_TIMEOUT_MS = 15_000;
+export const AZURE_RETRY_OPTIONS = { maxTries: 2 };
+
+// The SDK's tryTimeoutInMs only sets Azure's server-side timeout, so an unresponsive host needs a client-side abort
+export const azureCallOptions = () => ({ abortSignal: AbortSignal.timeout(AZURE_CALL_TIMEOUT_MS) });
 
 type TAzureBlobStorageCredentials = TAzureBlobStorageConnectionConfig["credentials"];
 
@@ -32,7 +35,7 @@ export const getAzureBlobStorageConnectionListItem = () => {
   };
 };
 
-export const getAzureBlobStorageAccountUrl = (accountName: string) => `https://${accountName}.blob.core.windows.net`;
+const getAzureBlobStorageAccountUrl = (accountName: string) => `https://${accountName}.blob.core.windows.net`;
 
 const createClientSecretTokenCredential = ({
   tenantId,
@@ -54,7 +57,8 @@ const createClientSecretTokenCredential = ({
           scope: AZURE_STORAGE_SCOPE,
           client_id: clientId,
           client_secret: clientSecret
-        })
+        }),
+        { timeout: AZURE_CALL_TIMEOUT_MS }
       );
       cached = { token: data.access_token, expiresOnTimestamp: Date.now() + data.expires_in * 1000 };
       return cached;
@@ -125,7 +129,11 @@ export const getAzureBlobStorageServiceClient = (
 };
 
 export const isAzureNetworkError = (error: unknown) =>
-  (error instanceof RestError && !error.statusCode) || (error instanceof AxiosError && !error.response);
+  (error instanceof RestError && !error.statusCode) ||
+  (error instanceof AxiosError && !error.response) ||
+  (error instanceof Error && error.name === "AbortError");
+
+export const AZURE_KEY_AUTH_DISABLED_CODE = "KeyBasedAuthenticationNotPermitted";
 
 export const describeAzureStorageError = (error: unknown) => {
   if (isAzureNetworkError(error)) return "the service could not be reached";
@@ -145,9 +153,13 @@ export const validateAzureBlobStorageConnectionCredentials = async (config: TAzu
   try {
     if (config.method === AzureBlobStorageConnectionMethod.ClientSecret) {
       const now = new Date();
-      await serviceClient.getUserDelegationKey(now, new Date(now.getTime() + DELEGATION_KEY_PROBE_MS));
+      await serviceClient.getUserDelegationKey(
+        now,
+        new Date(now.getTime() + DELEGATION_KEY_PROBE_MS),
+        azureCallOptions()
+      );
     } else {
-      await serviceClient.getAccountInfo();
+      await serviceClient.getAccountInfo(azureCallOptions());
     }
   } catch (error) {
     logger.warn(
@@ -163,12 +175,18 @@ export const validateAzureBlobStorageConnectionCredentials = async (config: TAzu
       });
     }
 
+    if (error instanceof RestError && error.code === AZURE_KEY_AUTH_DISABLED_CODE) {
+      throw new BadRequestError({
+        message: `Storage account '${accountName}' doesn't allow access keys. Allow storage account key access on the account, or use the Client Secret method.`
+      });
+    }
+
     if (error instanceof RestError && error.statusCode === 403) {
       throw new BadRequestError({
         message:
           config.method === AzureBlobStorageConnectionMethod.ClientSecret
-            ? `The app registration can't access storage account '${accountName}'. Assign it the Storage Blob Data Contributor role on the account, and check that the account's firewall allows Infisical.`
-            : `Storage account '${accountName}' rejected the request. Verify the account key, that shared key access is allowed on the account, and that its firewall allows Infisical.`
+            ? `The app registration can't get a signing key from storage account '${accountName}' (${describeAzureStorageError(error)}). Assign it the Storage Blob Delegator role on the account, and check that the account's firewall allows Infisical.`
+            : `Storage account '${accountName}' rejected the account key (${describeAzureStorageError(error)}). Verify the key and that the account's firewall allows Infisical.`
       });
     }
 

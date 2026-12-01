@@ -44,6 +44,8 @@ import {
 } from "../pam-account-template/pam-account-template-schemas";
 import { TPamDiscoverySourceDALFactory } from "../pam-discovery/pam-discovery-source-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
+import { isExternalRecordingBackend } from "../pam-session-recording/pam-recording-backends";
+import { getTemplateRecordingBackend } from "../pam-session-recording/pam-recording-config-fns";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { terminatePamSessions } from "../pam-session/pam-session-fns";
 import {
@@ -962,19 +964,22 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
     await validateRecordingConnection(deps, recordingConnectionId, ctx);
 
-    // A new template can store recordings somewhere the account's saved connection and overrides can't reach
-    const templateChanged = Boolean(template) && templateId !== existing.templateId;
+    // A template that stores externally may not fit the account's saved connection and overrides
+    const movedToExternalTemplate =
+      Boolean(template) &&
+      templateId !== existing.templateId &&
+      isExternalRecordingBackend(getTemplateRecordingBackend(template?.settings));
     const accountConnectionId =
       recordingConnectionId !== undefined ? recordingConnectionId : existing.recordingConnectionId;
     const resolvedRecordingConfig = await resolveOverridesRecordingConfig(
       deps,
       template ? template.settings : existing.templateSettings,
-      (recordingConnectionId || templateChanged) && settingsOverrides === undefined
+      (recordingConnectionId || movedToExternalTemplate) && settingsOverrides === undefined
         ? (existing.settingsOverrides as TPamAccountSettingsOverrides | null)
         : settingsOverrides,
       accountConnectionId ?? (template ? template.recordingConnectionId : existing.templateRecordingConnectionId),
       ctx,
-      { inheritLocation: Boolean(recordingConnectionId) || (templateChanged && Boolean(accountConnectionId)) }
+      { inheritLocation: Boolean(recordingConnectionId) || (movedToExternalTemplate && Boolean(accountConnectionId)) }
     );
 
     const updateData: Record<string, unknown> = {};

@@ -218,6 +218,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
           sessionKey: z.string(),
           projectId: z.string(),
           storageBackend: z.string(),
+          playbackLinkError: z.string().nullable(),
           chunks: z.array(ChunkPlaybackSchema)
         })
       }
@@ -230,6 +231,7 @@ export const registerPamSessionChunkRouter = async (server: FastifyZodProvider) 
         sessionKey: result.sessionKey,
         projectId: result.projectId,
         storageBackend: result.storageBackend,
+        playbackLinkError: result.playbackLinkError,
         chunks: result.chunks
       };
     }

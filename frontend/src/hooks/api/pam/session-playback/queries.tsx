@@ -150,7 +150,8 @@ export const useDecryptedSessionLogs = (
             sessionKey,
             projectId,
             sessionId,
-            fallbackUrlBuilder
+            fallbackUrlBuilder,
+            linkError: playback.playbackLinkError
           });
 
           if (cancelled) return;
@@ -244,7 +245,8 @@ export const useDecryptedSessionLogs = (
               sessionKey,
               projectId,
               sessionId,
-              fallbackUrlBuilder
+              fallbackUrlBuilder,
+              linkError: playback.playbackLinkError
             });
             chunkIdx += 1;
             if (r.ok) {

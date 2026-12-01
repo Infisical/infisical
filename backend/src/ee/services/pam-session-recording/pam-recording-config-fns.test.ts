@@ -79,9 +79,12 @@ describe("PamRecordingAzureBlobConfigSchema", () => {
     expect(PamRecordingAzureBlobConfigSchema.safeParse({ container }).success).toBe(false);
   });
 
-  it.each(["x/../", "./x", "a\\b", "a?b", "a#b"])("rejects key prefix %s", (keyPrefix) => {
-    expect(PamRecordingAzureBlobConfigSchema.safeParse({ container: "abc", keyPrefix }).success).toBe(false);
-  });
+  it.each(["x/../", "./x", "a\\b", "a?b", "a#b", "a\u0000b", "a\nb", "a\u007fb"])(
+    "rejects key prefix %j",
+    (keyPrefix) => {
+      expect(PamRecordingAzureBlobConfigSchema.safeParse({ container: "abc", keyPrefix }).success).toBe(false);
+    }
+  );
 
   it("accepts a normal key prefix", () => {
     expect(

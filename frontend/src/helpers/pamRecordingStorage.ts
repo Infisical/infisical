@@ -1,3 +1,15 @@
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+
+export type TPamExternalRecordingBackend = "aws-s3" | "azure-blob";
+
+export const PAM_RECORDING_BACKEND_CONNECTION_APPS: Record<
+  TPamExternalRecordingBackend,
+  AppConnection[]
+> = {
+  "aws-s3": [AppConnection.AWS, AppConnection.S3Compatible],
+  "azure-blob": [AppConnection.AzureBlobStorage]
+};
+
 const LOWERCASE_ALPHANUMERIC = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 export const getAzureContainerNameError = (name: string): string | null => {
@@ -12,3 +24,6 @@ export const getAzureContainerNameError = (name: string): string | null => {
     ? null
     : "Container name can only contain lowercase letters, numbers and single hyphens between them";
 };
+
+export const isAzureStorageAccountName = (name: string) =>
+  [...name].every((char) => LOWERCASE_ALPHANUMERIC.includes(char));

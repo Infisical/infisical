@@ -47,6 +47,7 @@ import {
 } from "@app/components/v3";
 import { Skeleton } from "@app/components/v3/generic/Skeleton";
 import { useOrganization, useUser } from "@app/context";
+import { PAM_RECORDING_BACKEND_CONNECTION_APPS } from "@app/helpers/pamRecordingStorage";
 import { AppConnection, useListAppConnections } from "@app/hooks/api/appConnections";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
@@ -89,6 +90,7 @@ import { RemoveMemberConfirm } from "../../components/RemoveMemberConfirm";
 import { SheetSaveBar } from "../../components/SheetSaveBar";
 import { TabWarningPing } from "../../components/TabWarningPing";
 import { usePamProductUsers } from "../../components/usePamProductUsers";
+import { PamDocsUrls } from "../../pam-docs-urls";
 import { AssignAccessModal, EditMemberTarget } from "./AssignAccessModal";
 import { EditAccountForm } from "./EditAccountForm";
 import { RecordingConnectionPicker } from "./RecordingConnectionPicker";
@@ -537,27 +539,27 @@ const SettingsTab = ({
     return () => onDirtyChange?.(false);
   }, [isDirty, onDirtyChange]);
 
-  const templateBackend = (template?.settings as { recordingStorageBackend?: string } | undefined)
-    ?.recordingStorageBackend;
+  const isAzureRecording =
+    (template?.settings as { recordingStorageBackend?: string } | undefined)
+      ?.recordingStorageBackend === "azure-blob";
   const isTemplateLoaded = Boolean(template) || !account?.templateId;
 
   useEffect(() => {
     if (account && isTemplateLoaded) {
       const s3 = account.settingsOverrides?.recordingS3Config;
       const azure = account.settingsOverrides?.recordingAzureBlobConfig;
-      const azureTemplate = templateBackend === "azure-blob";
       reset({
         gatewayId: account.gatewayId,
         gatewayPoolId: account.gatewayPoolId,
         recordingConnectionId: account.recordingConnectionId,
-        recordingBucket: (azureTemplate ? azure?.container : s3?.bucket) ?? "",
-        recordingRegion: azureTemplate ? "" : (s3?.region ?? ""),
-        recordingKeyPrefix: (azureTemplate ? azure?.keyPrefix : s3?.keyPrefix) ?? ""
+        recordingBucket: (isAzureRecording ? azure?.container : s3?.bucket) ?? "",
+        recordingRegion: isAzureRecording ? "" : (s3?.region ?? ""),
+        recordingKeyPrefix: (isAzureRecording ? azure?.keyPrefix : s3?.keyPrefix) ?? ""
       });
       setShowGatewayPicker(false);
       setShowRecordingPicker(false);
     }
-  }, [account, isTemplateLoaded, templateBackend, reset]);
+  }, [account, isTemplateLoaded, isAzureRecording, reset]);
 
   if (isLoading) {
     return (
@@ -579,10 +581,7 @@ const SettingsTab = ({
   const hasRecordingOverride =
     Boolean(recordingConnId) || Boolean(recordingBucket) || Boolean(recordingRegion);
   const isRecordingOverriding = hasRecordingOverride || showRecordingPicker;
-  const isAzureRecording =
-    (template?.settings as { recordingStorageBackend?: string } | undefined)
-      ?.recordingStorageBackend === "azure-blob";
-  const isS3CompatibleRecording =
+  const hidesRegion =
     isAzureRecording ||
     appConnections.find((c) => c.id === (recordingConnId ?? template?.recordingConnectionId))
       ?.app === AppConnection.S3Compatible;
@@ -644,7 +643,7 @@ const SettingsTab = ({
       settingsOverrides = {
         recordingS3Config: {
           bucket,
-          ...(region && !isS3CompatibleRecording ? { region } : {}),
+          ...(region && !hidesRegion ? { region } : {}),
           ...(keyPrefix ? { keyPrefix } : {})
         }
       };
@@ -675,7 +674,7 @@ const SettingsTab = ({
                   text: "Session playback requires the bucket or storage account to allow GET requests from this origin.",
                   callToAction: (
                     <a
-                      href="https://infisical.com/docs/documentation/platform/pam/sessions/external-storage"
+                      href={PamDocsUrls.sessions.externalStorage}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs underline"
@@ -802,10 +801,9 @@ const SettingsTab = ({
                       recordings
                     </AlertTitle>
                     <AlertDescription>
-                      Changing the {isAzureRecording ? "container" : "bucket"} makes existing
-                      recordings inaccessible unless you manually migrate each object. Keep the same{" "}
-                      {isAzureRecording ? "container" : "bucket"} and key prefix when rotating
-                      credentials.
+                      Existing recordings stay in the old{" "}
+                      {isAzureRecording ? "container" : "bucket"}. Copy them over under the same
+                      names to keep playing them back.
                     </AlertDescription>
                   </Alert>
                   <div>
@@ -815,14 +813,14 @@ const SettingsTab = ({
                       onChange={(v) => setValue("recordingConnectionId", v, { shouldDirty: true })}
                       includeNone
                       apps={
-                        isAzureRecording
-                          ? [AppConnection.AzureBlobStorage]
-                          : [AppConnection.AWS, AppConnection.S3Compatible]
+                        PAM_RECORDING_BACKEND_CONNECTION_APPS[
+                          isAzureRecording ? "azure-blob" : "aws-s3"
+                        ]
                       }
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div className={isS3CompatibleRecording ? "col-span-2" : undefined}>
+                    <div className={hidesRegion ? "col-span-2" : undefined}>
                       <p className="mb-1 text-sm text-muted">
                         {isAzureRecording ? "Container" : "S3 Bucket"}
                       </p>
@@ -831,7 +829,7 @@ const SettingsTab = ({
                         {...register("recordingBucket")}
                       />
                     </div>
-                    {!isS3CompatibleRecording && (
+                    {!hidesRegion && (
                       <div>
                         <p className="mb-1 text-sm text-muted">Region</p>
                         <Input placeholder="us-east-1" {...register("recordingRegion")} />

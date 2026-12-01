@@ -341,13 +341,13 @@ export const pamAccountDALFactory = (db: TDbClient) => {
     return Number(result[0]?.count ?? 0);
   };
 
-  // Accounts stopped by a rejected credential stay stopped: a settings change is not what clears that.
   const findRecordingConnectionOverridesByTemplateId = async (templateId: string, tx?: Knex) =>
     (tx || db)(TableName.PamAccount)
       .join(TableName.AppConnection, `${TableName.AppConnection}.id`, `${TableName.PamAccount}.recordingConnectionId`)
       .where(`${TableName.PamAccount}.templateId`, templateId)
       .select<{ name: string; app: string }[]>(`${TableName.PamAccount}.name`, `${TableName.AppConnection}.app`);
 
+  // Accounts stopped by a rejected credential stay stopped: a settings change is not what clears that.
   const reconcileHeartbeatScheduleForTemplate = async (
     templateId: string,
     opts?: { rescheduleAll?: boolean },

@@ -16,7 +16,7 @@ import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { PamProductRole, PamSessionStatus } from "../pam/pam-enums";
 import { checkAccountAccess, TActorContext, verifyProductMembership } from "../pam/pam-permission";
 import { ResourcePermissionPamResourceActions } from "../permission/resource-permission";
-import { isExternalRecordingBackend } from "./pam-recording-backends";
+import { isExternalRecordingBackend, PAM_RECORDING_BACKEND_DETAILS } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
 import { buildExternalRecordingConfig, getRecordingLocation } from "./pam-recording-config-fns";
 import { PAM_RECORDING_MAX_CHUNK_BYTES } from "./pam-recording-constants";
@@ -322,6 +322,7 @@ export const pamSessionChunkServiceFactory = ({
 
     let presignedGetByObjectKey: Record<string, { url: string }> = {};
     let config: TPamRecordingResolvedConfig | null = null;
+    let playbackLinkError: string | null = null;
     try {
       config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
       if (config && isExternalRecordingBackend(config.backend)) {
@@ -346,6 +347,17 @@ export const pamSessionChunkServiceFactory = ({
         { err, sessionId },
         `Could not create playback links for external recording chunks [sessionId=${sessionId}]`
       );
+      playbackLinkError =
+        err instanceof BadRequestError
+          ? err.message
+          : "Infisical could not create links to this recording's external storage. Check the recording connection and storage settings of the session's account template.";
+    }
+
+    const strandedChunk = chunks.find(
+      (c) => isExternalRecordingBackend(c.storageBackend) && c.storageBackend !== config?.backend
+    );
+    if (!playbackLinkError && strandedChunk && isExternalRecordingBackend(strandedChunk.storageBackend)) {
+      playbackLinkError = `Parts of this recording are stored in ${PAM_RECORDING_BACKEND_DETAILS[strandedChunk.storageBackend].name}, but the account's template no longer stores recordings there, so they can't be played back.`;
     }
 
     return {
@@ -353,6 +365,7 @@ export const pamSessionChunkServiceFactory = ({
       sessionComplete,
       projectId: session.projectId,
       storageBackend: config?.backend ?? PamRecordingStorageBackend.Postgres,
+      playbackLinkError,
       chunks: chunks.map((c) => ({
         chunkIndex: c.chunkIndex,
         startElapsedMs: Number(c.startElapsedMs),

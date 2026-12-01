@@ -33,14 +33,13 @@ import {
   Toggle
 } from "@app/components/v3";
 import { Skeleton } from "@app/components/v3/generic/Skeleton";
-import { useProject } from "@app/context";
-import { APP_CONNECTION_MAP, getAppConnectionProviderName } from "@app/helpers/appConnections";
-import { getAzureContainerNameError } from "@app/helpers/pamRecordingStorage";
+import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import {
-  AppConnection,
-  useListAppConnections,
-  useListAvailableAppConnectionsForApps
-} from "@app/hooks/api/appConnections";
+  getAzureContainerNameError,
+  PAM_RECORDING_BACKEND_CONNECTION_APPS,
+  TPamExternalRecordingBackend
+} from "@app/helpers/pamRecordingStorage";
+import { AppConnection, useListAppConnections } from "@app/hooks/api/appConnections";
 import {
   accountTypeRequiresRecording,
   getRotationIntervalOptions,
@@ -53,7 +52,6 @@ import {
   usePamAccountTypeMap,
   useUpdatePamAccountTemplate
 } from "@app/hooks/api/pam";
-import { PAM_RECORDING_CONNECTION_APPS } from "@app/hooks/api/pam/constants";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 
@@ -62,6 +60,8 @@ import { formatDetailDate, PamDetailSheet } from "../../components/PamDetailShee
 import { PAM_TEMPLATE_TABS } from "../../components/pamResourceTabs";
 import { POLICY_EDITORS } from "../../components/policyEditors";
 import { SheetSaveBar } from "../../components/SheetSaveBar";
+import { PamDocsUrls } from "../../pam-docs-urls";
+import { RecordingConnectionPicker } from "../../PamAccountsPage/components/RecordingConnectionPicker";
 
 const configSchema = z.object({
   name: z.string().min(1, "Name is required").max(64),
@@ -293,11 +293,6 @@ const SettingsTab = ({
 }) => {
   const { data: template, isLoading } = useGetPamAccountTemplate(templateId);
   const updateTemplate = useUpdatePamAccountTemplate({ skipValidationToast: true });
-  const { currentProject } = useProject();
-  const { connections: recordingConnections } = useListAvailableAppConnectionsForApps(
-    PAM_RECORDING_CONNECTION_APPS,
-    currentProject.id
-  );
   const { data: appConnections = [] } = useListAppConnections();
   const { map: accountTypeMap } = usePamAccountTypeMap();
 
@@ -427,16 +422,11 @@ const SettingsTab = ({
   const gatewayPoolId = watch("gatewayPoolId");
   const policies = watch("policies");
   const storageBackend = watch("recordingStorageBackend");
-  const recordingConnectionApp = recordingConnections.find(
+  const recordingConnectionApp = appConnections.find(
     (conn) => conn.id === watch("recordingConnectionId")
   )?.app;
   const backendConnectionApps =
-    storageBackend === "azure-blob"
-      ? [AppConnection.AzureBlobStorage]
-      : [AppConnection.AWS, AppConnection.S3Compatible];
-  const backendConnections = recordingConnections.filter((conn) =>
-    backendConnectionApps.includes(conn.app)
-  );
+    storageBackend === "postgres" ? [] : PAM_RECORDING_BACKEND_CONNECTION_APPS[storageBackend];
   const backendConnectionNames = backendConnectionApps
     .map((app) => APP_CONNECTION_MAP[app].name)
     .join(" or ");
@@ -585,7 +575,7 @@ const SettingsTab = ({
                   text: "Session playback requires the bucket or storage account to allow GET requests from this origin.",
                   callToAction: (
                     <a
-                      href="https://infisical.com/docs/documentation/platform/pam/sessions/external-storage"
+                      href={PamDocsUrls.sessions.externalStorage}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs underline"
@@ -907,13 +897,15 @@ const SettingsTab = ({
                     value={field.value}
                     onValueChange={(v) => {
                       field.onChange(v);
-                      const selectedApp = recordingConnections.find(
+                      const selectedApp = appConnections.find(
                         (conn) => conn.id === watch("recordingConnectionId")
                       )?.app;
                       const fitsBackend =
-                        v === "azure-blob"
-                          ? selectedApp === AppConnection.AzureBlobStorage
-                          : selectedApp !== AppConnection.AzureBlobStorage;
+                        v !== "postgres" &&
+                        selectedApp !== undefined &&
+                        PAM_RECORDING_BACKEND_CONNECTION_APPS[
+                          v as TPamExternalRecordingBackend
+                        ].includes(selectedApp);
                       if (!fitsBackend) {
                         setValue("recordingConnectionId", null, { shouldDirty: true });
                       }
@@ -954,11 +946,9 @@ const SettingsTab = ({
                   existing recordings
                 </AlertTitle>
                 <AlertDescription>
-                  Existing recordings can only be played back from the{" "}
-                  {storageBackend === "azure-blob" ? "container" : "bucket"} they were stored in.
-                  After changing it, copy each object to the new one under the same name. Switching
-                  between S3 and Azure Blob Storage can&apos;t be undone by copying. Keep the same
-                  storage when rotating credentials.
+                  Existing recordings stay in the old{" "}
+                  {storageBackend === "azure-blob" ? "container" : "bucket"}. Copy them over under
+                  the same names to keep playing them back.
                 </AlertDescription>
               </Alert>
 
@@ -967,35 +957,15 @@ const SettingsTab = ({
                 control={control}
                 render={({ field, fieldState }) => (
                   <Field>
-                    <FieldLabel>Connection</FieldLabel>
+                    <FieldLabel htmlFor="template-recording-connection">Connection</FieldLabel>
                     <FieldContent>
-                      <Select
-                        value={field.value ?? ""}
-                        onValueChange={(v) => field.onChange(v || null)}
-                      >
-                        <SelectTrigger className="w-full" isError={!!fieldState.error}>
-                          <SelectValue placeholder="Select a connection" />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          {backendConnections.length === 0 && (
-                            <div className="px-2 py-3 text-center text-xs text-muted">
-                              No {backendConnectionNames} connections found. Create one from the App
-                              Connections page.
-                            </div>
-                          )}
-                          {backendConnections.map((conn) => {
-                            const connection = appConnections.find(({ id }) => id === conn.id);
-                            const providerName = connection
-                              ? getAppConnectionProviderName(connection)
-                              : APP_CONNECTION_MAP[conn.app].name;
-                            return (
-                              <SelectItem key={conn.id} value={conn.id}>
-                                {conn.name} <span className="text-muted">({providerName})</span>
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectContent>
-                      </Select>
+                      <RecordingConnectionPicker
+                        id="template-recording-connection"
+                        value={field.value}
+                        onChange={field.onChange}
+                        apps={backendConnectionApps}
+                        isError={Boolean(fieldState.error)}
+                      />
                       {fieldState.error ? (
                         <FieldError>{fieldState.error.message}</FieldError>
                       ) : (

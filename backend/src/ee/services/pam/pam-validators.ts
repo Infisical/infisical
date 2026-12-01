@@ -23,6 +23,7 @@ import {
   describeRecordingConnectionApps,
   isExternalRecordingBackend,
   PAM_RECORDING_BACKEND_DETAILS,
+  PAM_RECORDING_CONNECTION_APP_NAMES,
   PAM_RECORDING_CONNECTION_APPS,
   TPamExternalRecordingBackend
 } from "../pam-session-recording/pam-recording-backends";
@@ -108,7 +109,7 @@ const enforceAppConnectionConnect = async (
 
   if (!PAM_RECORDING_CONNECTION_APPS.includes(conn.app as AppConnection)) {
     throw new BadRequestError({
-      message: "Recording connection must be an AWS, S3-Compatible Storage or Azure Blob Storage connection"
+      message: `Recording connection must be an ${PAM_RECORDING_CONNECTION_APP_NAMES} connection`
     });
   }
 

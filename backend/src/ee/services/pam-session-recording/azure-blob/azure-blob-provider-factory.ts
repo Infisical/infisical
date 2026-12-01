@@ -1,4 +1,5 @@
 import {
+  AnonymousCredential,
   BlobSASPermissions,
   BlockBlobClient,
   generateBlobSASQueryParameters,
@@ -17,6 +18,9 @@ import {
   getAzureBlobStorageServiceClient
 } from "@app/services/app-connection/azure-blob-storage";
 import {
+  AZURE_KEY_AUTH_DISABLED_CODE,
+  AZURE_RETRY_OPTIONS,
+  azureCallOptions,
   describeAzureStorageError,
   isAzureNetworkError
 } from "@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-fns";
@@ -56,7 +60,11 @@ export const resolveAzureBlobRecordingAccess = (
 
     const now = Date.now();
     const key = serviceClient
-      .getUserDelegationKey(new Date(now - SAS_CLOCK_SKEW_MS), new Date(now + USER_DELEGATION_KEY_LIFETIME_MS))
+      .getUserDelegationKey(
+        new Date(now - SAS_CLOCK_SKEW_MS),
+        new Date(now + USER_DELEGATION_KEY_LIFETIME_MS),
+        azureCallOptions()
+      )
       .catch((err: unknown) => {
         delegationKeyCache.delete(cacheKey);
         throw err;
@@ -79,22 +87,40 @@ const getAzureAccess = (config: TPamRecordingResolvedConfig): TPamRecordingAzure
   return { ...config.azure, container: config.bucket };
 };
 
-const toAzureBadRequest = (err: unknown, config: TPamRecordingResolvedConfig, action: string) => {
+enum AzureRecordingAction {
+  CheckContainer = "checking the container",
+  WriteTestBlob = "writing a test blob",
+  SignLink = "signing a link to a recording",
+  ReadChunk = "reading an uploaded chunk"
+}
+
+const toAzureBadRequest = (err: unknown, config: TPamRecordingResolvedConfig, action: AzureRecordingAction) => {
   const container = config.bucket;
+  const accountName = config.azure?.accountName;
   if (isAzureNetworkError(err)) {
     return new BadRequestError({
-      message: `Could not reach storage account '${config.azure?.accountName}' while ${action}. Check the account name and that its firewall allows Infisical.`
+      message: `Could not reach storage account '${accountName}' while ${action}. Check the account name and that its firewall allows Infisical.`
+    });
+  }
+  if (err instanceof RestError && err.code === AZURE_KEY_AUTH_DISABLED_CODE) {
+    return new BadRequestError({
+      message: `Storage account '${accountName}' doesn't allow access keys. Allow storage account key access on the account, or use a Client Secret connection.`
     });
   }
   if (err instanceof RestError && err.statusCode === 403) {
+    let hint = "Verify the account key and that the account's firewall allows Infisical.";
+    if (!config.azure?.sharedKeyCredential) {
+      hint =
+        action === AzureRecordingAction.SignLink
+          ? "Assign the connection's app registration the Storage Blob Delegator role on the storage account, and check that its firewall allows Infisical."
+          : `Assign the connection's app registration the Storage Blob Data Contributor role on container '${container}', and check that the account's firewall allows Infisical.`;
+    }
     return new BadRequestError({
-      message: config.azure?.sharedKeyCredential
-        ? `Storage account '${config.azure.accountName}' denied ${action} in container '${container}'. Verify the account key and that the account's firewall allows Infisical.`
-        : `Storage account '${config.azure?.accountName}' denied ${action} in container '${container}'. Assign the connection's app registration the Storage Blob Data Contributor role on the storage account, and check that its firewall allows Infisical.`
+      message: `Storage account '${accountName}' denied access to container '${container}' while ${action} (${describeAzureStorageError(err)}). ${hint}`
     });
   }
   return new BadRequestError({
-    message: `Azure Blob Storage failed ${action} in container '${container}': ${describeAzureStorageError(err)}`
+    message: `Azure Blob Storage returned ${describeAzureStorageError(err)} for container '${container}' while ${action}`
   });
 };
 
@@ -121,7 +147,7 @@ const mintBlobSasUrl = async (
       : generateBlobSASQueryParameters(values, await getUserDelegationKey(), accountName);
   } catch (err) {
     logger.warn({ err, container }, `Azure SAS signing failed [container=${container}]`);
-    throw toAzureBadRequest(err, config, "signing a link to a recording");
+    throw toAzureBadRequest(err, config, AzureRecordingAction.SignLink);
   }
 
   const blobUrl = serviceClient.getContainerClient(container).getBlobClient(objectKey).url;
@@ -135,10 +161,10 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
 
     let exists: boolean;
     try {
-      exists = await containerClient.exists();
+      exists = await containerClient.exists(azureCallOptions());
     } catch (err) {
       logger.warn({ err, container }, `Azure container check failed [container=${container}]`);
-      throw toAzureBadRequest(err, config, "reading the container");
+      throw toAzureBadRequest(err, config, AzureRecordingAction.CheckContainer);
     }
     if (!exists) {
       throw new BadRequestError({
@@ -150,15 +176,17 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     const testKey = `${normalizeKeyPrefix(config.keyPrefix)}.test/${crypto.nativeCrypto.randomUUID()}`;
     const body = Buffer.from("infisical-pam-recording-config-test");
     try {
-      await new BlockBlobClient(await mintBlobSasUrl(config, testKey, "cw")).upload(body, body.length);
+      await new BlockBlobClient(await mintBlobSasUrl(config, testKey, "cw"), new AnonymousCredential(), {
+        retryOptions: AZURE_RETRY_OPTIONS
+      }).upload(body, body.length, azureCallOptions());
     } catch (err) {
       logger.warn({ err, container, testKey }, `Azure test blob upload failed [container=${container}]`);
       if (err instanceof BadRequestError) throw err;
-      throw toAzureBadRequest(err, config, "writing a test blob");
+      throw toAzureBadRequest(err, config, AzureRecordingAction.WriteTestBlob);
     }
 
     try {
-      await containerClient.getBlobClient(testKey).delete();
+      await containerClient.getBlobClient(testKey).delete(azureCallOptions());
     } catch (err) {
       logger.warn({ err, container, testKey }, `Azure test blob cleanup failed [testKey=${testKey}]`);
     }
@@ -198,12 +226,15 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     const { serviceClient, container } = getAzureAccess(config);
     let contentLength: number | undefined;
     try {
-      ({ contentLength } = await serviceClient.getContainerClient(container).getBlobClient(objectKey).getProperties());
+      ({ contentLength } = await serviceClient
+        .getContainerClient(container)
+        .getBlobClient(objectKey)
+        .getProperties(azureCallOptions()));
     } catch (err) {
       if (err instanceof RestError && err.statusCode === 404) {
         throw new BadRequestError({ message: `Chunk object was not uploaded [objectKey=${objectKey}]` });
       }
-      throw toAzureBadRequest(err, config, "reading the uploaded chunk");
+      throw toAzureBadRequest(err, config, AzureRecordingAction.ReadChunk);
     }
     if (contentLength !== ciphertextBytes) {
       throw new BadRequestError({
@@ -219,7 +250,9 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
 
     for await (const page of containerClient.listBlobsFlat({ prefix }).byPage({ maxPageSize: 50 })) {
       await Promise.all(
-        page.segment.blobItems.map((blob) => containerClient.getBlobClient(blob.name).deleteIfExists())
+        page.segment.blobItems.map((blob) =>
+          containerClient.getBlobClient(blob.name).deleteIfExists(azureCallOptions())
+        )
       );
     }
   }

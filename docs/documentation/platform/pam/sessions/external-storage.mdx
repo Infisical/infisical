@@ -77,7 +77,7 @@ Infisical uses an organization-level app connection to check the storage and to 
   <Tab title="Azure Blob Storage">
     <Steps>
       <Step>
-        Create an [Azure Blob Storage connection](/integrations/app-connections/azure-blob-storage) for the storage account. With the Client Secret method, the connection's app registration needs the **Storage Blob Data Contributor** role on the storage account.
+        Create an [Azure Blob Storage connection](/integrations/app-connections/azure-blob-storage) for the storage account. With the Client Secret method, the connection's app registration needs the **Storage Blob Delegator** role on the storage account and the **Storage Blob Data Contributor** role on the recordings container.
       </Step>
       <Step>
         If the storage account doesn't have a container for recordings yet, open the storage account in the Azure portal, go to **Data storage** > **Containers**, and select **Add container**.
@@ -145,7 +145,7 @@ Each template sets the storage for every account that uses it, so you can use di
 
 When you save the template, Infisical writes a test object under the prefix and then deletes it, to check that it can store recordings there. For Azure Blob Storage, Infisical also checks that the container exists and, with the Client Secret method, that it can get a user delegation key from the storage account.
 
-If a check fails, the template isn't saved, and the error message says what's missing, such as an S3 permission or the **Storage Blob Data Contributor** role. If the bucket or storage account has no CORS rule that allows your Infisical URL, Infisical saves the template and shows a **Storage CORS not configured** warning.
+If a check fails, the template isn't saved, and the error message says what's missing, such as an S3 permission or an Azure role. If the bucket or storage account has no CORS rule that allows your Infisical URL, Infisical saves the template and shows a **Storage CORS not configured** warning.
 
 <Warning>
   If you move the template to a different bucket or container, you can't view the recordings in the old storage until you copy them to the new one. Keep each object's key or blob name the same when you copy it, since Infisical looks for each recording at the name it was saved under.
@@ -171,7 +171,7 @@ To store a Windows or Windows AD account's recordings in a different bucket or c
 The template's **Storage backend** decides which fields the override has:
 
 - **S3 Bucket**: **Connection**, **S3 Bucket**, **Region** (only for an AWS connection), and **Key Prefix**
-- **Azure Blob Storage**: **Connection**, **Container**, and **Key Prefix** (the blob name prefix)
+- **Azure Blob Storage**: **Connection**, **Container**, and **Blob name prefix**
 
 Other account types always use their template's storage.
 
