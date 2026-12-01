@@ -659,7 +659,7 @@ Work with [Certificate Management](/documentation/platform/pki/overview) from yo
 The sections below apply to the `applications` and `certificates` commands. The agent reads how to authenticate and where to write its certificates from its configuration file.
 
 <br />
-### Authentication
+<h3 id="authentication">Authentication</h3>
 
 The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead.
 
@@ -809,7 +809,7 @@ By default, Infisical generates the private key when it issues or renews a certi
 The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. A symlink in one of these paths must lead to an existing file or directory. On macOS and Windows, two new files whose names differ only in letter case count as the same file. Whether a directory can be written to is checked only when the files are written, after Infisical issues the certificate, and a failed write prints the command that downloads the certificate again. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
 
 <br />
-### Issuer limits
+<h3 id="issuer-limits">Issuer limits</h3>
 
 Some CAs set parts of the certificate themselves or don't support some flags. Infisical still checks every flag you pass against the profile's [certificate policy](/documentation/platform/pki/settings/policies) before it sends the request, so a value the CA won't apply can still make the command fail.
 
@@ -833,7 +833,7 @@ If an [approval policy](/documentation/platform/pki/applications/approvals) cove
 A revocation that needs approval also waits up to `--timeout`. See [infisical cert-manager certificates revoke](/cli/reference#cert-manager-certificates-revoke) for what its timeout means.
 
 <br />
-### Pick up a pending certificate
+<h3 id="pick-up-a-pending-certificate">Pick up a pending certificate</h3>
 
 A request in `pending_validation` is waiting on the CA. Usually the CA wants you to prove that you control the request's domains, such as with a DNS record or an email it sends, though some CAs report a request they're still processing this way. Check the request with the CA and complete any validation it asks for. Infisical keeps checking with the CA, and a user with [product-level](/documentation/platform/pki/concepts/access-control#product-level) permission to edit certificates can check right away with **Trigger Validation** in the application's **Certificate Requests** tab, where the CA supports it.
 
