@@ -145,10 +145,11 @@ type TCertificateAuthorityServiceFactoryDep = {
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
+    | "primaryNode"
     | "create"
     | "findById"
     | "updateById"
-    | "deleteById"
+    | "delete"
     | "findOne"
     | "findByIdWithAssociatedCa"
     | "findWithAssociatedCa"
@@ -971,7 +972,10 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const deleteCertificateAuthority = async ({ id, type }: { id: string; type: CaType }, actor: TActorContext) => {
-    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
+    const certificateAuthority = await certificateAuthorityDAL.findByIdWithAssociatedCa(
+      id,
+      certificateAuthorityDAL.primaryNode()
+    );
     await assertPkiResourceInActorOrg({
       projectDAL,
       projectId: certificateAuthority.projectId,
@@ -1008,6 +1012,7 @@ export const certificateAuthorityServiceFactory = ({
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService
@@ -1209,7 +1214,8 @@ export const certificateAuthorityServiceFactory = ({
   ) => {
     const certificateAuthority = await certificateAuthorityDAL.findByNameAndProjectIdWithAssociatedCa(
       caName,
-      projectId
+      projectId,
+      certificateAuthorityDAL.primaryNode()
     );
 
     if (!certificateAuthority)
@@ -1246,6 +1252,7 @@ export const certificateAuthorityServiceFactory = ({
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: certificateAuthority.id,
+      caName: certificateAuthority.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService

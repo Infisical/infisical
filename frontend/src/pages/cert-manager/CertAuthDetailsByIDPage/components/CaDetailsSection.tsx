@@ -204,33 +204,26 @@ export const CaDetailsSection = ({ caId }: Props) => {
     autoRenewalEnabled,
     autoRenewalDaysBeforeExpiry
   }: CaSettingsFormData) => {
-    try {
-      if (
-        showAutoRenewal &&
-        (autoRenewalEnabled !== autoRenewal.autoRenewalEnabled ||
-          (autoRenewalEnabled &&
-            autoRenewalDaysBeforeExpiry !== autoRenewal.autoRenewalDaysBeforeExpiry))
-      ) {
-        await updateAutoRenewal({
-          caId,
-          autoRenewalEnabled,
-          ...(autoRenewalEnabled && { autoRenewalDaysBeforeExpiry })
-        });
-      }
-      if (hasDeleteProtection !== ca.hasDeleteProtection) {
-        await updateCa({ id: caId, type: CaType.INTERNAL, hasDeleteProtection });
-      }
-      createNotification({
-        text: "Certificate authority settings updated",
-        type: "success"
-      });
-      handlePopUpToggle("editSettings", false);
-    } catch {
-      createNotification({
-        text: "Failed to update certificate authority settings",
-        type: "error"
+    if (
+      showAutoRenewal &&
+      (autoRenewalEnabled !== autoRenewal.autoRenewalEnabled ||
+        (autoRenewalEnabled &&
+          autoRenewalDaysBeforeExpiry !== autoRenewal.autoRenewalDaysBeforeExpiry))
+    ) {
+      await updateAutoRenewal({
+        caId,
+        autoRenewalEnabled,
+        ...(autoRenewalEnabled && { autoRenewalDaysBeforeExpiry })
       });
     }
+    if (hasDeleteProtection !== ca.hasDeleteProtection) {
+      await updateCa({ id: caId, type: CaType.INTERNAL, hasDeleteProtection });
+    }
+    createNotification({
+      text: "Certificate authority settings updated",
+      type: "success"
+    });
+    handlePopUpToggle("editSettings", false);
   };
 
   const getNextRenewalDate = () => {

@@ -21,6 +21,7 @@ vi.mock("@app/lib/logger", () => ({
 const CA_ID = "ca-1";
 const PROJECT_ID = "project-1";
 const STORED_CRL_VALIDITY_DAYS = 7;
+const PRIMARY = { primary: true };
 
 const buildService = ({
   caCrl = false,
@@ -43,6 +44,8 @@ const buildService = ({
     internalCa: { id: "internal-1", crlValidityDays: storedCrlValidityDays, crlDistributionPointUrls: [], notAfter }
   };
 
+  const findByIdWithAssociatedCa = vi.fn(async () => ca);
+
   const internalCertificateAuthorityDAL = {
     update: vi.fn(async () => {
       calls.push("store");
@@ -52,7 +55,8 @@ const buildService = ({
 
   const service = internalCertificateAuthorityServiceFactory({
     certificateAuthorityDAL: {
-      findByIdWithAssociatedCa: vi.fn(async () => ca),
+      findByIdWithAssociatedCa,
+      primaryNode: vi.fn(() => PRIMARY),
       updateById: vi.fn(),
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => {
         const result = await cb({});
@@ -74,7 +78,7 @@ const buildService = ({
     })
   } as never);
 
-  return { service, calls, internalCertificateAuthorityDAL };
+  return { service, calls, internalCertificateAuthorityDAL, findByIdWithAssociatedCa };
 };
 
 describe("internal CA CRL validity", () => {
@@ -209,11 +213,12 @@ describe("internal CA delete protection", () => {
 
   test("refuses to delete a protected CA and deletes nothing", async () => {
     vi.mocked(deleteCaAndReleaseExternalKey).mockClear();
-    const { service } = buildService({ hasDeleteProtection: true });
+    const { service, findByIdWithAssociatedCa } = buildService({ hasDeleteProtection: true });
 
     await expect(service.deleteCaById({ caId: CA_ID, actor })).rejects.toThrow(
       'Certificate authority "root-ca" has delete protection enabled'
     );
+    expect(findByIdWithAssociatedCa).toHaveBeenCalledWith(CA_ID, PRIMARY);
     expect(deleteCaAndReleaseExternalKey).not.toHaveBeenCalled();
   });
 

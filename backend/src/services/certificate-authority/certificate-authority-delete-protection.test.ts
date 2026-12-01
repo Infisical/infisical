@@ -21,10 +21,15 @@ const ORG_ID = "org-1";
 const actor = { org: { id: ORG_ID } } as never;
 
 const updateCaById = vi.fn();
+const PRIMARY = { primary: true };
+const findCaById = vi.fn();
+const findCaByName = vi.fn();
 
 const buildService = (hasDeleteProtection: boolean) => {
   vi.mocked(deleteCaAndReleaseExternalKey).mockClear();
   updateCaById.mockClear();
+  findCaById.mockReset();
+  findCaByName.mockReset();
   const ca = {
     id: CA_ID,
     name: "root-ca",
@@ -38,8 +43,9 @@ const buildService = (hasDeleteProtection: boolean) => {
 
   return certificateAuthorityServiceFactory({
     certificateAuthorityDAL: {
-      findByIdWithAssociatedCa: vi.fn(async () => ca),
-      findByNameAndProjectIdWithAssociatedCa: vi.fn(async () => ca),
+      findByIdWithAssociatedCa: findCaById.mockResolvedValue(ca),
+      findByNameAndProjectIdWithAssociatedCa: findCaByName.mockResolvedValue(ca),
+      primaryNode: vi.fn(() => PRIMARY),
       findById: vi.fn(async () => ca),
       updateById: updateCaById,
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({}))
@@ -58,6 +64,7 @@ describe("certificate authority delete protection", () => {
     await expect(service.deleteCertificateAuthority({ id: CA_ID, type: CaType.INTERNAL }, actor)).rejects.toThrow(
       BadRequestError
     );
+    expect(findCaById).toHaveBeenCalledWith(CA_ID, PRIMARY);
     expect(deleteCaAndReleaseExternalKey).not.toHaveBeenCalled();
   });
 
@@ -70,6 +77,7 @@ describe("certificate authority delete protection", () => {
         actor
       )
     ).rejects.toThrow("has delete protection enabled");
+    expect(findCaByName).toHaveBeenCalledWith("root-ca", PROJECT_ID, PRIMARY);
     expect(deleteCaAndReleaseExternalKey).not.toHaveBeenCalled();
   });
 
@@ -88,5 +96,36 @@ describe("certificate authority delete protection", () => {
       service.updateCertificateAuthority({ id: CA_ID, type: CaType.ACME, hasDeleteProtection: true }, actor)
     ).rejects.toThrow("is not a certificate authority of type 'acme'");
     expect(updateCaById).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteCaAndReleaseExternalKey", () => {
+  const run = async (deletedRows: unknown[]) => {
+    const actual = await vi.importActual<typeof import("./certificate-authority-fns")>("./certificate-authority-fns");
+    const releaseKeys = vi.fn();
+    const deleteCa = vi.fn(async () => deletedRows);
+    const result = actual.deleteCaAndReleaseExternalKey({
+      caId: CA_ID,
+      caName: "root-ca",
+      certificateAuthorityDAL: { delete: deleteCa },
+      certificateAuthoritySecretDAL: { findOne: vi.fn(async () => undefined), primaryNode: vi.fn() },
+      caKeySourceService: { describeKey: vi.fn(async () => ({})), prepareKeyReleases: vi.fn(async () => releaseKeys) }
+    } as never);
+    return { result, releaseKeys, deleteCa };
+  };
+
+  test("refuses when protection was turned on after the check and keeps the key", async () => {
+    const { result, releaseKeys, deleteCa } = await run([]);
+
+    await expect(result).rejects.toThrow('Certificate authority "root-ca" has delete protection enabled');
+    expect(deleteCa).toHaveBeenCalledWith({ id: CA_ID, hasDeleteProtection: false });
+    expect(releaseKeys).not.toHaveBeenCalled();
+  });
+
+  test("releases the key after the CA row is deleted", async () => {
+    const { result, releaseKeys } = await run([{ id: CA_ID }]);
+
+    await result;
+    expect(releaseKeys).toHaveBeenCalledTimes(1);
   });
 });

@@ -143,10 +143,11 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
+    | "primaryNode"
     | "create"
     | "findById"
     | "updateById"
-    | "deleteById"
+    | "delete"
     | "findOne"
     | "findByIdWithAssociatedCa"
     | "findWithAssociatedCa"
@@ -839,7 +840,7 @@ export const internalCertificateAuthorityServiceFactory = ({
    * Delete CA with id [caId]
    */
   const deleteCaById = async ({ caId, actor }: TDeleteCaDTO) => {
-    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
+    const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId, certificateAuthorityDAL.primaryNode());
     await $assertCaInActorOrg(ca, caId, actor.org.id);
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
 
@@ -860,6 +861,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     const keyDetails = await deleteCaAndReleaseExternalKey({
       caId: ca.id,
+      caName: ca.name,
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService

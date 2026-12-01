@@ -1029,11 +1029,14 @@ export const buildCrlDistributionPointUrls = (
   }, []);
 };
 
+const caDeleteProtectedError = (caName: string) =>
+  new BadRequestError({
+    message: `Certificate authority "${caName}" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.`
+  });
+
 export const assertCaNotDeleteProtected = (ca: { name: string; hasDeleteProtection: boolean }) => {
   if (ca.hasDeleteProtection) {
-    throw new BadRequestError({
-      message: `Certificate authority "${ca.name}" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.`
-    });
+    throw caDeleteProtectedError(ca.name);
   }
 };
 
@@ -1085,12 +1088,14 @@ export const getCaKeySourceAuditMetadata = (configuration: unknown) =>
 
 export const deleteCaAndReleaseExternalKey = async ({
   caId,
+  caName,
   certificateAuthorityDAL,
   certificateAuthoritySecretDAL,
   caKeySourceService
 }: {
   caId: string;
-  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "deleteById">;
+  caName: string;
+  certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "delete">;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
 }) => {
@@ -1098,7 +1103,10 @@ export const deleteCaAndReleaseExternalKey = async ({
   const keyDetails = await caKeySourceService.describeKey(caSecret);
   const releaseKeys = await caKeySourceService.prepareKeyReleases(caSecret ? [caSecret] : []);
 
-  await certificateAuthorityDAL.deleteById(caId).catch(rethrowCaDeleteError);
+  const [deletedCa] = await certificateAuthorityDAL
+    .delete({ id: caId, hasDeleteProtection: false })
+    .catch(rethrowCaDeleteError);
+  if (!deletedCa) throw caDeleteProtectedError(caName);
   await releaseKeys();
 
   return keyDetails;

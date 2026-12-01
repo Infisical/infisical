@@ -44,7 +44,34 @@ Root CA (offline, long-lived)
 
 ## Delete protection
 
-Turn on **Delete Protection** for a CA you can't afford to lose by mistake. While it's on, the CA can't be deleted from the UI or the API. You can turn it on when you create a CA, or later: for an internal CA, select the edit icon on the **Details** card of its page, and for an external CA, open the **External** tab on the **Certificate Authorities** page and select **Enable Delete Protection** from its menu. Turn it off again before you delete the CA. Deleting your organization still removes all of its CAs, including protected ones.
+Turn on **Delete Protection** for a CA you can't afford to lose by mistake. While it's on, the CA can't be deleted from the UI or the API, so turn it off before you delete the CA. You can turn it on when you create a CA, or change it later:
+
+<Tabs>
+  <Tab title="Internal CA">
+    <Steps>
+      <Step>
+        Open the CA from the **Certificate Authorities** page and select the edit icon on its **Details** card.
+      </Step>
+      <Step>
+        Turn **Delete Protection** on or off and select **Save**.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="External CA">
+    <Steps>
+      <Step>
+        On the **Certificate Authorities** page, open the **External** tab.
+      </Step>
+      <Step>
+        Open the CA's options menu and select **Enable Delete Protection** or **Disable Delete Protection**.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+<Warning>
+  Deleting your organization still removes all of its CAs, including protected ones.
+</Warning>
 
 ## Next steps
 
