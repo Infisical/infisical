@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 
 import { TAlertChannels, TAlerts } from "@app/db/schemas";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -10,6 +11,7 @@ import { decryptChannelConfig, getAlertChannelCipher } from "./alert-channel-cry
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
 import { TAlertChannelRecipientDALFactory } from "./alert-channel-recipient-dal";
 import { AlertChannelType, TAlertChannelDeps, TAlertRecipient, TChannelTargetResult } from "./alert-channel-types";
+import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { getDedupCutoff, TAlertHistoryDALFactory } from "./alert-history-dal";
 import { TAlertMessageResolutionService } from "./alert-message-resolution-fns";
 import { getRecipientScope } from "./alert-principal-scope-fns";
@@ -57,6 +59,7 @@ export type TAlertEngineDep = {
   slackIntegrationDAL: TAlertChannelDeps["slackIntegrationDAL"];
   alertSlackMessageDAL: NonNullable<TAlertChannelDeps["alertSlackMessageDAL"]>;
   alertMessageResolution: Pick<TAlertMessageResolutionService, "resolveMessages">;
+  eventEmitter: TEventEmitter;
 };
 
 export type TAlertEngine = ReturnType<typeof alertEngineFactory>;
@@ -71,7 +74,8 @@ export const alertEngineFactory = ({
   smtpService,
   slackIntegrationDAL,
   alertSlackMessageDAL,
-  alertMessageResolution
+  alertMessageResolution,
+  eventEmitter
 }: TAlertEngineDep) => {
   const $dispatchChannelWork = async (
     alert: TAlerts,
@@ -366,10 +370,20 @@ export const alertEngineFactory = ({
     if (errors.length === 0) return outcome;
 
     logger.warn(`Failed to update closed alert messages [alertId=${alert.id}]: ${errors.join("; ")}`);
-    // Retrying the event skips the channels it already delivered and runs this update again.
-    return outcome === AlertDispatchOutcome.DeliverySuccess || outcome === AlertDispatchOutcome.NoChannels
-      ? AlertDispatchOutcome.DeliveryPartial
-      : outcome;
+    // Retrying the whole event could post it again, so only the edit is retried.
+    await eventEmitter
+      .emit([
+        AlertMessageUpdateFailedEventV1.build({
+          orgId: alert.orgId,
+          projectId: alert.projectId,
+          resourceType: alert.resourceType,
+          targetIds: input.targetIds
+        })
+      ])
+      .catch((err: unknown) =>
+        logger.error(err, `Failed to schedule a closed alert message update [alertId=${alert.id}]`)
+      );
+    return outcome;
   };
 
   return { runAlert, runAlertForEvent };

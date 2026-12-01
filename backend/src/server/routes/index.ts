@@ -1163,7 +1163,8 @@ export const registerRoutes = async (
     smtpService,
     slackIntegrationDAL,
     alertSlackMessageDAL,
-    alertMessageResolution
+    alertMessageResolution,
+    eventEmitter
   });
   const alertQueue = alertQueueServiceFactory({
     cronJob,
@@ -1206,7 +1207,8 @@ export const registerRoutes = async (
     alertChannelService,
     kmsDataKeyService,
     alertProviderRegistry,
-    alertHistoryDAL
+    alertHistoryDAL,
+    alertSlackMessageDAL
   });
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     honeyTokenDAL,

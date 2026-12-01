@@ -9,8 +9,8 @@ export async function up(knex: Knex): Promise<void> {
   await knex.schema.createTable(TableName.AlertSlackMessage, (t) => {
     t.uuid("id", { primaryKey: true }).defaultTo(knex.fn.uuid());
     t.uuid("orgId").notNullable();
-    t.uuid("alertId").notNullable();
-    t.uuid("alertChannelId").notNullable();
+    t.uuid("alertId");
+    t.uuid("alertChannelId");
     t.uuid("workflowIntegrationId").notNullable();
     t.string("slackChannelId").notNullable();
     t.string("messageTs").notNullable();

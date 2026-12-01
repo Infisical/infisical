@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { TDbClient } from "@app/db";
 import { TableName, TAlertSlackMessages } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
@@ -53,6 +55,17 @@ export const alertSlackMessageDALFactory = (db: TDbClient) => {
     }
   };
 
+  const detachFromAlerts = async (alertIds: string[], tx?: Knex) => {
+    if (alertIds.length === 0) return;
+    try {
+      await (tx || db)(TableName.AlertSlackMessage)
+        .whereIn("alertId", alertIds)
+        .update({ alertId: null, alertChannelId: null });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DetachAlertSlackMessagesFromAlerts" });
+    }
+  };
+
   const deleteCreatedBefore = async (before: Date) => {
     try {
       return await db(TableName.AlertSlackMessage).where("createdAt", "<", before).delete();
@@ -61,5 +74,5 @@ export const alertSlackMessageDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findByTargets, deleteCreatedBefore };
+  return { ...orm, findByTargets, detachFromAlerts, deleteCreatedBefore };
 };

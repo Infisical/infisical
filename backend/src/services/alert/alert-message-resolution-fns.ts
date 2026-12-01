@@ -52,6 +52,8 @@ export const alertMessageResolutionFactory = ({
     const destinationDecryptors = new Map<string, Promise<TAlertDecryptor>>();
     // An admin who removed this Slack channel from the alert stops seeing its updates, including reviewer comments.
     const $stillPostsHere = async (message: (typeof messages)[number]) => {
+      // Detached when its resource was deleted, which also closes the request, so nobody removed this destination.
+      if (!message.alertId) return true;
       if (
         !message.alertEnabled ||
         !message.channelEnabled ||
