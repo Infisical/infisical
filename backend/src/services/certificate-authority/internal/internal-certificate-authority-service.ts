@@ -91,6 +91,7 @@ import {
 } from "../certificate-authority-errors";
 import {
   assertCaValidityDates,
+  assertCaNotDeleteProtected,
   assertNoCertificateProfilesUsingCa,
   assertPathLengthMatchesCa,
   buildAuthorityInfoAccessExtension,
@@ -398,6 +399,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
     crlValidityDays,
+    hasDeleteProtection,
     ...dto
   }: TCreateCaDTO) => {
     let projectId: string;
@@ -614,7 +616,8 @@ export const internalCertificateAuthorityServiceFactory = ({
               projectId,
               name: resolvedCaName,
               status: notAfter && type === InternalCaType.ROOT ? CaStatus.ACTIVE : CaStatus.PENDING_CERTIFICATE,
-              enableDirectIssuance: false
+              enableDirectIssuance: false,
+              hasDeleteProtection
             },
             tx
           )
@@ -733,6 +736,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     caId,
     status,
     name,
+    hasDeleteProtection,
     crlDistributionPointUrls,
     disableManagedCrlDistributionPointUrl,
     isOcspEnabled,
@@ -797,8 +801,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     }
 
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
-      if (status !== undefined || name !== undefined) {
-        await certificateAuthorityDAL.updateById(ca.id, { status, name }, tx);
+      if (status !== undefined || name !== undefined || hasDeleteProtection !== undefined) {
+        await certificateAuthorityDAL.updateById(ca.id, { status, name, hasDeleteProtection }, tx);
       }
 
       if (
@@ -851,6 +855,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       fields: { name: ca.name }
     });
 
+    assertCaNotDeleteProtected(ca);
     await assertNoCertificateProfilesUsingCa(certificateProfileDAL, ca.id, ca.name);
 
     const keyDetails = await deleteCaAndReleaseExternalKey({

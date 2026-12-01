@@ -1029,6 +1029,14 @@ export const buildCrlDistributionPointUrls = (
   }, []);
 };
 
+export const assertCaNotDeleteProtected = (ca: { name: string; hasDeleteProtection: boolean }) => {
+  if (ca.hasDeleteProtection) {
+    throw new BadRequestError({
+      message: `Certificate authority "${ca.name}" has delete protection enabled. Turn off delete protection on the certificate authority before deleting it.`
+    });
+  }
+};
+
 export const assertNoCertificateProfilesUsingCa = async (
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByCaId">,
   caId: string,

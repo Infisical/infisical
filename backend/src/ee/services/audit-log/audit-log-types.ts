@@ -3170,6 +3170,7 @@ interface CreateCa {
     caId: string;
     name: string;
     dn?: string;
+    hasDeleteProtection?: boolean;
     isOcspEnabled?: boolean;
     crlValidityDays?: number;
   };
@@ -3198,6 +3199,7 @@ interface UpdateCa {
     name: string;
     dn?: string;
     status: CaStatus;
+    hasDeleteProtection?: boolean;
     isOcspEnabled?: boolean;
     crlValidityDays?: number;
   };

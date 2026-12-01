@@ -484,7 +484,8 @@ describe("CertificateV3Service", () => {
         status: "ACTIVE",
         createdAt: new Date(),
         updatedAt: new Date(),
-        enableDirectIssuance: true
+        enableDirectIssuance: true,
+        hasDeleteProtection: false
       };
 
       const mockPolicy = {
@@ -521,6 +522,7 @@ describe("CertificateV3Service", () => {
           createdAt: new Date(),
           updatedAt: new Date(),
           enableDirectIssuance: true,
+          hasDeleteProtection: false,
           externalCa: undefined,
           internalCa: {
             id: "internal-ca-123",
@@ -664,7 +666,8 @@ describe("CertificateV3Service", () => {
         status: "ACTIVE",
         createdAt: new Date(),
         updatedAt: new Date(),
-        enableDirectIssuance: true
+        enableDirectIssuance: true,
+        hasDeleteProtection: false
       };
 
       const mockPolicy = {
@@ -1027,7 +1030,8 @@ describe("CertificateV3Service", () => {
         status: "ACTIVE",
         createdAt: new Date(),
         updatedAt: new Date(),
-        enableDirectIssuance: true
+        enableDirectIssuance: true,
+        hasDeleteProtection: false
       };
 
       const mockPolicy = {
@@ -1115,6 +1119,7 @@ describe("CertificateV3Service", () => {
           createdAt: new Date(),
           updatedAt: new Date(),
           enableDirectIssuance: true,
+          hasDeleteProtection: false,
           externalCa: undefined,
           internalCa: {
             id: "internal-ca-123",
@@ -1297,6 +1302,7 @@ describe("CertificateV3Service", () => {
         name: "Test CA",
         status: "ACTIVE",
         enableDirectIssuance: true,
+        hasDeleteProtection: false,
         internalCa: { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048", activeCaCertId: "cert-123" }
       } as any);
       vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
@@ -1391,7 +1397,8 @@ describe("CertificateV3Service", () => {
         status: "ACTIVE",
         createdAt: new Date(),
         updatedAt: new Date(),
-        enableDirectIssuance: true
+        enableDirectIssuance: true,
+        hasDeleteProtection: false
       };
 
       const mockSignResult = {
@@ -1411,6 +1418,7 @@ describe("CertificateV3Service", () => {
           createdAt: new Date(),
           updatedAt: new Date(),
           enableDirectIssuance: true,
+          hasDeleteProtection: false,
           externalCa: undefined,
           internalCa: {
             id: "internal-ca-123",
@@ -2438,6 +2446,7 @@ describe("CertificateV3Service", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         enableDirectIssuance: true,
+        hasDeleteProtection: false,
         externalCa: undefined,
         internalCa: {
           id: "internal-ca-1",
@@ -2614,6 +2623,7 @@ describe("CertificateV3Service", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         enableDirectIssuance: true,
+        hasDeleteProtection: false,
         externalCa: undefined,
         internalCa: {
           id: "internal-ca-1",
@@ -2790,6 +2800,7 @@ describe("CertificateV3Service", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         enableDirectIssuance: true,
+        hasDeleteProtection: false,
         externalCa: undefined,
         internalCa: {
           id: "internal-ca-1",
@@ -2966,6 +2977,7 @@ describe("CertificateV3Service", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         enableDirectIssuance: true,
+        hasDeleteProtection: false,
         externalCa: undefined,
         internalCa: {
           id: "internal-ca-1",
@@ -3193,6 +3205,7 @@ describe("CertificateV3Service", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
       enableDirectIssuance: true,
+      hasDeleteProtection: false,
       name: "Test CA",
       requirePolicyForIssuance: false,
       externalCa: undefined,

@@ -5,12 +5,13 @@ import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { InternalCaType } from "../certificate-authority-enums";
-import { rebuildCaCrlAfterChange } from "../certificate-authority-fns";
+import { deleteCaAndReleaseExternalKey, rebuildCaCrlAfterChange } from "../certificate-authority-fns";
 import { internalCertificateAuthorityServiceFactory } from "./internal-certificate-authority-service";
 
 vi.mock("../certificate-authority-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../certificate-authority-fns")>()),
-  rebuildCaCrlAfterChange: vi.fn(async () => ({ isRegenerated: true }))
+  rebuildCaCrlAfterChange: vi.fn(async () => ({ isRegenerated: true })),
+  deleteCaAndReleaseExternalKey: vi.fn(async () => ({}))
 }));
 
 vi.mock("@app/lib/logger", () => ({
@@ -24,7 +25,8 @@ const STORED_CRL_VALIDITY_DAYS = 7;
 const buildService = ({
   caCrl = false,
   storedCrlValidityDays = STORED_CRL_VALIDITY_DAYS,
-  notAfter = null as Date | null
+  notAfter = null as Date | null,
+  hasDeleteProtection = false
 } = {}) => {
   const calls: string[] = [];
   vi.mocked(rebuildCaCrlAfterChange).mockImplementation(async () => {
@@ -37,6 +39,7 @@ const buildService = ({
     name: "root-ca",
     projectId: PROJECT_ID,
     enableDirectIssuance: true,
+    hasDeleteProtection,
     internalCa: { id: "internal-1", crlValidityDays: storedCrlValidityDays, crlDistributionPointUrls: [], notAfter }
   };
 
@@ -61,6 +64,8 @@ const buildService = ({
     },
     internalCertificateAuthorityDAL,
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: "org-1" })) },
+    projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
     licenseService: new FakeLicenseService().setPlan("org-1", {
       caCrl,
       pkiOcsp: false,
@@ -196,5 +201,28 @@ describe("internal CA CRL validity", () => {
         notAfter: new Date(Date.now() + 86_400_000).toISOString()
       })
     ).rejects.toBeInstanceOf(BadRequestError);
+  });
+});
+
+describe("internal CA delete protection", () => {
+  const actor = { org: { id: "org-1" } } as never;
+
+  test("refuses to delete a protected CA and deletes nothing", async () => {
+    vi.mocked(deleteCaAndReleaseExternalKey).mockClear();
+    const { service } = buildService({ hasDeleteProtection: true });
+
+    await expect(service.deleteCaById({ caId: CA_ID, actor })).rejects.toThrow(
+      'Certificate authority "root-ca" has delete protection enabled'
+    );
+    expect(deleteCaAndReleaseExternalKey).not.toHaveBeenCalled();
+  });
+
+  test("deletes a CA without protection", async () => {
+    vi.mocked(deleteCaAndReleaseExternalKey).mockClear();
+    const { service } = buildService({ hasDeleteProtection: false });
+
+    await service.deleteCaById({ caId: CA_ID, actor });
+
+    expect(deleteCaAndReleaseExternalKey).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { subject } from "@casl/ability";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -16,6 +17,7 @@ import {
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
   AlertTitle,
@@ -38,6 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -48,7 +51,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useOrganization, useProject } from "@app/context";
+import {
+  ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionSub,
+  useOrganization,
+  useProject
+} from "@app/context";
 import { useTimedReset } from "@app/hooks";
 import {
   CaRenewalStatus,
@@ -57,6 +65,7 @@ import {
   InternalCaType,
   useGetCa,
   useGetCaAutoRenewal,
+  useUpdateCa,
   useUpdateCaAutoRenewal
 } from "@app/hooks/api";
 import { caStatusToNameMap, caTypeToNameMap } from "@app/hooks/api/ca/constants";
@@ -83,12 +92,26 @@ const getStatusVariant = (status: CaStatus) => {
   }
 };
 
-const autoRenewalSchema = z.object({
-  autoRenewalEnabled: z.boolean(),
-  autoRenewalDaysBeforeExpiry: z.coerce.number().min(1).max(365)
-});
+const caSettingsSchema = z
+  .object({
+    hasDeleteProtection: z.boolean(),
+    autoRenewalEnabled: z.boolean(),
+    autoRenewalDaysBeforeExpiry: z.coerce.number()
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.autoRenewalEnabled &&
+      (data.autoRenewalDaysBeforeExpiry < 1 || data.autoRenewalDaysBeforeExpiry > 30)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["autoRenewalDaysBeforeExpiry"],
+        message: "Must be between 1 and 30 days"
+      });
+    }
+  });
 
-type AutoRenewalFormData = z.infer<typeof autoRenewalSchema>;
+type CaSettingsFormData = z.infer<typeof caSettingsSchema>;
 
 export const CaDetailsSection = ({ caId }: Props) => {
   const { currentOrg } = useOrganization();
@@ -100,7 +123,7 @@ export const CaDetailsSection = ({ caId }: Props) => {
   const [, isCopyingKeyArn, setCopyTextKeyArn] = useTimedReset<string>({
     initialState: "Copy ARN to clipboard"
   });
-  const { popUp, handlePopUpToggle } = usePopUp(["editAutoRenewal"] as const);
+  const { popUp, handlePopUpToggle } = usePopUp(["editSettings"] as const);
 
   const { data } = useGetCa({
     caId,
@@ -150,6 +173,7 @@ export const CaDetailsSection = ({ caId }: Props) => {
   }, [autoRenewal?.lastRenewalStatus, caId, currentProject.id, queryClient]);
 
   const { mutateAsync: updateAutoRenewal } = useUpdateCaAutoRenewal();
+  const { mutateAsync: updateCa } = useUpdateCa();
 
   const {
     control,
@@ -157,9 +181,10 @@ export const CaDetailsSection = ({ caId }: Props) => {
     reset,
     watch,
     formState: { isSubmitting }
-  } = useForm<AutoRenewalFormData>({
-    resolver: zodResolver(autoRenewalSchema),
+  } = useForm<CaSettingsFormData>({
+    resolver: zodResolver(caSettingsSchema),
     values: {
+      hasDeleteProtection: ca?.hasDeleteProtection ?? false,
       autoRenewalEnabled: autoRenewal?.autoRenewalEnabled ?? false,
       autoRenewalDaysBeforeExpiry: autoRenewal?.autoRenewalDaysBeforeExpiry ?? 30
     }
@@ -171,24 +196,38 @@ export const CaDetailsSection = ({ caId }: Props) => {
     return <div />;
   }
 
-  const onAutoRenewalSubmit = async ({
+  const showAutoRenewal =
+    (ca.status === CaStatus.ACTIVE || ca.status === CaStatus.PENDING_CERTIFICATE) && autoRenewal;
+
+  const onSettingsSubmit = async ({
+    hasDeleteProtection,
     autoRenewalEnabled,
     autoRenewalDaysBeforeExpiry
-  }: AutoRenewalFormData) => {
+  }: CaSettingsFormData) => {
     try {
-      await updateAutoRenewal({
-        caId,
-        autoRenewalEnabled,
-        ...(autoRenewalEnabled && { autoRenewalDaysBeforeExpiry })
-      });
+      if (
+        showAutoRenewal &&
+        (autoRenewalEnabled !== autoRenewal.autoRenewalEnabled ||
+          (autoRenewalEnabled &&
+            autoRenewalDaysBeforeExpiry !== autoRenewal.autoRenewalDaysBeforeExpiry))
+      ) {
+        await updateAutoRenewal({
+          caId,
+          autoRenewalEnabled,
+          ...(autoRenewalEnabled && { autoRenewalDaysBeforeExpiry })
+        });
+      }
+      if (hasDeleteProtection !== ca.hasDeleteProtection) {
+        await updateCa({ id: caId, type: CaType.INTERNAL, hasDeleteProtection });
+      }
       createNotification({
-        text: "Renewal settings updated",
+        text: "Certificate authority settings updated",
         type: "success"
       });
-      handlePopUpToggle("editAutoRenewal", false);
+      handlePopUpToggle("editSettings", false);
     } catch {
       createNotification({
-        text: "Failed to update renewal settings",
+        text: "Failed to update certificate authority settings",
         type: "error"
       });
     }
@@ -205,27 +244,30 @@ export const CaDetailsSection = ({ caId }: Props) => {
     return addDays(new Date(ca.configuration.notAfter), -autoRenewal.autoRenewalDaysBeforeExpiry);
   };
 
-  const showAutoRenewal =
-    (ca.status === CaStatus.ACTIVE || ca.status === CaStatus.PENDING_CERTIFICATE) && autoRenewal;
-
   return (
     <>
       <Card className="w-full">
         <CardHeader className="border-b">
           <CardTitle>Details</CardTitle>
           <CardDescription>Certificate authority details</CardDescription>
-          {showAutoRenewal && (
-            <CardAction>
-              <IconButton
-                aria-label="Edit renewal settings"
-                variant="outline"
-                size="xs"
-                onClick={() => handlePopUpToggle("editAutoRenewal", true)}
-              >
-                <PencilIcon />
-              </IconButton>
-            </CardAction>
-          )}
+          <CardAction>
+            <ProjectPermissionCan
+              I={ProjectPermissionCertificateAuthorityActions.Edit}
+              a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
+            >
+              {(isAllowed) => (
+                <IconButton
+                  aria-label="Edit certificate authority settings"
+                  variant="outline"
+                  size="xs"
+                  isDisabled={!isAllowed}
+                  onClick={() => handlePopUpToggle("editSettings", true)}
+                >
+                  <PencilIcon />
+                </IconButton>
+              )}
+            </ProjectPermissionCan>
+          </CardAction>
         </CardHeader>
         <CardContent>
           <DetailGroup>
@@ -375,6 +417,15 @@ export const CaDetailsSection = ({ caId }: Props) => {
               </>
             )}
 
+            <Detail>
+              <DetailLabel>Delete Protection</DetailLabel>
+              <DetailValue>
+                <Badge variant={ca.hasDeleteProtection ? "success" : "neutral"}>
+                  {ca.hasDeleteProtection ? "Enabled" : "Disabled"}
+                </Badge>
+              </DetailValue>
+            </Detail>
+
             {showAutoRenewal && (
               <>
                 <Detail>
@@ -466,25 +517,30 @@ export const CaDetailsSection = ({ caId }: Props) => {
       </Card>
 
       <Dialog
-        open={popUp.editAutoRenewal.isOpen}
+        open={popUp.editSettings.isOpen}
         onOpenChange={(isOpen) => {
-          handlePopUpToggle("editAutoRenewal", isOpen);
+          handlePopUpToggle("editSettings", isOpen);
           if (!isOpen) reset();
         }}
       >
         <DialogContent isPending={isSubmitting}>
           <DialogHeader>
-            <DialogTitle>Edit Renewal Settings</DialogTitle>
+            <DialogTitle>Edit Settings</DialogTitle>
           </DialogHeader>
-          <form className="flex flex-col gap-6" onSubmit={handleSubmit(onAutoRenewalSubmit)}>
+          <form className="flex flex-col gap-6" onSubmit={handleSubmit(onSettingsSubmit)}>
             <Controller
               control={control}
-              name="autoRenewalEnabled"
+              name="hasDeleteProtection"
               render={({ field: { value, onChange } }) => (
                 <Field orientation="horizontal">
-                  <FieldLabel htmlFor="auto-renewal-enabled">Auto-Renewal</FieldLabel>
+                  <FieldContent>
+                    <FieldLabel htmlFor="delete-protection-enabled">Delete Protection</FieldLabel>
+                    <FieldDescription>
+                      Prevents this certificate authority from being deleted until turned off.
+                    </FieldDescription>
+                  </FieldContent>
                   <Toggle
-                    id="auto-renewal-enabled"
+                    id="delete-protection-enabled"
                     variant="project"
                     checked={value}
                     onCheckedChange={onChange}
@@ -492,7 +548,24 @@ export const CaDetailsSection = ({ caId }: Props) => {
                 </Field>
               )}
             />
-            {watchEnabled && (
+            {showAutoRenewal && (
+              <Controller
+                control={control}
+                name="autoRenewalEnabled"
+                render={({ field: { value, onChange } }) => (
+                  <Field orientation="horizontal">
+                    <FieldLabel htmlFor="auto-renewal-enabled">Auto-Renewal</FieldLabel>
+                    <Toggle
+                      id="auto-renewal-enabled"
+                      variant="project"
+                      checked={value}
+                      onCheckedChange={onChange}
+                    />
+                  </Field>
+                )}
+              />
+            )}
+            {showAutoRenewal && watchEnabled && (
               <Controller
                 control={control}
                 name="autoRenewalDaysBeforeExpiry"
@@ -506,7 +579,7 @@ export const CaDetailsSection = ({ caId }: Props) => {
                       id="auto-renewal-days-before-expiry"
                       type="number"
                       min={1}
-                      max={365}
+                      max={30}
                       isError={Boolean(error)}
                     />
                     <FieldDescription>
