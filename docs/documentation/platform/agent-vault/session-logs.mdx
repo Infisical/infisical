@@ -74,6 +74,32 @@ You can view a session's logs if you created the session or you're an admin of i
       - `mcp.parsed`: `false` if the proxy couldn't read the calls from the request body, such as a compressed body, or if a method or tool name holds characters other than letters, digits, and `_ . : / -` or is longer than 128 characters
       - `mcp.truncated`: `true` if the request held more than 8 calls and the rest weren't recorded (left out otherwise)
 
+      If a request to one of the [LLM APIs the proxy counts](#llm-usage) succeeded, the record has an `llm` object with the token counts the provider reported:
+
+      ```json
+      {
+        "llm": {
+          "provider": "anthropic",
+          "model": "claude-sonnet-5-5",
+          "streamed": true,
+          "calls": [
+            {
+              "model": "claude-sonnet-5-5",
+              "inputTokens": 2,
+              "outputTokens": 14,
+              "cacheReadInputTokens": 12333,
+              "cacheWrite5mInputTokens": 0,
+              "cacheWrite1hInputTokens": 10084,
+              "webSearchRequests": 0
+            }
+          ]
+        }
+      }
+      ```
+
+      - `llm.calls`: one entry for each model that ran, usually one (a request that fell back to another model has an entry for each model)
+      - `llm.unknownReason`: `stream_without_usage`, `incomplete`, `compressed`, or `unrecognized` if the proxy couldn't read the token counts (`calls` is left out then)
+
       If a record is for a database or SSH service, `method` is `POSTGRES`, `MYSQL`, or `SSH`, `path` is empty, `status` is `0`, and the record has a `native` object with what the connection did:
 
       ```json
@@ -168,7 +194,7 @@ The outcome is one of four:
 | **Blocked** | The proxy refused the request, for one of the reasons in [Blocked requests](/documentation/platform/agent-vault/proxies#blocked-requests), or the service's [hook](/documentation/platform/agent-vault/hooks) denied it |
 | **Error** | The proxy couldn't reach the destination host, or the service's hook didn't give a usable answer |
 
-For HTTP requests, the proxy doesn't record bodies, headers, or query strings. For a request to an MCP server, the proxy reads only the method and tool name of each call from the request body.
+For HTTP requests, the proxy doesn't record bodies, headers, or query strings. For a request to an MCP server, the proxy reads only the method and tool name of each call from the request body. For a request to Anthropic or OpenAI, it reads only the model and token counts from the response.
 
 If the session log fills up before the proxy uploads it, the proxy drops rows, then adds a row that says how many it dropped.
 
@@ -182,6 +208,40 @@ If a request matched an MCP service, its row shows an **MCP** badge and the call
 The proxy never records a tool's arguments or results.
 
 If the agent sent several calls in one request, the row shows the first one. If the proxy can't read the calls, such as from a compressed body, the row shows the request path.
+
+### LLM usage
+
+If an agent calls Anthropic or OpenAI, the proxy reads the token counts from each response, and Infisical estimates the cost of the session's LLM requests. The proxy counts requests to these APIs whether or not a [service](/documentation/platform/agent-vault/services) matches them:
+
+- The Anthropic Messages API (`api.anthropic.com/v1/messages`)
+- The OpenAI Chat Completions and Responses APIs (`api.openai.com/v1/chat/completions` and `api.openai.com/v1/responses`)
+
+When you [view a session's logs](#viewing-session-logs), **Estimated Cost** shows under **Requests**. Hover over the cost to see the session's tokens and the cost of each model. Each LLM request's row shows its total tokens. Hover over the count to see the model and the request's input, output, and cache tokens.
+
+<Frame>
+  <img src="/images/platform/agent-vault/session-logs-estimated-cost.png" alt="The Session Logs sheet for a Claude Code session, with Estimated Cost $0.4819 under Requests and its breakdown open: 19K input, 8.9K output, 550.4K cache read, and 32.6K cache write tokens, then claude-opus-5-5 at $0.4386, claude-sonnet-5-5 at $0.0422, and claude-haiku-4-5-20251001 at $0.0011. Each Anthropic request's row shows its total tokens" />
+</Frame>
+
+To read a session's token counts and estimated cost through the API, call the [Get session](/api-reference/endpoints/agent-vault-sessions/get) or [List sessions](/api-reference/endpoints/agent-vault-sessions/list) endpoint. Each session in the response has an `llmUsage` object.
+
+<Note>
+  If the proxy runs an Infisical CLI version that doesn't count LLM usage, requests through that proxy show no tokens or estimated cost. To start counting, [upgrade the CLI](/cli/upgrade) on the proxy's host.
+</Note>
+
+#### Estimated cost
+
+Infisical prices each request at the provider's list API price, so the estimate can differ from your bill:
+
+- It doesn't include discounts or credits you've negotiated with the provider
+- For a Claude Pro or Max subscription, it's what the same usage would cost on the API, not what the subscription costs
+
+The estimate leaves out the following requests, and **Estimated Cost** shows how many it excluded:
+
+- If the proxy can't read a request's tokens, the request's row shows **Usage unknown**, and hovering over it shows the reason
+- If Infisical has no list price for a request's model, or for the speed, service tier, or region the request ran with, the request's tokens count but its cost doesn't
+- If an OpenAI request ran web searches, the request's cost isn't counted
+
+OpenAI reports usage for a streamed Chat Completions request only if the request asks for it. To count those requests, set `stream_options.include_usage` to `true` in the agent's OpenAI client.
 
 ### Database and SSH connections
 
@@ -212,7 +272,7 @@ The **Session Logs** card on the **Settings** page shows the current settings:
 
 ### Turning session logs off
 
-Session logs are on unless an admin turns them off. To stop recording, turn off **Enable** in the **Session Logs** dialog and select **Save**.
+Session logs are on unless an admin turns them off. To stop recording, turn off **Enable** in the **Session Logs** dialog and select **Save**. While session logs are off, the proxy also stops counting [LLM usage](#llm-usage).
 
 Turning session logs off also hides the logs already recorded:
 
