@@ -4,7 +4,9 @@ import path from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 
+import { readFileIfPresent } from "./fs.js";
 import {
+  AddingCommit,
   getAddedFiles,
   getAddingCommit,
   getFileAtRef,
@@ -16,9 +18,8 @@ import {
 } from "./git.js";
 import { Evidence, ImpactEntry, ImpactLevelSchema, ReleaseImpact } from "./schema.js";
 
-const REPO_URL = "https://github.com/Infisical/infisical";
-const MIGRATIONS_DIR = "backend/src/db/migrations/";
-
+export const REPO_URL = "https://github.com/Infisical/infisical";
+export const MIGRATIONS_DIR = "backend/src/db/migrations/";
 export const FRAGMENTS_DIR = "upgrade-impact/changes";
 export const FRAGMENT_FILE_NAME = /^[a-z0-9][a-z0-9-]*\.yaml$/;
 export const MIGRATIONS_ENTRY_TITLE = "Database migrations run at startup";
@@ -41,19 +42,9 @@ export type ReleaseFragment = {
   evidence: Evidence;
 };
 
-type ReleaseDraft = Pick<
-  ReleaseImpact,
-  | "impactLevel"
-  | "summary"
-  | "requiresDbMigration"
-  | "breakingChanges"
-  | "dbSchemaChanges"
-  | "configChanges"
-  | "deploymentNotes"
-  | "knownIssues"
->;
-
 type Section = "breakingChanges" | "dbSchemaChanges" | "configChanges" | "deploymentNotes" | "knownIssues";
+
+type ReleaseDraft = Pick<ReleaseImpact, "impactLevel" | "summary" | "requiresDbMigration" | Section>;
 
 const SECTION_BY_CATEGORY: Record<Fragment["category"], Section> = {
   breaking: "breakingChanges",
@@ -92,9 +83,7 @@ export const parseFragment = (content: string, file: string): Fragment => {
   return parsed.data;
 };
 
-const evidenceForFragment = (previousTag: string, tag: string, file: string): Evidence => {
-  const commit = getAddingCommit(previousTag, tag, file);
-
+const evidenceForFragment = (file: string, commit: AddingCommit | null): Evidence => {
   if (!commit) {
     return { type: "file", ref: file, path: file };
   }
@@ -188,23 +177,26 @@ export const collectFragmentRelease = (tag: string, releasedVersions: ReadonlySe
 
   const previousTag = getPreviousReleasedTag(tag, releasedVersions);
   const addedFiles = getAddedFiles(previousTag, tag);
+  const withAddingCommit = (file: string) => ({
+    file,
+    commit: previousTag ? getAddingCommit(previousTag, tag, file) : null
+  });
 
   // A fragment that reuses the name of one the previous tag still carried is a new note, but the
   // diff reports it as modified. An adding commit in the range tells it apart from an edit in
   // place, which is never collected.
-  const reAddedFragments = previousTag
-    ? getModifiedFiles(previousTag, tag)
-        .filter(isFragmentPath)
-        .filter((file) => getAddingCommit(previousTag, tag, file))
-    : [];
+  const reAddedFragments = getModifiedFiles(previousTag, tag)
+    .filter(isFragmentPath)
+    .map(withAddingCommit)
+    .filter(({ commit }) => commit);
 
-  const fragments = previousTag
-    ? [...addedFiles.filter(isFragmentPath), ...reAddedFragments].map((file) => ({
-        file,
-        fragment: parseFragment(getFileAtRef(tag, file), file),
-        evidence: evidenceForFragment(previousTag, tag, file)
-      }))
-    : [];
+  const fragments = [...addedFiles.filter(isFragmentPath).map(withAddingCommit), ...reAddedFragments].map(
+    ({ file, commit }) => ({
+      file,
+      fragment: parseFragment(getFileAtRef(tag, file), file),
+      evidence: evidenceForFragment(file, commit)
+    })
+  );
 
   return {
     tag,
@@ -216,18 +208,6 @@ export const collectFragmentRelease = (tag: string, releasedVersions: ReadonlySe
     ),
     fragments
   };
-};
-
-const readFileIfPresent = async (file: string) => {
-  try {
-    return await fs.readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return null;
-    }
-
-    throw error;
-  }
 };
 
 // Removes every fragment the tag contains, not only the ones this release added: a release PR built

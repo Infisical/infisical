@@ -54,20 +54,21 @@ export const getPreviousReleasedTag = (tag: string, releasedVersions: ReadonlySe
 
 export const getTagDate = (tag: string) => runGit(["log", "-1", "--format=%cI", tag]);
 
-const getFilesWithStatus = (fromTag: string | null, toTag: string, wantedStatus: "A" | "M") => {
-  if (!fromTag) {
-    return [];
-  }
-
+export const getChangedFiles = (from: string, to: string) =>
   // Without --no-renames git can pair a new fragment with one the last release deleted and call it
   // a rename, which hides the add.
-  return runGit(["diff", "--name-status", "--no-renames", `${fromTag}..${toTag}`])
+  runGit(["diff", "--name-status", "--no-renames", from, to])
     .split("\n")
     .map((line) => line.split("\t"))
-    .filter(([status]) => status === wantedStatus)
-    .map(([, file]) => file)
-    .filter(Boolean);
-};
+    .filter(([status, file]) => Boolean(status) && Boolean(file))
+    .map(([status, file]) => ({ status, file }));
+
+const getFilesWithStatus = (fromTag: string | null, toTag: string, wantedStatus: "A" | "M") =>
+  fromTag
+    ? getChangedFiles(fromTag, toTag)
+        .filter(({ status }) => status === wantedStatus)
+        .map(({ file }) => file)
+    : [];
 
 export const getAddedFiles = (fromTag: string | null, toTag: string) => getFilesWithStatus(fromTag, toTag, "A");
 
@@ -82,7 +83,9 @@ export const getFileDiff = (base: string, head: string, file: string, contextLin
   // Paths are repo-root relative, but git reads pathspecs from the cwd.
   runGit(["diff", `--unified=${contextLines}`, base, head, "--", `:(top)${file}`]);
 
-export const getAddingCommit = (fromTag: string, toTag: string, file: string) => {
+export type AddingCommit = { sha: string; subject: string };
+
+export const getAddingCommit = (fromTag: string, toTag: string, file: string): AddingCommit | null => {
   const lines = runGit([
     "log",
     // Stay on the release line so a merge-commit PR resolves to the merge (its subject has the PR

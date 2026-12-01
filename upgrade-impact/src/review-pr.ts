@@ -2,8 +2,8 @@ import { Agent, run, tool } from "@openai/agents";
 import { stringify } from "yaml";
 import { z } from "zod";
 
-import { FragmentSchema, FRAGMENTS_DIR, isFragmentPath } from "./fragments.js";
-import { getFileAtRef, getFileDiff, runGit } from "./git.js";
+import { FragmentSchema, FRAGMENTS_DIR, isFragmentPath, REPO_URL } from "./fragments.js";
+import { getChangedFiles, getFileAtRef, getFileDiff, runGit } from "./git.js";
 
 const MODEL = "gpt-5.4";
 export const COMMENT_MARKER = "<!-- upgrade-impact-review -->";
@@ -113,7 +113,7 @@ export const renderComment = (findings: Finding[]) => {
     "",
     sections.join("\n\n---\n\n"),
     "",
-    `When you add a fragment, tick **Yes** under "Self-hosted upgrade impact" in the description. The format is in [\`${FRAGMENTS_DIR}/README.md\`](https://github.com/Infisical/infisical/blob/main/${FRAGMENTS_DIR}/README.md).`,
+    `When you add a fragment, tick **Yes** under "Self-hosted upgrade impact" in the description. The format is in [\`${FRAGMENTS_DIR}/README.md\`](${REPO_URL}/blob/main/${FRAGMENTS_DIR}/README.md).`,
     ""
   ].join("\n");
 };
@@ -163,11 +163,7 @@ export const reviewPullRequest = async (input: PullRequestReviewInput): Promise<
   }
 
   const mergeBase = runGit(["merge-base", input.base, input.head]);
-  const changes = runGit(["diff", "--name-status", "--no-renames", mergeBase, input.head])
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .filter(([status, file]) => Boolean(status) && Boolean(file))
-    .map(([status, file]) => ({ status, file }));
+  const changes = getChangedFiles(mergeBase, input.head);
   const changedFiles = new Set(changes.map(({ file }) => file));
 
   const fragments = changes

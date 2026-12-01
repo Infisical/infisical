@@ -3,7 +3,8 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { FRAGMENT_FILE_NAME, MIGRATIONS_ENTRY_TITLE, parseFragment } from "./fragments.js";
+import { FRAGMENT_FILE_NAME, MIGRATIONS_DIR, MIGRATIONS_ENTRY_TITLE, parseFragment } from "./fragments.js";
+import { readDirIfPresent } from "./fs.js";
 import { compareVersions, getAddedFiles, hasGitRef } from "./git.js";
 import { ReleaseImpact, ReleaseImpactSchema, ReleaseIndex, ReleaseIndexSchema } from "./schema.js";
 
@@ -26,17 +27,8 @@ const readYaml = async (file: string, errors: string[]) => {
   }
 };
 
-const listReleaseFiles = async (releasesDir: string) => {
-  try {
-    return (await fs.readdir(releasesDir)).filter((file) => file.endsWith(".yaml")).sort();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-
-    throw error;
-  }
-};
+const listReleaseFiles = async (releasesDir: string) =>
+  (await readDirIfPresent(releasesDir)).filter((file) => file.endsWith(".yaml")).sort();
 
 const validateIndexOrder = (versions: { version: string }[], errors: string[]) => {
   for (let i = 1; i < versions.length; i += 1) {
@@ -59,7 +51,7 @@ const validateReleaseAgainstGit = (release: ReleaseImpact, file: string, errors:
   }
 
   const migrationFiles = getAddedFiles(release.previousTag, release.sourceTag).filter((changedFile) =>
-    changedFile.startsWith("backend/src/db/migrations/")
+    changedFile.startsWith(MIGRATIONS_DIR)
   );
 
   if (migrationFiles.length > 0 && !release.requiresDbMigration) {
@@ -180,21 +172,9 @@ const validateReleaseFile = async (
 };
 
 const validateFragments = async (changesDir: string, errors: string[]) => {
-  let files: string[];
-
-  try {
-    files = (await fs.readdir(changesDir)).sort();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
-    }
-
-    throw error;
-  }
-
   const fileByTitle = new Map<string, string>();
 
-  for (const file of files) {
+  for (const file of (await readDirIfPresent(changesDir)).sort()) {
     if (file === "README.md") {
       continue;
     }

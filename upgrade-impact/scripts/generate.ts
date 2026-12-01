@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parse, stringify } from "yaml";
 
 import { collectFragmentRelease, FragmentRelease, removeReleasedFragmentFiles } from "../src/fragments.js";
+import { readDirIfPresent } from "../src/fs.js";
 import { compareVersions, getFilesAtRef, isStableVersion } from "../src/git.js";
 import { ReleaseImpact, ReleaseImpactSchema, ReleaseIndex, ReleaseIndexSchema } from "../src/schema.js";
 
@@ -94,16 +95,7 @@ const writeReleaseImpact = async (releaseImpact: ReleaseImpact) => {
 // Data waiting on the release PR's branch counts too (dataRef): that release was collected, just
 // not merged, and starting before it would collect its fragments a second time.
 const listReleasedVersions = async (dataRef?: string) => {
-  let localFiles: string[] = [];
-
-  try {
-    localFiles = await fs.readdir(releasesDir);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw error;
-    }
-  }
-
+  const localFiles = await readDirIfPresent(releasesDir);
   const refFiles = dataRef ? getFilesAtRef(dataRef, path.relative(repoRoot, releasesDir)) : [];
 
   return new Set(
