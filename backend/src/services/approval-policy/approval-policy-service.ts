@@ -53,6 +53,7 @@ import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
+  ApprovalRequestClosure,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
@@ -140,6 +141,9 @@ type TApprovalPolicyServiceFactoryDep = {
 
 export type TApprovalPolicyServiceFactory = ReturnType<typeof approvalPolicyServiceFactory>;
 
+const EXPIRE_BATCH_SIZE = 500;
+const EXPIRE_MAX_BATCHES = 20;
+
 export const isApprovalRequestExpired = (
   request: { expiresAt?: Date | string | null },
   now: Date = new Date()
@@ -218,6 +222,13 @@ export const approvalPolicyServiceFactory = ({
   const $emitEvent = async (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }, tx: Knex) => {
     const event = resources[args.request.type as ApprovalPolicyType]?.buildEvent?.(args);
     if (event) await eventEmitter.emit([event], tx);
+  };
+
+  const $emitClosures = async (closure: ApprovalRequestClosure, requests: TApprovalRequests[], tx?: Knex) => {
+    const events = requests.flatMap(
+      (request) => resources[request.type as ApprovalPolicyType]?.buildEvent?.({ event: closure, request }) ?? []
+    );
+    if (events.length > 0) await eventEmitter.emit(events, tx);
   };
 
   const $buildDecorationContext = (actor: TApprovalActor): TDecorationContext => {
@@ -1144,6 +1155,7 @@ export const approvalPolicyServiceFactory = ({
       );
 
       await approvalPolicyDAL.deleteById(policyId, tx);
+      await $emitClosures(ApprovalRequestClosure.Cancelled, rows, tx);
       return rows;
     });
 
@@ -1696,10 +1708,14 @@ export const approvalPolicyServiceFactory = ({
     }
 
     if (isApprovalRequestExpired(request)) {
-      await approvalRequestDAL.update(
-        { id: requestId, status: ApprovalRequestStatus.Pending },
-        { status: ApprovalRequestStatus.Expired }
-      );
+      await approvalRequestDAL.transaction(async (tx) => {
+        const expired = await approvalRequestDAL.update(
+          { id: requestId, status: ApprovalRequestStatus.Pending },
+          { status: ApprovalRequestStatus.Expired },
+          tx
+        );
+        await $emitClosures(ApprovalRequestClosure.Expired, expired, tx);
+      });
       throw new BadRequestError({ message: "Request has expired" });
     }
 
@@ -1916,10 +1932,14 @@ export const approvalPolicyServiceFactory = ({
     }
 
     if (isApprovalRequestExpired(request)) {
-      await approvalRequestDAL.update(
-        { id: requestId, status: ApprovalRequestStatus.Pending },
-        { status: ApprovalRequestStatus.Expired }
-      );
+      await approvalRequestDAL.transaction(async (tx) => {
+        const expired = await approvalRequestDAL.update(
+          { id: requestId, status: ApprovalRequestStatus.Pending },
+          { status: ApprovalRequestStatus.Expired },
+          tx
+        );
+        await $emitClosures(ApprovalRequestClosure.Expired, expired, tx);
+      });
       throw new BadRequestError({ message: "Request has expired" });
     }
 
@@ -2176,10 +2196,15 @@ export const approvalPolicyServiceFactory = ({
       });
     }
 
-    const [updatedRequest] = await approvalRequestDAL.update(
-      { id: requestId, status: ApprovalRequestStatus.Pending },
-      { status: ApprovalRequestStatus.Cancelled }
-    );
+    const updatedRequest = await approvalRequestDAL.transaction(async (tx) => {
+      const [cancelled] = await approvalRequestDAL.update(
+        { id: requestId, status: ApprovalRequestStatus.Pending },
+        { status: ApprovalRequestStatus.Cancelled },
+        tx
+      );
+      if (cancelled) await $emitClosures(ApprovalRequestClosure.Cancelled, [cancelled], tx);
+      return cancelled;
+    });
     if (!updatedRequest) {
       throw new BadRequestError({ message: "Request is not pending" });
     }
@@ -2602,11 +2627,12 @@ export const approvalPolicyServiceFactory = ({
     const policy = await approvalPolicyDAL.findOne({ type: policyType, scopeType, scopeId }, tx);
     if (policy) await approvalPolicyDAL.deleteById(policy.id, tx);
 
-    await approvalRequestDAL.update(
+    const cancelled = await approvalRequestDAL.update(
       { type: policyType, scopeType, scopeId, status: ApprovalRequestStatus.Pending },
       { status: ApprovalRequestStatus.Cancelled },
       tx
     );
+    await $emitClosures(ApprovalRequestClosure.Cancelled, cancelled, tx);
   };
 
   const reapSubject = async (
@@ -2630,7 +2656,12 @@ export const approvalPolicyServiceFactory = ({
       .filter((request) => matches((request.requestData as { requestData?: unknown } | null)?.requestData))
       .map((request) => request.id);
     if (staleIds.length > 0) {
-      await approvalRequestDAL.update({ $in: { id: staleIds } }, { status: ApprovalRequestStatus.Cancelled }, tx);
+      const cancelled = await approvalRequestDAL.update(
+        { $in: { id: staleIds }, status: ApprovalRequestStatus.Pending },
+        { status: ApprovalRequestStatus.Cancelled },
+        tx
+      );
+      await $emitClosures(ApprovalRequestClosure.Cancelled, cancelled, tx);
     }
 
     const activeGrants = await approvalRequestGrantsDAL.find(
@@ -2963,6 +2994,21 @@ export const approvalPolicyServiceFactory = ({
     }
   };
 
+  const expireOverdueRequests = async () => {
+    let total = 0;
+    for (let batch = 0; batch < EXPIRE_MAX_BATCHES; batch += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each batch commits before the next one starts
+      const count = await approvalRequestDAL.transaction(async (tx) => {
+        const expired = await approvalRequestDAL.markExpiredRequests({ limit: EXPIRE_BATCH_SIZE }, tx);
+        await $emitClosures(ApprovalRequestClosure.Expired, expired, tx);
+        return expired.length;
+      });
+      total += count;
+      if (count < EXPIRE_BATCH_SIZE) break;
+    }
+    return total;
+  };
+
   const buildTelemetryEvent = async (args: {
     action: ApprovalAuditAction;
     request: TApprovalRequests;
@@ -3000,6 +3046,7 @@ export const approvalPolicyServiceFactory = ({
     approveRequest,
     rejectRequest,
     cancelRequest,
+    expireOverdueRequests,
     notifyApprovedActionFailed,
     listGrants,
     getGrantById,

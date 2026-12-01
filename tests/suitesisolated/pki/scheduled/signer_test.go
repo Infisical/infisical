@@ -38,7 +38,7 @@ func TestSignerAutoRenewalJob(t *testing.T) {
 		require.Less(t, time.Until(*before.CertificateNotAfter), 20*24*time.Hour, "the signer should be due before the job runs")
 
 		// Action
-		runJob(t, h, api.SignerDailyAutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameSignerDailyAutoRenewal)
 
 		// Assert
 		after := pki.PollSigner(t, tn.Admin, due.ID, func(res *api.GetSignerByIdResponse) bool {

@@ -1,6 +1,7 @@
 import { ProjectType, TOidcConfigs } from "@app/db/schemas";
 import { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
+import { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,
@@ -18,6 +19,7 @@ import {
   ResourceAuthMethodType,
   TSettableAuthMethod
 } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
+import { TSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-types";
 import { SecretRotation, SecretRotationStatus } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   TCreateSecretRotationV2DTO,
@@ -753,6 +755,14 @@ export enum EventType {
   CREATE_OIDC_CONFIG = "create-oidc-config",
   UPDATE_OIDC_CONFIG = "update-oidc-config",
   DELETE_OIDC_CONFIG = "delete-oidc-config",
+  CREATE_SAML_CONFIG = "create-saml-config",
+  UPDATE_SAML_CONFIG = "update-saml-config",
+  DELETE_SAML_CONFIG = "delete-saml-config",
+  CREATE_LDAP_CONFIG = "create-ldap-config",
+  UPDATE_LDAP_CONFIG = "update-ldap-config",
+  DELETE_LDAP_CONFIG = "delete-ldap-config",
+  CREATE_LDAP_GROUP_MAP = "create-ldap-group-map",
+  DELETE_LDAP_GROUP_MAP = "delete-ldap-group-map",
   ENABLE_ORG_WIDE_SECRET_VALUE_TRACKING = "enable-org-wide-secret-value-tracking",
 
   CREATE_PROJECT = "create-project",
@@ -5010,6 +5020,13 @@ interface SecretSyncImportSecretsEvent {
     jobId: string;
     jobRanAt: Date;
     importBehavior: SecretSyncImportBehavior;
+    environment: string | null;
+    environmentName: string | null;
+    secretPath: string | null;
+    importedSecretCount?: number;
+    createdSecretKeys?: string[];
+    updatedSecretKeys?: string[];
+    skippedSecretKeys?: string[];
   };
 }
 
@@ -6237,6 +6254,81 @@ interface DeleteOidcConfigEvent {
   metadata: {
     oidcConfigId: string;
     organizationName: string;
+  };
+}
+
+interface CreateSamlConfigEvent {
+  type: EventType.CREATE_SAML_CONFIG;
+  metadata: {
+    samlConfigId: string;
+    organizationName: string;
+  } & TSamlConfigAuditFields;
+}
+
+interface UpdateSamlConfigEvent {
+  type: EventType.UPDATE_SAML_CONFIG;
+  metadata: {
+    samlConfigId: string;
+    organizationName: string;
+    certUpdated: boolean;
+    ssoEnforcementDisabled: boolean;
+  } & Partial<TSamlConfigAuditFields>;
+}
+
+interface DeleteSamlConfigEvent {
+  type: EventType.DELETE_SAML_CONFIG;
+  metadata: {
+    samlConfigId: string;
+    organizationName: string;
+  };
+}
+
+interface CreateLdapConfigEvent {
+  type: EventType.CREATE_LDAP_CONFIG;
+  metadata: {
+    ldapConfigId: string;
+    organizationName: string;
+  } & TLdapConfigAuditFields;
+}
+
+interface UpdateLdapConfigEvent {
+  type: EventType.UPDATE_LDAP_CONFIG;
+  metadata: {
+    ldapConfigId: string;
+    organizationName: string;
+    bindPassUpdated: boolean;
+    caCertUpdated: boolean;
+    clientCertificateUpdated: boolean;
+  } & Partial<TLdapConfigAuditFields>;
+}
+
+interface DeleteLdapConfigEvent {
+  type: EventType.DELETE_LDAP_CONFIG;
+  metadata: {
+    ldapConfigId: string;
+    organizationName: string;
+  };
+}
+
+interface CreateLdapGroupMapEvent {
+  type: EventType.CREATE_LDAP_GROUP_MAP;
+  metadata: {
+    ldapConfigId: string;
+    organizationName: string;
+    ldapGroupMapId: string;
+    ldapGroupCN: string;
+    groupSlug: string;
+  };
+}
+
+interface DeleteLdapGroupMapEvent {
+  type: EventType.DELETE_LDAP_GROUP_MAP;
+  metadata: {
+    ldapConfigId: string;
+    organizationName: string;
+    ldapGroupMapId: string;
+    ldapGroupCN: string;
+    groupSlug: string;
   };
 }
 
@@ -9579,6 +9671,14 @@ export type Event =
   | CreateOidcConfigEvent
   | UpdateOidcConfigEvent
   | DeleteOidcConfigEvent
+  | CreateSamlConfigEvent
+  | UpdateSamlConfigEvent
+  | DeleteSamlConfigEvent
+  | CreateLdapConfigEvent
+  | UpdateLdapConfigEvent
+  | DeleteLdapConfigEvent
+  | CreateLdapGroupMapEvent
+  | DeleteLdapGroupMapEvent
   | ProjectCreateEvent
   | ProjectUpdateEvent
   | ProjectDeleteEvent

@@ -62,7 +62,7 @@ func newELBSync(t *testing.T, tn *harness.Tenant, g *pki.Graph, prepare func(*aw
 	require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return elbSync{
 		id:          res.JSON200.Id.String(),
-		get:         tn.Admin.API.GetAwsElasticLoadBalancerPkiSync,
+		get:         rawGet(tn.Admin.API.GetAwsElasticLoadBalancerPkiSyncWithResponse),
 		acct:        acct,
 		conn:        conn,
 		listenerArn: listenerArn,
