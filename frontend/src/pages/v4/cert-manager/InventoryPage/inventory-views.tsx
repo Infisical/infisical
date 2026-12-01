@@ -457,7 +457,10 @@ export const useInventoryViewBand = ({
         <DeleteViewDialog
           view={deleting}
           onClose={() => setDeleting(undefined)}
-          onDeleted={() => onSelect("system-default", { filters: [], includeDeleted: false })}
+          onDeleted={() => {
+            if (deleting?.id === activeViewId)
+              onSelect("system-default", { filters: [], includeDeleted: false });
+          }}
         />
       </>
     )

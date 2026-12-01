@@ -340,13 +340,16 @@ const LogsTable = ({
   const [actorSearch, setActorSearch] = useState("");
   const actorQuery = useDebounced(actorSearch.trim());
   const orgUsers = access.useOrgUsers(orgId, { enabled: orgActors });
-  const orgIdentities = access.useSearchOrgIdentities({
-    orgId,
-    offset: 0,
-    limit: 100,
-    scope: [SearchIdentitiesScope.OrganizationScope],
-    search: actorQuery ? { name: { $contains: actorQuery } } : {}
-  });
+  const orgIdentities = access.useSearchOrgIdentities(
+    {
+      orgId,
+      offset: 0,
+      limit: 100,
+      scope: [SearchIdentitiesScope.OrganizationScope],
+      search: actorQuery ? { name: { $contains: actorQuery } } : {}
+    },
+    { enabled: orgActors }
+  );
   const orgActorOptions = [
     ...(actorType && actorType !== ActorType.USER ? [] : (orgUsers.data ?? []))
       .filter(({ user }) =>
