@@ -4857,6 +4857,361 @@ const (
 	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
 )
 
+// Defines values for ListPamAccessApprovalPoliciesParamsScope.
+const (
+	ListPamAccessApprovalPoliciesParamsScopePamFolder      ListPamAccessApprovalPoliciesParamsScope = "pam-folder"
+	ListPamAccessApprovalPoliciesParamsScopePkiApplication ListPamAccessApprovalPoliciesParamsScope = "pki-application"
+	ListPamAccessApprovalPoliciesParamsScopePkiSigner      ListPamAccessApprovalPoliciesParamsScope = "pki-signer"
+	ListPamAccessApprovalPoliciesParamsScopeProject        ListPamAccessApprovalPoliciesParamsScope = "project"
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0Type.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0TypeUser ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0Type = "user"
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1Type.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1TypeGroup ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1Type = "group"
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersionN1 ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion = 1
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersionN1 ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion = 1
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevelHard ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel = "hard"
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevelSoft ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel = "soft"
+)
+
+// Defines values for ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType.
+const (
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversTypeGroup ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType = "group"
+	ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversTypeUser  ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType = "user"
+)
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyBypassers0Type.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyBypassers0TypeUser CreatePamAccessApprovalPolicyJSONBodyBypassers0Type = "user"
+)
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyBypassers1Type.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyBypassers1TypeGroup CreatePamAccessApprovalPolicyJSONBodyBypassers1Type = "group"
+)
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelHard CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "hard"
+	CreatePamAccessApprovalPolicyJSONBodyEnforcementLevelSoft CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "soft"
+)
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyScope.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyScopePamFolder      CreatePamAccessApprovalPolicyJSONBodyScope = "pam-folder"
+	CreatePamAccessApprovalPolicyJSONBodyScopePkiApplication CreatePamAccessApprovalPolicyJSONBodyScope = "pki-application"
+	CreatePamAccessApprovalPolicyJSONBodyScopePkiSigner      CreatePamAccessApprovalPolicyJSONBodyScope = "pki-signer"
+	CreatePamAccessApprovalPolicyJSONBodyScopeProject        CreatePamAccessApprovalPolicyJSONBodyScope = "project"
+)
+
+// Defines values for CreatePamAccessApprovalPolicyJSONBodyStepsApproversType.
+const (
+	CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeGroup CreatePamAccessApprovalPolicyJSONBodyStepsApproversType = "group"
+	CreatePamAccessApprovalPolicyJSONBodyStepsApproversTypeUser  CreatePamAccessApprovalPolicyJSONBodyStepsApproversType = "user"
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0TypeUser CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type = "user"
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1TypeGroup CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type = "group"
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelHard CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "hard"
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelSoft CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "soft"
+)
+
+// Defines values for CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType.
+const (
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "group"
+	CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
+)
+
+// Defines values for ListPamAccessApprovalGrantsParamsScope.
+const (
+	ListPamAccessApprovalGrantsParamsScopePamFolder      ListPamAccessApprovalGrantsParamsScope = "pam-folder"
+	ListPamAccessApprovalGrantsParamsScopePkiApplication ListPamAccessApprovalGrantsParamsScope = "pki-application"
+	ListPamAccessApprovalGrantsParamsScopePkiSigner      ListPamAccessApprovalGrantsParamsScope = "pki-signer"
+	ListPamAccessApprovalGrantsParamsScopeProject        ListPamAccessApprovalGrantsParamsScope = "project"
+)
+
+// Defines values for ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType.
+const (
+	ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessTypeCredential ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType = "credential"
+	ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessTypeSession    ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType = "session"
+)
+
+// Defines values for GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType.
+const (
+	GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessTypeCredential GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType = "credential"
+	GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessTypeSession    GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType = "session"
+)
+
+// Defines values for RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType.
+const (
+	RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessTypeCredential RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType = "credential"
+	RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessTypeSession    RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType = "session"
+)
+
+// Defines values for ListPamAccessApprovalRequestsParamsScope.
+const (
+	ListPamAccessApprovalRequestsParamsScopePamFolder      ListPamAccessApprovalRequestsParamsScope = "pam-folder"
+	ListPamAccessApprovalRequestsParamsScopePkiApplication ListPamAccessApprovalRequestsParamsScope = "pki-application"
+	ListPamAccessApprovalRequestsParamsScopePkiSigner      ListPamAccessApprovalRequestsParamsScope = "pki-signer"
+	ListPamAccessApprovalRequestsParamsScopeProject        ListPamAccessApprovalRequestsParamsScope = "project"
+)
+
+// Defines values for ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType.
+const (
+	ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessTypeCredential ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType = "credential"
+	ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessTypeSession    ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion.
+const (
+	ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersionN1 ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion = 1
+)
+
+// Defines values for ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType.
+const (
+	ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversTypeGroup ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType = "group"
+	ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversTypeUser  ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType = "user"
+)
+
+// Defines values for CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType.
+const (
+	CreatePamAccessApprovalRequestJSONBodyRequestDataAccessTypeCredential CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType = "credential"
+	CreatePamAccessApprovalRequestJSONBodyRequestDataAccessTypeSession    CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType = "session"
+)
+
+// Defines values for CreatePamAccessApprovalRequestJSONBodyScope.
+const (
+	CreatePamAccessApprovalRequestJSONBodyScopePamFolder      CreatePamAccessApprovalRequestJSONBodyScope = "pam-folder"
+	CreatePamAccessApprovalRequestJSONBodyScopePkiApplication CreatePamAccessApprovalRequestJSONBodyScope = "pki-application"
+	CreatePamAccessApprovalRequestJSONBodyScopePkiSigner      CreatePamAccessApprovalRequestJSONBodyScope = "pki-signer"
+	CreatePamAccessApprovalRequestJSONBodyScopeProject        CreatePamAccessApprovalRequestJSONBodyScope = "project"
+)
+
+// Defines values for CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType.
+const (
+	RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeCredential RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "credential"
+	RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessTypeSession    RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType = "session"
+)
+
+// Defines values for RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion.
+const (
+	RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersionN1 RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion = 1
+)
+
+// Defines values for RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType.
+const (
+	RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeGroup RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "group"
+	RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversTypeUser  RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType = "user"
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0TypeUser GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type = "user"
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1TypeGroup GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type = "group"
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelHard GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "hard"
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelSoft GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "soft"
+)
+
+// Defines values for GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType.
+const (
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "group"
+	GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicyJSONBodyBypassers0Type.
+const (
+	UpdatePamAccessApprovalPolicyJSONBodyBypassers0TypeUser UpdatePamAccessApprovalPolicyJSONBodyBypassers0Type = "user"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicyJSONBodyBypassers1Type.
+const (
+	UpdatePamAccessApprovalPolicyJSONBodyBypassers1TypeGroup UpdatePamAccessApprovalPolicyJSONBodyBypassers1Type = "group"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel.
+const (
+	UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevelHard UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "hard"
+	UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevelSoft UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel = "soft"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType.
+const (
+	UpdatePamAccessApprovalPolicyJSONBodyStepsApproversTypeGroup UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType = "group"
+	UpdatePamAccessApprovalPolicyJSONBodyStepsApproversTypeUser  UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType = "user"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0TypeUser UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type = "user"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1TypeGroup UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type = "group"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelHard UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "hard"
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevelSoft UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel = "soft"
+)
+
+// Defines values for UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType.
+const (
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeGroup UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "group"
+	UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversTypeUser  UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType = "user"
+)
+
 // Defines values for ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts.
 const (
 	ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProductsAgentVault     ListAuditLogStreams200JSONResponseBodyAuditLogStreams0FiltersProducts = "agent-vault"
@@ -12883,6 +13238,1707 @@ const (
 const (
 	GetOrganizationPlanParamsRefreshCacheFalse GetOrganizationPlanParamsRefreshCache = "false"
 	GetOrganizationPlanParamsRefreshCacheTrue  GetOrganizationPlanParamsRefreshCache = "true"
+)
+
+// Defines values for ListPamAccessRequests200JSONResponseBodyRequestsAccessType.
+const (
+	ListPamAccessRequests200JSONResponseBodyRequestsAccessTypeCredential ListPamAccessRequests200JSONResponseBodyRequestsAccessType = "credential"
+	ListPamAccessRequests200JSONResponseBodyRequestsAccessTypeSession    ListPamAccessRequests200JSONResponseBodyRequestsAccessType = "session"
+)
+
+// Defines values for CreatePamAccessRequestJSONBodyAccessType.
+const (
+	CreatePamAccessRequestJSONBodyAccessTypeCredential CreatePamAccessRequestJSONBodyAccessType = "credential"
+	CreatePamAccessRequestJSONBodyAccessTypeSession    CreatePamAccessRequestJSONBodyAccessType = "session"
+)
+
+// Defines values for ListPamAccountApproversParamsAccessType.
+const (
+	ListPamAccountApproversParamsAccessTypeCredential ListPamAccountApproversParamsAccessType = "credential"
+	ListPamAccountApproversParamsAccessTypeSession    ListPamAccountApproversParamsAccessType = "session"
+)
+
+// Defines values for ListPamAccountApprovers200JSONResponseBodyStepsApproversType.
+const (
+	ListPamAccountApprovers200JSONResponseBodyStepsApproversTypeGroup ListPamAccountApprovers200JSONResponseBodyStepsApproversType = "group"
+	ListPamAccountApprovers200JSONResponseBodyStepsApproversTypeUser  ListPamAccountApprovers200JSONResponseBodyStepsApproversType = "user"
+)
+
+// Defines values for ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType.
+const (
+	ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessTypeCredential ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType = "credential"
+	ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessTypeSession    ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType = "session"
+)
+
+// Defines values for ListPamAccountTemplatesParamsType.
+const (
+	ListPamAccountTemplatesParamsTypeAwsIam            ListPamAccountTemplatesParamsType = "aws-iam"
+	ListPamAccountTemplatesParamsTypeAzureCli          ListPamAccountTemplatesParamsType = "azure-cli"
+	ListPamAccountTemplatesParamsTypeClickhouse        ListPamAccountTemplatesParamsType = "clickhouse"
+	ListPamAccountTemplatesParamsTypeCockroachdb       ListPamAccountTemplatesParamsType = "cockroachdb"
+	ListPamAccountTemplatesParamsTypeGcpServiceAccount ListPamAccountTemplatesParamsType = "gcp-service-account"
+	ListPamAccountTemplatesParamsTypeKubernetes        ListPamAccountTemplatesParamsType = "kubernetes"
+	ListPamAccountTemplatesParamsTypeMongodb           ListPamAccountTemplatesParamsType = "mongodb"
+	ListPamAccountTemplatesParamsTypeMssql             ListPamAccountTemplatesParamsType = "mssql"
+	ListPamAccountTemplatesParamsTypeMysql             ListPamAccountTemplatesParamsType = "mysql"
+	ListPamAccountTemplatesParamsTypeOracledb          ListPamAccountTemplatesParamsType = "oracledb"
+	ListPamAccountTemplatesParamsTypePostgres          ListPamAccountTemplatesParamsType = "postgres"
+	ListPamAccountTemplatesParamsTypeRedis             ListPamAccountTemplatesParamsType = "redis"
+	ListPamAccountTemplatesParamsTypeSnowflake         ListPamAccountTemplatesParamsType = "snowflake"
+	ListPamAccountTemplatesParamsTypeSsh               ListPamAccountTemplatesParamsType = "ssh"
+	ListPamAccountTemplatesParamsTypeWindows           ListPamAccountTemplatesParamsType = "windows"
+	ListPamAccountTemplatesParamsTypeWindowsAd         ListPamAccountTemplatesParamsType = "windows-ad"
+)
+
+// Defines values for CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion.
+const (
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionAfSouth1     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "af-south-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApEast1      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-east-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast1 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast2 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast3 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSouth1     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-south-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSouth2     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-south-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast1 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast2 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast3 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast4 CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionCaCentral1   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ca-central-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuCentral1   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-central-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuCentral2   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-central-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuNorth1     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-north-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuSouth1     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-south-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuSouth2     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-south-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest1      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest2      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest3      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-3"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionMeCentral1   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "me-central-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionMeSouth1     CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "me-south-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionSaEast1      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "sa-east-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsEast1      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-east-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsEast2      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-east-2"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsGovEast1   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsGovWest1   CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsWest1      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-west-1"
+	CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsWest2      CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend.
+const (
+	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3    CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
+	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for CreatePamAccountTemplateJSONBodyType.
+const (
+	CreatePamAccountTemplateJSONBodyTypeAwsIam            CreatePamAccountTemplateJSONBodyType = "aws-iam"
+	CreatePamAccountTemplateJSONBodyTypeAzureCli          CreatePamAccountTemplateJSONBodyType = "azure-cli"
+	CreatePamAccountTemplateJSONBodyTypeClickhouse        CreatePamAccountTemplateJSONBodyType = "clickhouse"
+	CreatePamAccountTemplateJSONBodyTypeCockroachdb       CreatePamAccountTemplateJSONBodyType = "cockroachdb"
+	CreatePamAccountTemplateJSONBodyTypeGcpServiceAccount CreatePamAccountTemplateJSONBodyType = "gcp-service-account"
+	CreatePamAccountTemplateJSONBodyTypeKubernetes        CreatePamAccountTemplateJSONBodyType = "kubernetes"
+	CreatePamAccountTemplateJSONBodyTypeMongodb           CreatePamAccountTemplateJSONBodyType = "mongodb"
+	CreatePamAccountTemplateJSONBodyTypeMssql             CreatePamAccountTemplateJSONBodyType = "mssql"
+	CreatePamAccountTemplateJSONBodyTypeMysql             CreatePamAccountTemplateJSONBodyType = "mysql"
+	CreatePamAccountTemplateJSONBodyTypeOracledb          CreatePamAccountTemplateJSONBodyType = "oracledb"
+	CreatePamAccountTemplateJSONBodyTypePostgres          CreatePamAccountTemplateJSONBodyType = "postgres"
+	CreatePamAccountTemplateJSONBodyTypeRedis             CreatePamAccountTemplateJSONBodyType = "redis"
+	CreatePamAccountTemplateJSONBodyTypeSnowflake         CreatePamAccountTemplateJSONBodyType = "snowflake"
+	CreatePamAccountTemplateJSONBodyTypeSsh               CreatePamAccountTemplateJSONBodyType = "ssh"
+	CreatePamAccountTemplateJSONBodyTypeWindows           CreatePamAccountTemplateJSONBodyType = "windows"
+	CreatePamAccountTemplateJSONBodyTypeWindowsAd         CreatePamAccountTemplateJSONBodyType = "windows-ad"
+)
+
+// Defines values for UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion.
+const (
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionAfSouth1     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "af-south-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApEast1      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-east-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast1 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast2 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApNortheast3 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSouth1     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-south-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSouth2     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-south-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast1 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast2 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast3 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionApSoutheast4 UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionCaCentral1   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "ca-central-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuCentral1   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-central-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuCentral2   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-central-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuNorth1     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-north-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuSouth1     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-south-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuSouth2     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-south-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest1      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest2      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionEuWest3      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "eu-west-3"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionMeCentral1   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "me-central-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionMeSouth1     UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "me-south-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionSaEast1      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "sa-east-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsEast1      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-east-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsEast2      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-east-2"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsGovEast1   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsGovWest1   UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsWest1      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-west-1"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegionUsWest2      UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend.
+const (
+	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3    UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for ListPamAccountsParamsAccountType.
+const (
+	ListPamAccountsParamsAccountTypeAwsIam            ListPamAccountsParamsAccountType = "aws-iam"
+	ListPamAccountsParamsAccountTypeAzureCli          ListPamAccountsParamsAccountType = "azure-cli"
+	ListPamAccountsParamsAccountTypeClickhouse        ListPamAccountsParamsAccountType = "clickhouse"
+	ListPamAccountsParamsAccountTypeCockroachdb       ListPamAccountsParamsAccountType = "cockroachdb"
+	ListPamAccountsParamsAccountTypeGcpServiceAccount ListPamAccountsParamsAccountType = "gcp-service-account"
+	ListPamAccountsParamsAccountTypeKubernetes        ListPamAccountsParamsAccountType = "kubernetes"
+	ListPamAccountsParamsAccountTypeMongodb           ListPamAccountsParamsAccountType = "mongodb"
+	ListPamAccountsParamsAccountTypeMssql             ListPamAccountsParamsAccountType = "mssql"
+	ListPamAccountsParamsAccountTypeMysql             ListPamAccountsParamsAccountType = "mysql"
+	ListPamAccountsParamsAccountTypeOracledb          ListPamAccountsParamsAccountType = "oracledb"
+	ListPamAccountsParamsAccountTypePostgres          ListPamAccountsParamsAccountType = "postgres"
+	ListPamAccountsParamsAccountTypeRedis             ListPamAccountsParamsAccountType = "redis"
+	ListPamAccountsParamsAccountTypeSnowflake         ListPamAccountsParamsAccountType = "snowflake"
+	ListPamAccountsParamsAccountTypeSsh               ListPamAccountsParamsAccountType = "ssh"
+	ListPamAccountsParamsAccountTypeWindows           ListPamAccountsParamsAccountType = "windows"
+	ListPamAccountsParamsAccountTypeWindowsAd         ListPamAccountsParamsAccountType = "windows-ad"
+)
+
+// Defines values for ListPamAccountsParamsFilterByAction.
+const (
+	ListPamAccountsParamsFilterByActionApproveRequests   ListPamAccountsParamsFilterByAction = "approve-requests"
+	ListPamAccountsParamsFilterByActionCreateAccounts    ListPamAccountsParamsFilterByAction = "create-accounts"
+	ListPamAccountsParamsFilterByActionDeleteAccounts    ListPamAccountsParamsFilterByAction = "delete-accounts"
+	ListPamAccountsParamsFilterByActionDeleteFolder      ListPamAccountsParamsFilterByAction = "delete-folder"
+	ListPamAccountsParamsFilterByActionEditAccounts      ListPamAccountsParamsFilterByAction = "edit-accounts"
+	ListPamAccountsParamsFilterByActionEditFolder        ListPamAccountsParamsFilterByAction = "edit-folder"
+	ListPamAccountsParamsFilterByActionLaunchSessions    ListPamAccountsParamsFilterByAction = "launch-sessions"
+	ListPamAccountsParamsFilterByActionManageMembers     ListPamAccountsParamsFilterByAction = "manage-members"
+	ListPamAccountsParamsFilterByActionManagePolicies    ListPamAccountsParamsFilterByAction = "manage-policies"
+	ListPamAccountsParamsFilterByActionManageRotation    ListPamAccountsParamsFilterByAction = "manage-rotation"
+	ListPamAccountsParamsFilterByActionReadAccounts      ListPamAccountsParamsFilterByAction = "read-accounts"
+	ListPamAccountsParamsFilterByActionReadFolder        ListPamAccountsParamsFilterByAction = "read-folder"
+	ListPamAccountsParamsFilterByActionRevokeGrants      ListPamAccountsParamsFilterByAction = "revoke-grants"
+	ListPamAccountsParamsFilterByActionTerminateSessions ListPamAccountsParamsFilterByAction = "terminate-sessions"
+	ListPamAccountsParamsFilterByActionViewAuditLogs     ListPamAccountsParamsFilterByAction = "view-audit-logs"
+	ListPamAccountsParamsFilterByActionViewCredentials   ListPamAccountsParamsFilterByAction = "view-credentials"
+	ListPamAccountsParamsFilterByActionViewSessions      ListPamAccountsParamsFilterByAction = "view-sessions"
+)
+
+// Defines values for ListPamAccounts200JSONResponseBodyAccountsAccessStatus.
+const (
+	ListPamAccounts200JSONResponseBodyAccountsAccessStatusGranted ListPamAccounts200JSONResponseBodyAccountsAccessStatus = "granted"
+	ListPamAccounts200JSONResponseBodyAccountsAccessStatusNone    ListPamAccounts200JSONResponseBodyAccountsAccessStatus = "none"
+	ListPamAccounts200JSONResponseBodyAccountsAccessStatusPending ListPamAccounts200JSONResponseBodyAccountsAccessStatus = "pending"
+)
+
+// Defines values for ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues.
+const (
+	ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssuesNoApprovalConfig  ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues = "no-approval-config"
+	ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssuesNoCredential      ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues = "no-credential"
+	ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssuesNoGateway         ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues = "no-gateway"
+	ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssuesNoRecordingConfig ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus.
+const (
+	ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatusGranted ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus = "granted"
+	ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatusNone    ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus = "none"
+	ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatusPending ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus = "pending"
+)
+
+// Defines values for ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus.
+const (
+	ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatusCannotCheck        ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus = "cannot-check"
+	ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatusHealthy            ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus = "healthy"
+	ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatusInvalidCredentials ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus = "invalid-credentials"
+	ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatusUnknown            ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus = "unknown"
+)
+
+// Defines values for ListPamAccounts200JSONResponseBodyAccountsWarnings.
+const (
+	ListPamAccounts200JSONResponseBodyAccountsWarningsSessionLogMaskingDegraded ListPamAccounts200JSONResponseBodyAccountsWarnings = "session-log-masking-degraded"
+)
+
+// Defines values for PamAccountAccessJSONBodyAccessMethod.
+const (
+	PamAccountAccessJSONBodyAccessMethodCli PamAccountAccessJSONBodyAccessMethod = "cli"
+	PamAccountAccessJSONBodyAccessMethodWeb PamAccountAccessJSONBodyAccessMethod = "web"
+)
+
+// Defines values for PamAccountAccess200JSONResponseBodyAccountType.
+const (
+	PamAccountAccess200JSONResponseBodyAccountTypeAwsIam            PamAccountAccess200JSONResponseBodyAccountType = "aws-iam"
+	PamAccountAccess200JSONResponseBodyAccountTypeAzureCli          PamAccountAccess200JSONResponseBodyAccountType = "azure-cli"
+	PamAccountAccess200JSONResponseBodyAccountTypeClickhouse        PamAccountAccess200JSONResponseBodyAccountType = "clickhouse"
+	PamAccountAccess200JSONResponseBodyAccountTypeCockroachdb       PamAccountAccess200JSONResponseBodyAccountType = "cockroachdb"
+	PamAccountAccess200JSONResponseBodyAccountTypeGcpServiceAccount PamAccountAccess200JSONResponseBodyAccountType = "gcp-service-account"
+	PamAccountAccess200JSONResponseBodyAccountTypeKubernetes        PamAccountAccess200JSONResponseBodyAccountType = "kubernetes"
+	PamAccountAccess200JSONResponseBodyAccountTypeMongodb           PamAccountAccess200JSONResponseBodyAccountType = "mongodb"
+	PamAccountAccess200JSONResponseBodyAccountTypeMssql             PamAccountAccess200JSONResponseBodyAccountType = "mssql"
+	PamAccountAccess200JSONResponseBodyAccountTypeMysql             PamAccountAccess200JSONResponseBodyAccountType = "mysql"
+	PamAccountAccess200JSONResponseBodyAccountTypeOracledb          PamAccountAccess200JSONResponseBodyAccountType = "oracledb"
+	PamAccountAccess200JSONResponseBodyAccountTypePostgres          PamAccountAccess200JSONResponseBodyAccountType = "postgres"
+	PamAccountAccess200JSONResponseBodyAccountTypeRedis             PamAccountAccess200JSONResponseBodyAccountType = "redis"
+	PamAccountAccess200JSONResponseBodyAccountTypeSnowflake         PamAccountAccess200JSONResponseBodyAccountType = "snowflake"
+	PamAccountAccess200JSONResponseBodyAccountTypeSsh               PamAccountAccess200JSONResponseBodyAccountType = "ssh"
+	PamAccountAccess200JSONResponseBodyAccountTypeWindows           PamAccountAccess200JSONResponseBodyAccountType = "windows"
+	PamAccountAccess200JSONResponseBodyAccountTypeWindowsAd         PamAccountAccess200JSONResponseBodyAccountType = "windows-ad"
+)
+
+// Defines values for ListAccessiblePamAccountsParamsAccountType.
+const (
+	ListAccessiblePamAccountsParamsAccountTypeAwsIam            ListAccessiblePamAccountsParamsAccountType = "aws-iam"
+	ListAccessiblePamAccountsParamsAccountTypeAzureCli          ListAccessiblePamAccountsParamsAccountType = "azure-cli"
+	ListAccessiblePamAccountsParamsAccountTypeClickhouse        ListAccessiblePamAccountsParamsAccountType = "clickhouse"
+	ListAccessiblePamAccountsParamsAccountTypeCockroachdb       ListAccessiblePamAccountsParamsAccountType = "cockroachdb"
+	ListAccessiblePamAccountsParamsAccountTypeGcpServiceAccount ListAccessiblePamAccountsParamsAccountType = "gcp-service-account"
+	ListAccessiblePamAccountsParamsAccountTypeKubernetes        ListAccessiblePamAccountsParamsAccountType = "kubernetes"
+	ListAccessiblePamAccountsParamsAccountTypeMongodb           ListAccessiblePamAccountsParamsAccountType = "mongodb"
+	ListAccessiblePamAccountsParamsAccountTypeMssql             ListAccessiblePamAccountsParamsAccountType = "mssql"
+	ListAccessiblePamAccountsParamsAccountTypeMysql             ListAccessiblePamAccountsParamsAccountType = "mysql"
+	ListAccessiblePamAccountsParamsAccountTypeOracledb          ListAccessiblePamAccountsParamsAccountType = "oracledb"
+	ListAccessiblePamAccountsParamsAccountTypePostgres          ListAccessiblePamAccountsParamsAccountType = "postgres"
+	ListAccessiblePamAccountsParamsAccountTypeRedis             ListAccessiblePamAccountsParamsAccountType = "redis"
+	ListAccessiblePamAccountsParamsAccountTypeSnowflake         ListAccessiblePamAccountsParamsAccountType = "snowflake"
+	ListAccessiblePamAccountsParamsAccountTypeSsh               ListAccessiblePamAccountsParamsAccountType = "ssh"
+	ListAccessiblePamAccountsParamsAccountTypeWindows           ListAccessiblePamAccountsParamsAccountType = "windows"
+	ListAccessiblePamAccountsParamsAccountTypeWindowsAd         ListAccessiblePamAccountsParamsAccountType = "windows-ad"
+)
+
+// Defines values for ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus.
+const (
+	ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatusGranted ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus = "granted"
+	ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatusNone    ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus = "none"
+	ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatusPending ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus = "pending"
+)
+
+// Defines values for CreatePostgresPamAccountJSONBodyCredentials0AuthMethod.
+const (
+	CreatePostgresPamAccountJSONBodyCredentials0AuthMethodPassword CreatePostgresPamAccountJSONBodyCredentials0AuthMethod = "password"
+)
+
+// Defines values for CreatePostgresPamAccountJSONBodyCredentials1AuthMethod.
+const (
+	CreatePostgresPamAccountJSONBodyCredentials1AuthMethodAwsIam CreatePostgresPamAccountJSONBodyCredentials1AuthMethod = "aws-iam"
+)
+
+// Defines values for CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion.
+const (
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionAfSouth1     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "af-south-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApEast1      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-east-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast1 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast2 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast3 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-3"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSouth1     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-south-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSouth2     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-south-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast1 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast2 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast3 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-3"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast4 CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-4"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionCaCentral1   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ca-central-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuCentral1   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-central-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuCentral2   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-central-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuNorth1     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-north-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuSouth1     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-south-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuSouth2     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-south-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest1      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest2      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest3      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-3"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionMeCentral1   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "me-central-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionMeSouth1     CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "me-south-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionSaEast1      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "sa-east-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsEast1      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-east-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsEast2      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-east-2"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsGovEast1   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-gov-east-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsGovWest1   CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-gov-west-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsWest1      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-west-1"
+	CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsWest2      CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for UpdatePostgresPamAccountJSONBodyCredentials0AuthMethod.
+const (
+	UpdatePostgresPamAccountJSONBodyCredentials0AuthMethodPassword UpdatePostgresPamAccountJSONBodyCredentials0AuthMethod = "password"
+)
+
+// Defines values for UpdatePostgresPamAccountJSONBodyCredentials1AuthMethod.
+const (
+	UpdatePostgresPamAccountJSONBodyCredentials1AuthMethodAwsIam UpdatePostgresPamAccountJSONBodyCredentials1AuthMethod = "aws-iam"
+)
+
+// Defines values for UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion.
+const (
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionAfSouth1     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "af-south-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApEast1      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-east-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast1 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast2 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApNortheast3 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-northeast-3"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSouth1     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-south-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSouth2     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-south-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast1 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast2 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast3 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-3"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionApSoutheast4 UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ap-southeast-4"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionCaCentral1   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "ca-central-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuCentral1   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-central-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuCentral2   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-central-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuNorth1     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-north-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuSouth1     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-south-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuSouth2     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-south-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest1      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest2      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionEuWest3      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "eu-west-3"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionMeCentral1   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "me-central-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionMeSouth1     UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "me-south-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionSaEast1      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "sa-east-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsEast1      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-east-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsEast2      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-east-2"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsGovEast1   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-gov-east-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsGovWest1   UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-gov-west-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsWest1      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-west-1"
+	UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegionUsWest2      UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey.
+const (
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyAllowAutoApproval  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "allow-auto-approval"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyAllowBreakGlass    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "allow-break-glass"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyCommandBlocking    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "command-blocking"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxAccessDuration  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-access-duration"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxSessionDuration ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-session-duration"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyOutputMasking      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "output-masking"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyRequireMfa         ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "require-mfa"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyRequireReason      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "require-reason"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyRequiresApproval   ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "requires-approval"
+)
+
+// Defines values for ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget.
+const (
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetBoolean  ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "boolean"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetNumber   ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "number"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetPassword ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "password"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetSelect   ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "select"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetText     ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "text"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidgetTextarea ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget = "textarea"
+)
+
+// Defines values for ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget.
+const (
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetBoolean  ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "boolean"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetNumber   ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "number"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetPassword ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "password"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetSelect   ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "select"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetText     ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "text"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidgetTextarea ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget = "textarea"
+)
+
+// Defines values for ListPamAccountTypes200JSONResponseBodyAccountTypesType.
+const (
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeAwsIam            ListPamAccountTypes200JSONResponseBodyAccountTypesType = "aws-iam"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeAzureCli          ListPamAccountTypes200JSONResponseBodyAccountTypesType = "azure-cli"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeClickhouse        ListPamAccountTypes200JSONResponseBodyAccountTypesType = "clickhouse"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeCockroachdb       ListPamAccountTypes200JSONResponseBodyAccountTypesType = "cockroachdb"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeGcpServiceAccount ListPamAccountTypes200JSONResponseBodyAccountTypesType = "gcp-service-account"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeKubernetes        ListPamAccountTypes200JSONResponseBodyAccountTypesType = "kubernetes"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeMongodb           ListPamAccountTypes200JSONResponseBodyAccountTypesType = "mongodb"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeMssql             ListPamAccountTypes200JSONResponseBodyAccountTypesType = "mssql"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeMysql             ListPamAccountTypes200JSONResponseBodyAccountTypesType = "mysql"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeOracledb          ListPamAccountTypes200JSONResponseBodyAccountTypesType = "oracledb"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypePostgres          ListPamAccountTypes200JSONResponseBodyAccountTypesType = "postgres"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeRedis             ListPamAccountTypes200JSONResponseBodyAccountTypesType = "redis"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeSnowflake         ListPamAccountTypes200JSONResponseBodyAccountTypesType = "snowflake"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeSsh               ListPamAccountTypes200JSONResponseBodyAccountTypesType = "ssh"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeWindows           ListPamAccountTypes200JSONResponseBodyAccountTypesType = "windows"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesTypeWindowsAd         ListPamAccountTypes200JSONResponseBodyAccountTypesType = "windows-ad"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount0AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount0AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount0AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount0AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount0AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount0AccountTypePostgres GetPamAccount200JSONResponseBodyAccount0AccountType = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount1AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount1AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount1AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount1AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount1AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount1AccountTypeCockroachdb GetPamAccount200JSONResponseBodyAccount1AccountType = "cockroachdb"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount2AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount2AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount2AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount2AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount2AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount2AccountTypeMysql GetPamAccount200JSONResponseBodyAccount2AccountType = "mysql"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount3AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount3AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount3AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount3AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount3AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount3AccountTypeMssql GetPamAccount200JSONResponseBodyAccount3AccountType = "mssql"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount4AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount4AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount4AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount4AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount4AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount4AccountTypeOracledb GetPamAccount200JSONResponseBodyAccount4AccountType = "oracledb"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount5AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount5AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount5AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount5AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount5AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount5AccountTypeMongodb GetPamAccount200JSONResponseBodyAccount5AccountType = "mongodb"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount6AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount6AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount6AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount6AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount6AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount6AccountTypeRedis GetPamAccount200JSONResponseBodyAccount6AccountType = "redis"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount7AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount7AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount7AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount7AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount7AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount7AccountTypeSnowflake GetPamAccount200JSONResponseBodyAccount7AccountType = "snowflake"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount8AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount8AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount8AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount8AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount8AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount8AccountTypeClickhouse GetPamAccount200JSONResponseBodyAccount8AccountType = "clickhouse"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount9AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount9AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount9AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount9AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount9AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount9AccountTypeSsh GetPamAccount200JSONResponseBodyAccount9AccountType = "ssh"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount10AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount10AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount10AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount10AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount10AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount10AccountTypeKubernetes GetPamAccount200JSONResponseBodyAccount10AccountType = "kubernetes"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount11AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount11AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount11AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount11AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount11AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount11AccountTypeGcpServiceAccount GetPamAccount200JSONResponseBodyAccount11AccountType = "gcp-service-account"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount12AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount12AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount12AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount12AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount12AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount12AccountTypeWindows GetPamAccount200JSONResponseBodyAccount12AccountType = "windows"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount13AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount13AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount13AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount13AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount13AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount13AccountTypeWindowsAd GetPamAccount200JSONResponseBodyAccount13AccountType = "windows-ad"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount14AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount14AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount14AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount14AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount14AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount14AccountTypeAwsIam GetPamAccount200JSONResponseBodyAccount14AccountType = "aws-iam"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues.
+const (
+	GetPamAccount200JSONResponseBodyAccount15AccessibilityIssuesNoApprovalConfig  GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues = "no-approval-config"
+	GetPamAccount200JSONResponseBodyAccount15AccessibilityIssuesNoCredential      GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues = "no-credential"
+	GetPamAccount200JSONResponseBodyAccount15AccessibilityIssuesNoGateway         GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues = "no-gateway"
+	GetPamAccount200JSONResponseBodyAccount15AccessibilityIssuesNoRecordingConfig GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues = "no-recording-config"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount15AccountType.
+const (
+	GetPamAccount200JSONResponseBodyAccount15AccountTypeAzureCli GetPamAccount200JSONResponseBodyAccount15AccountType = "azure-cli"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion.
+const (
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionAfSouth1     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "af-south-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApEast1      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-east-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApNortheast1 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApNortheast2 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApNortheast3 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-northeast-3"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSouth1     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-south-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSouth2     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-south-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSoutheast1 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSoutheast2 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSoutheast3 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-3"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionApSoutheast4 GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ap-southeast-4"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionCaCentral1   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "ca-central-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuCentral1   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-central-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuCentral2   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-central-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuNorth1     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-north-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuSouth1     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-south-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuSouth2     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-south-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuWest1      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-west-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuWest2      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-west-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionEuWest3      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "eu-west-3"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionMeCentral1   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "me-central-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionMeSouth1     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "me-south-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionSaEast1      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "sa-east-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsEast1      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-east-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsEast2      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-east-2"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsGovEast1   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-gov-east-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsGovWest1   GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-gov-west-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsWest1      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-west-1"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegionUsWest2      GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion = "us-west-2"
+)
+
+// Defines values for GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend.
+const (
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "postgres"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody0AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody0AccountTypePostgres GetPamAccountCredentials200JSONResponseBody0AccountType = "postgres"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody1AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody1AccountTypeCockroachdb GetPamAccountCredentials200JSONResponseBody1AccountType = "cockroachdb"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody2AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody2AccountTypeMysql GetPamAccountCredentials200JSONResponseBody2AccountType = "mysql"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody3AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody3AccountTypeMssql GetPamAccountCredentials200JSONResponseBody3AccountType = "mssql"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody4AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody4AccountTypeOracledb GetPamAccountCredentials200JSONResponseBody4AccountType = "oracledb"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody5AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody5AccountTypeMongodb GetPamAccountCredentials200JSONResponseBody5AccountType = "mongodb"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody6AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody6AccountTypeRedis GetPamAccountCredentials200JSONResponseBody6AccountType = "redis"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody7AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody7AccountTypeSnowflake GetPamAccountCredentials200JSONResponseBody7AccountType = "snowflake"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody8AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody8AccountTypeClickhouse GetPamAccountCredentials200JSONResponseBody8AccountType = "clickhouse"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody9AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody9AccountTypeSsh GetPamAccountCredentials200JSONResponseBody9AccountType = "ssh"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody10AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody10AccountTypeKubernetes GetPamAccountCredentials200JSONResponseBody10AccountType = "kubernetes"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody11AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody11AccountTypeGcpServiceAccount GetPamAccountCredentials200JSONResponseBody11AccountType = "gcp-service-account"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody12AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody12AccountTypeWindows GetPamAccountCredentials200JSONResponseBody12AccountType = "windows"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody13AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody13AccountTypeWindowsAd GetPamAccountCredentials200JSONResponseBody13AccountType = "windows-ad"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody14AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody14AccountTypeAwsIam GetPamAccountCredentials200JSONResponseBody14AccountType = "aws-iam"
+)
+
+// Defines values for GetPamAccountCredentials200JSONResponseBody15AccountType.
+const (
+	GetPamAccountCredentials200JSONResponseBody15AccountTypeAzureCli GetPamAccountCredentials200JSONResponseBody15AccountType = "azure-cli"
+)
+
+// Defines values for UpdatePamAccountGroupMemberRoleJSONBodyRole.
+const (
+	UpdatePamAccountGroupMemberRoleJSONBodyRoleAdmin     UpdatePamAccountGroupMemberRoleJSONBodyRole = "admin"
+	UpdatePamAccountGroupMemberRoleJSONBodyRoleAuditor   UpdatePamAccountGroupMemberRoleJSONBodyRole = "auditor"
+	UpdatePamAccountGroupMemberRoleJSONBodyRoleConnector UpdatePamAccountGroupMemberRoleJSONBodyRole = "connector"
+	UpdatePamAccountGroupMemberRoleJSONBodyRoleOperator  UpdatePamAccountGroupMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamAccountGroupMemberJSONBodyRole.
+const (
+	AddPamAccountGroupMemberJSONBodyRoleAdmin     AddPamAccountGroupMemberJSONBodyRole = "admin"
+	AddPamAccountGroupMemberJSONBodyRoleAuditor   AddPamAccountGroupMemberJSONBodyRole = "auditor"
+	AddPamAccountGroupMemberJSONBodyRoleConnector AddPamAccountGroupMemberJSONBodyRole = "connector"
+	AddPamAccountGroupMemberJSONBodyRoleOperator  AddPamAccountGroupMemberJSONBodyRole = "operator"
+)
+
+// Defines values for GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus.
+const (
+	GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatusCannotCheck        GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus = "cannot-check"
+	GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatusHealthy            GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus = "healthy"
+	GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatusInvalidCredentials GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus = "invalid-credentials"
+	GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatusUnknown            GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus = "unknown"
+)
+
+// Defines values for UpdatePamAccountIdentityMemberRoleJSONBodyRole.
+const (
+	UpdatePamAccountIdentityMemberRoleJSONBodyRoleAdmin     UpdatePamAccountIdentityMemberRoleJSONBodyRole = "admin"
+	UpdatePamAccountIdentityMemberRoleJSONBodyRoleAuditor   UpdatePamAccountIdentityMemberRoleJSONBodyRole = "auditor"
+	UpdatePamAccountIdentityMemberRoleJSONBodyRoleConnector UpdatePamAccountIdentityMemberRoleJSONBodyRole = "connector"
+	UpdatePamAccountIdentityMemberRoleJSONBodyRoleOperator  UpdatePamAccountIdentityMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamAccountIdentityMemberJSONBodyRole.
+const (
+	AddPamAccountIdentityMemberJSONBodyRoleAdmin     AddPamAccountIdentityMemberJSONBodyRole = "admin"
+	AddPamAccountIdentityMemberJSONBodyRoleAuditor   AddPamAccountIdentityMemberJSONBodyRole = "auditor"
+	AddPamAccountIdentityMemberJSONBodyRoleConnector AddPamAccountIdentityMemberJSONBodyRole = "connector"
+	AddPamAccountIdentityMemberJSONBodyRoleOperator  AddPamAccountIdentityMemberJSONBodyRole = "operator"
+)
+
+// Defines values for UpdatePamAccountUserMemberRoleJSONBodyRole.
+const (
+	UpdatePamAccountUserMemberRoleJSONBodyRoleAdmin     UpdatePamAccountUserMemberRoleJSONBodyRole = "admin"
+	UpdatePamAccountUserMemberRoleJSONBodyRoleAuditor   UpdatePamAccountUserMemberRoleJSONBodyRole = "auditor"
+	UpdatePamAccountUserMemberRoleJSONBodyRoleConnector UpdatePamAccountUserMemberRoleJSONBodyRole = "connector"
+	UpdatePamAccountUserMemberRoleJSONBodyRoleOperator  UpdatePamAccountUserMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamAccountUserMemberJSONBodyRole.
+const (
+	AddPamAccountUserMemberJSONBodyRoleAdmin     AddPamAccountUserMemberJSONBodyRole = "admin"
+	AddPamAccountUserMemberJSONBodyRoleAuditor   AddPamAccountUserMemberJSONBodyRole = "auditor"
+	AddPamAccountUserMemberJSONBodyRoleConnector AddPamAccountUserMemberJSONBodyRole = "connector"
+	AddPamAccountUserMemberJSONBodyRoleOperator  AddPamAccountUserMemberJSONBodyRole = "operator"
+)
+
+// Defines values for ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus.
+const (
+	ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatusCompleted ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus = "completed"
+	ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatusFailed    ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus = "failed"
+	ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatusRunning   ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus = "running"
+)
+
+// Defines values for CreatePostgresPamDiscoverySourceJSONBodySchedule.
+const (
+	CreatePostgresPamDiscoverySourceJSONBodyScheduleDaily  CreatePostgresPamDiscoverySourceJSONBodySchedule = "daily"
+	CreatePostgresPamDiscoverySourceJSONBodyScheduleManual CreatePostgresPamDiscoverySourceJSONBodySchedule = "manual"
+	CreatePostgresPamDiscoverySourceJSONBodyScheduleWeekly CreatePostgresPamDiscoverySourceJSONBodySchedule = "weekly"
+)
+
+// Defines values for CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus.
+const (
+	CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusCompleted CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "completed"
+	CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusFailed    CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "failed"
+	CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusRunning   CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "running"
+)
+
+// Defines values for DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus.
+const (
+	DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusCompleted DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "completed"
+	DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusFailed    DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "failed"
+	DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusRunning   DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "running"
+)
+
+// Defines values for GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus.
+const (
+	GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusCompleted GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "completed"
+	GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusFailed    GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "failed"
+	GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusRunning   GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "running"
+)
+
+// Defines values for UpdatePostgresPamDiscoverySourceJSONBodySchedule.
+const (
+	UpdatePostgresPamDiscoverySourceJSONBodyScheduleDaily  UpdatePostgresPamDiscoverySourceJSONBodySchedule = "daily"
+	UpdatePostgresPamDiscoverySourceJSONBodyScheduleManual UpdatePostgresPamDiscoverySourceJSONBodySchedule = "manual"
+	UpdatePostgresPamDiscoverySourceJSONBodyScheduleWeekly UpdatePostgresPamDiscoverySourceJSONBodySchedule = "weekly"
+)
+
+// Defines values for UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus.
+const (
+	UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusCompleted UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "completed"
+	UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusFailed    UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "failed"
+	UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatusRunning   UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus = "running"
+)
+
+// Defines values for ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType.
+const (
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeAwsIam            ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "aws-iam"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeAzureCli          ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "azure-cli"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeClickhouse        ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "clickhouse"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeCockroachdb       ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "cockroachdb"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeGcpServiceAccount ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "gcp-service-account"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeKubernetes        ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "kubernetes"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeMongodb           ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "mongodb"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeMssql             ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "mssql"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeMysql             ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "mysql"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeOracledb          ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "oracledb"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypePostgres          ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "postgres"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeRedis             ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "redis"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeSnowflake         ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "snowflake"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeSsh               ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "ssh"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeWindows           ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "windows"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountTypeWindowsAd         ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType = "windows-ad"
+)
+
+// Defines values for ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType.
+const (
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesTypeActiveDirectory ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType = "active-directory"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesTypeMssql           ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType = "mssql"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesTypePostgres        ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType = "postgres"
+	ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesTypeUnix            ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType = "unix"
+)
+
+// Defines values for ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType.
+const (
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeAwsIam            ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "aws-iam"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeAzureCli          ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "azure-cli"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeClickhouse        ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "clickhouse"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeCockroachdb       ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "cockroachdb"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeGcpServiceAccount ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "gcp-service-account"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeKubernetes        ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "kubernetes"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeMongodb           ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "mongodb"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeMssql             ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "mssql"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeMysql             ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "mysql"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeOracledb          ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "oracledb"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypePostgres          ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "postgres"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeRedis             ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "redis"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeSnowflake         ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "snowflake"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeSsh               ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "ssh"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeWindows           ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "windows"
+	ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountTypeWindowsAd         ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType = "windows-ad"
+)
+
+// Defines values for ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus.
+const (
+	ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatusError    ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus = "error"
+	ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatusImported ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus = "imported"
+)
+
+// Defines values for ListPamStaleAccounts200JSONResponseBodyAccountsAccountType.
+const (
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeAwsIam            ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "aws-iam"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeAzureCli          ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "azure-cli"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeClickhouse        ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "clickhouse"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeCockroachdb       ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "cockroachdb"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeGcpServiceAccount ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "gcp-service-account"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeKubernetes        ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "kubernetes"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeMongodb           ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "mongodb"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeMssql             ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "mssql"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeMysql             ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "mysql"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeOracledb          ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "oracledb"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypePostgres          ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "postgres"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeRedis             ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "redis"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeSnowflake         ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "snowflake"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeSsh               ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "ssh"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeWindows           ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "windows"
+	ListPamStaleAccounts200JSONResponseBodyAccountsAccountTypeWindowsAd         ListPamStaleAccounts200JSONResponseBodyAccountsAccountType = "windows-ad"
+)
+
+// Defines values for ListPamFoldersParamsOnlyAccessible.
+const (
+	ListPamFoldersParamsOnlyAccessibleFalse ListPamFoldersParamsOnlyAccessible = "false"
+	ListPamFoldersParamsOnlyAccessibleTrue  ListPamFoldersParamsOnlyAccessible = "true"
+)
+
+// Defines values for ListPamFoldersParamsFilterByAction.
+const (
+	ListPamFoldersParamsFilterByActionApproveRequests   ListPamFoldersParamsFilterByAction = "approve-requests"
+	ListPamFoldersParamsFilterByActionCreateAccounts    ListPamFoldersParamsFilterByAction = "create-accounts"
+	ListPamFoldersParamsFilterByActionDeleteAccounts    ListPamFoldersParamsFilterByAction = "delete-accounts"
+	ListPamFoldersParamsFilterByActionDeleteFolder      ListPamFoldersParamsFilterByAction = "delete-folder"
+	ListPamFoldersParamsFilterByActionEditAccounts      ListPamFoldersParamsFilterByAction = "edit-accounts"
+	ListPamFoldersParamsFilterByActionEditFolder        ListPamFoldersParamsFilterByAction = "edit-folder"
+	ListPamFoldersParamsFilterByActionLaunchSessions    ListPamFoldersParamsFilterByAction = "launch-sessions"
+	ListPamFoldersParamsFilterByActionManageMembers     ListPamFoldersParamsFilterByAction = "manage-members"
+	ListPamFoldersParamsFilterByActionManagePolicies    ListPamFoldersParamsFilterByAction = "manage-policies"
+	ListPamFoldersParamsFilterByActionManageRotation    ListPamFoldersParamsFilterByAction = "manage-rotation"
+	ListPamFoldersParamsFilterByActionReadAccounts      ListPamFoldersParamsFilterByAction = "read-accounts"
+	ListPamFoldersParamsFilterByActionReadFolder        ListPamFoldersParamsFilterByAction = "read-folder"
+	ListPamFoldersParamsFilterByActionRevokeGrants      ListPamFoldersParamsFilterByAction = "revoke-grants"
+	ListPamFoldersParamsFilterByActionTerminateSessions ListPamFoldersParamsFilterByAction = "terminate-sessions"
+	ListPamFoldersParamsFilterByActionViewAuditLogs     ListPamFoldersParamsFilterByAction = "view-audit-logs"
+	ListPamFoldersParamsFilterByActionViewCredentials   ListPamFoldersParamsFilterByAction = "view-credentials"
+	ListPamFoldersParamsFilterByActionViewSessions      ListPamFoldersParamsFilterByAction = "view-sessions"
+)
+
+// Defines values for ListPamFoldersParamsIncludeNonMemberFolders.
+const (
+	ListPamFoldersParamsIncludeNonMemberFoldersFalse ListPamFoldersParamsIncludeNonMemberFolders = "false"
+	ListPamFoldersParamsIncludeNonMemberFoldersTrue  ListPamFoldersParamsIncludeNonMemberFolders = "true"
+)
+
+// Defines values for ListPamFolders200JSONResponseBodyFoldersCallerAccess.
+const (
+	ListPamFolders200JSONResponseBodyFoldersCallerAccessAdmin  ListPamFolders200JSONResponseBodyFoldersCallerAccess = "admin"
+	ListPamFolders200JSONResponseBodyFoldersCallerAccessMember ListPamFolders200JSONResponseBodyFoldersCallerAccess = "member"
+	ListPamFolders200JSONResponseBodyFoldersCallerAccessNone   ListPamFolders200JSONResponseBodyFoldersCallerAccess = "none"
+)
+
+// Defines values for GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType.
+const (
+	GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersTypeGroup GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType = "group"
+	GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersTypeUser  GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType = "user"
+)
+
+// Defines values for GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents.
+const (
+	GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEventsAccessRequestApproved GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents = "access-request-approved"
+	GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEventsAccessRequestBypassed GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents = "access-request-bypassed"
+	GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEventsAccessRequestDenied   GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents = "access-request-denied"
+	GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEventsAccessRequested       GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents = "access-requested"
+)
+
+// Defines values for GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType.
+const (
+	GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversTypeGroup GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType = "group"
+	GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversTypeUser  GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType = "user"
+)
+
+// Defines values for UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType.
+const (
+	UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersTypeGroup UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType = "group"
+	UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersTypeUser  UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType = "user"
+)
+
+// Defines values for UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents.
+const (
+	UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEventsAccessRequestApproved UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents = "access-request-approved"
+	UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEventsAccessRequestBypassed UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents = "access-request-bypassed"
+	UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEventsAccessRequestDenied   UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents = "access-request-denied"
+	UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEventsAccessRequested       UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents = "access-requested"
+)
+
+// Defines values for UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType.
+const (
+	UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversTypeGroup UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType = "group"
+	UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversTypeUser  UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType = "user"
+)
+
+// Defines values for UpdatePamFolderGroupMemberRoleJSONBodyRole.
+const (
+	UpdatePamFolderGroupMemberRoleJSONBodyRoleAdmin     UpdatePamFolderGroupMemberRoleJSONBodyRole = "admin"
+	UpdatePamFolderGroupMemberRoleJSONBodyRoleAuditor   UpdatePamFolderGroupMemberRoleJSONBodyRole = "auditor"
+	UpdatePamFolderGroupMemberRoleJSONBodyRoleConnector UpdatePamFolderGroupMemberRoleJSONBodyRole = "connector"
+	UpdatePamFolderGroupMemberRoleJSONBodyRoleOperator  UpdatePamFolderGroupMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamFolderGroupMemberJSONBodyRole.
+const (
+	AddPamFolderGroupMemberJSONBodyRoleAdmin     AddPamFolderGroupMemberJSONBodyRole = "admin"
+	AddPamFolderGroupMemberJSONBodyRoleAuditor   AddPamFolderGroupMemberJSONBodyRole = "auditor"
+	AddPamFolderGroupMemberJSONBodyRoleConnector AddPamFolderGroupMemberJSONBodyRole = "connector"
+	AddPamFolderGroupMemberJSONBodyRoleOperator  AddPamFolderGroupMemberJSONBodyRole = "operator"
+)
+
+// Defines values for UpdatePamFolderIdentityMemberRoleJSONBodyRole.
+const (
+	UpdatePamFolderIdentityMemberRoleJSONBodyRoleAdmin     UpdatePamFolderIdentityMemberRoleJSONBodyRole = "admin"
+	UpdatePamFolderIdentityMemberRoleJSONBodyRoleAuditor   UpdatePamFolderIdentityMemberRoleJSONBodyRole = "auditor"
+	UpdatePamFolderIdentityMemberRoleJSONBodyRoleConnector UpdatePamFolderIdentityMemberRoleJSONBodyRole = "connector"
+	UpdatePamFolderIdentityMemberRoleJSONBodyRoleOperator  UpdatePamFolderIdentityMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamFolderIdentityMemberJSONBodyRole.
+const (
+	AddPamFolderIdentityMemberJSONBodyRoleAdmin     AddPamFolderIdentityMemberJSONBodyRole = "admin"
+	AddPamFolderIdentityMemberJSONBodyRoleAuditor   AddPamFolderIdentityMemberJSONBodyRole = "auditor"
+	AddPamFolderIdentityMemberJSONBodyRoleConnector AddPamFolderIdentityMemberJSONBodyRole = "connector"
+	AddPamFolderIdentityMemberJSONBodyRoleOperator  AddPamFolderIdentityMemberJSONBodyRole = "operator"
+)
+
+// Defines values for UpdatePamFolderUserMemberRoleJSONBodyRole.
+const (
+	UpdatePamFolderUserMemberRoleJSONBodyRoleAdmin     UpdatePamFolderUserMemberRoleJSONBodyRole = "admin"
+	UpdatePamFolderUserMemberRoleJSONBodyRoleAuditor   UpdatePamFolderUserMemberRoleJSONBodyRole = "auditor"
+	UpdatePamFolderUserMemberRoleJSONBodyRoleConnector UpdatePamFolderUserMemberRoleJSONBodyRole = "connector"
+	UpdatePamFolderUserMemberRoleJSONBodyRoleOperator  UpdatePamFolderUserMemberRoleJSONBodyRole = "operator"
+)
+
+// Defines values for AddPamFolderUserMemberJSONBodyRole.
+const (
+	AddPamFolderUserMemberJSONBodyRoleAdmin     AddPamFolderUserMemberJSONBodyRole = "admin"
+	AddPamFolderUserMemberJSONBodyRoleAuditor   AddPamFolderUserMemberJSONBodyRole = "auditor"
+	AddPamFolderUserMemberJSONBodyRoleConnector AddPamFolderUserMemberJSONBodyRole = "connector"
+	AddPamFolderUserMemberJSONBodyRoleOperator  AddPamFolderUserMemberJSONBodyRole = "operator"
+)
+
+// Defines values for UpdatePamProductGroupMemberRoleJSONBodyRole.
+const (
+	UpdatePamProductGroupMemberRoleJSONBodyRoleAdmin  UpdatePamProductGroupMemberRoleJSONBodyRole = "admin"
+	UpdatePamProductGroupMemberRoleJSONBodyRoleMember UpdatePamProductGroupMemberRoleJSONBodyRole = "member"
+)
+
+// Defines values for AddPamProductGroupMemberJSONBodyRole.
+const (
+	AddPamProductGroupMemberJSONBodyRoleAdmin  AddPamProductGroupMemberJSONBodyRole = "admin"
+	AddPamProductGroupMemberJSONBodyRoleMember AddPamProductGroupMemberJSONBodyRole = "member"
+)
+
+// Defines values for UpdatePamProductIdentityMemberRoleJSONBodyRole.
+const (
+	UpdatePamProductIdentityMemberRoleJSONBodyRoleAdmin  UpdatePamProductIdentityMemberRoleJSONBodyRole = "admin"
+	UpdatePamProductIdentityMemberRoleJSONBodyRoleMember UpdatePamProductIdentityMemberRoleJSONBodyRole = "member"
+)
+
+// Defines values for AddPamProductIdentityMemberJSONBodyRole.
+const (
+	AddPamProductIdentityMemberJSONBodyRoleAdmin  AddPamProductIdentityMemberJSONBodyRole = "admin"
+	AddPamProductIdentityMemberJSONBodyRoleMember AddPamProductIdentityMemberJSONBodyRole = "member"
+)
+
+// Defines values for AddPamProductUserMembersJSONBodyRole.
+const (
+	AddPamProductUserMembersJSONBodyRoleAdmin  AddPamProductUserMembersJSONBodyRole = "admin"
+	AddPamProductUserMembersJSONBodyRoleMember AddPamProductUserMembersJSONBodyRole = "member"
+)
+
+// Defines values for UpdatePamProductUserMemberRoleJSONBodyRole.
+const (
+	UpdatePamProductUserMemberRoleJSONBodyRoleAdmin  UpdatePamProductUserMemberRoleJSONBodyRole = "admin"
+	UpdatePamProductUserMemberRoleJSONBodyRoleMember UpdatePamProductUserMemberRoleJSONBodyRole = "member"
+)
+
+// Defines values for ListPamSessionsParamsStatus.
+const (
+	ListPamSessionsParamsStatusActive     ListPamSessionsParamsStatus = "active"
+	ListPamSessionsParamsStatusEnded      ListPamSessionsParamsStatus = "ended"
+	ListPamSessionsParamsStatusStarting   ListPamSessionsParamsStatus = "starting"
+	ListPamSessionsParamsStatusTerminated ListPamSessionsParamsStatus = "terminated"
+)
+
+// Defines values for PamSessionRecordChunk200JSONResponseBodyOk.
+const (
+	PamSessionRecordChunk200JSONResponseBodyOkTrue PamSessionRecordChunk200JSONResponseBodyOk = true
+)
+
+// Defines values for PamSessionChunkPresignedPut200JSONResponseBodyMethod.
+const (
+	PamSessionChunkPresignedPut200JSONResponseBodyMethodPUT PamSessionChunkPresignedPut200JSONResponseBodyMethod = "PUT"
+)
+
+// Defines values for GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend.
+const (
+	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendAwsS3    GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "aws-s3"
+	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendPostgres GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "postgres"
+)
+
+// Defines values for PamSessionPlayback200JSONResponseBodyChunksStorageBackend.
+const (
+	PamSessionPlayback200JSONResponseBodyChunksStorageBackendAwsS3    PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "aws-s3"
+	PamSessionPlayback200JSONResponseBodyChunksStorageBackendPostgres PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "postgres"
 )
 
 // Defines values for ListFolderCommitsParamsSort.
@@ -32299,6 +34355,486 @@ type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel st
 // UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
 
+// ListPamAccessApprovalPoliciesParams defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPoliciesParams struct {
+	Scope ListPamAccessApprovalPoliciesParamsScope `form:"scope" json:"scope"`
+	Id    openapi_types.UUID                       `form:"id" json:"id"`
+}
+
+// ListPamAccessApprovalPoliciesParamsScope defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPoliciesParamsScope string
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0 defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0 struct {
+	Id   openapi_types.UUID                                                     `json:"id"`
+	Type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0Type `json:"type"`
+}
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0Type defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0Type string
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1 defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1 struct {
+	Id   openapi_types.UUID                                                     `json:"id"`
+	Type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1Type `json:"type"`
+}
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1Type defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1Type string
+
+// ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion float32
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion float32
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel string
+
+// ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType defines parameters for ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType string
+
+// CreatePamAccessApprovalPolicyJSONBody defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBody struct {
+	// AutoApproval Rules that approve a request instantly when another system already vouches for it. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged.
+	AutoApproval *struct {
+		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
+		Inputs []struct {
+			// ConnectionId The ID of the App Connection the record is read through.
+			ConnectionId openapi_types.UUID `json:"connectionId"`
+
+			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+			Subject string `json:"subject"`
+		} `json:"inputs"`
+
+		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
+		Rules []struct {
+			// Conditions Every condition in a rule must pass for the rule to approve.
+			Conditions []struct {
+				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
+				Constraint string `json:"constraint"`
+
+				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
+				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
+
+				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
+				Prompt *string `json:"prompt,omitempty"`
+
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				Subject string `json:"subject"`
+
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				Values []string `json:"values"`
+			} `json:"conditions"`
+
+			// Name A name that tells approvers why the rule approved a request.
+			Name string `json:"name"`
+		} `json:"rules"`
+	} `json:"autoApproval,omitempty"`
+	BypassForMachineIdentities *bool                                                   `json:"bypassForMachineIdentities,omitempty"`
+	Bypassers                  *[]CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item `json:"bypassers,omitempty"`
+	Conditions                 []map[string]interface{}                                `json:"conditions"`
+	Constraints                struct {
+		AccessDuration struct {
+			Max string `json:"max"`
+			Min string `json:"min"`
+		} `json:"accessDuration"`
+	} `json:"constraints"`
+	EnforcementLevel *CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
+	MaxRequestTtl    *string                                                `json:"maxRequestTtl,omitempty"`
+	Name             string                                                 `json:"name"`
+	Scope            CreatePamAccessApprovalPolicyJSONBodyScope             `json:"scope"`
+	ScopeId          openapi_types.UUID                                     `json:"scopeId"`
+	Steps            []struct {
+		Approvers []struct {
+			Id   openapi_types.UUID                                      `json:"id"`
+			Type CreatePamAccessApprovalPolicyJSONBodyStepsApproversType `json:"type"`
+		} `json:"approvers"`
+		Name              *string `json:"name,omitempty"`
+		NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+		RequiredApprovals float32 `json:"requiredApprovals"`
+	} `json:"steps"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers0 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers0 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type CreatePamAccessApprovalPolicyJSONBodyBypassers0Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers0Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers0Type string
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers1 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers1 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type CreatePamAccessApprovalPolicyJSONBodyBypassers1Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyBypassers1Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyBypassers1Type string
+
+// CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyEnforcementLevel string
+
+// CreatePamAccessApprovalPolicyJSONBodyScope defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyScope string
+
+// CreatePamAccessApprovalPolicyJSONBodyStepsApproversType defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyJSONBodyStepsApproversType string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type `json:"type"`
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel string
+
+// CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
+
+// ListPamAccessApprovalGrantsParams defines parameters for ListPamAccessApprovalGrants.
+type ListPamAccessApprovalGrantsParams struct {
+	Scope ListPamAccessApprovalGrantsParamsScope `form:"scope" json:"scope"`
+	Id    openapi_types.UUID                     `form:"id" json:"id"`
+}
+
+// ListPamAccessApprovalGrantsParamsScope defines parameters for ListPamAccessApprovalGrants.
+type ListPamAccessApprovalGrantsParamsScope string
+
+// ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType defines parameters for ListPamAccessApprovalGrants.
+type ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType string
+
+// GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType defines parameters for GetPamAccessApprovalGrant.
+type GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType string
+
+// RevokePamAccessApprovalGrantJSONBody defines parameters for RevokePamAccessApprovalGrant.
+type RevokePamAccessApprovalGrantJSONBody struct {
+	RevocationReason *string `json:"revocationReason,omitempty"`
+}
+
+// RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType defines parameters for RevokePamAccessApprovalGrant.
+type RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType string
+
+// ListPamAccessApprovalRequestsParams defines parameters for ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequestsParams struct {
+	Scope ListPamAccessApprovalRequestsParamsScope `form:"scope" json:"scope"`
+	Id    openapi_types.UUID                       `form:"id" json:"id"`
+}
+
+// ListPamAccessApprovalRequestsParamsScope defines parameters for ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequestsParamsScope string
+
+// ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType defines parameters for ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType string
+
+// ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion defines parameters for ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion float32
+
+// ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType defines parameters for ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType string
+
+// CreatePamAccessApprovalRequestJSONBody defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequestJSONBody struct {
+	// AutoApprovalInputs Values for the policy's request form fields, such as a Jira ticket key or link. Malformed values are rejected.
+	AutoApprovalInputs *[]struct {
+		// ConnectionId The ID of the App Connection the record is read through.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+		Subject string `json:"subject"`
+
+		// Value The value the requester entered, such as 'PAY-123' or a link to the ticket.
+		Value string `json:"value"`
+	} `json:"autoApprovalInputs,omitempty"`
+	Justification *string `json:"justification,omitempty"`
+	RequestData   struct {
+		AccessType *CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType `json:"accessType,omitempty"`
+		AccountId  openapi_types.UUID                                           `json:"accountId"`
+		Duration   string                                                       `json:"duration"`
+		FolderId   openapi_types.UUID                                           `json:"folderId"`
+		Reason     *string                                                      `json:"reason,omitempty"`
+	} `json:"requestData"`
+	RequestDuration *string                                     `json:"requestDuration,omitempty"`
+	Scope           CreatePamAccessApprovalRequestJSONBodyScope `json:"scope"`
+	ScopeId         openapi_types.UUID                          `json:"scopeId"`
+}
+
+// CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequestJSONBodyRequestDataAccessType string
+
+// CreatePamAccessApprovalRequestJSONBodyScope defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequestJSONBodyScope string
+
+// CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for GetPamAccessApprovalRequest.
+type GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for GetPamAccessApprovalRequest.
+type GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for GetPamAccessApprovalRequest.
+type GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// ApprovePamAccessApprovalRequestJSONBody defines parameters for ApprovePamAccessApprovalRequest.
+type ApprovePamAccessApprovalRequestJSONBody struct {
+	Comment *string `json:"comment,omitempty"`
+}
+
+// ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for ApprovePamAccessApprovalRequest.
+type ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for ApprovePamAccessApprovalRequest.
+type ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for ApprovePamAccessApprovalRequest.
+type ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// BreakGlassPamAccessApprovalRequestJSONBody defines parameters for BreakGlassPamAccessApprovalRequest.
+type BreakGlassPamAccessApprovalRequestJSONBody struct {
+	BypassReason string `json:"bypassReason"`
+}
+
+// BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for BreakGlassPamAccessApprovalRequest.
+type BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for BreakGlassPamAccessApprovalRequest.
+type BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for BreakGlassPamAccessApprovalRequest.
+type BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for CancelPamAccessApprovalRequest.
+type CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for CancelPamAccessApprovalRequest.
+type CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for CancelPamAccessApprovalRequest.
+type CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// RejectPamAccessApprovalRequestJSONBody defines parameters for RejectPamAccessApprovalRequest.
+type RejectPamAccessApprovalRequestJSONBody struct {
+	Comment *string `json:"comment,omitempty"`
+}
+
+// RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType defines parameters for RejectPamAccessApprovalRequest.
+type RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType string
+
+// RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion defines parameters for RejectPamAccessApprovalRequest.
+type RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion float32
+
+// RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType defines parameters for RejectPamAccessApprovalRequest.
+type RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType string
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 struct {
+	Id   openapi_types.UUID                                                `json:"id"`
+	Type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type `json:"type"`
+}
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type string
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 struct {
+	Id   openapi_types.UUID                                                `json:"id"`
+	Type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type `json:"type"`
+}
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type string
+
+// GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel string
+
+// GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
+
+// UpdatePamAccessApprovalPolicyJSONBody defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBody struct {
+	// AutoApproval Rules that approve a request instantly when another system already vouches for it. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged.
+	AutoApproval *struct {
+		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
+		Inputs []struct {
+			// ConnectionId The ID of the App Connection the record is read through.
+			ConnectionId openapi_types.UUID `json:"connectionId"`
+
+			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+			Subject string `json:"subject"`
+		} `json:"inputs"`
+
+		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
+		Rules []struct {
+			// Conditions Every condition in a rule must pass for the rule to approve.
+			Conditions []struct {
+				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
+				Constraint string `json:"constraint"`
+
+				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
+				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
+
+				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
+				Prompt *string `json:"prompt,omitempty"`
+
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				Subject string `json:"subject"`
+
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				Values []string `json:"values"`
+			} `json:"conditions"`
+
+			// Name A name that tells approvers why the rule approved a request.
+			Name string `json:"name"`
+		} `json:"rules"`
+	} `json:"autoApproval,omitempty"`
+	BypassForMachineIdentities *bool                                                   `json:"bypassForMachineIdentities,omitempty"`
+	Bypassers                  *[]UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item `json:"bypassers,omitempty"`
+	Conditions                 *[]map[string]interface{}                               `json:"conditions,omitempty"`
+	Constraints                *struct {
+		AccessDuration struct {
+			Max string `json:"max"`
+			Min string `json:"min"`
+		} `json:"accessDuration"`
+	} `json:"constraints,omitempty"`
+	EnforcementLevel *UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
+	MaxRequestTtl    *string                                                `json:"maxRequestTtl,omitempty"`
+	Name             *string                                                `json:"name,omitempty"`
+	Steps            *[]struct {
+		Approvers []struct {
+			Id   openapi_types.UUID                                      `json:"id"`
+			Type UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType `json:"type"`
+		} `json:"approvers"`
+		Name              *string `json:"name,omitempty"`
+		NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+		RequiredApprovals float32 `json:"requiredApprovals"`
+	} `json:"steps,omitempty"`
+}
+
+// UpdatePamAccessApprovalPolicyJSONBodyBypassers0 defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyBypassers0 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type UpdatePamAccessApprovalPolicyJSONBodyBypassers0Type `json:"type"`
+}
+
+// UpdatePamAccessApprovalPolicyJSONBodyBypassers0Type defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyBypassers0Type string
+
+// UpdatePamAccessApprovalPolicyJSONBodyBypassers1 defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyBypassers1 struct {
+	Id   openapi_types.UUID                                  `json:"id"`
+	Type UpdatePamAccessApprovalPolicyJSONBodyBypassers1Type `json:"type"`
+}
+
+// UpdatePamAccessApprovalPolicyJSONBodyBypassers1Type defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyBypassers1Type string
+
+// UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyEnforcementLevel string
+
+// UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyJSONBodyStepsApproversType string
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type `json:"type"`
+}
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0Type string
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 struct {
+	Id   openapi_types.UUID                                                   `json:"id"`
+	Type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type `json:"type"`
+}
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1Type string
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struct {
+	union json.RawMessage
+}
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel string
+
+// UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType defines parameters for UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType string
+
 // ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 defines parameters for ListAuditLogStreams.
 type ListAuditLogStreams200JSONResponseBodyAuditLogStreams0 struct {
 	CreatedAt   time.Time `json:"createdAt"`
@@ -45032,6 +47568,2861 @@ type ListOrganizationPlansParams struct {
 	WorkspaceId *string `form:"workspaceId,omitempty" json:"workspaceId,omitempty"`
 }
 
+// ListPamAccessRequestsParams defines parameters for ListPamAccessRequests.
+type ListPamAccessRequestsParams struct {
+	FolderId openapi_types.UUID `form:"folderId" json:"folderId"`
+	Status   *string            `form:"status,omitempty" json:"status,omitempty"`
+	Offset   *float32           `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit    *float32           `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPamAccessRequests200JSONResponseBodyRequestsAccessType defines parameters for ListPamAccessRequests.
+type ListPamAccessRequests200JSONResponseBodyRequestsAccessType string
+
+// CreatePamAccessRequestJSONBody defines parameters for CreatePamAccessRequest.
+type CreatePamAccessRequestJSONBody struct {
+	// AccessType Whether the request unlocks launching sessions or viewing the account's credentials
+	AccessType *CreatePamAccessRequestJSONBodyAccessType `json:"accessType,omitempty"`
+	AccountId  *openapi_types.UUID                       `json:"accountId,omitempty"`
+
+	// AutoApprovalInputs Values for the policy's request form fields, such as a Jira ticket key or link. Malformed values are rejected.
+	AutoApprovalInputs *[]struct {
+		// ConnectionId The ID of the App Connection the record is read through.
+		ConnectionId openapi_types.UUID `json:"connectionId"`
+
+		// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+		Subject string `json:"subject"`
+
+		// Value The value the requester entered, such as 'PAY-123' or a link to the ticket.
+		Value string `json:"value"`
+	} `json:"autoApprovalInputs,omitempty"`
+
+	// BreakGlass Self-approve the request immediately instead of waiting for an approver. Requires break-glass eligibility and a reason of at least 10 characters, which is reused as the bypass reason.
+	BreakGlass *bool  `json:"breakGlass,omitempty"`
+	Duration   string `json:"duration"`
+
+	// Path Account path in the format 'folderName/accountName'
+	Path   *string `json:"path,omitempty"`
+	Reason *string `json:"reason,omitempty"`
+}
+
+// CreatePamAccessRequestJSONBodyAccessType defines parameters for CreatePamAccessRequest.
+type CreatePamAccessRequestJSONBodyAccessType string
+
+// ListPamAccountApproversParams defines parameters for ListPamAccountApprovers.
+type ListPamAccountApproversParams struct {
+	AccessType *ListPamAccountApproversParamsAccessType `form:"accessType,omitempty" json:"accessType,omitempty"`
+}
+
+// ListPamAccountApproversParamsAccessType defines parameters for ListPamAccountApprovers.
+type ListPamAccountApproversParamsAccessType string
+
+// ListPamAccountApprovers200JSONResponseBodyStepsApproversType defines parameters for ListPamAccountApprovers.
+type ListPamAccountApprovers200JSONResponseBodyStepsApproversType string
+
+// ListPamAccessRequestsPendingMyApprovalParams defines parameters for ListPamAccessRequestsPendingMyApproval.
+type ListPamAccessRequestsPendingMyApprovalParams struct {
+	FolderId *openapi_types.UUID `form:"folderId,omitempty" json:"folderId,omitempty"`
+}
+
+// ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType defines parameters for ListPamAccessRequestsPendingMyApproval.
+type ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType string
+
+// ListPamAccountTemplatesParams defines parameters for ListPamAccountTemplates.
+type ListPamAccountTemplatesParams struct {
+	// Search Filter templates by name
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Type Filter by account type
+	Type *ListPamAccountTemplatesParamsType `form:"type,omitempty" json:"type,omitempty"`
+}
+
+// ListPamAccountTemplatesParamsType defines parameters for ListPamAccountTemplates.
+type ListPamAccountTemplatesParamsType string
+
+// CreatePamAccountTemplateJSONBody defines parameters for CreatePamAccountTemplate.
+type CreatePamAccountTemplateJSONBody struct {
+	// Description Optional description
+	Description *string `json:"description,omitempty"`
+
+	// GatewayId Default gateway ID for accounts using this template
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId Default gateway pool ID
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+	// Name Name for the template
+	Name string `json:"name"`
+
+	// Policies Policy values keyed by policy type
+	Policies *map[string]interface{} `json:"policies,omitempty"`
+
+	// RecordingConnectionId Recording storage connection ID
+	RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+
+	// Settings Template settings
+	Settings *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                           `json:"bucket"`
+			KeyPrefix *string                                                          `json:"keyPrefix,omitempty"`
+			Region    *CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"settings,omitempty"`
+
+	// Type The account type this template applies to
+	Type CreatePamAccountTemplateJSONBodyType `json:"type"`
+}
+
+// CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion defines parameters for CreatePamAccountTemplate.
+type CreatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion string
+
+// CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend defines parameters for CreatePamAccountTemplate.
+type CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend string
+
+// CreatePamAccountTemplateJSONBodyType defines parameters for CreatePamAccountTemplate.
+type CreatePamAccountTemplateJSONBodyType string
+
+// UpdatePamAccountTemplateJSONBody defines parameters for UpdatePamAccountTemplate.
+type UpdatePamAccountTemplateJSONBody struct {
+	// Description New description
+	Description *string `json:"description,omitempty"`
+
+	// GatewayId New gateway ID
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId New gateway pool ID
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+	// Name New name
+	Name *string `json:"name,omitempty"`
+
+	// Policies Policy values keyed by policy type
+	Policies *map[string]interface{} `json:"policies,omitempty"`
+
+	// RecordingConnectionId New recording connection ID
+	RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+
+	// Settings Updated settings
+	Settings *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                           `json:"bucket"`
+			KeyPrefix *string                                                          `json:"keyPrefix,omitempty"`
+			Region    *UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"settings,omitempty"`
+}
+
+// UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion defines parameters for UpdatePamAccountTemplate.
+type UpdatePamAccountTemplateJSONBodySettingsRecordingS3ConfigRegion string
+
+// UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend defines parameters for UpdatePamAccountTemplate.
+type UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend string
+
+// ListPamAccountsParams defines parameters for ListPamAccounts.
+type ListPamAccountsParams struct {
+	// FolderId Filter accounts by folder ID
+	FolderId *openapi_types.UUID `form:"folderId,omitempty" json:"folderId,omitempty"`
+
+	// TemplateId Filter accounts by template ID
+	TemplateId *openapi_types.UUID `form:"templateId,omitempty" json:"templateId,omitempty"`
+
+	// AccountType Filter accounts by platform type
+	AccountType *ListPamAccountsParamsAccountType `form:"accountType,omitempty" json:"accountType,omitempty"`
+
+	// Search Filter accounts by name
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// FilterByAction Filter accounts to only those where the caller has this specific permission action
+	FilterByAction *ListPamAccountsParamsFilterByAction `form:"filterByAction,omitempty" json:"filterByAction,omitempty"`
+}
+
+// ListPamAccountsParamsAccountType defines parameters for ListPamAccounts.
+type ListPamAccountsParamsAccountType string
+
+// ListPamAccountsParamsFilterByAction defines parameters for ListPamAccounts.
+type ListPamAccountsParamsFilterByAction string
+
+// ListPamAccounts200JSONResponseBodyAccountsAccessStatus defines parameters for ListPamAccounts.
+type ListPamAccounts200JSONResponseBodyAccountsAccessStatus string
+
+// ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues defines parameters for ListPamAccounts.
+type ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues string
+
+// ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus defines parameters for ListPamAccounts.
+type ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus string
+
+// ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus defines parameters for ListPamAccounts.
+type ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus string
+
+// ListPamAccounts200JSONResponseBodyAccountsWarnings defines parameters for ListPamAccounts.
+type ListPamAccounts200JSONResponseBodyAccountsWarnings string
+
+// PamAccountAccessJSONBody defines parameters for PamAccountAccess.
+type PamAccountAccessJSONBody struct {
+	// AccessMethod Access method (cli or web)
+	AccessMethod *PamAccountAccessJSONBodyAccessMethod `json:"accessMethod,omitempty"`
+
+	// Duration Session duration (e.g. '1h', '30m'). Capped at the account's max session duration.
+	Duration *string `json:"duration,omitempty"`
+
+	// MfaSessionId MFA session ID from a completed MFA verification
+	MfaSessionId *string `json:"mfaSessionId,omitempty"`
+
+	// Path Account path in the format 'folderName/accountName'
+	Path string `json:"path"`
+
+	// Reason Optional reason for the session
+	Reason *string `json:"reason,omitempty"`
+
+	// TargetHost Target host to connect to, for accounts that allow multiple hosts
+	TargetHost *string `json:"targetHost,omitempty"`
+}
+
+// PamAccountAccessJSONBodyAccessMethod defines parameters for PamAccountAccess.
+type PamAccountAccessJSONBodyAccessMethod string
+
+// PamAccountAccess200JSONResponseBodyAccountType defines parameters for PamAccountAccess.
+type PamAccountAccess200JSONResponseBodyAccountType string
+
+// ListAccessiblePamAccountsParams defines parameters for ListAccessiblePamAccounts.
+type ListAccessiblePamAccountsParams struct {
+	// Offset Number of items to skip
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit Maximum number of items to return
+	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Search Filter accounts by name (case-insensitive partial match)
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// FolderId Filter accounts by folder ID
+	FolderId *openapi_types.UUID `form:"folderId,omitempty" json:"folderId,omitempty"`
+
+	// AccountType Filter accounts by platform type
+	AccountType *ListAccessiblePamAccountsParamsAccountType `form:"accountType,omitempty" json:"accountType,omitempty"`
+}
+
+// ListAccessiblePamAccountsParamsAccountType defines parameters for ListAccessiblePamAccounts.
+type ListAccessiblePamAccountsParamsAccountType string
+
+// ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus defines parameters for ListAccessiblePamAccounts.
+type ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus string
+
+// CreatePostgresPamAccountJSONBody defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBody struct {
+	ConnectionDetails struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	Credentials CreatePostgresPamAccountJSONBody_Credentials `json:"credentials"`
+
+	// Description Optional description of the account
+	Description *string `json:"description,omitempty"`
+
+	// FolderId The ID of the folder to place the account in
+	FolderId openapi_types.UUID `json:"folderId"`
+
+	// GatewayId The ID of the gateway to use
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId The ID of the gateway pool to use
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+	// Name Name for the account
+	Name string `json:"name"`
+
+	// RecordingConnectionId The ID of the recording connection to use
+	RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+
+	// SettingsOverrides Account-level template settings overrides
+	SettingsOverrides *struct {
+		RecordingS3Config *struct {
+			Bucket    string                                                                    `json:"bucket"`
+			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
+			Region    *CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+	} `json:"settingsOverrides,omitempty"`
+
+	// TemplateId The ID of the account template to use
+	TemplateId openapi_types.UUID `json:"templateId"`
+}
+
+// CreatePostgresPamAccountJSONBodyCredentials0 defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBodyCredentials0 struct {
+	AuthMethod CreatePostgresPamAccountJSONBodyCredentials0AuthMethod `json:"authMethod"`
+	Password   *string                                                `json:"password,omitempty"`
+	Username   string                                                 `json:"username"`
+}
+
+// CreatePostgresPamAccountJSONBodyCredentials0AuthMethod defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBodyCredentials0AuthMethod string
+
+// CreatePostgresPamAccountJSONBodyCredentials1 defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBodyCredentials1 struct {
+	AuthMethod CreatePostgresPamAccountJSONBodyCredentials1AuthMethod `json:"authMethod"`
+	AwsRegion  string                                                 `json:"awsRegion"`
+	RoleArn    string                                                 `json:"roleArn"`
+	Username   string                                                 `json:"username"`
+}
+
+// CreatePostgresPamAccountJSONBodyCredentials1AuthMethod defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBodyCredentials1AuthMethod string
+
+// CreatePostgresPamAccountJSONBody_Credentials defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBody_Credentials struct {
+	union json.RawMessage
+}
+
+// CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion defines parameters for CreatePostgresPamAccount.
+type CreatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion string
+
+// UpdatePostgresPamAccountJSONBody defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBody struct {
+	ConnectionDetails *struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails,omitempty"`
+	Credentials *UpdatePostgresPamAccountJSONBody_Credentials `json:"credentials,omitempty"`
+
+	// Description Optional description of the account
+	Description *string `json:"description,omitempty"`
+
+	// FolderId The ID of the folder to move the account to
+	FolderId *openapi_types.UUID `json:"folderId,omitempty"`
+
+	// GatewayId The ID of the gateway to use
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId The ID of the gateway pool to use
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+	// Name New name for the account
+	Name *string `json:"name,omitempty"`
+
+	// RecordingConnectionId The ID of the recording connection to use
+	RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+
+	// SettingsOverrides Account-level template settings overrides
+	SettingsOverrides *struct {
+		RecordingS3Config *struct {
+			Bucket    string                                                                    `json:"bucket"`
+			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
+			Region    *UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+	} `json:"settingsOverrides,omitempty"`
+
+	// TemplateId The ID of the account template to use
+	TemplateId *openapi_types.UUID `json:"templateId,omitempty"`
+}
+
+// UpdatePostgresPamAccountJSONBodyCredentials0 defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBodyCredentials0 struct {
+	AuthMethod UpdatePostgresPamAccountJSONBodyCredentials0AuthMethod `json:"authMethod"`
+	Password   *string                                                `json:"password,omitempty"`
+	Username   string                                                 `json:"username"`
+}
+
+// UpdatePostgresPamAccountJSONBodyCredentials0AuthMethod defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBodyCredentials0AuthMethod string
+
+// UpdatePostgresPamAccountJSONBodyCredentials1 defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBodyCredentials1 struct {
+	AuthMethod UpdatePostgresPamAccountJSONBodyCredentials1AuthMethod `json:"authMethod"`
+	AwsRegion  string                                                 `json:"awsRegion"`
+	RoleArn    string                                                 `json:"roleArn"`
+	Username   string                                                 `json:"username"`
+}
+
+// UpdatePostgresPamAccountJSONBodyCredentials1AuthMethod defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBodyCredentials1AuthMethod string
+
+// UpdatePostgresPamAccountJSONBody_Credentials defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBody_Credentials struct {
+	union json.RawMessage
+}
+
+// UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion defines parameters for UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountJSONBodySettingsOverridesRecordingS3ConfigRegion string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1 = float32
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1 = float32
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1 = float32
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1 = float32
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0 = string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1 defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1 = bool
+
+// ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals struct {
+	union json.RawMessage
+}
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget string
+
+// ListPamAccountTypes200JSONResponseBodyAccountTypesType defines parameters for ListPamAccountTypes.
+type ListPamAccountTypes200JSONResponseBodyAccountTypesType string
+
+// GetPamAccount200JSONResponseBodyAccount0 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount0 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount0AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod *string `json:"authMethod,omitempty"`
+		AwsRegion  *string `json:"awsRegion,omitempty"`
+		RoleArn    *string `json:"roleArn,omitempty"`
+		Username   string  `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount0AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount0AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount0AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount1 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount1 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount1AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  int     `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount1AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount1AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount2 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount2 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount2AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount2AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount2AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount3 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount3 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount3AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  float32 `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod *string `json:"authMethod,omitempty"`
+		Domain     *string `json:"domain,omitempty"`
+		KdcAddress *string `json:"kdcAddress,omitempty"`
+		Realm      *string `json:"realm,omitempty"`
+		Spn        *string `json:"spn,omitempty"`
+		Username   *string `json:"username,omitempty"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount3AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount3AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount4 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount4 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount4AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		Port                  int     `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount4AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount4AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount5 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount5 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount5AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		ConnectionString      string  `json:"connectionString"`
+		Database              string  `json:"database"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username *string `json:"username,omitempty"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount5AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount5AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount6 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount6 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount6AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Host                  string  `json:"host"`
+		Port                  int     `json:"port"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount6AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount6AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount7 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount7 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount7AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Account   string  `json:"account"`
+		Database  string  `json:"database"`
+		Role      *string `json:"role,omitempty"`
+		Schema    *string `json:"schema,omitempty"`
+		Warehouse *string `json:"warehouse,omitempty"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod string `json:"authMethod"`
+		Username   string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount7AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount7AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount8 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount8 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount8AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Database              string  `json:"database"`
+		Host                  string  `json:"host"`
+		NativePort            *int    `json:"nativePort,omitempty"`
+		Port                  *int    `json:"port,omitempty"`
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslEnabled            bool    `json:"sslEnabled"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount8AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount8AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount9 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount9 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount9AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Host string  `json:"host"`
+		Port float32 `json:"port"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod string `json:"authMethod"`
+		Username   string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                           `json:"bucket"`
+			KeyPrefix *string                                                                          `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount9AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount9AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount10 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount10 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount10AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		SslCertificate        *string `json:"sslCertificate,omitempty"`
+		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
+		Url                   string  `json:"url"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod         *string `json:"authMethod,omitempty"`
+		Namespace          *string `json:"namespace,omitempty"`
+		ServiceAccountName *string `json:"serviceAccountName,omitempty"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount10AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount10AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount11 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount11 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount11AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		ServiceAccountEmail openapi_types.Email `json:"serviceAccountEmail"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		AuthMethod string `json:"authMethod"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount11AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount11AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount12 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount12 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount12AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		Host                    string  `json:"host"`
+		Port                    int     `json:"port"`
+		UseWinrmHttps           *bool   `json:"useWinrmHttps,omitempty"`
+		WinrmCaCert             *string `json:"winrmCaCert,omitempty"`
+		WinrmPort               *int    `json:"winrmPort,omitempty"`
+		WinrmRejectUnauthorized *bool   `json:"winrmRejectUnauthorized,omitempty"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount12AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount12AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount13 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount13 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount13AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		DcAddress               string   `json:"dcAddress"`
+		Domain                  string   `json:"domain"`
+		Hosts                   []string `json:"hosts"`
+		LdapCaCert              *string  `json:"ldapCaCert,omitempty"`
+		LdapRejectUnauthorized  bool     `json:"ldapRejectUnauthorized"`
+		LdapTlsServerName       *string  `json:"ldapTlsServerName,omitempty"`
+		Port                    int      `json:"port"`
+		RdpPort                 int      `json:"rdpPort"`
+		UseLdaps                bool     `json:"useLdaps"`
+		UseWinrmHttps           *bool    `json:"useWinrmHttps,omitempty"`
+		WinrmCaCert             *string  `json:"winrmCaCert,omitempty"`
+		WinrmPort               *int     `json:"winrmPort,omitempty"`
+		WinrmRejectUnauthorized *bool    `json:"winrmRejectUnauthorized,omitempty"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		Username string `json:"username"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount13AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount13AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount14 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount14 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount14AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		RoleArn string `json:"roleArn"`
+	} `json:"connectionDetails"`
+	CreatedAt     time.Time              `json:"createdAt"`
+	Credentials   map[string]interface{} `json:"credentials"`
+	Description   *string                `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID    `json:"folderId,omitempty"`
+	FolderName    *string                `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID    `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID    `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID     `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount14AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount14AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBodyAccount15 defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount15 struct {
+	// AccessibilityIssues Reasons the account cannot launch a session, if any
+	AccessibilityIssues []GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues `json:"accessibilityIssues"`
+	AccountType         GetPamAccount200JSONResponseBodyAccount15AccountType           `json:"accountType"`
+	ConnectionDetails   struct {
+		SubscriptionId *string `json:"subscriptionId,omitempty"`
+		TenantId       string  `json:"tenantId"`
+	} `json:"connectionDetails"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Credentials struct {
+		ClientId *string `json:"clientId,omitempty"`
+	} `json:"credentials"`
+	Description   *string             `json:"description,omitempty"`
+	FolderId      *openapi_types.UUID `json:"folderId,omitempty"`
+	FolderName    *string             `json:"folderName,omitempty"`
+	GatewayId     *openapi_types.UUID `json:"gatewayId,omitempty"`
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+	Id            openapi_types.UUID  `json:"id"`
+
+	// IsAccessible Whether the account is fully provisioned to launch a session
+	IsAccessible bool `json:"isAccessible"`
+
+	// IsStale Whether the discovery source's latest scan no longer found this account.
+	IsStale               bool                    `json:"isStale"`
+	Name                  string                  `json:"name"`
+	RecordingConnectionId *openapi_types.UUID     `json:"recordingConnectionId,omitempty"`
+	SettingsOverrides     interface{}             `json:"settingsOverrides,omitempty"`
+	TemplateId            openapi_types.UUID      `json:"templateId"`
+	TemplateName          string                  `json:"templateName"`
+	TemplatePolicies      *map[string]interface{} `json:"templatePolicies,omitempty"`
+	TemplateSettings      *struct {
+		Heartbeat *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"heartbeat,omitempty"`
+
+		// PasswordRequirements The password requirements to use when generating the new password.
+		PasswordRequirements *struct {
+			// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+			AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+			// Length The length of the password to generate.
+			Length   float32 `json:"length"`
+			Required struct {
+				// Digits The amount of digits to require in the generated password.
+				Digits float32 `json:"digits"`
+
+				// Lowercase The amount of lowercase characters to require in the generated password.
+				Lowercase float32 `json:"lowercase"`
+
+				// Symbols The amount of symbols to require in the generated password.
+				Symbols float32 `json:"symbols"`
+
+				// Uppercase The amount of uppercase characters to require in the generated password.
+				Uppercase float32 `json:"uppercase"`
+			} `json:"required"`
+		} `json:"passwordRequirements,omitempty"`
+		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
+		RecordingS3Config *struct {
+			Bucket    string                                                                            `json:"bucket"`
+			KeyPrefix *string                                                                           `json:"keyPrefix,omitempty"`
+			Region    *GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion `json:"region,omitempty"`
+		} `json:"recordingS3Config,omitempty"`
+		RecordingStorageBackend *GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend `json:"recordingStorageBackend,omitempty"`
+		Rotation                *struct {
+			Enabled         bool `json:"enabled"`
+			IntervalSeconds *int `json:"intervalSeconds"`
+		} `json:"rotation,omitempty"`
+		SessionLogMaskingBuiltInDetection *bool   `json:"sessionLogMaskingBuiltInDetection,omitempty"`
+		SessionLogMaskingPatterns         *string `json:"sessionLogMaskingPatterns,omitempty"`
+	} `json:"templateSettings,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// WebAccessUnavailableReason Why a browser session cannot open this account, or null when it can
+	WebAccessUnavailableReason *string `json:"webAccessUnavailableReason,omitempty"`
+}
+
+// GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues string
+
+// GetPamAccount200JSONResponseBodyAccount15AccountType defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount15AccountType string
+
+// GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingS3ConfigRegion string
+
+// GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend string
+
+// GetPamAccount200JSONResponseBody_Account defines parameters for GetPamAccount.
+type GetPamAccount200JSONResponseBody_Account struct {
+	union json.RawMessage
+}
+
+// GetPamAccountCredentialsJSONBody defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentialsJSONBody struct {
+	// MfaSessionId A verified MFA session ID. Required when the template requires MFA.
+	MfaSessionId *string `json:"mfaSessionId,omitempty"`
+
+	// Reason Why the credentials are being viewed. Required when the template requires a reason.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody0 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody0 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody0AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod *string `json:"authMethod,omitempty"`
+		AwsRegion  *string `json:"awsRegion,omitempty"`
+		Password   *string `json:"password,omitempty"`
+		RoleArn    *string `json:"roleArn,omitempty"`
+		Username   string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody0AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody0AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody1 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody1 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody1AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody1AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody1AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody2 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody2 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody2AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody2AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody2AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody3 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody3 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody3AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod *string `json:"authMethod,omitempty"`
+		Domain     *string `json:"domain,omitempty"`
+		KdcAddress *string `json:"kdcAddress,omitempty"`
+		Password   *string `json:"password,omitempty"`
+		Realm      *string `json:"realm,omitempty"`
+		Spn        *string `json:"spn,omitempty"`
+		Username   *string `json:"username,omitempty"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody3AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody3AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody4 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody4 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody4AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody4AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody4AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody5 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody5 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody5AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username *string `json:"username,omitempty"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody5AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody5AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody6 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody6 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody6AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody6AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody6AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody7 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody7 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody7AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod           string  `json:"authMethod"`
+		Password             *string `json:"password,omitempty"`
+		PrivateKey           *string `json:"privateKey,omitempty"`
+		PrivateKeyPassphrase *string `json:"privateKeyPassphrase,omitempty"`
+		Token                *string `json:"token,omitempty"`
+		Username             string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody7AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody7AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody8 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody8 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody8AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody8AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody8AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody9 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody9 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody9AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod string  `json:"authMethod"`
+		Password   *string `json:"password,omitempty"`
+		PrivateKey *string `json:"privateKey,omitempty"`
+		Username   string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody9AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody9AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody10 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody10 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody10AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod          *string `json:"authMethod,omitempty"`
+		Namespace           *string `json:"namespace,omitempty"`
+		ServiceAccountName  *string `json:"serviceAccountName,omitempty"`
+		ServiceAccountToken *string `json:"serviceAccountToken,omitempty"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody10AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody10AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody11 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody11 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody11AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		AuthMethod            string  `json:"authMethod"`
+		ServiceAccountKeyJson *string `json:"serviceAccountKeyJson,omitempty"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody11AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody11AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody12 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody12 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody12AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody12AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody12AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody13 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody13 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody13AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		Password *string `json:"password,omitempty"`
+		Username string  `json:"username"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody13AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody13AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody14 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody14 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody14AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials map[string]interface{} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody14AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody14AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody15 defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody15 struct {
+	AccountType GetPamAccountCredentials200JSONResponseBody15AccountType `json:"accountType"`
+
+	// Credentials The account's stored credentials, secrets included
+	Credentials struct {
+		ClientId     *string `json:"clientId,omitempty"`
+		ClientSecret *string `json:"clientSecret,omitempty"`
+	} `json:"credentials"`
+}
+
+// GetPamAccountCredentials200JSONResponseBody15AccountType defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody15AccountType string
+
+// GetPamAccountCredentials200JSONResponseBody defines parameters for GetPamAccountCredentials.
+type GetPamAccountCredentials200JSONResponseBody struct {
+	union json.RawMessage
+}
+
+// UpdatePamAccountGroupMemberRoleJSONBody defines parameters for UpdatePamAccountGroupMemberRole.
+type UpdatePamAccountGroupMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamAccountGroupMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamAccountGroupMemberRoleJSONBodyRole defines parameters for UpdatePamAccountGroupMemberRole.
+type UpdatePamAccountGroupMemberRoleJSONBodyRole string
+
+// AddPamAccountGroupMemberJSONBody defines parameters for AddPamAccountGroupMember.
+type AddPamAccountGroupMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamAccountGroupMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamAccountGroupMemberJSONBodyRole defines parameters for AddPamAccountGroupMember.
+type AddPamAccountGroupMemberJSONBodyRole string
+
+// GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus defines parameters for GetPamAccountCredentialHealth.
+type GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus string
+
+// UpdatePamAccountIdentityMemberRoleJSONBody defines parameters for UpdatePamAccountIdentityMemberRole.
+type UpdatePamAccountIdentityMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamAccountIdentityMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamAccountIdentityMemberRoleJSONBodyRole defines parameters for UpdatePamAccountIdentityMemberRole.
+type UpdatePamAccountIdentityMemberRoleJSONBodyRole string
+
+// AddPamAccountIdentityMemberJSONBody defines parameters for AddPamAccountIdentityMember.
+type AddPamAccountIdentityMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamAccountIdentityMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamAccountIdentityMemberJSONBodyRole defines parameters for AddPamAccountIdentityMember.
+type AddPamAccountIdentityMemberJSONBodyRole string
+
+// SetPamAccountRotationAccountJSONBody defines parameters for SetPamAccountRotationAccount.
+type SetPamAccountRotationAccountJSONBody struct {
+	// RotationAccountId Account that performs the rotation. Its own id for self-rotation, or null to clear
+	RotationAccountId *openapi_types.UUID `json:"rotationAccountId"`
+}
+
+// UpdatePamAccountUserMemberRoleJSONBody defines parameters for UpdatePamAccountUserMemberRole.
+type UpdatePamAccountUserMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamAccountUserMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamAccountUserMemberRoleJSONBodyRole defines parameters for UpdatePamAccountUserMemberRole.
+type UpdatePamAccountUserMemberRoleJSONBodyRole string
+
+// AddPamAccountUserMemberJSONBody defines parameters for AddPamAccountUserMember.
+type AddPamAccountUserMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamAccountUserMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamAccountUserMemberJSONBodyRole defines parameters for AddPamAccountUserMember.
+type AddPamAccountUserMemberJSONBodyRole string
+
+// PamSessionWebAccessParams defines parameters for PamSessionWebAccess.
+type PamSessionWebAccessParams struct {
+	// Ticket WebSocket authentication ticket
+	Ticket string `form:"ticket" json:"ticket"`
+}
+
+// PamSessionWebAccessTicketJSONBody defines parameters for PamSessionWebAccessTicket.
+type PamSessionWebAccessTicketJSONBody struct {
+	// MfaSessionId MFA session ID from a completed MFA verification
+	MfaSessionId *string `json:"mfaSessionId,omitempty"`
+
+	// Reason Optional reason for the session
+	Reason *string `json:"reason,omitempty"`
+
+	// SelectedHost Target host to connect to, for accounts that allow multiple hosts
+	SelectedHost *string `json:"selectedHost,omitempty"`
+}
+
+// ListPamDiscoverySourcesParams defines parameters for ListPamDiscoverySources.
+type ListPamDiscoverySourcesParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+}
+
+// ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus defines parameters for ListPamDiscoverySources.
+type ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus string
+
+// CreatePostgresPamDiscoverySourceJSONBody defines parameters for CreatePostgresPamDiscoverySource.
+type CreatePostgresPamDiscoverySourceJSONBody struct {
+	Configuration *struct {
+		CredentialAccountIds []openapi_types.UUID `json:"credentialAccountIds"`
+		Hosts                []string             `json:"hosts"`
+	} `json:"configuration,omitempty"`
+
+	// CredentialAccountId The PAM account used to authenticate and scan
+	CredentialAccountId openapi_types.UUID                                `json:"credentialAccountId"`
+	GatewayId           *openapi_types.UUID                               `json:"gatewayId,omitempty"`
+	GatewayPoolId       *openapi_types.UUID                               `json:"gatewayPoolId,omitempty"`
+	Name                string                                            `json:"name"`
+	Schedule            *CreatePostgresPamDiscoverySourceJSONBodySchedule `json:"schedule,omitempty"`
+}
+
+// CreatePostgresPamDiscoverySourceJSONBodySchedule defines parameters for CreatePostgresPamDiscoverySource.
+type CreatePostgresPamDiscoverySourceJSONBodySchedule string
+
+// CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus defines parameters for CreatePostgresPamDiscoverySource.
+type CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus string
+
+// DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus defines parameters for DeletePostgresPamDiscoverySource.
+type DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus string
+
+// GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus defines parameters for GetPostgresPamDiscoverySource.
+type GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus string
+
+// UpdatePostgresPamDiscoverySourceJSONBody defines parameters for UpdatePostgresPamDiscoverySource.
+type UpdatePostgresPamDiscoverySourceJSONBody struct {
+	Configuration *struct {
+		CredentialAccountIds []openapi_types.UUID `json:"credentialAccountIds"`
+		Hosts                []string             `json:"hosts"`
+	} `json:"configuration,omitempty"`
+	CredentialAccountId *openapi_types.UUID                               `json:"credentialAccountId,omitempty"`
+	GatewayId           *openapi_types.UUID                               `json:"gatewayId,omitempty"`
+	GatewayPoolId       *openapi_types.UUID                               `json:"gatewayPoolId,omitempty"`
+	Name                *string                                           `json:"name,omitempty"`
+	Schedule            *UpdatePostgresPamDiscoverySourceJSONBodySchedule `json:"schedule,omitempty"`
+}
+
+// UpdatePostgresPamDiscoverySourceJSONBodySchedule defines parameters for UpdatePostgresPamDiscoverySource.
+type UpdatePostgresPamDiscoverySourceJSONBodySchedule string
+
+// UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus defines parameters for UpdatePostgresPamDiscoverySource.
+type UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus string
+
+// ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType defines parameters for ListPamDiscoveryTypes.
+type ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType string
+
+// ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType defines parameters for ListPamDiscoveryTypes.
+type ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType string
+
+// ListPamDiscoveredAccountsParams defines parameters for ListPamDiscoveredAccounts.
+type ListPamDiscoveredAccountsParams struct {
+	Search *string  `form:"search,omitempty" json:"search,omitempty"`
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType defines parameters for ListPamDiscoveredAccounts.
+type ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType string
+
+// ImportPamDiscoveredAccountsJSONBody defines parameters for ImportPamDiscoveredAccounts.
+type ImportPamDiscoveredAccountsJSONBody struct {
+	Accounts []struct {
+		DiscoveredAccountId openapi_types.UUID `json:"discoveredAccountId"`
+		Name                *string            `json:"name,omitempty"`
+
+		// RotationAccountId Account that rotates this account's password. When set, it becomes the account's rotation account and the password is rotated right after import. At most 50 accounts per request can set it
+		RotationAccountId *openapi_types.UUID `json:"rotationAccountId,omitempty"`
+		TemplateId        openapi_types.UUID  `json:"templateId"`
+	} `json:"accounts"`
+	FolderId openapi_types.UUID `json:"folderId"`
+}
+
+// ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus defines parameters for ImportPamDiscoveredAccounts.
+type ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus string
+
+// ListPamDiscoveryRunsParams defines parameters for ListPamDiscoveryRuns.
+type ListPamDiscoveryRunsParams struct {
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPamStaleAccountsParams defines parameters for ListPamStaleAccounts.
+type ListPamStaleAccountsParams struct {
+	Search *string  `form:"search,omitempty" json:"search,omitempty"`
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPamStaleAccounts200JSONResponseBodyAccountsAccountType defines parameters for ListPamStaleAccounts.
+type ListPamStaleAccounts200JSONResponseBodyAccountsAccountType string
+
+// ListPamFoldersParams defines parameters for ListPamFolders.
+type ListPamFoldersParams struct {
+	// Search Filter folders by name
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// OnlyAccessible Count only accounts that can launch a session toward each folder's accountCount
+	OnlyAccessible *ListPamFoldersParamsOnlyAccessible `form:"onlyAccessible,omitempty" json:"onlyAccessible,omitempty"`
+
+	// FilterByAction Filter folders to only those where the caller has this specific permission action
+	FilterByAction *ListPamFoldersParamsFilterByAction `form:"filterByAction,omitempty" json:"filterByAction,omitempty"`
+
+	// IncludeNonMemberFolders For users holding the organization Admin role, also return the folders they hold no membership on, so they can join one as admin. Ignored for everyone else and when filterByAction is set.
+	IncludeNonMemberFolders *ListPamFoldersParamsIncludeNonMemberFolders `form:"includeNonMemberFolders,omitempty" json:"includeNonMemberFolders,omitempty"`
+}
+
+// ListPamFoldersParamsOnlyAccessible defines parameters for ListPamFolders.
+type ListPamFoldersParamsOnlyAccessible string
+
+// ListPamFoldersParamsFilterByAction defines parameters for ListPamFolders.
+type ListPamFoldersParamsFilterByAction string
+
+// ListPamFoldersParamsIncludeNonMemberFolders defines parameters for ListPamFolders.
+type ListPamFoldersParamsIncludeNonMemberFolders string
+
+// ListPamFolders200JSONResponseBodyFoldersCallerAccess defines parameters for ListPamFolders.
+type ListPamFolders200JSONResponseBodyFoldersCallerAccess string
+
+// CreatePamFolderJSONBody defines parameters for CreatePamFolder.
+type CreatePamFolderJSONBody struct {
+	// Description Optional description
+	Description *string `json:"description,omitempty"`
+
+	// Name Name for the folder
+	Name string `json:"name"`
+}
+
+// UpdatePamFolderJSONBody defines parameters for UpdatePamFolder.
+type UpdatePamFolderJSONBody struct {
+	// Description New description
+	Description *string `json:"description,omitempty"`
+
+	// Name New name
+	Name *string `json:"name,omitempty"`
+}
+
+// GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType defines parameters for GetPamFolderApprovalConfiguration.
+type GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType string
+
+// GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents defines parameters for GetPamFolderApprovalConfiguration.
+type GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents string
+
+// GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType defines parameters for GetPamFolderApprovalConfiguration.
+type GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType string
+
+// UpdatePamFolderApprovalConfigurationJSONBody defines parameters for UpdatePamFolderApprovalConfiguration.
+type UpdatePamFolderApprovalConfigurationJSONBody struct {
+	// AutoApproval Rules that approve a request instantly when another system already vouches for it. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged.
+	AutoApproval *struct {
+		// Inputs Request form fields: records requesters can link when they submit, such as a Jira ticket. Each one adds an optional field to the request form.
+		Inputs []struct {
+			// ConnectionId The ID of the App Connection the record is read through.
+			ConnectionId openapi_types.UUID `json:"connectionId"`
+
+			// Subject What the requester links, from the connection's subjects in the auto-approval catalog (e.g. 'submitted-ticket').
+			Subject string `json:"subject"`
+		} `json:"inputs"`
+
+		// Rules The rules a request is checked against on submission. Any passing rule approves it; a rule never rejects.
+		Rules []struct {
+			// Conditions Every condition in a rule must pass for the rule to approve.
+			Conditions []struct {
+				// ConnectionId The ID of the App Connection the condition reads, matching one of the inputs, or any available connection when the subject is 'requester'. Omit it for an 'ai' condition, or for a 'requester' condition that checks the requester's Infisical user or groups.
+				ConnectionId *openapi_types.UUID `json:"connectionId,omitempty"`
+
+				// Constraint Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.
+				Constraint string `json:"constraint"`
+
+				// ContextConnectionIds For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).
+				ContextConnectionIds *[]openapi_types.UUID `json:"contextConnectionIds,omitempty"`
+
+				// Prompt For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.
+				Prompt *string `json:"prompt,omitempty"`
+
+				// Subject What the condition checks: one of the inputs' subjects, 'requester' for the requester's own account (in the connected service, or in Infisical when the condition has no connection), or 'ai' to have the organization's AI model review the request.
+				Subject string `json:"subject"`
+
+				// Values The values the check accepts. Several values mean any of them; checks that take no value use an empty list. 'is-one-of' takes users as 'user:<id>' and groups as 'group:<id>'.
+				Values []string `json:"values"`
+			} `json:"conditions"`
+
+			// Name A name that tells approvers why the rule approved a request.
+			Name string `json:"name"`
+		} `json:"rules"`
+	} `json:"autoApproval,omitempty"`
+
+	// BreakGlassUsers Users and groups allowed to grant themselves access without an approver. Omitted leaves the stored list unchanged; an empty array clears it.
+	BreakGlassUsers *[]struct {
+		Id   openapi_types.UUID                                              `json:"id"`
+		Type UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType `json:"type"`
+	} `json:"breakGlassUsers,omitempty"`
+
+	// EmailApproversOnRequest Whether approvers are emailed when access is requested. In-app notifications, alerts, and break-glass and auto-approval emails are unaffected. Omitted leaves the stored value unchanged.
+	EmailApproversOnRequest *bool `json:"emailApproversOnRequest,omitempty"`
+	NotificationConfigs     *[]struct {
+		Channels []struct {
+			Id   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"channels"`
+		Events                []UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents `json:"events"`
+		WorkflowIntegrationId openapi_types.UUID                                                      `json:"workflowIntegrationId"`
+	} `json:"notificationConfigs,omitempty"`
+	Steps []struct {
+		Approvers []struct {
+			Id   openapi_types.UUID                                             `json:"id"`
+			Type UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType `json:"type"`
+		} `json:"approvers"`
+	} `json:"steps"`
+}
+
+// UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType defines parameters for UpdatePamFolderApprovalConfiguration.
+type UpdatePamFolderApprovalConfigurationJSONBodyBreakGlassUsersType string
+
+// UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents defines parameters for UpdatePamFolderApprovalConfiguration.
+type UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents string
+
+// UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType defines parameters for UpdatePamFolderApprovalConfiguration.
+type UpdatePamFolderApprovalConfigurationJSONBodyStepsApproversType string
+
+// UpdatePamFolderGroupMemberRoleJSONBody defines parameters for UpdatePamFolderGroupMemberRole.
+type UpdatePamFolderGroupMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamFolderGroupMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamFolderGroupMemberRoleJSONBodyRole defines parameters for UpdatePamFolderGroupMemberRole.
+type UpdatePamFolderGroupMemberRoleJSONBodyRole string
+
+// AddPamFolderGroupMemberJSONBody defines parameters for AddPamFolderGroupMember.
+type AddPamFolderGroupMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamFolderGroupMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamFolderGroupMemberJSONBodyRole defines parameters for AddPamFolderGroupMember.
+type AddPamFolderGroupMemberJSONBodyRole string
+
+// UpdatePamFolderIdentityMemberRoleJSONBody defines parameters for UpdatePamFolderIdentityMemberRole.
+type UpdatePamFolderIdentityMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamFolderIdentityMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamFolderIdentityMemberRoleJSONBodyRole defines parameters for UpdatePamFolderIdentityMemberRole.
+type UpdatePamFolderIdentityMemberRoleJSONBodyRole string
+
+// AddPamFolderIdentityMemberJSONBody defines parameters for AddPamFolderIdentityMember.
+type AddPamFolderIdentityMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamFolderIdentityMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamFolderIdentityMemberJSONBodyRole defines parameters for AddPamFolderIdentityMember.
+type AddPamFolderIdentityMemberJSONBodyRole string
+
+// UpdatePamFolderUserMemberRoleJSONBody defines parameters for UpdatePamFolderUserMemberRole.
+type UpdatePamFolderUserMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamFolderUserMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamFolderUserMemberRoleJSONBodyRole defines parameters for UpdatePamFolderUserMemberRole.
+type UpdatePamFolderUserMemberRoleJSONBodyRole string
+
+// AddPamFolderUserMemberJSONBody defines parameters for AddPamFolderUserMember.
+type AddPamFolderUserMemberJSONBody struct {
+	// Expiry Relative duration for temporary access (e.g. '1h', '7d'). Null for permanent.
+	Expiry *string `json:"expiry,omitempty"`
+
+	// Role The role to assign
+	Role AddPamFolderUserMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamFolderUserMemberJSONBodyRole defines parameters for AddPamFolderUserMember.
+type AddPamFolderUserMemberJSONBodyRole string
+
+// UpdatePamProductGroupMemberRoleJSONBody defines parameters for UpdatePamProductGroupMemberRole.
+type UpdatePamProductGroupMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamProductGroupMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamProductGroupMemberRoleJSONBodyRole defines parameters for UpdatePamProductGroupMemberRole.
+type UpdatePamProductGroupMemberRoleJSONBodyRole string
+
+// AddPamProductGroupMemberJSONBody defines parameters for AddPamProductGroupMember.
+type AddPamProductGroupMemberJSONBody struct {
+	// Role The role to assign
+	Role AddPamProductGroupMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamProductGroupMemberJSONBodyRole defines parameters for AddPamProductGroupMember.
+type AddPamProductGroupMemberJSONBodyRole string
+
+// UpdatePamProductIdentityMemberRoleJSONBody defines parameters for UpdatePamProductIdentityMemberRole.
+type UpdatePamProductIdentityMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamProductIdentityMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamProductIdentityMemberRoleJSONBodyRole defines parameters for UpdatePamProductIdentityMemberRole.
+type UpdatePamProductIdentityMemberRoleJSONBodyRole string
+
+// AddPamProductIdentityMemberJSONBody defines parameters for AddPamProductIdentityMember.
+type AddPamProductIdentityMemberJSONBody struct {
+	// Role The role to assign
+	Role AddPamProductIdentityMemberJSONBodyRole `json:"role"`
+}
+
+// AddPamProductIdentityMemberJSONBodyRole defines parameters for AddPamProductIdentityMember.
+type AddPamProductIdentityMemberJSONBodyRole string
+
+// AddPamProductUserMembersJSONBody defines parameters for AddPamProductUserMembers.
+type AddPamProductUserMembersJSONBody struct {
+	// Emails User emails to resolve and add
+	Emails *[]openapi_types.Email `json:"emails,omitempty"`
+
+	// Role The role to assign
+	Role AddPamProductUserMembersJSONBodyRole `json:"role"`
+
+	// UserIds User IDs to add
+	UserIds *[]openapi_types.UUID `json:"userIds,omitempty"`
+}
+
+// AddPamProductUserMembersJSONBodyRole defines parameters for AddPamProductUserMembers.
+type AddPamProductUserMembersJSONBodyRole string
+
+// UpdatePamProductUserMemberRoleJSONBody defines parameters for UpdatePamProductUserMemberRole.
+type UpdatePamProductUserMemberRoleJSONBody struct {
+	// Role The role to assign
+	Role UpdatePamProductUserMemberRoleJSONBodyRole `json:"role"`
+}
+
+// UpdatePamProductUserMemberRoleJSONBodyRole defines parameters for UpdatePamProductUserMemberRole.
+type UpdatePamProductUserMemberRoleJSONBodyRole string
+
+// ListPamSessionsParams defines parameters for ListPamSessions.
+type ListPamSessionsParams struct {
+	// Offset The offset to start from for pagination
+	Offset *float32 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of records to return for pagination
+	Limit *float32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Search Search by account name, actor name, actor email, or folder name
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Status Filter by session status
+	Status *ListPamSessionsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListPamSessionsParamsStatus defines parameters for ListPamSessions.
+type ListPamSessionsParamsStatus string
+
+// PamSessionRecordChunkJSONBody defines parameters for PamSessionRecordChunk.
+type PamSessionRecordChunkJSONBody struct {
+	// ChunkIndex Sequential chunk index
+	ChunkIndex int `json:"chunkIndex"`
+
+	// Ciphertext Base64-encoded ciphertext for inline storage
+	Ciphertext *string `json:"ciphertext,omitempty"`
+
+	// CiphertextBytes Size of the encrypted chunk in bytes
+	CiphertextBytes int `json:"ciphertextBytes"`
+
+	// CiphertextSha256 SHA-256 hash of the ciphertext
+	CiphertextSha256 string `json:"ciphertextSha256"`
+
+	// EndElapsedMs End time offset in milliseconds
+	EndElapsedMs float32 `json:"endElapsedMs"`
+
+	// Iv Initialization vector for decryption
+	Iv string `json:"iv"`
+
+	// KeyframeObjectKey Object key for the keyframe in storage
+	KeyframeObjectKey *string `json:"keyframeObjectKey,omitempty"`
+
+	// KeyframeSizeBytes Size of the keyframe
+	KeyframeSizeBytes *int `json:"keyframeSizeBytes,omitempty"`
+
+	// StartElapsedMs Start time offset in milliseconds
+	StartElapsedMs float32 `json:"startElapsedMs"`
+}
+
+// PamSessionRecordChunk200JSONResponseBodyOk defines parameters for PamSessionRecordChunk.
+type PamSessionRecordChunk200JSONResponseBodyOk bool
+
+// PamSessionChunkPresignedPutJSONBody defines parameters for PamSessionChunkPresignedPut.
+type PamSessionChunkPresignedPutJSONBody struct {
+	// ChunkIndex Sequential chunk index
+	ChunkIndex int `json:"chunkIndex"`
+
+	// CiphertextBytes Size of the encrypted chunk in bytes
+	CiphertextBytes int `json:"ciphertextBytes"`
+
+	// IsKeyframe Whether this chunk is a keyframe
+	IsKeyframe *bool `json:"isKeyframe,omitempty"`
+}
+
+// PamSessionChunkPresignedPut200JSONResponseBodyMethod defines parameters for PamSessionChunkPresignedPut.
+type PamSessionChunkPresignedPut200JSONResponseBodyMethod string
+
+// GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend defines parameters for GetPamSessionCredentials.
+type GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend string
+
+// PamSessionPlayback200JSONResponseBodyChunksStorageBackend defines parameters for PamSessionPlayback.
+type PamSessionPlayback200JSONResponseBodyChunksStorageBackend string
+
 // SetupPasswordJSONBody defines parameters for SetupPassword.
 type SetupPasswordJSONBody struct {
 	Password string `json:"password"`
@@ -52651,6 +58042,27 @@ type RejectCertRequestApprovalRequestJSONRequestBody RejectCertRequestApprovalRe
 // UpdateCertRequestApprovalPolicyJSONRequestBody defines body for UpdateCertRequestApprovalPolicy for application/json ContentType.
 type UpdateCertRequestApprovalPolicyJSONRequestBody UpdateCertRequestApprovalPolicyJSONBody
 
+// CreatePamAccessApprovalPolicyJSONRequestBody defines body for CreatePamAccessApprovalPolicy for application/json ContentType.
+type CreatePamAccessApprovalPolicyJSONRequestBody CreatePamAccessApprovalPolicyJSONBody
+
+// RevokePamAccessApprovalGrantJSONRequestBody defines body for RevokePamAccessApprovalGrant for application/json ContentType.
+type RevokePamAccessApprovalGrantJSONRequestBody RevokePamAccessApprovalGrantJSONBody
+
+// CreatePamAccessApprovalRequestJSONRequestBody defines body for CreatePamAccessApprovalRequest for application/json ContentType.
+type CreatePamAccessApprovalRequestJSONRequestBody CreatePamAccessApprovalRequestJSONBody
+
+// ApprovePamAccessApprovalRequestJSONRequestBody defines body for ApprovePamAccessApprovalRequest for application/json ContentType.
+type ApprovePamAccessApprovalRequestJSONRequestBody ApprovePamAccessApprovalRequestJSONBody
+
+// BreakGlassPamAccessApprovalRequestJSONRequestBody defines body for BreakGlassPamAccessApprovalRequest for application/json ContentType.
+type BreakGlassPamAccessApprovalRequestJSONRequestBody BreakGlassPamAccessApprovalRequestJSONBody
+
+// RejectPamAccessApprovalRequestJSONRequestBody defines body for RejectPamAccessApprovalRequest for application/json ContentType.
+type RejectPamAccessApprovalRequestJSONRequestBody RejectPamAccessApprovalRequestJSONBody
+
+// UpdatePamAccessApprovalPolicyJSONRequestBody defines body for UpdatePamAccessApprovalPolicy for application/json ContentType.
+type UpdatePamAccessApprovalPolicyJSONRequestBody UpdatePamAccessApprovalPolicyJSONBody
+
 // CreateAzureAuditLogStreamJSONRequestBody defines body for CreateAzureAuditLogStream for application/json ContentType.
 type CreateAzureAuditLogStreamJSONRequestBody CreateAzureAuditLogStreamJSONBody
 
@@ -53283,6 +58695,111 @@ type CancelBillingTrialJSONRequestBody CancelBillingTrialJSONBody
 
 // ConfirmBillingTrialPaymentJSONRequestBody defines body for ConfirmBillingTrialPayment for application/json ContentType.
 type ConfirmBillingTrialPaymentJSONRequestBody ConfirmBillingTrialPaymentJSONBody
+
+// CreatePamAccessRequestJSONRequestBody defines body for CreatePamAccessRequest for application/json ContentType.
+type CreatePamAccessRequestJSONRequestBody CreatePamAccessRequestJSONBody
+
+// CreatePamAccountTemplateJSONRequestBody defines body for CreatePamAccountTemplate for application/json ContentType.
+type CreatePamAccountTemplateJSONRequestBody CreatePamAccountTemplateJSONBody
+
+// UpdatePamAccountTemplateJSONRequestBody defines body for UpdatePamAccountTemplate for application/json ContentType.
+type UpdatePamAccountTemplateJSONRequestBody UpdatePamAccountTemplateJSONBody
+
+// PamAccountAccessJSONRequestBody defines body for PamAccountAccess for application/json ContentType.
+type PamAccountAccessJSONRequestBody PamAccountAccessJSONBody
+
+// CreatePostgresPamAccountJSONRequestBody defines body for CreatePostgresPamAccount for application/json ContentType.
+type CreatePostgresPamAccountJSONRequestBody CreatePostgresPamAccountJSONBody
+
+// UpdatePostgresPamAccountJSONRequestBody defines body for UpdatePostgresPamAccount for application/json ContentType.
+type UpdatePostgresPamAccountJSONRequestBody UpdatePostgresPamAccountJSONBody
+
+// GetPamAccountCredentialsJSONRequestBody defines body for GetPamAccountCredentials for application/json ContentType.
+type GetPamAccountCredentialsJSONRequestBody GetPamAccountCredentialsJSONBody
+
+// UpdatePamAccountGroupMemberRoleJSONRequestBody defines body for UpdatePamAccountGroupMemberRole for application/json ContentType.
+type UpdatePamAccountGroupMemberRoleJSONRequestBody UpdatePamAccountGroupMemberRoleJSONBody
+
+// AddPamAccountGroupMemberJSONRequestBody defines body for AddPamAccountGroupMember for application/json ContentType.
+type AddPamAccountGroupMemberJSONRequestBody AddPamAccountGroupMemberJSONBody
+
+// UpdatePamAccountIdentityMemberRoleJSONRequestBody defines body for UpdatePamAccountIdentityMemberRole for application/json ContentType.
+type UpdatePamAccountIdentityMemberRoleJSONRequestBody UpdatePamAccountIdentityMemberRoleJSONBody
+
+// AddPamAccountIdentityMemberJSONRequestBody defines body for AddPamAccountIdentityMember for application/json ContentType.
+type AddPamAccountIdentityMemberJSONRequestBody AddPamAccountIdentityMemberJSONBody
+
+// SetPamAccountRotationAccountJSONRequestBody defines body for SetPamAccountRotationAccount for application/json ContentType.
+type SetPamAccountRotationAccountJSONRequestBody SetPamAccountRotationAccountJSONBody
+
+// UpdatePamAccountUserMemberRoleJSONRequestBody defines body for UpdatePamAccountUserMemberRole for application/json ContentType.
+type UpdatePamAccountUserMemberRoleJSONRequestBody UpdatePamAccountUserMemberRoleJSONBody
+
+// AddPamAccountUserMemberJSONRequestBody defines body for AddPamAccountUserMember for application/json ContentType.
+type AddPamAccountUserMemberJSONRequestBody AddPamAccountUserMemberJSONBody
+
+// PamSessionWebAccessTicketJSONRequestBody defines body for PamSessionWebAccessTicket for application/json ContentType.
+type PamSessionWebAccessTicketJSONRequestBody PamSessionWebAccessTicketJSONBody
+
+// CreatePostgresPamDiscoverySourceJSONRequestBody defines body for CreatePostgresPamDiscoverySource for application/json ContentType.
+type CreatePostgresPamDiscoverySourceJSONRequestBody CreatePostgresPamDiscoverySourceJSONBody
+
+// UpdatePostgresPamDiscoverySourceJSONRequestBody defines body for UpdatePostgresPamDiscoverySource for application/json ContentType.
+type UpdatePostgresPamDiscoverySourceJSONRequestBody UpdatePostgresPamDiscoverySourceJSONBody
+
+// ImportPamDiscoveredAccountsJSONRequestBody defines body for ImportPamDiscoveredAccounts for application/json ContentType.
+type ImportPamDiscoveredAccountsJSONRequestBody ImportPamDiscoveredAccountsJSONBody
+
+// CreatePamFolderJSONRequestBody defines body for CreatePamFolder for application/json ContentType.
+type CreatePamFolderJSONRequestBody CreatePamFolderJSONBody
+
+// UpdatePamFolderJSONRequestBody defines body for UpdatePamFolder for application/json ContentType.
+type UpdatePamFolderJSONRequestBody UpdatePamFolderJSONBody
+
+// UpdatePamFolderApprovalConfigurationJSONRequestBody defines body for UpdatePamFolderApprovalConfiguration for application/json ContentType.
+type UpdatePamFolderApprovalConfigurationJSONRequestBody UpdatePamFolderApprovalConfigurationJSONBody
+
+// UpdatePamFolderGroupMemberRoleJSONRequestBody defines body for UpdatePamFolderGroupMemberRole for application/json ContentType.
+type UpdatePamFolderGroupMemberRoleJSONRequestBody UpdatePamFolderGroupMemberRoleJSONBody
+
+// AddPamFolderGroupMemberJSONRequestBody defines body for AddPamFolderGroupMember for application/json ContentType.
+type AddPamFolderGroupMemberJSONRequestBody AddPamFolderGroupMemberJSONBody
+
+// UpdatePamFolderIdentityMemberRoleJSONRequestBody defines body for UpdatePamFolderIdentityMemberRole for application/json ContentType.
+type UpdatePamFolderIdentityMemberRoleJSONRequestBody UpdatePamFolderIdentityMemberRoleJSONBody
+
+// AddPamFolderIdentityMemberJSONRequestBody defines body for AddPamFolderIdentityMember for application/json ContentType.
+type AddPamFolderIdentityMemberJSONRequestBody AddPamFolderIdentityMemberJSONBody
+
+// UpdatePamFolderUserMemberRoleJSONRequestBody defines body for UpdatePamFolderUserMemberRole for application/json ContentType.
+type UpdatePamFolderUserMemberRoleJSONRequestBody UpdatePamFolderUserMemberRoleJSONBody
+
+// AddPamFolderUserMemberJSONRequestBody defines body for AddPamFolderUserMember for application/json ContentType.
+type AddPamFolderUserMemberJSONRequestBody AddPamFolderUserMemberJSONBody
+
+// UpdatePamProductGroupMemberRoleJSONRequestBody defines body for UpdatePamProductGroupMemberRole for application/json ContentType.
+type UpdatePamProductGroupMemberRoleJSONRequestBody UpdatePamProductGroupMemberRoleJSONBody
+
+// AddPamProductGroupMemberJSONRequestBody defines body for AddPamProductGroupMember for application/json ContentType.
+type AddPamProductGroupMemberJSONRequestBody AddPamProductGroupMemberJSONBody
+
+// UpdatePamProductIdentityMemberRoleJSONRequestBody defines body for UpdatePamProductIdentityMemberRole for application/json ContentType.
+type UpdatePamProductIdentityMemberRoleJSONRequestBody UpdatePamProductIdentityMemberRoleJSONBody
+
+// AddPamProductIdentityMemberJSONRequestBody defines body for AddPamProductIdentityMember for application/json ContentType.
+type AddPamProductIdentityMemberJSONRequestBody AddPamProductIdentityMemberJSONBody
+
+// AddPamProductUserMembersJSONRequestBody defines body for AddPamProductUserMembers for application/json ContentType.
+type AddPamProductUserMembersJSONRequestBody AddPamProductUserMembersJSONBody
+
+// UpdatePamProductUserMemberRoleJSONRequestBody defines body for UpdatePamProductUserMemberRole for application/json ContentType.
+type UpdatePamProductUserMemberRoleJSONRequestBody UpdatePamProductUserMemberRoleJSONBody
+
+// PamSessionRecordChunkJSONRequestBody defines body for PamSessionRecordChunk for application/json ContentType.
+type PamSessionRecordChunkJSONRequestBody PamSessionRecordChunkJSONBody
+
+// PamSessionChunkPresignedPutJSONRequestBody defines body for PamSessionChunkPresignedPut for application/json ContentType.
+type PamSessionChunkPresignedPutJSONRequestBody PamSessionChunkPresignedPutJSONBody
 
 // SetupPasswordJSONRequestBody defines body for SetupPassword for application/json ContentType.
 type SetupPasswordJSONRequestBody SetupPasswordJSONBody
@@ -68767,6 +74284,378 @@ func (t *UpdateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Ite
 	return err
 }
 
+// AsListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0 returns the union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item as a ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0
+func (t ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) AsListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0() (ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0, error) {
+	var body ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0 overwrites any union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item as the provided ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0
+func (t *ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) FromListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0(v ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0 performs a merge with any union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item, using the provided ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0
+func (t *ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) MergeListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0(v ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1 returns the union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item as a ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1
+func (t ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) AsListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1() (ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1, error) {
+	var body ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1 overwrites any union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item as the provided ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1
+func (t *ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) FromListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1(v ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1 performs a merge with any union data inside the ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item, using the provided ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1
+func (t *ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) MergeListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1(v ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicyJSONBodyBypassers0 returns the union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsCreatePamAccessApprovalPolicyJSONBodyBypassers0() (CreatePamAccessApprovalPolicyJSONBodyBypassers0, error) {
+	var body CreatePamAccessApprovalPolicyJSONBodyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicyJSONBodyBypassers0 overwrites any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromCreatePamAccessApprovalPolicyJSONBodyBypassers0(v CreatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicyJSONBodyBypassers0 performs a merge with any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided CreatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeCreatePamAccessApprovalPolicyJSONBodyBypassers0(v CreatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicyJSONBodyBypassers1 returns the union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsCreatePamAccessApprovalPolicyJSONBodyBypassers1() (CreatePamAccessApprovalPolicyJSONBodyBypassers1, error) {
+	var body CreatePamAccessApprovalPolicyJSONBodyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicyJSONBodyBypassers1 overwrites any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromCreatePamAccessApprovalPolicyJSONBodyBypassers1(v CreatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicyJSONBodyBypassers1 performs a merge with any union data inside the CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided CreatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeCreatePamAccessApprovalPolicyJSONBodyBypassers1(v CreatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreatePamAccessApprovalPolicyJSONBody_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 returns the union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0() (CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0, error) {
+	var body CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 overwrites any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 performs a merge with any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 returns the union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1() (CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1, error) {
+	var body CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 overwrites any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 performs a merge with any union data inside the CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeCreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 returns the union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0() (GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0, error) {
+	var body GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 overwrites any union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 performs a merge with any union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 returns the union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1() (GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1, error) {
+	var body GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 overwrites any union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 performs a merge with any union data inside the GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeGetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v GetPamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdatePamAccessApprovalPolicyJSONBodyBypassers0 returns the union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a UpdatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsUpdatePamAccessApprovalPolicyJSONBodyBypassers0() (UpdatePamAccessApprovalPolicyJSONBodyBypassers0, error) {
+	var body UpdatePamAccessApprovalPolicyJSONBodyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePamAccessApprovalPolicyJSONBodyBypassers0 overwrites any union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided UpdatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromUpdatePamAccessApprovalPolicyJSONBodyBypassers0(v UpdatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePamAccessApprovalPolicyJSONBodyBypassers0 performs a merge with any union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided UpdatePamAccessApprovalPolicyJSONBodyBypassers0
+func (t *UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeUpdatePamAccessApprovalPolicyJSONBodyBypassers0(v UpdatePamAccessApprovalPolicyJSONBodyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdatePamAccessApprovalPolicyJSONBodyBypassers1 returns the union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item as a UpdatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) AsUpdatePamAccessApprovalPolicyJSONBodyBypassers1() (UpdatePamAccessApprovalPolicyJSONBodyBypassers1, error) {
+	var body UpdatePamAccessApprovalPolicyJSONBodyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePamAccessApprovalPolicyJSONBodyBypassers1 overwrites any union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item as the provided UpdatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) FromUpdatePamAccessApprovalPolicyJSONBodyBypassers1(v UpdatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePamAccessApprovalPolicyJSONBodyBypassers1 performs a merge with any union data inside the UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item, using the provided UpdatePamAccessApprovalPolicyJSONBodyBypassers1
+func (t *UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MergeUpdatePamAccessApprovalPolicyJSONBodyBypassers1(v UpdatePamAccessApprovalPolicyJSONBodyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdatePamAccessApprovalPolicyJSONBody_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 returns the union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0() (UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0, error) {
+	var body UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 overwrites any union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0 performs a merge with any union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0
+func (t *UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0(v UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 returns the union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as a UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) AsUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1() (UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1, error) {
+	var body UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 overwrites any union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item as the provided UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) FromUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1 performs a merge with any union data inside the UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item, using the provided UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1
+func (t *UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MergeUpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1(v UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyBypassers1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // AsListAuditLogStreams200JSONResponseBodyAuditLogStreams0 returns the union data inside the ListAuditLogStreams200JSONResponseBody_AuditLogStreams_Item as a ListAuditLogStreams200JSONResponseBodyAuditLogStreams0
 func (t ListAuditLogStreams200JSONResponseBody_AuditLogStreams_Item) AsListAuditLogStreams200JSONResponseBodyAuditLogStreams0() (ListAuditLogStreams200JSONResponseBodyAuditLogStreams0, error) {
 	var body ListAuditLogStreams200JSONResponseBodyAuditLogStreams0
@@ -78271,6 +84160,1706 @@ func (t GetBillingCatalog200JSONResponseBody_Products_Compare_Cells_AdditionalPr
 }
 
 func (t *GetBillingCatalog200JSONResponseBody_Products_Compare_Cells_AdditionalProperties) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCreatePostgresPamAccountJSONBodyCredentials0 returns the union data inside the CreatePostgresPamAccountJSONBody_Credentials as a CreatePostgresPamAccountJSONBodyCredentials0
+func (t CreatePostgresPamAccountJSONBody_Credentials) AsCreatePostgresPamAccountJSONBodyCredentials0() (CreatePostgresPamAccountJSONBodyCredentials0, error) {
+	var body CreatePostgresPamAccountJSONBodyCredentials0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePostgresPamAccountJSONBodyCredentials0 overwrites any union data inside the CreatePostgresPamAccountJSONBody_Credentials as the provided CreatePostgresPamAccountJSONBodyCredentials0
+func (t *CreatePostgresPamAccountJSONBody_Credentials) FromCreatePostgresPamAccountJSONBodyCredentials0(v CreatePostgresPamAccountJSONBodyCredentials0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePostgresPamAccountJSONBodyCredentials0 performs a merge with any union data inside the CreatePostgresPamAccountJSONBody_Credentials, using the provided CreatePostgresPamAccountJSONBodyCredentials0
+func (t *CreatePostgresPamAccountJSONBody_Credentials) MergeCreatePostgresPamAccountJSONBodyCredentials0(v CreatePostgresPamAccountJSONBodyCredentials0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreatePostgresPamAccountJSONBodyCredentials1 returns the union data inside the CreatePostgresPamAccountJSONBody_Credentials as a CreatePostgresPamAccountJSONBodyCredentials1
+func (t CreatePostgresPamAccountJSONBody_Credentials) AsCreatePostgresPamAccountJSONBodyCredentials1() (CreatePostgresPamAccountJSONBodyCredentials1, error) {
+	var body CreatePostgresPamAccountJSONBodyCredentials1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreatePostgresPamAccountJSONBodyCredentials1 overwrites any union data inside the CreatePostgresPamAccountJSONBody_Credentials as the provided CreatePostgresPamAccountJSONBodyCredentials1
+func (t *CreatePostgresPamAccountJSONBody_Credentials) FromCreatePostgresPamAccountJSONBodyCredentials1(v CreatePostgresPamAccountJSONBodyCredentials1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreatePostgresPamAccountJSONBodyCredentials1 performs a merge with any union data inside the CreatePostgresPamAccountJSONBody_Credentials, using the provided CreatePostgresPamAccountJSONBodyCredentials1
+func (t *CreatePostgresPamAccountJSONBody_Credentials) MergeCreatePostgresPamAccountJSONBodyCredentials1(v CreatePostgresPamAccountJSONBodyCredentials1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CreatePostgresPamAccountJSONBody_Credentials) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CreatePostgresPamAccountJSONBody_Credentials) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdatePostgresPamAccountJSONBodyCredentials0 returns the union data inside the UpdatePostgresPamAccountJSONBody_Credentials as a UpdatePostgresPamAccountJSONBodyCredentials0
+func (t UpdatePostgresPamAccountJSONBody_Credentials) AsUpdatePostgresPamAccountJSONBodyCredentials0() (UpdatePostgresPamAccountJSONBodyCredentials0, error) {
+	var body UpdatePostgresPamAccountJSONBodyCredentials0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePostgresPamAccountJSONBodyCredentials0 overwrites any union data inside the UpdatePostgresPamAccountJSONBody_Credentials as the provided UpdatePostgresPamAccountJSONBodyCredentials0
+func (t *UpdatePostgresPamAccountJSONBody_Credentials) FromUpdatePostgresPamAccountJSONBodyCredentials0(v UpdatePostgresPamAccountJSONBodyCredentials0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePostgresPamAccountJSONBodyCredentials0 performs a merge with any union data inside the UpdatePostgresPamAccountJSONBody_Credentials, using the provided UpdatePostgresPamAccountJSONBodyCredentials0
+func (t *UpdatePostgresPamAccountJSONBody_Credentials) MergeUpdatePostgresPamAccountJSONBodyCredentials0(v UpdatePostgresPamAccountJSONBodyCredentials0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdatePostgresPamAccountJSONBodyCredentials1 returns the union data inside the UpdatePostgresPamAccountJSONBody_Credentials as a UpdatePostgresPamAccountJSONBodyCredentials1
+func (t UpdatePostgresPamAccountJSONBody_Credentials) AsUpdatePostgresPamAccountJSONBodyCredentials1() (UpdatePostgresPamAccountJSONBodyCredentials1, error) {
+	var body UpdatePostgresPamAccountJSONBodyCredentials1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdatePostgresPamAccountJSONBodyCredentials1 overwrites any union data inside the UpdatePostgresPamAccountJSONBody_Credentials as the provided UpdatePostgresPamAccountJSONBodyCredentials1
+func (t *UpdatePostgresPamAccountJSONBody_Credentials) FromUpdatePostgresPamAccountJSONBodyCredentials1(v UpdatePostgresPamAccountJSONBodyCredentials1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdatePostgresPamAccountJSONBodyCredentials1 performs a merge with any union data inside the UpdatePostgresPamAccountJSONBody_Credentials, using the provided UpdatePostgresPamAccountJSONBodyCredentials1
+func (t *UpdatePostgresPamAccountJSONBody_Credentials) MergeUpdatePostgresPamAccountJSONBodyCredentials1(v UpdatePostgresPamAccountJSONBodyCredentials1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdatePostgresPamAccountJSONBody_Credentials) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdatePostgresPamAccountJSONBody_Credentials) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDefaultValue2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsDescriptionWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenValue2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsForceWhenWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsShowWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDefaultValue2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsDescriptionWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenValue2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsForceWhenWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1 returns the union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals as a ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) AsListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1() (ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1, error) {
+	var body ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1 overwrites any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals as the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) FromListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1 performs a merge with any union data inside the ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals, using the provided ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) MergeListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1(v ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsShowWhenEquals1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount0 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount0
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount0() (GetPamAccount200JSONResponseBodyAccount0, error) {
+	var body GetPamAccount200JSONResponseBodyAccount0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount0 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount0
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount0(v GetPamAccount200JSONResponseBodyAccount0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount0 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount0
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount0(v GetPamAccount200JSONResponseBodyAccount0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount1 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount1
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount1() (GetPamAccount200JSONResponseBodyAccount1, error) {
+	var body GetPamAccount200JSONResponseBodyAccount1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount1 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount1
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount1(v GetPamAccount200JSONResponseBodyAccount1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount1 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount1
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount1(v GetPamAccount200JSONResponseBodyAccount1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount2 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount2
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount2() (GetPamAccount200JSONResponseBodyAccount2, error) {
+	var body GetPamAccount200JSONResponseBodyAccount2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount2 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount2
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount2(v GetPamAccount200JSONResponseBodyAccount2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount2 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount2
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount2(v GetPamAccount200JSONResponseBodyAccount2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount3 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount3
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount3() (GetPamAccount200JSONResponseBodyAccount3, error) {
+	var body GetPamAccount200JSONResponseBodyAccount3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount3 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount3
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount3(v GetPamAccount200JSONResponseBodyAccount3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount3 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount3
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount3(v GetPamAccount200JSONResponseBodyAccount3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount4 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount4
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount4() (GetPamAccount200JSONResponseBodyAccount4, error) {
+	var body GetPamAccount200JSONResponseBodyAccount4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount4 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount4
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount4(v GetPamAccount200JSONResponseBodyAccount4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount4 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount4
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount4(v GetPamAccount200JSONResponseBodyAccount4) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount5 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount5
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount5() (GetPamAccount200JSONResponseBodyAccount5, error) {
+	var body GetPamAccount200JSONResponseBodyAccount5
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount5 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount5
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount5(v GetPamAccount200JSONResponseBodyAccount5) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount5 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount5
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount5(v GetPamAccount200JSONResponseBodyAccount5) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount6 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount6
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount6() (GetPamAccount200JSONResponseBodyAccount6, error) {
+	var body GetPamAccount200JSONResponseBodyAccount6
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount6 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount6
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount6(v GetPamAccount200JSONResponseBodyAccount6) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount6 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount6
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount6(v GetPamAccount200JSONResponseBodyAccount6) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount7 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount7
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount7() (GetPamAccount200JSONResponseBodyAccount7, error) {
+	var body GetPamAccount200JSONResponseBodyAccount7
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount7 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount7
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount7(v GetPamAccount200JSONResponseBodyAccount7) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount7 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount7
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount7(v GetPamAccount200JSONResponseBodyAccount7) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount8 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount8
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount8() (GetPamAccount200JSONResponseBodyAccount8, error) {
+	var body GetPamAccount200JSONResponseBodyAccount8
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount8 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount8
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount8(v GetPamAccount200JSONResponseBodyAccount8) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount8 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount8
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount8(v GetPamAccount200JSONResponseBodyAccount8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount9 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount9
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount9() (GetPamAccount200JSONResponseBodyAccount9, error) {
+	var body GetPamAccount200JSONResponseBodyAccount9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount9 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount9
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount9(v GetPamAccount200JSONResponseBodyAccount9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount9 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount9
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount9(v GetPamAccount200JSONResponseBodyAccount9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount10 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount10
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount10() (GetPamAccount200JSONResponseBodyAccount10, error) {
+	var body GetPamAccount200JSONResponseBodyAccount10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount10 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount10
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount10(v GetPamAccount200JSONResponseBodyAccount10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount10 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount10
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount10(v GetPamAccount200JSONResponseBodyAccount10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount11 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount11
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount11() (GetPamAccount200JSONResponseBodyAccount11, error) {
+	var body GetPamAccount200JSONResponseBodyAccount11
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount11 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount11
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount11(v GetPamAccount200JSONResponseBodyAccount11) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount11 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount11
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount11(v GetPamAccount200JSONResponseBodyAccount11) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount12 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount12
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount12() (GetPamAccount200JSONResponseBodyAccount12, error) {
+	var body GetPamAccount200JSONResponseBodyAccount12
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount12 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount12
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount12(v GetPamAccount200JSONResponseBodyAccount12) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount12 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount12
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount12(v GetPamAccount200JSONResponseBodyAccount12) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount13 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount13
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount13() (GetPamAccount200JSONResponseBodyAccount13, error) {
+	var body GetPamAccount200JSONResponseBodyAccount13
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount13 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount13
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount13(v GetPamAccount200JSONResponseBodyAccount13) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount13 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount13
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount13(v GetPamAccount200JSONResponseBodyAccount13) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount14 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount14
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount14() (GetPamAccount200JSONResponseBodyAccount14, error) {
+	var body GetPamAccount200JSONResponseBodyAccount14
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount14 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount14
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount14(v GetPamAccount200JSONResponseBodyAccount14) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount14 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount14
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount14(v GetPamAccount200JSONResponseBodyAccount14) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccount200JSONResponseBodyAccount15 returns the union data inside the GetPamAccount200JSONResponseBody_Account as a GetPamAccount200JSONResponseBodyAccount15
+func (t GetPamAccount200JSONResponseBody_Account) AsGetPamAccount200JSONResponseBodyAccount15() (GetPamAccount200JSONResponseBodyAccount15, error) {
+	var body GetPamAccount200JSONResponseBodyAccount15
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccount200JSONResponseBodyAccount15 overwrites any union data inside the GetPamAccount200JSONResponseBody_Account as the provided GetPamAccount200JSONResponseBodyAccount15
+func (t *GetPamAccount200JSONResponseBody_Account) FromGetPamAccount200JSONResponseBodyAccount15(v GetPamAccount200JSONResponseBodyAccount15) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccount200JSONResponseBodyAccount15 performs a merge with any union data inside the GetPamAccount200JSONResponseBody_Account, using the provided GetPamAccount200JSONResponseBodyAccount15
+func (t *GetPamAccount200JSONResponseBody_Account) MergeGetPamAccount200JSONResponseBodyAccount15(v GetPamAccount200JSONResponseBodyAccount15) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetPamAccount200JSONResponseBody_Account) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetPamAccount200JSONResponseBody_Account) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody0 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody0
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody0() (GetPamAccountCredentials200JSONResponseBody0, error) {
+	var body GetPamAccountCredentials200JSONResponseBody0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody0 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody0
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody0(v GetPamAccountCredentials200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody0 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody0
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody0(v GetPamAccountCredentials200JSONResponseBody0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody1 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody1
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody1() (GetPamAccountCredentials200JSONResponseBody1, error) {
+	var body GetPamAccountCredentials200JSONResponseBody1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody1 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody1
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody1(v GetPamAccountCredentials200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody1 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody1
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody1(v GetPamAccountCredentials200JSONResponseBody1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody2 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody2
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody2() (GetPamAccountCredentials200JSONResponseBody2, error) {
+	var body GetPamAccountCredentials200JSONResponseBody2
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody2 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody2
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody2(v GetPamAccountCredentials200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody2 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody2
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody2(v GetPamAccountCredentials200JSONResponseBody2) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody3 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody3
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody3() (GetPamAccountCredentials200JSONResponseBody3, error) {
+	var body GetPamAccountCredentials200JSONResponseBody3
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody3 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody3
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody3(v GetPamAccountCredentials200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody3 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody3
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody3(v GetPamAccountCredentials200JSONResponseBody3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody4 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody4
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody4() (GetPamAccountCredentials200JSONResponseBody4, error) {
+	var body GetPamAccountCredentials200JSONResponseBody4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody4 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody4
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody4(v GetPamAccountCredentials200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody4 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody4
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody4(v GetPamAccountCredentials200JSONResponseBody4) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody5 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody5
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody5() (GetPamAccountCredentials200JSONResponseBody5, error) {
+	var body GetPamAccountCredentials200JSONResponseBody5
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody5 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody5
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody5(v GetPamAccountCredentials200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody5 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody5
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody5(v GetPamAccountCredentials200JSONResponseBody5) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody6 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody6
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody6() (GetPamAccountCredentials200JSONResponseBody6, error) {
+	var body GetPamAccountCredentials200JSONResponseBody6
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody6 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody6
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody6(v GetPamAccountCredentials200JSONResponseBody6) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody6 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody6
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody6(v GetPamAccountCredentials200JSONResponseBody6) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody7 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody7
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody7() (GetPamAccountCredentials200JSONResponseBody7, error) {
+	var body GetPamAccountCredentials200JSONResponseBody7
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody7 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody7
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody7(v GetPamAccountCredentials200JSONResponseBody7) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody7 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody7
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody7(v GetPamAccountCredentials200JSONResponseBody7) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody8 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody8
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody8() (GetPamAccountCredentials200JSONResponseBody8, error) {
+	var body GetPamAccountCredentials200JSONResponseBody8
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody8 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody8
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody8(v GetPamAccountCredentials200JSONResponseBody8) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody8 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody8
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody8(v GetPamAccountCredentials200JSONResponseBody8) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody9 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody9
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody9() (GetPamAccountCredentials200JSONResponseBody9, error) {
+	var body GetPamAccountCredentials200JSONResponseBody9
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody9 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody9
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody9(v GetPamAccountCredentials200JSONResponseBody9) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody9 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody9
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody9(v GetPamAccountCredentials200JSONResponseBody9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody10 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody10
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody10() (GetPamAccountCredentials200JSONResponseBody10, error) {
+	var body GetPamAccountCredentials200JSONResponseBody10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody10 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody10
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody10(v GetPamAccountCredentials200JSONResponseBody10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody10 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody10
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody10(v GetPamAccountCredentials200JSONResponseBody10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody11 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody11
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody11() (GetPamAccountCredentials200JSONResponseBody11, error) {
+	var body GetPamAccountCredentials200JSONResponseBody11
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody11 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody11
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody11(v GetPamAccountCredentials200JSONResponseBody11) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody11 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody11
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody11(v GetPamAccountCredentials200JSONResponseBody11) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody12 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody12
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody12() (GetPamAccountCredentials200JSONResponseBody12, error) {
+	var body GetPamAccountCredentials200JSONResponseBody12
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody12 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody12
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody12(v GetPamAccountCredentials200JSONResponseBody12) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody12 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody12
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody12(v GetPamAccountCredentials200JSONResponseBody12) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody13 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody13
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody13() (GetPamAccountCredentials200JSONResponseBody13, error) {
+	var body GetPamAccountCredentials200JSONResponseBody13
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody13 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody13
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody13(v GetPamAccountCredentials200JSONResponseBody13) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody13 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody13
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody13(v GetPamAccountCredentials200JSONResponseBody13) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody14 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody14
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody14() (GetPamAccountCredentials200JSONResponseBody14, error) {
+	var body GetPamAccountCredentials200JSONResponseBody14
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody14 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody14
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody14(v GetPamAccountCredentials200JSONResponseBody14) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody14 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody14
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody14(v GetPamAccountCredentials200JSONResponseBody14) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetPamAccountCredentials200JSONResponseBody15 returns the union data inside the GetPamAccountCredentials200JSONResponseBody as a GetPamAccountCredentials200JSONResponseBody15
+func (t GetPamAccountCredentials200JSONResponseBody) AsGetPamAccountCredentials200JSONResponseBody15() (GetPamAccountCredentials200JSONResponseBody15, error) {
+	var body GetPamAccountCredentials200JSONResponseBody15
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetPamAccountCredentials200JSONResponseBody15 overwrites any union data inside the GetPamAccountCredentials200JSONResponseBody as the provided GetPamAccountCredentials200JSONResponseBody15
+func (t *GetPamAccountCredentials200JSONResponseBody) FromGetPamAccountCredentials200JSONResponseBody15(v GetPamAccountCredentials200JSONResponseBody15) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetPamAccountCredentials200JSONResponseBody15 performs a merge with any union data inside the GetPamAccountCredentials200JSONResponseBody, using the provided GetPamAccountCredentials200JSONResponseBody15
+func (t *GetPamAccountCredentials200JSONResponseBody) MergeGetPamAccountCredentials200JSONResponseBody15(v GetPamAccountCredentials200JSONResponseBody15) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetPamAccountCredentials200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetPamAccountCredentials200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -90597,6 +98186,1227 @@ func (c *ClientWithResponses) UpdateCertRequestApprovalPolicyWithBodyWithRespons
 	req.pathParam("policyId", policyId)
 	req.setBody(contentType, body)
 	res := new(UpdateCertRequestApprovalPolicyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessApprovalPoliciesResponse is the answer to ListPamAccessApprovalPolicies.
+type ListPamAccessApprovalPoliciesResponse struct {
+	Response
+	JSON200 *struct {
+		Policies []struct {
+			AutoApproval *struct {
+				Inputs []struct {
+					ConnectionId openapi_types.UUID `json:"connectionId"`
+					Id           openapi_types.UUID `json:"id"`
+					Subject      string             `json:"subject"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+						Constraint           string               `json:"constraint"`
+						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+						Id                   openapi_types.UUID   `json:"id"`
+						Prompt               *string              `json:"prompt"`
+						Subject              string               `json:"subject"`
+						Values               []string             `json:"values"`
+					} `json:"conditions"`
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			BypassForMachineIdentities *bool                                                                       `json:"bypassForMachineIdentities,omitempty"`
+			Bypassers                  *[]ListPamAccessApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item `json:"bypassers,omitempty"`
+			Conditions                 struct {
+				Conditions []map[string]interface{}                                                  `json:"conditions"`
+				Version    ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion `json:"version"`
+			} `json:"conditions"`
+			Constraints struct {
+				Constraints struct {
+					AccessDuration struct {
+						Max string `json:"max"`
+						Min string `json:"min"`
+					} `json:"accessDuration"`
+				} `json:"constraints"`
+				Version ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion `json:"version"`
+			} `json:"constraints"`
+			CreatedAt        time.Time                                                                 `json:"createdAt"`
+			EnforcementLevel *ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel `json:"enforcementLevel,omitempty"`
+			Id               openapi_types.UUID                                                        `json:"id"`
+			IsActive         *bool                                                                     `json:"isActive,omitempty"`
+			MaxRequestTtl    *string                                                                   `json:"maxRequestTtl,omitempty"`
+			Name             string                                                                    `json:"name"`
+			OrganizationId   openapi_types.UUID                                                        `json:"organizationId"`
+			ProjectId        string                                                                    `json:"projectId"`
+			ScopeId          *openapi_types.UUID                                                       `json:"scopeId,omitempty"`
+			ScopeType        *string                                                                   `json:"scopeType,omitempty"`
+			Steps            []struct {
+				Approvers []struct {
+					Id   openapi_types.UUID                                                         `json:"id"`
+					Type ListPamAccessApprovalPolicies200JSONResponseBodyPoliciesStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				Name              *string `json:"name,omitempty"`
+				NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+				RequiredApprovals float32 `json:"requiredApprovals"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"policies"`
+	}
+}
+
+// ListPamAccessApprovalPoliciesWithResponse calls GET /api/v1/approval-policies/pam-access.
+func (c *ClientWithResponses) ListPamAccessApprovalPoliciesWithResponse(ctx context.Context, params *ListPamAccessApprovalPoliciesParams, reqEditors ...RequestEditorFn) (*ListPamAccessApprovalPoliciesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+	}
+	res := new(ListPamAccessApprovalPoliciesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePamAccessApprovalPolicyResponse is the answer to CreatePamAccessApprovalPolicy.
+type CreatePamAccessApprovalPolicyResponse struct {
+	Response
+	JSON200 *struct {
+		Policy struct {
+			AutoApproval *struct {
+				Inputs []struct {
+					ConnectionId openapi_types.UUID `json:"connectionId"`
+					Id           openapi_types.UUID `json:"id"`
+					Subject      string             `json:"subject"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+						Constraint           string               `json:"constraint"`
+						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+						Id                   openapi_types.UUID   `json:"id"`
+						Prompt               *string              `json:"prompt"`
+						Subject              string               `json:"subject"`
+						Values               []string             `json:"values"`
+					} `json:"conditions"`
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			BypassForMachineIdentities *bool                                                                     `json:"bypassForMachineIdentities,omitempty"`
+			Bypassers                  *[]CreatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+			Conditions                 struct {
+				Conditions []map[string]interface{}                                                `json:"conditions"`
+				Version    CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+			} `json:"conditions"`
+			Constraints struct {
+				Constraints struct {
+					AccessDuration struct {
+						Max string `json:"max"`
+						Min string `json:"min"`
+					} `json:"accessDuration"`
+				} `json:"constraints"`
+				Version CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+			} `json:"constraints"`
+			CreatedAt        time.Time                                                               `json:"createdAt"`
+			EnforcementLevel *CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+			Id               openapi_types.UUID                                                      `json:"id"`
+			IsActive         *bool                                                                   `json:"isActive,omitempty"`
+			MaxRequestTtl    *string                                                                 `json:"maxRequestTtl,omitempty"`
+			Name             string                                                                  `json:"name"`
+			OrganizationId   openapi_types.UUID                                                      `json:"organizationId"`
+			ProjectId        string                                                                  `json:"projectId"`
+			ScopeId          *openapi_types.UUID                                                     `json:"scopeId,omitempty"`
+			ScopeType        *string                                                                 `json:"scopeType,omitempty"`
+			Steps            []struct {
+				Approvers []struct {
+					Id   openapi_types.UUID                                                       `json:"id"`
+					Type CreatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				Name              *string `json:"name,omitempty"`
+				NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+				RequiredApprovals float32 `json:"requiredApprovals"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"policy"`
+	}
+}
+
+// CreatePamAccessApprovalPolicyWithResponse calls POST /api/v1/approval-policies/pam-access with a typed body.
+func (c *ClientWithResponses) CreatePamAccessApprovalPolicyWithResponse(ctx context.Context, body CreatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error) {
+	return c.CreatePamAccessApprovalPolicyWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePamAccessApprovalPolicyWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access.
+func (c *ClientWithResponses) CreatePamAccessApprovalPolicyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalPolicyResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access")
+	req.setBody(contentType, body)
+	res := new(CreatePamAccessApprovalPolicyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessApprovalGrantsResponse is the answer to ListPamAccessApprovalGrants.
+type ListPamAccessApprovalGrantsResponse struct {
+	Response
+	JSON200 *struct {
+		Grants []struct {
+			Attributes struct {
+				AccessType *ListPamAccessApprovalGrants200JSONResponseBodyGrantsAttributesAccessType `json:"accessType,omitempty"`
+				AccountId  openapi_types.UUID                                                        `json:"accountId"`
+				FolderId   *openapi_types.UUID                                                       `json:"folderId,omitempty"`
+			} `json:"attributes"`
+			BypassReason             *string             `json:"bypassReason,omitempty"`
+			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
+			ExpiresAt                *time.Time          `json:"expiresAt,omitempty"`
+			GranteeMachineIdentityId *openapi_types.UUID `json:"granteeMachineIdentityId,omitempty"`
+			GranteeUserId            *openapi_types.UUID `json:"granteeUserId,omitempty"`
+			Id                       openapi_types.UUID  `json:"id"`
+			IsBreakGlass             *bool               `json:"isBreakGlass,omitempty"`
+			ProjectId                string              `json:"projectId"`
+			RequestId                *openapi_types.UUID `json:"requestId,omitempty"`
+			RevocationReason         *string             `json:"revocationReason,omitempty"`
+			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
+			RevokedByUserId          *openapi_types.UUID `json:"revokedByUserId,omitempty"`
+			Status                   string              `json:"status"`
+			Type                     string              `json:"type"`
+		} `json:"grants"`
+	}
+}
+
+// ListPamAccessApprovalGrantsWithResponse calls GET /api/v1/approval-policies/pam-access/grants.
+func (c *ClientWithResponses) ListPamAccessApprovalGrantsWithResponse(ctx context.Context, params *ListPamAccessApprovalGrantsParams, reqEditors ...RequestEditorFn) (*ListPamAccessApprovalGrantsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/grants")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+	}
+	res := new(ListPamAccessApprovalGrantsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccessApprovalGrantResponse is the answer to GetPamAccessApprovalGrant.
+type GetPamAccessApprovalGrantResponse struct {
+	Response
+	JSON200 *struct {
+		Grant struct {
+			Attributes struct {
+				AccessType *GetPamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
+				AccountId  openapi_types.UUID                                                     `json:"accountId"`
+				FolderId   *openapi_types.UUID                                                    `json:"folderId,omitempty"`
+			} `json:"attributes"`
+			BypassReason             *string             `json:"bypassReason,omitempty"`
+			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
+			ExpiresAt                *time.Time          `json:"expiresAt,omitempty"`
+			GranteeMachineIdentityId *openapi_types.UUID `json:"granteeMachineIdentityId,omitempty"`
+			GranteeUserId            *openapi_types.UUID `json:"granteeUserId,omitempty"`
+			Id                       openapi_types.UUID  `json:"id"`
+			IsBreakGlass             *bool               `json:"isBreakGlass,omitempty"`
+			ProjectId                string              `json:"projectId"`
+			RequestId                *openapi_types.UUID `json:"requestId,omitempty"`
+			RevocationReason         *string             `json:"revocationReason,omitempty"`
+			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
+			RevokedByUserId          *openapi_types.UUID `json:"revokedByUserId,omitempty"`
+			Status                   string              `json:"status"`
+			Type                     string              `json:"type"`
+		} `json:"grant"`
+	}
+}
+
+// GetPamAccessApprovalGrantWithResponse calls GET /api/v1/approval-policies/pam-access/grants/{grantId}.
+func (c *ClientWithResponses) GetPamAccessApprovalGrantWithResponse(ctx context.Context, grantId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccessApprovalGrantResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/grants/{grantId}")
+	req.pathParam("grantId", grantId)
+	res := new(GetPamAccessApprovalGrantResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RevokePamAccessApprovalGrantResponse is the answer to RevokePamAccessApprovalGrant.
+type RevokePamAccessApprovalGrantResponse struct {
+	Response
+	JSON200 *struct {
+		Grant struct {
+			Attributes struct {
+				AccessType *RevokePamAccessApprovalGrant200JSONResponseBodyGrantAttributesAccessType `json:"accessType,omitempty"`
+				AccountId  openapi_types.UUID                                                        `json:"accountId"`
+				FolderId   *openapi_types.UUID                                                       `json:"folderId,omitempty"`
+			} `json:"attributes"`
+			BypassReason             *string             `json:"bypassReason,omitempty"`
+			CreatedAt                *time.Time          `json:"createdAt,omitempty"`
+			ExpiresAt                *time.Time          `json:"expiresAt,omitempty"`
+			GranteeMachineIdentityId *openapi_types.UUID `json:"granteeMachineIdentityId,omitempty"`
+			GranteeUserId            *openapi_types.UUID `json:"granteeUserId,omitempty"`
+			Id                       openapi_types.UUID  `json:"id"`
+			IsBreakGlass             *bool               `json:"isBreakGlass,omitempty"`
+			ProjectId                string              `json:"projectId"`
+			RequestId                *openapi_types.UUID `json:"requestId,omitempty"`
+			RevocationReason         *string             `json:"revocationReason,omitempty"`
+			RevokedAt                *time.Time          `json:"revokedAt,omitempty"`
+			RevokedByUserId          *openapi_types.UUID `json:"revokedByUserId,omitempty"`
+			Status                   string              `json:"status"`
+			Type                     string              `json:"type"`
+		} `json:"grant"`
+	}
+}
+
+// RevokePamAccessApprovalGrantWithResponse calls POST /api/v1/approval-policies/pam-access/grants/{grantId}/revoke with a typed body.
+func (c *ClientWithResponses) RevokePamAccessApprovalGrantWithResponse(ctx context.Context, grantId openapi_types.UUID, body RevokePamAccessApprovalGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokePamAccessApprovalGrantResponse, error) {
+	return c.RevokePamAccessApprovalGrantWithBodyWithResponse(ctx, grantId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// RevokePamAccessApprovalGrantWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/grants/{grantId}/revoke.
+func (c *ClientWithResponses) RevokePamAccessApprovalGrantWithBodyWithResponse(ctx context.Context, grantId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokePamAccessApprovalGrantResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/grants/{grantId}/revoke")
+	req.pathParam("grantId", grantId)
+	req.setBody(contentType, body)
+	res := new(RevokePamAccessApprovalGrantResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessApprovalRequestsResponse is the answer to ListPamAccessApprovalRequests.
+type ListPamAccessApprovalRequestsResponse struct {
+	Response
+	JSON200 *struct {
+		Requests []struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
+					Duration   string                                                                                    `json:"duration"`
+					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
+					Reason     *string                                                                                   `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version ListPamAccessApprovalRequests200JSONResponseBodyRequestsRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                         `json:"id"`
+					Type ListPamAccessApprovalRequests200JSONResponseBodyRequestsStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"requests"`
+	}
+}
+
+// ListPamAccessApprovalRequestsWithResponse calls GET /api/v1/approval-policies/pam-access/requests.
+func (c *ClientWithResponses) ListPamAccessApprovalRequestsWithResponse(ctx context.Context, params *ListPamAccessApprovalRequestsParams, reqEditors ...RequestEditorFn) (*ListPamAccessApprovalRequestsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/requests")
+	if params != nil {
+		req.queryParam("scope", params.Scope)
+		req.queryParam("id", params.Id)
+	}
+	res := new(ListPamAccessApprovalRequestsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePamAccessApprovalRequestResponse is the answer to CreatePamAccessApprovalRequest.
+type CreatePamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
+					Duration   string                                                                                    `json:"duration"`
+					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
+					Reason     *string                                                                                   `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version CreatePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                         `json:"id"`
+					Type CreatePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// CreatePamAccessApprovalRequestWithResponse calls POST /api/v1/approval-policies/pam-access/requests with a typed body.
+func (c *ClientWithResponses) CreatePamAccessApprovalRequestWithResponse(ctx context.Context, body CreatePamAccessApprovalRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalRequestResponse, error) {
+	return c.CreatePamAccessApprovalRequestWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePamAccessApprovalRequestWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/requests.
+func (c *ClientWithResponses) CreatePamAccessApprovalRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/requests")
+	req.setBody(contentType, body)
+	res := new(CreatePamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccessApprovalRequestResponse is the answer to GetPamAccessApprovalRequest.
+type GetPamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                     `json:"accountId"`
+					Duration   string                                                                                 `json:"duration"`
+					FolderId   openapi_types.UUID                                                                     `json:"folderId"`
+					Reason     *string                                                                                `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version GetPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                      `json:"id"`
+					Type GetPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// GetPamAccessApprovalRequestWithResponse calls GET /api/v1/approval-policies/pam-access/requests/{requestId}.
+func (c *ClientWithResponses) GetPamAccessApprovalRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/requests/{requestId}")
+	req.pathParam("requestId", requestId)
+	res := new(GetPamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ApprovePamAccessApprovalRequestResponse is the answer to ApprovePamAccessApprovalRequest.
+type ApprovePamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                         `json:"accountId"`
+					Duration   string                                                                                     `json:"duration"`
+					FolderId   openapi_types.UUID                                                                         `json:"folderId"`
+					Reason     *string                                                                                    `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version ApprovePamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                          `json:"id"`
+					Type ApprovePamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// ApprovePamAccessApprovalRequestWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/approve with a typed body.
+func (c *ClientWithResponses) ApprovePamAccessApprovalRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, body ApprovePamAccessApprovalRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ApprovePamAccessApprovalRequestResponse, error) {
+	return c.ApprovePamAccessApprovalRequestWithBodyWithResponse(ctx, requestId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ApprovePamAccessApprovalRequestWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/approve.
+func (c *ClientWithResponses) ApprovePamAccessApprovalRequestWithBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApprovePamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/requests/{requestId}/approve")
+	req.pathParam("requestId", requestId)
+	req.setBody(contentType, body)
+	res := new(ApprovePamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// BreakGlassPamAccessApprovalRequestResponse is the answer to BreakGlassPamAccessApprovalRequest.
+type BreakGlassPamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                            `json:"accountId"`
+					Duration   string                                                                                        `json:"duration"`
+					FolderId   openapi_types.UUID                                                                            `json:"folderId"`
+					Reason     *string                                                                                       `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                             `json:"id"`
+					Type BreakGlassPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// BreakGlassPamAccessApprovalRequestWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/break-glass with a typed body.
+func (c *ClientWithResponses) BreakGlassPamAccessApprovalRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, body BreakGlassPamAccessApprovalRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*BreakGlassPamAccessApprovalRequestResponse, error) {
+	return c.BreakGlassPamAccessApprovalRequestWithBodyWithResponse(ctx, requestId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// BreakGlassPamAccessApprovalRequestWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/break-glass.
+func (c *ClientWithResponses) BreakGlassPamAccessApprovalRequestWithBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*BreakGlassPamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/requests/{requestId}/break-glass")
+	req.pathParam("requestId", requestId)
+	req.setBody(contentType, body)
+	res := new(BreakGlassPamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CancelPamAccessApprovalRequestResponse is the answer to CancelPamAccessApprovalRequest.
+type CancelPamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
+					Duration   string                                                                                    `json:"duration"`
+					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
+					Reason     *string                                                                                   `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version CancelPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                         `json:"id"`
+					Type CancelPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// CancelPamAccessApprovalRequestWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/cancel.
+func (c *ClientWithResponses) CancelPamAccessApprovalRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelPamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/requests/{requestId}/cancel")
+	req.pathParam("requestId", requestId)
+	res := new(CancelPamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RejectPamAccessApprovalRequestResponse is the answer to RejectPamAccessApprovalRequest.
+type RejectPamAccessApprovalRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt *time.Time `json:"autoApprovedAt,omitempty"`
+			BypassReason   *string    `json:"bypassReason,omitempty"`
+			CanBreakGlass  *bool      `json:"canBreakGlass,omitempty"`
+
+			// CanReview Whether the caller is an approver of the step in progress, directly or through a group, and still holds the access approving or rejecting needs. Set when one request is fetched by ID; it doesn't say whether they've already acted on this step.
+			CanReview         *bool               `json:"canReview,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      *bool               `json:"isBreakGlass,omitempty"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       struct {
+				RequestData struct {
+					AccessType *RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataAccessType `json:"accessType,omitempty"`
+					AccountId  openapi_types.UUID                                                                        `json:"accountId"`
+					Duration   string                                                                                    `json:"duration"`
+					FolderId   openapi_types.UUID                                                                        `json:"folderId"`
+					Reason     *string                                                                                   `json:"reason,omitempty"`
+				} `json:"requestData"`
+				Version RejectPamAccessApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
+			} `json:"requestData"`
+			RequesterEmail string              `json:"requesterEmail"`
+			RequesterId    *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName  string              `json:"requesterName"`
+			ScopeId        *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType      *string             `json:"scopeType,omitempty"`
+			Status         string              `json:"status"`
+			Steps          []struct {
+				Approvals []struct {
+					ApproverUserId openapi_types.UUID `json:"approverUserId"`
+					Comment        *string            `json:"comment,omitempty"`
+					CreatedAt      *time.Time         `json:"createdAt,omitempty"`
+					Decision       string             `json:"decision"`
+					Id             openapi_types.UUID `json:"id"`
+					StepId         openapi_types.UUID `json:"stepId"`
+				} `json:"approvals"`
+				Approvers []struct {
+					Id   openapi_types.UUID                                                         `json:"id"`
+					Type RejectPamAccessApprovalRequest200JSONResponseBodyRequestStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				CompletedAt       *time.Time         `json:"completedAt,omitempty"`
+				Id                openapi_types.UUID `json:"id"`
+				Name              *string            `json:"name,omitempty"`
+				NotifyApprovers   *bool              `json:"notifyApprovers,omitempty"`
+				RequestId         openapi_types.UUID `json:"requestId"`
+				RequiredApprovals float32            `json:"requiredApprovals"`
+				StartedAt         *time.Time         `json:"startedAt,omitempty"`
+				Status            string             `json:"status"`
+				StepNumber        float32            `json:"stepNumber"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// RejectPamAccessApprovalRequestWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/reject with a typed body.
+func (c *ClientWithResponses) RejectPamAccessApprovalRequestWithResponse(ctx context.Context, requestId openapi_types.UUID, body RejectPamAccessApprovalRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*RejectPamAccessApprovalRequestResponse, error) {
+	return c.RejectPamAccessApprovalRequestWithBodyWithResponse(ctx, requestId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// RejectPamAccessApprovalRequestWithBodyWithResponse calls POST /api/v1/approval-policies/pam-access/requests/{requestId}/reject.
+func (c *ClientWithResponses) RejectPamAccessApprovalRequestWithBodyWithResponse(ctx context.Context, requestId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RejectPamAccessApprovalRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/approval-policies/pam-access/requests/{requestId}/reject")
+	req.pathParam("requestId", requestId)
+	req.setBody(contentType, body)
+	res := new(RejectPamAccessApprovalRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeletePamAccessApprovalPolicyResponse is the answer to DeletePamAccessApprovalPolicy.
+type DeletePamAccessApprovalPolicyResponse struct {
+	Response
+	JSON200 *struct {
+		PolicyId openapi_types.UUID `json:"policyId"`
+	}
+}
+
+// DeletePamAccessApprovalPolicyWithResponse calls DELETE /api/v1/approval-policies/pam-access/{policyId}.
+func (c *ClientWithResponses) DeletePamAccessApprovalPolicyWithResponse(ctx context.Context, policyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePamAccessApprovalPolicyResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/approval-policies/pam-access/{policyId}")
+	req.pathParam("policyId", policyId)
+	res := new(DeletePamAccessApprovalPolicyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccessApprovalPolicyResponse is the answer to GetPamAccessApprovalPolicy.
+type GetPamAccessApprovalPolicyResponse struct {
+	Response
+	JSON200 *struct {
+		Policy struct {
+			AutoApproval *struct {
+				Inputs []struct {
+					ConnectionId openapi_types.UUID `json:"connectionId"`
+					Id           openapi_types.UUID `json:"id"`
+					Subject      string             `json:"subject"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+						Constraint           string               `json:"constraint"`
+						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+						Id                   openapi_types.UUID   `json:"id"`
+						Prompt               *string              `json:"prompt"`
+						Subject              string               `json:"subject"`
+						Values               []string             `json:"values"`
+					} `json:"conditions"`
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			BypassForMachineIdentities *bool                                                                  `json:"bypassForMachineIdentities,omitempty"`
+			Bypassers                  *[]GetPamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+			Conditions                 struct {
+				Conditions []map[string]interface{}                                             `json:"conditions"`
+				Version    GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+			} `json:"conditions"`
+			Constraints struct {
+				Constraints struct {
+					AccessDuration struct {
+						Max string `json:"max"`
+						Min string `json:"min"`
+					} `json:"accessDuration"`
+				} `json:"constraints"`
+				Version GetPamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+			} `json:"constraints"`
+			CreatedAt        time.Time                                                            `json:"createdAt"`
+			EnforcementLevel *GetPamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+			Id               openapi_types.UUID                                                   `json:"id"`
+			IsActive         *bool                                                                `json:"isActive,omitempty"`
+			MaxRequestTtl    *string                                                              `json:"maxRequestTtl,omitempty"`
+			Name             string                                                               `json:"name"`
+			OrganizationId   openapi_types.UUID                                                   `json:"organizationId"`
+			ProjectId        string                                                               `json:"projectId"`
+			ScopeId          *openapi_types.UUID                                                  `json:"scopeId,omitempty"`
+			ScopeType        *string                                                              `json:"scopeType,omitempty"`
+			Steps            []struct {
+				Approvers []struct {
+					Id   openapi_types.UUID                                                    `json:"id"`
+					Type GetPamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				Name              *string `json:"name,omitempty"`
+				NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+				RequiredApprovals float32 `json:"requiredApprovals"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"policy"`
+	}
+}
+
+// GetPamAccessApprovalPolicyWithResponse calls GET /api/v1/approval-policies/pam-access/{policyId}.
+func (c *ClientWithResponses) GetPamAccessApprovalPolicyWithResponse(ctx context.Context, policyId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccessApprovalPolicyResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/approval-policies/pam-access/{policyId}")
+	req.pathParam("policyId", policyId)
+	res := new(GetPamAccessApprovalPolicyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamAccessApprovalPolicyResponse is the answer to UpdatePamAccessApprovalPolicy.
+type UpdatePamAccessApprovalPolicyResponse struct {
+	Response
+	JSON200 *struct {
+		Policy struct {
+			AutoApproval *struct {
+				Inputs []struct {
+					ConnectionId openapi_types.UUID `json:"connectionId"`
+					Id           openapi_types.UUID `json:"id"`
+					Subject      string             `json:"subject"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+						Constraint           string               `json:"constraint"`
+						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+						Id                   openapi_types.UUID   `json:"id"`
+						Prompt               *string              `json:"prompt"`
+						Subject              string               `json:"subject"`
+						Values               []string             `json:"values"`
+					} `json:"conditions"`
+					Id   openapi_types.UUID `json:"id"`
+					Name string             `json:"name"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			BypassForMachineIdentities *bool                                                                     `json:"bypassForMachineIdentities,omitempty"`
+			Bypassers                  *[]UpdatePamAccessApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item `json:"bypassers,omitempty"`
+			Conditions                 struct {
+				Conditions []map[string]interface{}                                                `json:"conditions"`
+				Version    UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
+			} `json:"conditions"`
+			Constraints struct {
+				Constraints struct {
+					AccessDuration struct {
+						Max string `json:"max"`
+						Min string `json:"min"`
+					} `json:"accessDuration"`
+				} `json:"constraints"`
+				Version UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+			} `json:"constraints"`
+			CreatedAt        time.Time                                                               `json:"createdAt"`
+			EnforcementLevel *UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
+			Id               openapi_types.UUID                                                      `json:"id"`
+			IsActive         *bool                                                                   `json:"isActive,omitempty"`
+			MaxRequestTtl    *string                                                                 `json:"maxRequestTtl,omitempty"`
+			Name             string                                                                  `json:"name"`
+			OrganizationId   openapi_types.UUID                                                      `json:"organizationId"`
+			ProjectId        string                                                                  `json:"projectId"`
+			ScopeId          *openapi_types.UUID                                                     `json:"scopeId,omitempty"`
+			ScopeType        *string                                                                 `json:"scopeType,omitempty"`
+			Steps            []struct {
+				Approvers []struct {
+					Id   openapi_types.UUID                                                       `json:"id"`
+					Type UpdatePamAccessApprovalPolicy200JSONResponseBodyPolicyStepsApproversType `json:"type"`
+				} `json:"approvers"`
+				Name              *string `json:"name,omitempty"`
+				NotifyApprovers   *bool   `json:"notifyApprovers,omitempty"`
+				RequiredApprovals float32 `json:"requiredApprovals"`
+			} `json:"steps"`
+			Type      string    `json:"type"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"policy"`
+	}
+}
+
+// UpdatePamAccessApprovalPolicyWithResponse calls PATCH /api/v1/approval-policies/pam-access/{policyId} with a typed body.
+func (c *ClientWithResponses) UpdatePamAccessApprovalPolicyWithResponse(ctx context.Context, policyId openapi_types.UUID, body UpdatePamAccessApprovalPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamAccessApprovalPolicyResponse, error) {
+	return c.UpdatePamAccessApprovalPolicyWithBodyWithResponse(ctx, policyId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamAccessApprovalPolicyWithBodyWithResponse calls PATCH /api/v1/approval-policies/pam-access/{policyId}.
+func (c *ClientWithResponses) UpdatePamAccessApprovalPolicyWithBodyWithResponse(ctx context.Context, policyId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamAccessApprovalPolicyResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/approval-policies/pam-access/{policyId}")
+	req.pathParam("policyId", policyId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamAccessApprovalPolicyResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -107057,6 +115867,3098 @@ func (c *ClientWithResponses) ListOrganizationPlansWithResponse(ctx context.Cont
 		req.queryParam("workspaceId", params.WorkspaceId)
 	}
 	res := new(ListOrganizationPlansResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessRequestsResponse is the answer to ListPamAccessRequests.
+type ListPamAccessRequestsResponse struct {
+	Response
+	JSON200 *struct {
+		Requests []struct {
+			AccessType  ListPamAccessRequests200JSONResponseBodyRequestsAccessType `json:"accessType"`
+			AccountName *string                                                    `json:"accountName"`
+			AccountType *string                                                    `json:"accountType"`
+
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt    *time.Time          `json:"autoApprovedAt,omitempty"`
+			BypassReason      *string             `json:"bypassReason"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			FolderName        *string             `json:"folderName"`
+			GrantCreatedAt    *time.Time          `json:"grantCreatedAt"`
+			GrantExpiresAt    *time.Time          `json:"grantExpiresAt"`
+			GrantId           *openapi_types.UUID `json:"grantId"`
+			GrantStatus       *string             `json:"grantStatus"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      bool                `json:"isBreakGlass"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+
+			// MaxAccessDurationSeconds Longest access an approval request can ask for, in seconds, from the account's template. Approval grants at most this long. Null means the 7-day limit applies
+			MaxAccessDurationSeconds *int                `json:"maxAccessDurationSeconds"`
+			OrganizationId           openapi_types.UUID  `json:"organizationId"`
+			PolicyId                 *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId                string              `json:"projectId"`
+			RequestData              interface{}         `json:"requestData,omitempty"`
+			RequesterEmail           string              `json:"requesterEmail"`
+			RequesterId              *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName            string              `json:"requesterName"`
+			ScopeId                  *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType                *string             `json:"scopeType,omitempty"`
+			Status                   string              `json:"status"`
+			Type                     string              `json:"type"`
+			UpdatedAt                time.Time           `json:"updatedAt"`
+		} `json:"requests"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListPamAccessRequestsWithResponse calls GET /api/v1/pam/access-requests.
+func (c *ClientWithResponses) ListPamAccessRequestsWithResponse(ctx context.Context, params *ListPamAccessRequestsParams, reqEditors ...RequestEditorFn) (*ListPamAccessRequestsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/access-requests")
+	if params != nil {
+		req.queryParam("folderId", params.FolderId)
+		req.queryParam("status", params.Status)
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListPamAccessRequestsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePamAccessRequestResponse is the answer to CreatePamAccessRequest.
+type CreatePamAccessRequestResponse struct {
+	Response
+	JSON200 *struct {
+		Request struct {
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt    *time.Time          `json:"autoApprovedAt,omitempty"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+			OrganizationId    openapi_types.UUID  `json:"organizationId"`
+			PolicyId          *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId         string              `json:"projectId"`
+			RequestData       interface{}         `json:"requestData,omitempty"`
+			RequesterEmail    string              `json:"requesterEmail"`
+			RequesterId       *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName     string              `json:"requesterName"`
+			ScopeId           *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType         *string             `json:"scopeType,omitempty"`
+			Status            string              `json:"status"`
+			Type              string              `json:"type"`
+			UpdatedAt         time.Time           `json:"updatedAt"`
+		} `json:"request"`
+	}
+}
+
+// CreatePamAccessRequestWithResponse calls POST /api/v1/pam/access-requests with a typed body.
+func (c *ClientWithResponses) CreatePamAccessRequestWithResponse(ctx context.Context, body CreatePamAccessRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccessRequestResponse, error) {
+	return c.CreatePamAccessRequestWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePamAccessRequestWithBodyWithResponse calls POST /api/v1/pam/access-requests.
+func (c *ClientWithResponses) CreatePamAccessRequestWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccessRequestResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/access-requests")
+	req.setBody(contentType, body)
+	res := new(CreatePamAccessRequestResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountApproversResponse is the answer to ListPamAccountApprovers.
+type ListPamAccountApproversResponse struct {
+	Response
+	JSON200 *struct {
+		AutoApprovalInputs []struct {
+			ConnectionId   openapi_types.UUID `json:"connectionId"`
+			ConnectionName string             `json:"connectionName"`
+			Label          string             `json:"label"`
+			Placeholder    string             `json:"placeholder"`
+			Subject        string             `json:"subject"`
+		} `json:"autoApprovalInputs"`
+		AutoApprovalOnly bool `json:"autoApprovalOnly"`
+		Steps            []struct {
+			Approvers []struct {
+				MemberCount *float32                                                     `json:"memberCount,omitempty"`
+				Name        string                                                       `json:"name"`
+				Type        ListPamAccountApprovers200JSONResponseBodyStepsApproversType `json:"type"`
+			} `json:"approvers"`
+			RequiredApprovals float32 `json:"requiredApprovals"`
+		} `json:"steps"`
+	}
+}
+
+// ListPamAccountApproversWithResponse calls GET /api/v1/pam/access-requests/accounts/{accountId}/approvers.
+func (c *ClientWithResponses) ListPamAccountApproversWithResponse(ctx context.Context, accountId openapi_types.UUID, params *ListPamAccountApproversParams, reqEditors ...RequestEditorFn) (*ListPamAccountApproversResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/access-requests/accounts/{accountId}/approvers")
+	req.pathParam("accountId", accountId)
+	if params != nil {
+		req.queryParam("accessType", params.AccessType)
+	}
+	res := new(ListPamAccountApproversResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccessRequestsPendingMyApprovalResponse is the answer to ListPamAccessRequestsPendingMyApproval.
+type ListPamAccessRequestsPendingMyApprovalResponse struct {
+	Response
+	JSON200 *struct {
+		Requests []struct {
+			AccessType  ListPamAccessRequestsPendingMyApproval200JSONResponseBodyRequestsAccessType `json:"accessType"`
+			AccountName *string                                                                     `json:"accountName"`
+			AccountType *string                                                                     `json:"accountType"`
+
+			// AutoApproval How the policy's auto-approval rules evaluated this request at submission. Null when the policy had no rules or the resource does not allow auto-approval.
+			AutoApproval *struct {
+				ApprovedAt       *time.Time `json:"approvedAt"`
+				ApprovedByRuleId *string    `json:"approvedByRuleId"`
+				Inputs           []struct {
+					Label string  `json:"label"`
+					Url   *string `json:"url"`
+					Value string  `json:"value"`
+				} `json:"inputs"`
+				Rules []struct {
+					Conditions []struct {
+						Ai *struct {
+							Approve   bool    `json:"approve"`
+							Error     *string `json:"error"`
+							Model     string  `json:"model"`
+							Reason    string  `json:"reason"`
+							ToolCalls []struct {
+								ConnectionName *string     `json:"connectionName"`
+								Error          *string     `json:"error"`
+								Input          interface{} `json:"input,omitempty"`
+								Summary        *string     `json:"summary"`
+								Tool           string      `json:"tool"`
+							} `json:"toolCalls"`
+						} `json:"ai"`
+						Description string  `json:"description"`
+						Id          string  `json:"id"`
+						Passed      bool    `json:"passed"`
+						Reason      *string `json:"reason"`
+					} `json:"conditions"`
+					Id     string `json:"id"`
+					Name   string `json:"name"`
+					Passed bool   `json:"passed"`
+				} `json:"rules"`
+			} `json:"autoApproval,omitempty"`
+			AutoApprovedAt    *time.Time          `json:"autoApprovedAt,omitempty"`
+			BypassReason      *string             `json:"bypassReason"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			CurrentStep       float32             `json:"currentStep"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			FolderName        *string             `json:"folderName"`
+			GrantCreatedAt    *time.Time          `json:"grantCreatedAt"`
+			GrantExpiresAt    *time.Time          `json:"grantExpiresAt"`
+			GrantId           *openapi_types.UUID `json:"grantId"`
+			GrantStatus       *string             `json:"grantStatus"`
+			Id                openapi_types.UUID  `json:"id"`
+			IsBreakGlass      bool                `json:"isBreakGlass"`
+			Justification     *string             `json:"justification,omitempty"`
+			MachineIdentityId *openapi_types.UUID `json:"machineIdentityId,omitempty"`
+
+			// MaxAccessDurationSeconds Longest access an approval request can ask for, in seconds, from the account's template. Approval grants at most this long. Null means the 7-day limit applies
+			MaxAccessDurationSeconds *int                `json:"maxAccessDurationSeconds"`
+			OrganizationId           openapi_types.UUID  `json:"organizationId"`
+			PolicyId                 *openapi_types.UUID `json:"policyId,omitempty"`
+			ProjectId                string              `json:"projectId"`
+			RequestData              interface{}         `json:"requestData,omitempty"`
+			RequesterEmail           string              `json:"requesterEmail"`
+			RequesterId              *openapi_types.UUID `json:"requesterId,omitempty"`
+			RequesterName            string              `json:"requesterName"`
+			ScopeId                  *openapi_types.UUID `json:"scopeId,omitempty"`
+			ScopeType                *string             `json:"scopeType,omitempty"`
+			Status                   string              `json:"status"`
+			Type                     string              `json:"type"`
+			UpdatedAt                time.Time           `json:"updatedAt"`
+		} `json:"requests"`
+	}
+}
+
+// ListPamAccessRequestsPendingMyApprovalWithResponse calls GET /api/v1/pam/access-requests/pending-my-approval.
+func (c *ClientWithResponses) ListPamAccessRequestsPendingMyApprovalWithResponse(ctx context.Context, params *ListPamAccessRequestsPendingMyApprovalParams, reqEditors ...RequestEditorFn) (*ListPamAccessRequestsPendingMyApprovalResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/access-requests/pending-my-approval")
+	if params != nil {
+		req.queryParam("folderId", params.FolderId)
+	}
+	res := new(ListPamAccessRequestsPendingMyApprovalResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CountPamAccessRequestsPendingMyApprovalResponse is the answer to CountPamAccessRequestsPendingMyApproval.
+type CountPamAccessRequestsPendingMyApprovalResponse struct {
+	Response
+	JSON200 *struct {
+		IsApprover   bool    `json:"isApprover"`
+		PendingCount float32 `json:"pendingCount"`
+	}
+}
+
+// CountPamAccessRequestsPendingMyApprovalWithResponse calls GET /api/v1/pam/access-requests/pending-my-approval/count.
+func (c *ClientWithResponses) CountPamAccessRequestsPendingMyApprovalWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CountPamAccessRequestsPendingMyApprovalResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/access-requests/pending-my-approval/count")
+	res := new(CountPamAccessRequestsPendingMyApprovalResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountTemplatesResponse is the answer to ListPamAccountTemplates.
+type ListPamAccountTemplatesResponse struct {
+	Response
+	JSON200 *struct {
+		Templates []struct {
+			AccountCount          float32             `json:"accountCount"`
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			Policies              interface{}         `json:"policies,omitempty"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			Settings              interface{}         `json:"settings,omitempty"`
+			Type                  string              `json:"type"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"templates"`
+	}
+}
+
+// ListPamAccountTemplatesWithResponse calls GET /api/v1/pam/account-templates.
+func (c *ClientWithResponses) ListPamAccountTemplatesWithResponse(ctx context.Context, params *ListPamAccountTemplatesParams, reqEditors ...RequestEditorFn) (*ListPamAccountTemplatesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/account-templates")
+	if params != nil {
+		req.queryParam("search", params.Search)
+		req.queryParam("type", params.Type)
+	}
+	res := new(ListPamAccountTemplatesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePamAccountTemplateResponse is the answer to CreatePamAccountTemplate.
+type CreatePamAccountTemplateResponse struct {
+	Response
+	JSON200 *struct {
+		CorsProbeUrl *string `json:"corsProbeUrl,omitempty"`
+		Template     struct {
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			Policies              interface{}         `json:"policies,omitempty"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			Settings              interface{}         `json:"settings,omitempty"`
+			Type                  string              `json:"type"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"template"`
+	}
+}
+
+// CreatePamAccountTemplateWithResponse calls POST /api/v1/pam/account-templates with a typed body.
+func (c *ClientWithResponses) CreatePamAccountTemplateWithResponse(ctx context.Context, body CreatePamAccountTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamAccountTemplateResponse, error) {
+	return c.CreatePamAccountTemplateWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePamAccountTemplateWithBodyWithResponse calls POST /api/v1/pam/account-templates.
+func (c *ClientWithResponses) CreatePamAccountTemplateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamAccountTemplateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/account-templates")
+	req.setBody(contentType, body)
+	res := new(CreatePamAccountTemplateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeletePamAccountTemplateResponse is the answer to DeletePamAccountTemplate.
+type DeletePamAccountTemplateResponse struct {
+	Response
+	JSON200 *struct {
+		Template struct {
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			Policies              interface{}         `json:"policies,omitempty"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			Settings              interface{}         `json:"settings,omitempty"`
+			Type                  string              `json:"type"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"template"`
+	}
+}
+
+// DeletePamAccountTemplateWithResponse calls DELETE /api/v1/pam/account-templates/{templateId}.
+func (c *ClientWithResponses) DeletePamAccountTemplateWithResponse(ctx context.Context, templateId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePamAccountTemplateResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/account-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	res := new(DeletePamAccountTemplateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountTemplateByIdResponse is the answer to GetPamAccountTemplateById.
+type GetPamAccountTemplateByIdResponse struct {
+	Response
+	JSON200 *struct {
+		Template struct {
+			AccountCount          float32             `json:"accountCount"`
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			Policies              interface{}         `json:"policies,omitempty"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			RotationImpact        struct {
+				NeedsRotationAccount float32 `json:"needsRotationAccount"`
+				WillRotate           float32 `json:"willRotate"`
+			} `json:"rotationImpact"`
+			Settings  interface{} `json:"settings,omitempty"`
+			Type      string      `json:"type"`
+			UpdatedAt time.Time   `json:"updatedAt"`
+		} `json:"template"`
+	}
+}
+
+// GetPamAccountTemplateByIdWithResponse calls GET /api/v1/pam/account-templates/{templateId}.
+func (c *ClientWithResponses) GetPamAccountTemplateByIdWithResponse(ctx context.Context, templateId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccountTemplateByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/account-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	res := new(GetPamAccountTemplateByIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamAccountTemplateResponse is the answer to UpdatePamAccountTemplate.
+type UpdatePamAccountTemplateResponse struct {
+	Response
+	JSON200 *struct {
+		CorsProbeUrl *string `json:"corsProbeUrl,omitempty"`
+		Template     struct {
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			Policies              interface{}         `json:"policies,omitempty"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			Settings              interface{}         `json:"settings,omitempty"`
+			Type                  string              `json:"type"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"template"`
+	}
+}
+
+// UpdatePamAccountTemplateWithResponse calls PATCH /api/v1/pam/account-templates/{templateId} with a typed body.
+func (c *ClientWithResponses) UpdatePamAccountTemplateWithResponse(ctx context.Context, templateId openapi_types.UUID, body UpdatePamAccountTemplateJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamAccountTemplateResponse, error) {
+	return c.UpdatePamAccountTemplateWithBodyWithResponse(ctx, templateId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamAccountTemplateWithBodyWithResponse calls PATCH /api/v1/pam/account-templates/{templateId}.
+func (c *ClientWithResponses) UpdatePamAccountTemplateWithBodyWithResponse(ctx context.Context, templateId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamAccountTemplateResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/account-templates/{templateId}")
+	req.pathParam("templateId", templateId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamAccountTemplateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountsResponse is the answer to ListPamAccounts.
+type ListPamAccountsResponse struct {
+	Response
+	JSON200 *struct {
+		Accounts []struct {
+			// AccessStatus Current approval status for the caller
+			AccessStatus ListPamAccounts200JSONResponseBodyAccountsAccessStatus `json:"accessStatus"`
+
+			// AccessibilityIssues Reasons the account cannot launch a session, if any
+			AccessibilityIssues []ListPamAccounts200JSONResponseBodyAccountsAccessibilityIssues `json:"accessibilityIssues"`
+			AccountType         string                                                          `json:"accountType"`
+
+			// CanBreakGlass Whether the caller may self-approve their own pending request for this account
+			CanBreakGlass bool      `json:"canBreakGlass"`
+			CreatedAt     time.Time `json:"createdAt"`
+
+			// CredentialAccessStatus Current credential-approval status for the caller
+			CredentialAccessStatus ListPamAccounts200JSONResponseBodyAccountsCredentialAccessStatus `json:"credentialAccessStatus"`
+
+			// CredentialPendingRequestId The caller's pending credential access request for this account, if any
+			CredentialPendingRequestId *string             `json:"credentialPendingRequestId"`
+			Description                *string             `json:"description,omitempty"`
+			FolderId                   *openapi_types.UUID `json:"folderId,omitempty"`
+			FolderName                 *string             `json:"folderName,omitempty"`
+			GatewayId                  *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId              *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+
+			// GrantExpiresAt When the current grant expires, if granted
+			GrantExpiresAt *time.Time `json:"grantExpiresAt"`
+
+			// HeartbeatEnabled Whether the account's template has scheduled credential health checks turned on.
+			HeartbeatEnabled bool `json:"heartbeatEnabled"`
+
+			// HeartbeatStatus Result of the most recent credential health check, if one has run.
+			HeartbeatStatus *ListPamAccounts200JSONResponseBodyAccountsHeartbeatStatus `json:"heartbeatStatus,omitempty"`
+			Id              openapi_types.UUID                                         `json:"id"`
+
+			// IsAccessible Whether the account is fully provisioned to launch a session
+			IsAccessible bool `json:"isAccessible"`
+
+			// IsStale Whether the discovery source's latest scan no longer found this account.
+			IsStale bool `json:"isStale"`
+
+			// MaxAccessDurationSeconds Longest access an approval request can ask for, in seconds, from the account's template. Approval grants at most this long. Null means the 7-day limit applies
+			MaxAccessDurationSeconds *int   `json:"maxAccessDurationSeconds"`
+			Name                     string `json:"name"`
+
+			// PendingRequestId The caller's pending access request for this account, if any
+			PendingRequestId *string `json:"pendingRequestId"`
+
+			// Permissions The caller's effective (packed) resource permissions on this account
+			Permissions           []interface{}       `json:"permissions"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+
+			// RequireReason Whether the account's template requires a reason for access
+			RequireReason bool `json:"requireReason"`
+
+			// RequiresApproval Whether this account requires approval before launching a session
+			RequiresApproval  bool        `json:"requiresApproval"`
+			SettingsOverrides interface{} `json:"settingsOverrides,omitempty"`
+
+			// SupportsCredentialReveal Whether this account type stores a credential that can be revealed
+			SupportsCredentialReveal bool               `json:"supportsCredentialReveal"`
+			TemplateId               openapi_types.UUID `json:"templateId"`
+			TemplateName             string             `json:"templateName"`
+			UpdatedAt                time.Time          `json:"updatedAt"`
+
+			// Warnings Conditions worth surfacing on the account that do not block launching a session.
+			Warnings []ListPamAccounts200JSONResponseBodyAccountsWarnings `json:"warnings"`
+		} `json:"accounts"`
+	}
+}
+
+// ListPamAccountsWithResponse calls GET /api/v1/pam/accounts.
+func (c *ClientWithResponses) ListPamAccountsWithResponse(ctx context.Context, params *ListPamAccountsParams, reqEditors ...RequestEditorFn) (*ListPamAccountsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts")
+	if params != nil {
+		req.queryParam("folderId", params.FolderId)
+		req.queryParam("templateId", params.TemplateId)
+		req.queryParam("accountType", params.AccountType)
+		req.queryParam("search", params.Search)
+		req.queryParam("filterByAction", params.FilterByAction)
+	}
+	res := new(ListPamAccountsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamAccountAccessResponse is the answer to PamAccountAccess.
+type PamAccountAccessResponse struct {
+	Response
+	JSON200 *struct {
+		// AccountType The account type
+		AccountType PamAccountAccess200JSONResponseBodyAccountType `json:"accountType"`
+
+		// DirectAddress The gateway address for a direct connection
+		DirectAddress *string `json:"directAddress,omitempty"`
+
+		// GatewayClientCertificate Client certificate for the gateway connection
+		GatewayClientCertificate *string `json:"gatewayClientCertificate,omitempty"`
+
+		// GatewayClientPrivateKey Client private key for the gateway connection
+		GatewayClientPrivateKey *string `json:"gatewayClientPrivateKey,omitempty"`
+
+		// GatewayId The ID of the gateway the connection details are for
+		GatewayId *string `json:"gatewayId,omitempty"`
+
+		// GatewayServerCertificateChain Server certificate chain for the gateway connection
+		GatewayServerCertificateChain *string `json:"gatewayServerCertificateChain,omitempty"`
+
+		// Metadata Account-type-specific metadata (e.g., username)
+		Metadata *map[string]string `json:"metadata,omitempty"`
+
+		// RelayClientCertificate Client certificate for the relay connection
+		RelayClientCertificate *string `json:"relayClientCertificate,omitempty"`
+
+		// RelayClientPrivateKey Client private key for the relay connection
+		RelayClientPrivateKey *string `json:"relayClientPrivateKey,omitempty"`
+
+		// RelayHost The relay host to connect to
+		RelayHost *string `json:"relayHost,omitempty"`
+
+		// RelayServerCertificateChain Server certificate chain for the relay connection
+		RelayServerCertificateChain *string `json:"relayServerCertificateChain,omitempty"`
+
+		// SessionId The ID of the created session
+		SessionId string `json:"sessionId"`
+	}
+}
+
+// PamAccountAccessWithResponse calls POST /api/v1/pam/accounts/access with a typed body.
+func (c *ClientWithResponses) PamAccountAccessWithResponse(ctx context.Context, body PamAccountAccessJSONRequestBody, reqEditors ...RequestEditorFn) (*PamAccountAccessResponse, error) {
+	return c.PamAccountAccessWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// PamAccountAccessWithBodyWithResponse calls POST /api/v1/pam/accounts/access.
+func (c *ClientWithResponses) PamAccountAccessWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PamAccountAccessResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/access")
+	req.setBody(contentType, body)
+	res := new(PamAccountAccessResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListAccessiblePamAccountsResponse is the answer to ListAccessiblePamAccounts.
+type ListAccessiblePamAccountsResponse struct {
+	Response
+	JSON200 *struct {
+		Accounts []struct {
+			// AccessStatus Current approval status for the caller
+			AccessStatus ListAccessiblePamAccounts200JSONResponseBodyAccountsAccessStatus `json:"accessStatus"`
+			AccountType  string                                                           `json:"accountType"`
+
+			// CanBreakGlass Whether the caller may self-approve their own pending request for this account
+			CanBreakGlass bool `json:"canBreakGlass"`
+
+			// CanLaunch Whether the caller can launch a session for this account
+			CanLaunch   bool      `json:"canLaunch"`
+			CreatedAt   time.Time `json:"createdAt"`
+			Description *string   `json:"description,omitempty"`
+
+			// DisabledReason Why this account is disabled, or null if usable
+			DisabledReason *string             `json:"disabledReason"`
+			FolderId       *openapi_types.UUID `json:"folderId,omitempty"`
+			FolderName     *string             `json:"folderName,omitempty"`
+
+			// GrantExpiresAt When the current grant expires, if granted
+			GrantExpiresAt *time.Time         `json:"grantExpiresAt"`
+			Id             openapi_types.UUID `json:"id"`
+
+			// MaxAccessDurationSeconds Longest access an approval request can ask for, in seconds, from the account's template. Approval grants at most this long. Null means the 7-day limit applies
+			MaxAccessDurationSeconds *int   `json:"maxAccessDurationSeconds"`
+			Name                     string `json:"name"`
+
+			// PendingRequestId The caller's pending access request for this account, if any
+			PendingRequestId *string `json:"pendingRequestId"`
+
+			// RequireMfa Whether launching a session for this account requires MFA verification. Machine identities cannot satisfy MFA, so launch is rejected for them when this is true.
+			RequireMfa bool `json:"requireMfa"`
+
+			// RequireReason Whether the account's template requires a reason for access
+			RequireReason bool `json:"requireReason"`
+
+			// RequiresApproval Whether this account requires approval before launching a session
+			RequiresApproval bool               `json:"requiresApproval"`
+			TemplateId       openapi_types.UUID `json:"templateId"`
+			TemplateName     string             `json:"templateName"`
+			UpdatedAt        time.Time          `json:"updatedAt"`
+		} `json:"accounts"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListAccessiblePamAccountsWithResponse calls GET /api/v1/pam/accounts/accessible.
+func (c *ClientWithResponses) ListAccessiblePamAccountsWithResponse(ctx context.Context, params *ListAccessiblePamAccountsParams, reqEditors ...RequestEditorFn) (*ListAccessiblePamAccountsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/accessible")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("search", params.Search)
+		req.queryParam("folderId", params.FolderId)
+		req.queryParam("accountType", params.AccountType)
+	}
+	res := new(ListAccessiblePamAccountsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePostgresPamAccountResponse is the answer to CreatePostgresPamAccount.
+type CreatePostgresPamAccountResponse struct {
+	Response
+	JSON200 *struct {
+		Account struct {
+			AccountType           string                 `json:"accountType"`
+			ConnectionDetails     map[string]interface{} `json:"connectionDetails"`
+			CreatedAt             time.Time              `json:"createdAt"`
+			Description           *string                `json:"description,omitempty"`
+			FolderId              *openapi_types.UUID    `json:"folderId,omitempty"`
+			FolderName            string                 `json:"folderName"`
+			GatewayId             *openapi_types.UUID    `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID    `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID     `json:"id"`
+			Name                  string                 `json:"name"`
+			RecordingConnectionId *openapi_types.UUID    `json:"recordingConnectionId,omitempty"`
+			SettingsOverrides     interface{}            `json:"settingsOverrides,omitempty"`
+			TemplateId            openapi_types.UUID     `json:"templateId"`
+			TemplateName          string                 `json:"templateName"`
+			UpdatedAt             time.Time              `json:"updatedAt"`
+		} `json:"account"`
+		CorsProbeUrl *string `json:"corsProbeUrl,omitempty"`
+	}
+}
+
+// CreatePostgresPamAccountWithResponse calls POST /api/v1/pam/accounts/postgres with a typed body.
+func (c *ClientWithResponses) CreatePostgresPamAccountWithResponse(ctx context.Context, body CreatePostgresPamAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePostgresPamAccountResponse, error) {
+	return c.CreatePostgresPamAccountWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePostgresPamAccountWithBodyWithResponse calls POST /api/v1/pam/accounts/postgres.
+func (c *ClientWithResponses) CreatePostgresPamAccountWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePostgresPamAccountResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/postgres")
+	req.setBody(contentType, body)
+	res := new(CreatePostgresPamAccountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeletePostgresPamAccountResponse is the answer to DeletePostgresPamAccount.
+type DeletePostgresPamAccountResponse struct {
+	Response
+	JSON200 *struct {
+		Account struct {
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			FolderId              *openapi_types.UUID `json:"folderId,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			SettingsOverrides     interface{}         `json:"settingsOverrides,omitempty"`
+			TemplateId            openapi_types.UUID  `json:"templateId"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"account"`
+	}
+}
+
+// DeletePostgresPamAccountWithResponse calls DELETE /api/v1/pam/accounts/postgres/{accountId}.
+func (c *ClientWithResponses) DeletePostgresPamAccountWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePostgresPamAccountResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/accounts/postgres/{accountId}")
+	req.pathParam("accountId", accountId)
+	res := new(DeletePostgresPamAccountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePostgresPamAccountResponse is the answer to UpdatePostgresPamAccount.
+type UpdatePostgresPamAccountResponse struct {
+	Response
+	JSON200 *struct {
+		Account struct {
+			CreatedAt             time.Time           `json:"createdAt"`
+			Description           *string             `json:"description,omitempty"`
+			FolderId              *openapi_types.UUID `json:"folderId,omitempty"`
+			GatewayId             *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayPoolId         *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+			Id                    openapi_types.UUID  `json:"id"`
+			Name                  string              `json:"name"`
+			RecordingConnectionId *openapi_types.UUID `json:"recordingConnectionId,omitempty"`
+			SettingsOverrides     interface{}         `json:"settingsOverrides,omitempty"`
+			TemplateId            openapi_types.UUID  `json:"templateId"`
+			UpdatedAt             time.Time           `json:"updatedAt"`
+		} `json:"account"`
+		CorsProbeUrl *string `json:"corsProbeUrl,omitempty"`
+	}
+}
+
+// UpdatePostgresPamAccountWithResponse calls PATCH /api/v1/pam/accounts/postgres/{accountId} with a typed body.
+func (c *ClientWithResponses) UpdatePostgresPamAccountWithResponse(ctx context.Context, accountId openapi_types.UUID, body UpdatePostgresPamAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePostgresPamAccountResponse, error) {
+	return c.UpdatePostgresPamAccountWithBodyWithResponse(ctx, accountId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePostgresPamAccountWithBodyWithResponse calls PATCH /api/v1/pam/accounts/postgres/{accountId}.
+func (c *ClientWithResponses) UpdatePostgresPamAccountWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePostgresPamAccountResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/accounts/postgres/{accountId}")
+	req.pathParam("accountId", accountId)
+	req.setBody(contentType, body)
+	res := new(UpdatePostgresPamAccountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountTypesResponse is the answer to ListPamAccountTypes.
+type ListPamAccountTypesResponse struct {
+	Response
+	JSON200 *struct {
+		AccountTypes []struct {
+			ApplicablePolicies []struct {
+				Description string                                                                  `json:"description"`
+				Key         ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey `json:"key"`
+				Label       string                                                                  `json:"label"`
+			} `json:"applicablePolicies"`
+			ConnectionFields []struct {
+				DefaultValue    *ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DefaultValue `json:"defaultValue,omitempty"`
+				Description     *string                                                                            `json:"description,omitempty"`
+				DescriptionWhen *struct {
+					Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_DescriptionWhen_Equals `json:"equals"`
+					Field  string                                                                                      `json:"field"`
+				} `json:"descriptionWhen,omitempty"`
+				ForceWhen *[]struct {
+					Reason string                                                                               `json:"reason"`
+					Value  ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_Value `json:"value"`
+					When   struct {
+						Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ForceWhen_When_Equals `json:"equals"`
+						Field  string                                                                                     `json:"field"`
+					} `json:"when"`
+				} `json:"forceWhen,omitempty"`
+				Key      string `json:"key"`
+				Label    string `json:"label"`
+				Optional *bool  `json:"optional,omitempty"`
+				Options  *[]struct {
+					DocsUrl *string `json:"docsUrl,omitempty"`
+					Label   string  `json:"label"`
+					Value   string  `json:"value"`
+				} `json:"options,omitempty"`
+				Required bool `json:"required"`
+				Secret   bool `json:"secret"`
+				ShowWhen *struct {
+					Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_ConnectionFields_ShowWhen_Equals `json:"equals"`
+					Field  string                                                                               `json:"field"`
+				} `json:"showWhen,omitempty"`
+				Tooltip *string                                                                  `json:"tooltip,omitempty"`
+				Widget  ListPamAccountTypes200JSONResponseBodyAccountTypesConnectionFieldsWidget `json:"widget"`
+			} `json:"connectionFields"`
+			ConnectionStringSchemes *[]string `json:"connectionStringSchemes,omitempty"`
+			CredentialFields        []struct {
+				DefaultValue    *ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DefaultValue `json:"defaultValue,omitempty"`
+				Description     *string                                                                            `json:"description,omitempty"`
+				DescriptionWhen *struct {
+					Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_DescriptionWhen_Equals `json:"equals"`
+					Field  string                                                                                      `json:"field"`
+				} `json:"descriptionWhen,omitempty"`
+				ForceWhen *[]struct {
+					Reason string                                                                               `json:"reason"`
+					Value  ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_Value `json:"value"`
+					When   struct {
+						Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ForceWhen_When_Equals `json:"equals"`
+						Field  string                                                                                     `json:"field"`
+					} `json:"when"`
+				} `json:"forceWhen,omitempty"`
+				Key      string `json:"key"`
+				Label    string `json:"label"`
+				Optional *bool  `json:"optional,omitempty"`
+				Options  *[]struct {
+					DocsUrl *string `json:"docsUrl,omitempty"`
+					Label   string  `json:"label"`
+					Value   string  `json:"value"`
+				} `json:"options,omitempty"`
+				Required bool `json:"required"`
+				Secret   bool `json:"secret"`
+				ShowWhen *struct {
+					Equals ListPamAccountTypes200JSONResponseBody_AccountTypes_CredentialFields_ShowWhen_Equals `json:"equals"`
+					Field  string                                                                               `json:"field"`
+				} `json:"showWhen,omitempty"`
+				Tooltip *string                                                                  `json:"tooltip,omitempty"`
+				Widget  ListPamAccountTypes200JSONResponseBodyAccountTypesCredentialFieldsWidget `json:"widget"`
+			} `json:"credentialFields"`
+			Icon                 string                                                 `json:"icon"`
+			Name                 string                                                 `json:"name"`
+			RequiresGateway      bool                                                   `json:"requiresGateway"`
+			SupportsDependencies bool                                                   `json:"supportsDependencies"`
+			SupportsWebAccess    bool                                                   `json:"supportsWebAccess"`
+			Type                 ListPamAccountTypes200JSONResponseBodyAccountTypesType `json:"type"`
+		} `json:"accountTypes"`
+	}
+}
+
+// ListPamAccountTypesWithResponse calls GET /api/v1/pam/accounts/types.
+func (c *ClientWithResponses) ListPamAccountTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamAccountTypesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/types")
+	res := new(ListPamAccountTypesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountResponse is the answer to GetPamAccount.
+type GetPamAccountResponse struct {
+	Response
+	JSON200 *struct {
+		Account GetPamAccount200JSONResponseBody_Account `json:"account"`
+	}
+}
+
+// GetPamAccountWithResponse calls GET /api/v1/pam/accounts/{accountId}.
+func (c *ClientWithResponses) GetPamAccountWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccountResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamAccountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountCredentialsResponse is the answer to GetPamAccountCredentials.
+type GetPamAccountCredentialsResponse struct {
+	Response
+	JSON200 *GetPamAccountCredentials200JSONResponseBody
+}
+
+// GetPamAccountCredentialsWithResponse calls POST /api/v1/pam/accounts/{accountId}/credentials with a typed body.
+func (c *ClientWithResponses) GetPamAccountCredentialsWithResponse(ctx context.Context, accountId openapi_types.UUID, body GetPamAccountCredentialsJSONRequestBody, reqEditors ...RequestEditorFn) (*GetPamAccountCredentialsResponse, error) {
+	return c.GetPamAccountCredentialsWithBodyWithResponse(ctx, accountId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// GetPamAccountCredentialsWithBodyWithResponse calls POST /api/v1/pam/accounts/{accountId}/credentials.
+func (c *ClientWithResponses) GetPamAccountCredentialsWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetPamAccountCredentialsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/credentials")
+	req.pathParam("accountId", accountId)
+	req.setBody(contentType, body)
+	res := new(GetPamAccountCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountDependenciesResponse is the answer to ListPamAccountDependencies.
+type ListPamAccountDependenciesResponse struct {
+	Response
+	JSON200 *struct {
+		Dependencies []struct {
+			Data                interface{} `json:"data,omitempty"`
+			Id                  string      `json:"id"`
+			LastRotatedAt       *time.Time  `json:"lastRotatedAt"`
+			LastRotationMessage *string     `json:"lastRotationMessage"`
+			Machine             string      `json:"machine"`
+			Name                string      `json:"name"`
+			RotationStatus      *string     `json:"rotationStatus"`
+			Type                string      `json:"type"`
+		} `json:"dependencies"`
+	}
+}
+
+// ListPamAccountDependenciesWithResponse calls GET /api/v1/pam/accounts/{accountId}/dependencies.
+func (c *ClientWithResponses) ListPamAccountDependenciesWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamAccountDependenciesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/dependencies")
+	req.pathParam("accountId", accountId)
+	res := new(ListPamAccountDependenciesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountGroupMembersResponse is the answer to ListPamAccountGroupMembers.
+type ListPamAccountGroupMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamAccountGroupMembersWithResponse calls GET /api/v1/pam/accounts/{accountId}/groups.
+func (c *ClientWithResponses) ListPamAccountGroupMembersWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamAccountGroupMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/groups")
+	req.pathParam("accountId", accountId)
+	res := new(ListPamAccountGroupMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamAccountGroupMemberResponse is the answer to RemovePamAccountGroupMember.
+type RemovePamAccountGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamAccountGroupMemberWithResponse calls DELETE /api/v1/pam/accounts/{accountId}/groups/{groupId}.
+func (c *ClientWithResponses) RemovePamAccountGroupMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, groupId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamAccountGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/accounts/{accountId}/groups/{groupId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("groupId", groupId)
+	res := new(RemovePamAccountGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamAccountGroupMemberRoleResponse is the answer to UpdatePamAccountGroupMemberRole.
+type UpdatePamAccountGroupMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamAccountGroupMemberRoleWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) UpdatePamAccountGroupMemberRoleWithResponse(ctx context.Context, accountId openapi_types.UUID, groupId openapi_types.UUID, body UpdatePamAccountGroupMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamAccountGroupMemberRoleResponse, error) {
+	return c.UpdatePamAccountGroupMemberRoleWithBodyWithResponse(ctx, accountId, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamAccountGroupMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/groups/{groupId}.
+func (c *ClientWithResponses) UpdatePamAccountGroupMemberRoleWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamAccountGroupMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/accounts/{accountId}/groups/{groupId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamAccountGroupMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamAccountGroupMemberResponse is the answer to AddPamAccountGroupMember.
+type AddPamAccountGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		CreatedAt    time.Time           `json:"createdAt"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamAccountGroupMemberWithResponse calls POST /api/v1/pam/accounts/{accountId}/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) AddPamAccountGroupMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, groupId openapi_types.UUID, body AddPamAccountGroupMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamAccountGroupMemberResponse, error) {
+	return c.AddPamAccountGroupMemberWithBodyWithResponse(ctx, accountId, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamAccountGroupMemberWithBodyWithResponse calls POST /api/v1/pam/accounts/{accountId}/groups/{groupId}.
+func (c *ClientWithResponses) AddPamAccountGroupMemberWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamAccountGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/groups/{groupId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(AddPamAccountGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountCredentialHealthResponse is the answer to GetPamAccountCredentialHealth.
+type GetPamAccountCredentialHealthResponse struct {
+	Response
+	JSON200 *struct {
+		Heartbeat struct {
+			Enabled         bool       `json:"enabled"`
+			IntervalSeconds *float32   `json:"intervalSeconds"`
+			LastCheckedAt   *time.Time `json:"lastCheckedAt"`
+			LastHealthyAt   *time.Time `json:"lastHealthyAt"`
+			LastMessage     *string    `json:"lastMessage"`
+			NextCheckAt     *time.Time `json:"nextCheckAt"`
+
+			// Status Most recent check result
+			Status       *GetPamAccountCredentialHealth200JSONResponseBodyHeartbeatStatus `json:"status"`
+			TemplateName string                                                           `json:"templateName"`
+		} `json:"heartbeat"`
+	}
+}
+
+// GetPamAccountCredentialHealthWithResponse calls GET /api/v1/pam/accounts/{accountId}/health.
+func (c *ClientWithResponses) GetPamAccountCredentialHealthWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccountCredentialHealthResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/health")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamAccountCredentialHealthResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CheckPamAccountCredentialHealthResponse is the answer to CheckPamAccountCredentialHealth.
+type CheckPamAccountCredentialHealthResponse struct {
+	Response
+	JSON200 *struct {
+		HeartbeatStatus string  `json:"heartbeatStatus"`
+		Message         *string `json:"message,omitempty"`
+	}
+}
+
+// CheckPamAccountCredentialHealthWithResponse calls POST /api/v1/pam/accounts/{accountId}/health/check.
+func (c *ClientWithResponses) CheckPamAccountCredentialHealthWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CheckPamAccountCredentialHealthResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/health/check")
+	req.pathParam("accountId", accountId)
+	res := new(CheckPamAccountCredentialHealthResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountIdentityMembersResponse is the answer to ListPamAccountIdentityMembers.
+type ListPamAccountIdentityMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamAccountIdentityMembersWithResponse calls GET /api/v1/pam/accounts/{accountId}/identities.
+func (c *ClientWithResponses) ListPamAccountIdentityMembersWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamAccountIdentityMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/identities")
+	req.pathParam("accountId", accountId)
+	res := new(ListPamAccountIdentityMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamAccountIdentityMemberResponse is the answer to RemovePamAccountIdentityMember.
+type RemovePamAccountIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamAccountIdentityMemberWithResponse calls DELETE /api/v1/pam/accounts/{accountId}/identities/{identityId}.
+func (c *ClientWithResponses) RemovePamAccountIdentityMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamAccountIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/accounts/{accountId}/identities/{identityId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("identityId", identityId)
+	res := new(RemovePamAccountIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamAccountIdentityMemberRoleResponse is the answer to UpdatePamAccountIdentityMemberRole.
+type UpdatePamAccountIdentityMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamAccountIdentityMemberRoleWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdatePamAccountIdentityMemberRoleWithResponse(ctx context.Context, accountId openapi_types.UUID, identityId openapi_types.UUID, body UpdatePamAccountIdentityMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamAccountIdentityMemberRoleResponse, error) {
+	return c.UpdatePamAccountIdentityMemberRoleWithBodyWithResponse(ctx, accountId, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamAccountIdentityMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/identities/{identityId}.
+func (c *ClientWithResponses) UpdatePamAccountIdentityMemberRoleWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamAccountIdentityMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/accounts/{accountId}/identities/{identityId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamAccountIdentityMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamAccountIdentityMemberResponse is the answer to AddPamAccountIdentityMember.
+type AddPamAccountIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		CreatedAt    time.Time           `json:"createdAt"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamAccountIdentityMemberWithResponse calls POST /api/v1/pam/accounts/{accountId}/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) AddPamAccountIdentityMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, identityId openapi_types.UUID, body AddPamAccountIdentityMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamAccountIdentityMemberResponse, error) {
+	return c.AddPamAccountIdentityMemberWithBodyWithResponse(ctx, accountId, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamAccountIdentityMemberWithBodyWithResponse calls POST /api/v1/pam/accounts/{accountId}/identities/{identityId}.
+func (c *ClientWithResponses) AddPamAccountIdentityMemberWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamAccountIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/identities/{identityId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(AddPamAccountIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountPermissionsResponse is the answer to GetPamAccountPermissions.
+type GetPamAccountPermissionsResponse struct {
+	Response
+	JSON200 *struct {
+		Data struct {
+			Memberships []struct {
+				ActorGroupId    *string `json:"actorGroupId,omitempty"`
+				ActorIdentityId *string `json:"actorIdentityId,omitempty"`
+				ActorUserId     *string `json:"actorUserId,omitempty"`
+				Id              string  `json:"id"`
+				Roles           []struct {
+					CustomRoleSlug *string `json:"customRoleSlug,omitempty"`
+					Role           string  `json:"role"`
+				} `json:"roles"`
+			} `json:"memberships"`
+			Permissions []interface{} `json:"permissions"`
+		} `json:"data"`
+	}
+}
+
+// GetPamAccountPermissionsWithResponse calls GET /api/v1/pam/accounts/{accountId}/permissions.
+func (c *ClientWithResponses) GetPamAccountPermissionsWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccountPermissionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/permissions")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamAccountPermissionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccountRotationResponse is the answer to GetPamAccountRotation.
+type GetPamAccountRotationResponse struct {
+	Response
+	JSON200 *struct {
+		Rotation struct {
+			Enabled           bool       `json:"enabled"`
+			IntervalSeconds   *float32   `json:"intervalSeconds"`
+			IsReady           bool       `json:"isReady"`
+			LastRotatedAt     *time.Time `json:"lastRotatedAt"`
+			LastRotationError *string    `json:"lastRotationError"`
+
+			// PasswordRequirements The password requirements to use when generating the new password.
+			PasswordRequirements *struct {
+				// AllowedSymbols The allowed symbols to use in the generated password (defaults to "-_.~!*").
+				AllowedSymbols *string `json:"allowedSymbols,omitempty"`
+
+				// Length The length of the password to generate.
+				Length   float32 `json:"length"`
+				Required struct {
+					// Digits The amount of digits to require in the generated password.
+					Digits float32 `json:"digits"`
+
+					// Lowercase The amount of lowercase characters to require in the generated password.
+					Lowercase float32 `json:"lowercase"`
+
+					// Symbols The amount of symbols to require in the generated password.
+					Symbols float32 `json:"symbols"`
+
+					// Uppercase The amount of uppercase characters to require in the generated password.
+					Uppercase float32 `json:"uppercase"`
+				} `json:"required"`
+			} `json:"passwordRequirements"`
+			RotationAccountId   *string `json:"rotationAccountId"`
+			RotationAccountName *string `json:"rotationAccountName"`
+			RotationStatus      *string `json:"rotationStatus"`
+			SharedIdentity      []struct {
+				DiscoverySources []string `json:"discoverySources"`
+				Id               string   `json:"id"`
+				Name             string   `json:"name"`
+			} `json:"sharedIdentity"`
+		} `json:"rotation"`
+	}
+}
+
+// GetPamAccountRotationWithResponse calls GET /api/v1/pam/accounts/{accountId}/rotation.
+func (c *ClientWithResponses) GetPamAccountRotationWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamAccountRotationResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/rotation")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamAccountRotationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// SetPamAccountRotationAccountResponse is the answer to SetPamAccountRotationAccount.
+type SetPamAccountRotationAccountResponse struct {
+	Response
+	JSON200 *struct {
+		RotationAccountId *string `json:"rotationAccountId"`
+	}
+}
+
+// SetPamAccountRotationAccountWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/rotation with a typed body.
+func (c *ClientWithResponses) SetPamAccountRotationAccountWithResponse(ctx context.Context, accountId openapi_types.UUID, body SetPamAccountRotationAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*SetPamAccountRotationAccountResponse, error) {
+	return c.SetPamAccountRotationAccountWithBodyWithResponse(ctx, accountId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// SetPamAccountRotationAccountWithBodyWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/rotation.
+func (c *ClientWithResponses) SetPamAccountRotationAccountWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetPamAccountRotationAccountResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/accounts/{accountId}/rotation")
+	req.pathParam("accountId", accountId)
+	req.setBody(contentType, body)
+	res := new(SetPamAccountRotationAccountResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RotatePamAccountCredentialsResponse is the answer to RotatePamAccountCredentials.
+type RotatePamAccountCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		RotationStatus string `json:"rotationStatus"`
+	}
+}
+
+// RotatePamAccountCredentialsWithResponse calls POST /api/v1/pam/accounts/{accountId}/rotation/rotate.
+func (c *ClientWithResponses) RotatePamAccountCredentialsWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotatePamAccountCredentialsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/rotation/rotate")
+	req.pathParam("accountId", accountId)
+	res := new(RotatePamAccountCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamRotationAccountCandidatesResponse is the answer to ListPamRotationAccountCandidates.
+type ListPamRotationAccountCandidatesResponse struct {
+	Response
+	JSON200 *struct {
+		Candidates []struct {
+			Accounts []struct {
+				Host string `json:"host"`
+				Id   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"accounts"`
+			FolderId   *string `json:"folderId"`
+			FolderName *string `json:"folderName"`
+		} `json:"candidates"`
+	}
+}
+
+// ListPamRotationAccountCandidatesWithResponse calls GET /api/v1/pam/accounts/{accountId}/rotation/rotation-account-candidates.
+func (c *ClientWithResponses) ListPamRotationAccountCandidatesWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamRotationAccountCandidatesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/rotation/rotation-account-candidates")
+	req.pathParam("accountId", accountId)
+	res := new(ListPamRotationAccountCandidatesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetOrCreatePamSshCaResponse is the answer to GetOrCreatePamSshCa.
+type GetOrCreatePamSshCaResponse struct {
+	Response
+	JSON200 *struct {
+		PublicKey string `json:"publicKey"`
+	}
+}
+
+// GetOrCreatePamSshCaWithResponse calls POST /api/v1/pam/accounts/{accountId}/ssh-ca.
+func (c *ClientWithResponses) GetOrCreatePamSshCaWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrCreatePamSshCaResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/ssh-ca")
+	req.pathParam("accountId", accountId)
+	res := new(GetOrCreatePamSshCaResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamSshCaPublicKeyResponse is the answer to GetPamSshCaPublicKey.
+type GetPamSshCaPublicKeyResponse struct {
+	Response
+	JSON200 *struct {
+		PublicKey string `json:"publicKey"`
+	}
+}
+
+// GetPamSshCaPublicKeyWithResponse calls GET /api/v1/pam/accounts/{accountId}/ssh-ca-public-key.
+func (c *ClientWithResponses) GetPamSshCaPublicKeyWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamSshCaPublicKeyResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/ssh-ca-public-key")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamSshCaPublicKeyResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamSshCaSetupScriptResponse is the answer to GetPamSshCaSetupScript.
+type GetPamSshCaSetupScriptResponse struct {
+	Response
+	JSON200 *string
+}
+
+// GetPamSshCaSetupScriptWithResponse calls GET /api/v1/pam/accounts/{accountId}/ssh-ca-setup.
+func (c *ClientWithResponses) GetPamSshCaSetupScriptWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamSshCaSetupScriptResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/ssh-ca-setup")
+	req.pathParam("accountId", accountId)
+	res := new(GetPamSshCaSetupScriptResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamAccountMembersResponse is the answer to ListPamAccountMembers.
+type ListPamAccountMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamAccountMembersWithResponse calls GET /api/v1/pam/accounts/{accountId}/users.
+func (c *ClientWithResponses) ListPamAccountMembersWithResponse(ctx context.Context, accountId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamAccountMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/users")
+	req.pathParam("accountId", accountId)
+	res := new(ListPamAccountMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamAccountUserMemberResponse is the answer to RemovePamAccountUserMember.
+type RemovePamAccountUserMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// RemovePamAccountUserMemberWithResponse calls DELETE /api/v1/pam/accounts/{accountId}/users/{userId}.
+func (c *ClientWithResponses) RemovePamAccountUserMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamAccountUserMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/accounts/{accountId}/users/{userId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("userId", userId)
+	res := new(RemovePamAccountUserMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamAccountUserMemberRoleResponse is the answer to UpdatePamAccountUserMemberRole.
+type UpdatePamAccountUserMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamAccountUserMemberRoleWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/users/{userId} with a typed body.
+func (c *ClientWithResponses) UpdatePamAccountUserMemberRoleWithResponse(ctx context.Context, accountId openapi_types.UUID, userId openapi_types.UUID, body UpdatePamAccountUserMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamAccountUserMemberRoleResponse, error) {
+	return c.UpdatePamAccountUserMemberRoleWithBodyWithResponse(ctx, accountId, userId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamAccountUserMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/accounts/{accountId}/users/{userId}.
+func (c *ClientWithResponses) UpdatePamAccountUserMemberRoleWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, userId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamAccountUserMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/accounts/{accountId}/users/{userId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("userId", userId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamAccountUserMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamAccountUserMemberResponse is the answer to AddPamAccountUserMember.
+type AddPamAccountUserMemberResponse struct {
+	Response
+	JSON200 *struct {
+		AccountId    openapi_types.UUID  `json:"accountId"`
+		CreatedAt    time.Time           `json:"createdAt"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamAccountUserMemberWithResponse calls POST /api/v1/pam/accounts/{accountId}/users/{userId} with a typed body.
+func (c *ClientWithResponses) AddPamAccountUserMemberWithResponse(ctx context.Context, accountId openapi_types.UUID, userId openapi_types.UUID, body AddPamAccountUserMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamAccountUserMemberResponse, error) {
+	return c.AddPamAccountUserMemberWithBodyWithResponse(ctx, accountId, userId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamAccountUserMemberWithBodyWithResponse calls POST /api/v1/pam/accounts/{accountId}/users/{userId}.
+func (c *ClientWithResponses) AddPamAccountUserMemberWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, userId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamAccountUserMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/users/{userId}")
+	req.pathParam("accountId", accountId)
+	req.pathParam("userId", userId)
+	req.setBody(contentType, body)
+	res := new(AddPamAccountUserMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionWebAccessResponse is the answer to PamSessionWebAccess.
+type PamSessionWebAccessResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// PamSessionWebAccessWithResponse calls GET /api/v1/pam/accounts/{accountId}/web-access.
+func (c *ClientWithResponses) PamSessionWebAccessWithResponse(ctx context.Context, accountId openapi_types.UUID, params *PamSessionWebAccessParams, reqEditors ...RequestEditorFn) (*PamSessionWebAccessResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/accounts/{accountId}/web-access")
+	req.pathParam("accountId", accountId)
+	if params != nil {
+		req.queryParam("ticket", params.Ticket)
+	}
+	res := new(PamSessionWebAccessResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionWebAccessTicketResponse is the answer to PamSessionWebAccessTicket.
+type PamSessionWebAccessTicketResponse struct {
+	Response
+	JSON200 *struct {
+		Ticket string `json:"ticket"`
+	}
+}
+
+// PamSessionWebAccessTicketWithResponse calls POST /api/v1/pam/accounts/{accountId}/web-access-ticket with a typed body.
+func (c *ClientWithResponses) PamSessionWebAccessTicketWithResponse(ctx context.Context, accountId openapi_types.UUID, body PamSessionWebAccessTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*PamSessionWebAccessTicketResponse, error) {
+	return c.PamSessionWebAccessTicketWithBodyWithResponse(ctx, accountId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// PamSessionWebAccessTicketWithBodyWithResponse calls POST /api/v1/pam/accounts/{accountId}/web-access-ticket.
+func (c *ClientWithResponses) PamSessionWebAccessTicketWithBodyWithResponse(ctx context.Context, accountId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PamSessionWebAccessTicketResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/accounts/{accountId}/web-access-ticket")
+	req.pathParam("accountId", accountId)
+	req.setBody(contentType, body)
+	res := new(PamSessionWebAccessTicketResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamDiscoverySourcesResponse is the answer to ListPamDiscoverySources.
+type ListPamDiscoverySourcesResponse struct {
+	Response
+	JSON200 *struct {
+		Sources []struct {
+			CreatedAt              time.Time                                                       `json:"createdAt"`
+			CredentialAccountId    openapi_types.UUID                                              `json:"credentialAccountId"`
+			DiscoveryConfiguration interface{}                                                     `json:"discoveryConfiguration,omitempty"`
+			DiscoveryType          string                                                          `json:"discoveryType"`
+			GatewayId              *openapi_types.UUID                                             `json:"gatewayId,omitempty"`
+			GatewayPoolId          *openapi_types.UUID                                             `json:"gatewayPoolId,omitempty"`
+			Id                     openapi_types.UUID                                              `json:"id"`
+			LastRunAt              *time.Time                                                      `json:"lastRunAt,omitempty"`
+			LastRunError           *string                                                         `json:"lastRunError,omitempty"`
+			LastRunStatus          *ListPamDiscoverySources200JSONResponseBodySourcesLastRunStatus `json:"lastRunStatus,omitempty"`
+			Name                   string                                                          `json:"name"`
+			ProjectId              string                                                          `json:"projectId"`
+			Schedule               *string                                                         `json:"schedule,omitempty"`
+			UpdatedAt              time.Time                                                       `json:"updatedAt"`
+		} `json:"sources"`
+	}
+}
+
+// ListPamDiscoverySourcesWithResponse calls GET /api/v1/pam/discovery-sources.
+func (c *ClientWithResponses) ListPamDiscoverySourcesWithResponse(ctx context.Context, params *ListPamDiscoverySourcesParams, reqEditors ...RequestEditorFn) (*ListPamDiscoverySourcesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources")
+	if params != nil {
+		req.queryParam("search", params.Search)
+	}
+	res := new(ListPamDiscoverySourcesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePostgresPamDiscoverySourceResponse is the answer to CreatePostgresPamDiscoverySource.
+type CreatePostgresPamDiscoverySourceResponse struct {
+	Response
+	JSON200 *struct {
+		Source struct {
+			CreatedAt              time.Time                                                               `json:"createdAt"`
+			CredentialAccountId    openapi_types.UUID                                                      `json:"credentialAccountId"`
+			DiscoveryConfiguration interface{}                                                             `json:"discoveryConfiguration,omitempty"`
+			DiscoveryType          string                                                                  `json:"discoveryType"`
+			GatewayId              *openapi_types.UUID                                                     `json:"gatewayId,omitempty"`
+			GatewayPoolId          *openapi_types.UUID                                                     `json:"gatewayPoolId,omitempty"`
+			Id                     openapi_types.UUID                                                      `json:"id"`
+			LastRunAt              *time.Time                                                              `json:"lastRunAt,omitempty"`
+			LastRunError           *string                                                                 `json:"lastRunError,omitempty"`
+			LastRunStatus          *CreatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus `json:"lastRunStatus,omitempty"`
+			Name                   string                                                                  `json:"name"`
+			ProjectId              string                                                                  `json:"projectId"`
+			Schedule               *string                                                                 `json:"schedule,omitempty"`
+			UpdatedAt              time.Time                                                               `json:"updatedAt"`
+		} `json:"source"`
+	}
+}
+
+// CreatePostgresPamDiscoverySourceWithResponse calls POST /api/v1/pam/discovery-sources/postgres with a typed body.
+func (c *ClientWithResponses) CreatePostgresPamDiscoverySourceWithResponse(ctx context.Context, body CreatePostgresPamDiscoverySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePostgresPamDiscoverySourceResponse, error) {
+	return c.CreatePostgresPamDiscoverySourceWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePostgresPamDiscoverySourceWithBodyWithResponse calls POST /api/v1/pam/discovery-sources/postgres.
+func (c *ClientWithResponses) CreatePostgresPamDiscoverySourceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePostgresPamDiscoverySourceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/discovery-sources/postgres")
+	req.setBody(contentType, body)
+	res := new(CreatePostgresPamDiscoverySourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeletePostgresPamDiscoverySourceResponse is the answer to DeletePostgresPamDiscoverySource.
+type DeletePostgresPamDiscoverySourceResponse struct {
+	Response
+	JSON200 *struct {
+		Source struct {
+			CreatedAt              time.Time                                                               `json:"createdAt"`
+			CredentialAccountId    openapi_types.UUID                                                      `json:"credentialAccountId"`
+			DiscoveryConfiguration interface{}                                                             `json:"discoveryConfiguration,omitempty"`
+			DiscoveryType          string                                                                  `json:"discoveryType"`
+			GatewayId              *openapi_types.UUID                                                     `json:"gatewayId,omitempty"`
+			GatewayPoolId          *openapi_types.UUID                                                     `json:"gatewayPoolId,omitempty"`
+			Id                     openapi_types.UUID                                                      `json:"id"`
+			LastRunAt              *time.Time                                                              `json:"lastRunAt,omitempty"`
+			LastRunError           *string                                                                 `json:"lastRunError,omitempty"`
+			LastRunStatus          *DeletePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus `json:"lastRunStatus,omitempty"`
+			Name                   string                                                                  `json:"name"`
+			ProjectId              string                                                                  `json:"projectId"`
+			Schedule               *string                                                                 `json:"schedule,omitempty"`
+			UpdatedAt              time.Time                                                               `json:"updatedAt"`
+		} `json:"source"`
+	}
+}
+
+// DeletePostgresPamDiscoverySourceWithResponse calls DELETE /api/v1/pam/discovery-sources/postgres/{sourceId}.
+func (c *ClientWithResponses) DeletePostgresPamDiscoverySourceWithResponse(ctx context.Context, sourceId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePostgresPamDiscoverySourceResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/discovery-sources/postgres/{sourceId}")
+	req.pathParam("sourceId", sourceId)
+	res := new(DeletePostgresPamDiscoverySourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPostgresPamDiscoverySourceResponse is the answer to GetPostgresPamDiscoverySource.
+type GetPostgresPamDiscoverySourceResponse struct {
+	Response
+	JSON200 *struct {
+		Source struct {
+			CreatedAt              time.Time                                                            `json:"createdAt"`
+			CredentialAccountId    openapi_types.UUID                                                   `json:"credentialAccountId"`
+			DiscoveryConfiguration interface{}                                                          `json:"discoveryConfiguration,omitempty"`
+			DiscoveryType          string                                                               `json:"discoveryType"`
+			GatewayId              *openapi_types.UUID                                                  `json:"gatewayId,omitempty"`
+			GatewayPoolId          *openapi_types.UUID                                                  `json:"gatewayPoolId,omitempty"`
+			Id                     openapi_types.UUID                                                   `json:"id"`
+			LastRunAt              *time.Time                                                           `json:"lastRunAt,omitempty"`
+			LastRunError           *string                                                              `json:"lastRunError,omitempty"`
+			LastRunStatus          *GetPostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus `json:"lastRunStatus,omitempty"`
+			Name                   string                                                               `json:"name"`
+			ProjectId              string                                                               `json:"projectId"`
+			Schedule               *string                                                              `json:"schedule,omitempty"`
+			UpdatedAt              time.Time                                                            `json:"updatedAt"`
+		} `json:"source"`
+	}
+}
+
+// GetPostgresPamDiscoverySourceWithResponse calls GET /api/v1/pam/discovery-sources/postgres/{sourceId}.
+func (c *ClientWithResponses) GetPostgresPamDiscoverySourceWithResponse(ctx context.Context, sourceId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPostgresPamDiscoverySourceResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources/postgres/{sourceId}")
+	req.pathParam("sourceId", sourceId)
+	res := new(GetPostgresPamDiscoverySourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePostgresPamDiscoverySourceResponse is the answer to UpdatePostgresPamDiscoverySource.
+type UpdatePostgresPamDiscoverySourceResponse struct {
+	Response
+	JSON200 *struct {
+		Source struct {
+			CreatedAt              time.Time                                                               `json:"createdAt"`
+			CredentialAccountId    openapi_types.UUID                                                      `json:"credentialAccountId"`
+			DiscoveryConfiguration interface{}                                                             `json:"discoveryConfiguration,omitempty"`
+			DiscoveryType          string                                                                  `json:"discoveryType"`
+			GatewayId              *openapi_types.UUID                                                     `json:"gatewayId,omitempty"`
+			GatewayPoolId          *openapi_types.UUID                                                     `json:"gatewayPoolId,omitempty"`
+			Id                     openapi_types.UUID                                                      `json:"id"`
+			LastRunAt              *time.Time                                                              `json:"lastRunAt,omitempty"`
+			LastRunError           *string                                                                 `json:"lastRunError,omitempty"`
+			LastRunStatus          *UpdatePostgresPamDiscoverySource200JSONResponseBodySourceLastRunStatus `json:"lastRunStatus,omitempty"`
+			Name                   string                                                                  `json:"name"`
+			ProjectId              string                                                                  `json:"projectId"`
+			Schedule               *string                                                                 `json:"schedule,omitempty"`
+			UpdatedAt              time.Time                                                               `json:"updatedAt"`
+		} `json:"source"`
+	}
+}
+
+// UpdatePostgresPamDiscoverySourceWithResponse calls PATCH /api/v1/pam/discovery-sources/postgres/{sourceId} with a typed body.
+func (c *ClientWithResponses) UpdatePostgresPamDiscoverySourceWithResponse(ctx context.Context, sourceId openapi_types.UUID, body UpdatePostgresPamDiscoverySourceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePostgresPamDiscoverySourceResponse, error) {
+	return c.UpdatePostgresPamDiscoverySourceWithBodyWithResponse(ctx, sourceId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePostgresPamDiscoverySourceWithBodyWithResponse calls PATCH /api/v1/pam/discovery-sources/postgres/{sourceId}.
+func (c *ClientWithResponses) UpdatePostgresPamDiscoverySourceWithBodyWithResponse(ctx context.Context, sourceId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePostgresPamDiscoverySourceResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/discovery-sources/postgres/{sourceId}")
+	req.pathParam("sourceId", sourceId)
+	req.setBody(contentType, body)
+	res := new(UpdatePostgresPamDiscoverySourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ScanPostgresPamDiscoverySourceResponse is the answer to ScanPostgresPamDiscoverySource.
+type ScanPostgresPamDiscoverySourceResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// ScanPostgresPamDiscoverySourceWithResponse calls POST /api/v1/pam/discovery-sources/postgres/{sourceId}/scan.
+func (c *ClientWithResponses) ScanPostgresPamDiscoverySourceWithResponse(ctx context.Context, sourceId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ScanPostgresPamDiscoverySourceResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/discovery-sources/postgres/{sourceId}/scan")
+	req.pathParam("sourceId", sourceId)
+	res := new(ScanPostgresPamDiscoverySourceResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamDiscoveryTypesResponse is the answer to ListPamDiscoveryTypes.
+type ListPamDiscoveryTypesResponse struct {
+	Response
+	JSON200 *struct {
+		DiscoveryTypes []struct {
+			CredentialAccountType ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesCredentialAccountType `json:"credentialAccountType"`
+			Icon                  string                                                                      `json:"icon"`
+			Name                  string                                                                      `json:"name"`
+			Type                  ListPamDiscoveryTypes200JSONResponseBodyDiscoveryTypesType                  `json:"type"`
+		} `json:"discoveryTypes"`
+	}
+}
+
+// ListPamDiscoveryTypesWithResponse calls GET /api/v1/pam/discovery-sources/types.
+func (c *ClientWithResponses) ListPamDiscoveryTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamDiscoveryTypesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources/types")
+	res := new(ListPamDiscoveryTypesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamDiscoveredAccountsResponse is the answer to ListPamDiscoveredAccounts.
+type ListPamDiscoveredAccountsResponse struct {
+	Response
+	JSON200 *struct {
+		DiscoveredAccounts []struct {
+			AccountType  ListPamDiscoveredAccounts200JSONResponseBodyDiscoveredAccountsAccountType `json:"accountType"`
+			CreatedAt    time.Time                                                                 `json:"createdAt"`
+			Dependencies []struct {
+				Id      string `json:"id"`
+				Machine string `json:"machine"`
+				Name    string `json:"name"`
+				Type    string `json:"type"`
+			} `json:"dependencies"`
+			DependencyCount float32 `json:"dependencyCount"`
+			Fingerprint     string  `json:"fingerprint"`
+			Id              string  `json:"id"`
+			Name            string  `json:"name"`
+		} `json:"discoveredAccounts"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListPamDiscoveredAccountsWithResponse calls GET /api/v1/pam/discovery-sources/{sourceId}/discovered-accounts.
+func (c *ClientWithResponses) ListPamDiscoveredAccountsWithResponse(ctx context.Context, sourceId openapi_types.UUID, params *ListPamDiscoveredAccountsParams, reqEditors ...RequestEditorFn) (*ListPamDiscoveredAccountsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources/{sourceId}/discovered-accounts")
+	req.pathParam("sourceId", sourceId)
+	if params != nil {
+		req.queryParam("search", params.Search)
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListPamDiscoveredAccountsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ImportPamDiscoveredAccountsResponse is the answer to ImportPamDiscoveredAccounts.
+type ImportPamDiscoveredAccountsResponse struct {
+	Response
+	JSON200 *struct {
+		Results []struct {
+			AccountId           *string `json:"accountId,omitempty"`
+			DiscoveredAccountId string  `json:"discoveredAccountId"`
+			Message             *string `json:"message,omitempty"`
+			Name                *string `json:"name,omitempty"`
+
+			// RotationAccountId Rotation account set on the imported account. Omitted when it could not be set
+			RotationAccountId *string `json:"rotationAccountId,omitempty"`
+
+			// RotationMessage Why the rotation requested on import failed
+			RotationMessage *string `json:"rotationMessage,omitempty"`
+
+			// RotationStatus Outcome of the rotation requested on import: success or failed
+			RotationStatus *string                                                     `json:"rotationStatus,omitempty"`
+			Status         ImportPamDiscoveredAccounts200JSONResponseBodyResultsStatus `json:"status"`
+		} `json:"results"`
+	}
+}
+
+// ImportPamDiscoveredAccountsWithResponse calls POST /api/v1/pam/discovery-sources/{sourceId}/discovered-accounts/import with a typed body.
+func (c *ClientWithResponses) ImportPamDiscoveredAccountsWithResponse(ctx context.Context, sourceId openapi_types.UUID, body ImportPamDiscoveredAccountsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportPamDiscoveredAccountsResponse, error) {
+	return c.ImportPamDiscoveredAccountsWithBodyWithResponse(ctx, sourceId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// ImportPamDiscoveredAccountsWithBodyWithResponse calls POST /api/v1/pam/discovery-sources/{sourceId}/discovered-accounts/import.
+func (c *ClientWithResponses) ImportPamDiscoveredAccountsWithBodyWithResponse(ctx context.Context, sourceId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportPamDiscoveredAccountsResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/discovery-sources/{sourceId}/discovered-accounts/import")
+	req.pathParam("sourceId", sourceId)
+	req.setBody(contentType, body)
+	res := new(ImportPamDiscoveredAccountsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamDiscoveryRunsResponse is the answer to ListPamDiscoveryRuns.
+type ListPamDiscoveryRunsResponse struct {
+	Response
+	JSON200 *struct {
+		Runs []struct {
+			CompletedAt        *time.Time         `json:"completedAt,omitempty"`
+			CreatedAt          time.Time          `json:"createdAt"`
+			DependencyCount    *float32           `json:"dependencyCount,omitempty"`
+			DiscoveredCount    *float32           `json:"discoveredCount,omitempty"`
+			DiscoverySourceId  openapi_types.UUID `json:"discoverySourceId"`
+			ErrorMessage       *string            `json:"errorMessage,omitempty"`
+			Id                 openapi_types.UUID `json:"id"`
+			MachineErrors      interface{}        `json:"machineErrors,omitempty"`
+			NewCount           *float32           `json:"newCount,omitempty"`
+			NewDependencyCount *float32           `json:"newDependencyCount,omitempty"`
+			StartedAt          *time.Time         `json:"startedAt,omitempty"`
+			Status             string             `json:"status"`
+			TriggeredBy        string             `json:"triggeredBy"`
+			UpdatedAt          time.Time          `json:"updatedAt"`
+		} `json:"runs"`
+	}
+}
+
+// ListPamDiscoveryRunsWithResponse calls GET /api/v1/pam/discovery-sources/{sourceId}/runs.
+func (c *ClientWithResponses) ListPamDiscoveryRunsWithResponse(ctx context.Context, sourceId openapi_types.UUID, params *ListPamDiscoveryRunsParams, reqEditors ...RequestEditorFn) (*ListPamDiscoveryRunsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources/{sourceId}/runs")
+	req.pathParam("sourceId", sourceId)
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListPamDiscoveryRunsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamStaleAccountsResponse is the answer to ListPamStaleAccounts.
+type ListPamStaleAccountsResponse struct {
+	Response
+	JSON200 *struct {
+		Accounts []struct {
+			AccountId        string                                                     `json:"accountId"`
+			AccountType      ListPamStaleAccounts200JSONResponseBodyAccountsAccountType `json:"accountType"`
+			FolderId         *string                                                    `json:"folderId"`
+			FolderName       *string                                                    `json:"folderName"`
+			Id               string                                                     `json:"id"`
+			LastDiscoveredAt *time.Time                                                 `json:"lastDiscoveredAt"`
+			Name             string                                                     `json:"name"`
+		} `json:"accounts"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListPamStaleAccountsWithResponse calls GET /api/v1/pam/discovery-sources/{sourceId}/stale-accounts.
+func (c *ClientWithResponses) ListPamStaleAccountsWithResponse(ctx context.Context, sourceId openapi_types.UUID, params *ListPamStaleAccountsParams, reqEditors ...RequestEditorFn) (*ListPamStaleAccountsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/discovery-sources/{sourceId}/stale-accounts")
+	req.pathParam("sourceId", sourceId)
+	if params != nil {
+		req.queryParam("search", params.Search)
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+	}
+	res := new(ListPamStaleAccountsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamFoldersResponse is the answer to ListPamFolders.
+type ListPamFoldersResponse struct {
+	Response
+	JSON200 *struct {
+		Folders []struct {
+			AccountCount float32 `json:"accountCount"`
+
+			// CallerAccess The caller's own access to the folder. Returned only when an organization admin sets includeNonMemberFolders.
+			CallerAccess *ListPamFolders200JSONResponseBodyFoldersCallerAccess `json:"callerAccess,omitempty"`
+			CreatedAt    time.Time                                             `json:"createdAt"`
+			Description  *string                                               `json:"description,omitempty"`
+			Id           openapi_types.UUID                                    `json:"id"`
+			Name         string                                                `json:"name"`
+			UpdatedAt    time.Time                                             `json:"updatedAt"`
+		} `json:"folders"`
+	}
+}
+
+// ListPamFoldersWithResponse calls GET /api/v1/pam/folders.
+func (c *ClientWithResponses) ListPamFoldersWithResponse(ctx context.Context, params *ListPamFoldersParams, reqEditors ...RequestEditorFn) (*ListPamFoldersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders")
+	if params != nil {
+		req.queryParam("search", params.Search)
+		req.queryParam("onlyAccessible", params.OnlyAccessible)
+		req.queryParam("filterByAction", params.FilterByAction)
+		req.queryParam("includeNonMemberFolders", params.IncludeNonMemberFolders)
+	}
+	res := new(ListPamFoldersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreatePamFolderResponse is the answer to CreatePamFolder.
+type CreatePamFolderResponse struct {
+	Response
+	JSON200 *struct {
+		Folder struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"folder"`
+	}
+}
+
+// CreatePamFolderWithResponse calls POST /api/v1/pam/folders with a typed body.
+func (c *ClientWithResponses) CreatePamFolderWithResponse(ctx context.Context, body CreatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error) {
+	return c.CreatePamFolderWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreatePamFolderWithBodyWithResponse calls POST /api/v1/pam/folders.
+func (c *ClientWithResponses) CreatePamFolderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePamFolderResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/folders")
+	req.setBody(contentType, body)
+	res := new(CreatePamFolderResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeletePamFolderResponse is the answer to DeletePamFolder.
+type DeletePamFolderResponse struct {
+	Response
+	JSON200 *struct {
+		Folder struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"folder"`
+	}
+}
+
+// DeletePamFolderWithResponse calls DELETE /api/v1/pam/folders/{folderId}.
+func (c *ClientWithResponses) DeletePamFolderWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePamFolderResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/folders/{folderId}")
+	req.pathParam("folderId", folderId)
+	res := new(DeletePamFolderResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamFolderByIdResponse is the answer to GetPamFolderById.
+type GetPamFolderByIdResponse struct {
+	Response
+	JSON200 *struct {
+		Folder struct {
+			AccountCount float32            `json:"accountCount"`
+			CreatedAt    time.Time          `json:"createdAt"`
+			Description  *string            `json:"description,omitempty"`
+			Id           openapi_types.UUID `json:"id"`
+			Name         string             `json:"name"`
+			UpdatedAt    time.Time          `json:"updatedAt"`
+		} `json:"folder"`
+	}
+}
+
+// GetPamFolderByIdWithResponse calls GET /api/v1/pam/folders/{folderId}.
+func (c *ClientWithResponses) GetPamFolderByIdWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamFolderByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}")
+	req.pathParam("folderId", folderId)
+	res := new(GetPamFolderByIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamFolderResponse is the answer to UpdatePamFolder.
+type UpdatePamFolderResponse struct {
+	Response
+	JSON200 *struct {
+		Folder struct {
+			CreatedAt   time.Time          `json:"createdAt"`
+			Description *string            `json:"description,omitempty"`
+			Id          openapi_types.UUID `json:"id"`
+			Name        string             `json:"name"`
+			UpdatedAt   time.Time          `json:"updatedAt"`
+		} `json:"folder"`
+	}
+}
+
+// UpdatePamFolderWithResponse calls PATCH /api/v1/pam/folders/{folderId} with a typed body.
+func (c *ClientWithResponses) UpdatePamFolderWithResponse(ctx context.Context, folderId openapi_types.UUID, body UpdatePamFolderJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamFolderResponse, error) {
+	return c.UpdatePamFolderWithBodyWithResponse(ctx, folderId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamFolderWithBodyWithResponse calls PATCH /api/v1/pam/folders/{folderId}.
+func (c *ClientWithResponses) UpdatePamFolderWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamFolderResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/folders/{folderId}")
+	req.pathParam("folderId", folderId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamFolderResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamFolderApprovalConfigurationResponse is the answer to GetPamFolderApprovalConfiguration.
+type GetPamFolderApprovalConfigurationResponse struct {
+	Response
+	JSON200 *struct {
+		AutoApproval struct {
+			Inputs []struct {
+				ConnectionId openapi_types.UUID `json:"connectionId"`
+				Id           openapi_types.UUID `json:"id"`
+				Subject      string             `json:"subject"`
+			} `json:"inputs"`
+			Rules []struct {
+				Conditions []struct {
+					ConnectionId         *openapi_types.UUID  `json:"connectionId"`
+					Constraint           string               `json:"constraint"`
+					ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
+					Id                   openapi_types.UUID   `json:"id"`
+					Prompt               *string              `json:"prompt"`
+					Subject              string               `json:"subject"`
+					Values               []string             `json:"values"`
+				} `json:"conditions"`
+				Id   openapi_types.UUID `json:"id"`
+				Name string             `json:"name"`
+			} `json:"rules"`
+		} `json:"autoApproval"`
+		BreakGlassUsers []struct {
+			Id   openapi_types.UUID                                                      `json:"id"`
+			Type GetPamFolderApprovalConfiguration200JSONResponseBodyBreakGlassUsersType `json:"type"`
+		} `json:"breakGlassUsers"`
+
+		// EmailApproversOnRequest Whether approvers are emailed when access is requested. In-app notifications, alerts, and break-glass and auto-approval emails are unaffected.
+		EmailApproversOnRequest bool `json:"emailApproversOnRequest"`
+		NotificationConfigs     []struct {
+			Channels []struct {
+				Id   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"channels"`
+			Events                []GetPamFolderApprovalConfiguration200JSONResponseBodyNotificationConfigsEvents `json:"events"`
+			Id                    openapi_types.UUID                                                              `json:"id"`
+			Integration           string                                                                          `json:"integration"`
+			IntegrationSlug       string                                                                          `json:"integrationSlug"`
+			WorkflowIntegrationId openapi_types.UUID                                                              `json:"workflowIntegrationId"`
+		} `json:"notificationConfigs"`
+		Steps []struct {
+			Approvers []struct {
+				Id   openapi_types.UUID                                                     `json:"id"`
+				Type GetPamFolderApprovalConfiguration200JSONResponseBodyStepsApproversType `json:"type"`
+			} `json:"approvers"`
+		} `json:"steps"`
+	}
+}
+
+// GetPamFolderApprovalConfigurationWithResponse calls GET /api/v1/pam/folders/{folderId}/approval-configuration.
+func (c *ClientWithResponses) GetPamFolderApprovalConfigurationWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamFolderApprovalConfigurationResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}/approval-configuration")
+	req.pathParam("folderId", folderId)
+	res := new(GetPamFolderApprovalConfigurationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamFolderApprovalConfigurationResponse is the answer to UpdatePamFolderApprovalConfiguration.
+type UpdatePamFolderApprovalConfigurationResponse struct {
+	Response
+	JSON200 *struct {
+		PolicyId *openapi_types.UUID `json:"policyId"`
+	}
+}
+
+// UpdatePamFolderApprovalConfigurationWithResponse calls PUT /api/v1/pam/folders/{folderId}/approval-configuration with a typed body.
+func (c *ClientWithResponses) UpdatePamFolderApprovalConfigurationWithResponse(ctx context.Context, folderId openapi_types.UUID, body UpdatePamFolderApprovalConfigurationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamFolderApprovalConfigurationResponse, error) {
+	return c.UpdatePamFolderApprovalConfigurationWithBodyWithResponse(ctx, folderId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamFolderApprovalConfigurationWithBodyWithResponse calls PUT /api/v1/pam/folders/{folderId}/approval-configuration.
+func (c *ClientWithResponses) UpdatePamFolderApprovalConfigurationWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamFolderApprovalConfigurationResponse, error) {
+	req := c.newRequest(http.MethodPut, "/api/v1/pam/folders/{folderId}/approval-configuration")
+	req.pathParam("folderId", folderId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamFolderApprovalConfigurationResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GrantPamFolderAdminAccessResponse is the answer to GrantPamFolderAdminAccess.
+type GrantPamFolderAdminAccessResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// GrantPamFolderAdminAccessWithResponse calls POST /api/v1/pam/folders/{folderId}/grant-admin-access.
+func (c *ClientWithResponses) GrantPamFolderAdminAccessWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GrantPamFolderAdminAccessResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/folders/{folderId}/grant-admin-access")
+	req.pathParam("folderId", folderId)
+	res := new(GrantPamFolderAdminAccessResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamFolderGroupMembersResponse is the answer to ListPamFolderGroupMembers.
+type ListPamFolderGroupMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamFolderGroupMembersWithResponse calls GET /api/v1/pam/folders/{folderId}/groups.
+func (c *ClientWithResponses) ListPamFolderGroupMembersWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamFolderGroupMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}/groups")
+	req.pathParam("folderId", folderId)
+	res := new(ListPamFolderGroupMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamFolderGroupMemberResponse is the answer to RemovePamFolderGroupMember.
+type RemovePamFolderGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamFolderGroupMemberWithResponse calls DELETE /api/v1/pam/folders/{folderId}/groups/{groupId}.
+func (c *ClientWithResponses) RemovePamFolderGroupMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, groupId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamFolderGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/folders/{folderId}/groups/{groupId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("groupId", groupId)
+	res := new(RemovePamFolderGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamFolderGroupMemberRoleResponse is the answer to UpdatePamFolderGroupMemberRole.
+type UpdatePamFolderGroupMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamFolderGroupMemberRoleWithResponse calls PATCH /api/v1/pam/folders/{folderId}/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) UpdatePamFolderGroupMemberRoleWithResponse(ctx context.Context, folderId openapi_types.UUID, groupId openapi_types.UUID, body UpdatePamFolderGroupMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamFolderGroupMemberRoleResponse, error) {
+	return c.UpdatePamFolderGroupMemberRoleWithBodyWithResponse(ctx, folderId, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamFolderGroupMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/folders/{folderId}/groups/{groupId}.
+func (c *ClientWithResponses) UpdatePamFolderGroupMemberRoleWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamFolderGroupMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/folders/{folderId}/groups/{groupId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamFolderGroupMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamFolderGroupMemberResponse is the answer to AddPamFolderGroupMember.
+type AddPamFolderGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamFolderGroupMemberWithResponse calls POST /api/v1/pam/folders/{folderId}/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) AddPamFolderGroupMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, groupId openapi_types.UUID, body AddPamFolderGroupMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamFolderGroupMemberResponse, error) {
+	return c.AddPamFolderGroupMemberWithBodyWithResponse(ctx, folderId, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamFolderGroupMemberWithBodyWithResponse calls POST /api/v1/pam/folders/{folderId}/groups/{groupId}.
+func (c *ClientWithResponses) AddPamFolderGroupMemberWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamFolderGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/folders/{folderId}/groups/{groupId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(AddPamFolderGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamFolderIdentityMembersResponse is the answer to ListPamFolderIdentityMembers.
+type ListPamFolderIdentityMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamFolderIdentityMembersWithResponse calls GET /api/v1/pam/folders/{folderId}/identities.
+func (c *ClientWithResponses) ListPamFolderIdentityMembersWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamFolderIdentityMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}/identities")
+	req.pathParam("folderId", folderId)
+	res := new(ListPamFolderIdentityMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamFolderIdentityMemberResponse is the answer to RemovePamFolderIdentityMember.
+type RemovePamFolderIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamFolderIdentityMemberWithResponse calls DELETE /api/v1/pam/folders/{folderId}/identities/{identityId}.
+func (c *ClientWithResponses) RemovePamFolderIdentityMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamFolderIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/folders/{folderId}/identities/{identityId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("identityId", identityId)
+	res := new(RemovePamFolderIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamFolderIdentityMemberRoleResponse is the answer to UpdatePamFolderIdentityMemberRole.
+type UpdatePamFolderIdentityMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamFolderIdentityMemberRoleWithResponse calls PATCH /api/v1/pam/folders/{folderId}/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdatePamFolderIdentityMemberRoleWithResponse(ctx context.Context, folderId openapi_types.UUID, identityId openapi_types.UUID, body UpdatePamFolderIdentityMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamFolderIdentityMemberRoleResponse, error) {
+	return c.UpdatePamFolderIdentityMemberRoleWithBodyWithResponse(ctx, folderId, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamFolderIdentityMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/folders/{folderId}/identities/{identityId}.
+func (c *ClientWithResponses) UpdatePamFolderIdentityMemberRoleWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamFolderIdentityMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/folders/{folderId}/identities/{identityId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamFolderIdentityMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamFolderIdentityMemberResponse is the answer to AddPamFolderIdentityMember.
+type AddPamFolderIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamFolderIdentityMemberWithResponse calls POST /api/v1/pam/folders/{folderId}/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) AddPamFolderIdentityMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, identityId openapi_types.UUID, body AddPamFolderIdentityMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamFolderIdentityMemberResponse, error) {
+	return c.AddPamFolderIdentityMemberWithBodyWithResponse(ctx, folderId, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamFolderIdentityMemberWithBodyWithResponse calls POST /api/v1/pam/folders/{folderId}/identities/{identityId}.
+func (c *ClientWithResponses) AddPamFolderIdentityMemberWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamFolderIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/folders/{folderId}/identities/{identityId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(AddPamFolderIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamFolderPermissionsResponse is the answer to GetPamFolderPermissions.
+type GetPamFolderPermissionsResponse struct {
+	Response
+	JSON200 *struct {
+		Data struct {
+			Memberships []struct {
+				ActorGroupId    *string `json:"actorGroupId,omitempty"`
+				ActorIdentityId *string `json:"actorIdentityId,omitempty"`
+				ActorUserId     *string `json:"actorUserId,omitempty"`
+				Id              string  `json:"id"`
+				Roles           []struct {
+					CustomRoleSlug *string `json:"customRoleSlug,omitempty"`
+					Role           string  `json:"role"`
+				} `json:"roles"`
+			} `json:"memberships"`
+			Permissions []interface{} `json:"permissions"`
+		} `json:"data"`
+	}
+}
+
+// GetPamFolderPermissionsWithResponse calls GET /api/v1/pam/folders/{folderId}/permissions.
+func (c *ClientWithResponses) GetPamFolderPermissionsWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamFolderPermissionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}/permissions")
+	req.pathParam("folderId", folderId)
+	res := new(GetPamFolderPermissionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamFolderMembersResponse is the answer to ListPamFolderMembers.
+type ListPamFolderMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamFolderMembersWithResponse calls GET /api/v1/pam/folders/{folderId}/users.
+func (c *ClientWithResponses) ListPamFolderMembersWithResponse(ctx context.Context, folderId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListPamFolderMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/folders/{folderId}/users")
+	req.pathParam("folderId", folderId)
+	res := new(ListPamFolderMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamFolderUserMemberResponse is the answer to RemovePamFolderUserMember.
+type RemovePamFolderUserMemberResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// RemovePamFolderUserMemberWithResponse calls DELETE /api/v1/pam/folders/{folderId}/users/{userId}.
+func (c *ClientWithResponses) RemovePamFolderUserMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamFolderUserMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/folders/{folderId}/users/{userId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("userId", userId)
+	res := new(RemovePamFolderUserMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamFolderUserMemberRoleResponse is the answer to UpdatePamFolderUserMemberRole.
+type UpdatePamFolderUserMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamFolderUserMemberRoleWithResponse calls PATCH /api/v1/pam/folders/{folderId}/users/{userId} with a typed body.
+func (c *ClientWithResponses) UpdatePamFolderUserMemberRoleWithResponse(ctx context.Context, folderId openapi_types.UUID, userId openapi_types.UUID, body UpdatePamFolderUserMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamFolderUserMemberRoleResponse, error) {
+	return c.UpdatePamFolderUserMemberRoleWithBodyWithResponse(ctx, folderId, userId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamFolderUserMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/folders/{folderId}/users/{userId}.
+func (c *ClientWithResponses) UpdatePamFolderUserMemberRoleWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, userId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamFolderUserMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/folders/{folderId}/users/{userId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("userId", userId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamFolderUserMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamFolderUserMemberResponse is the answer to AddPamFolderUserMember.
+type AddPamFolderUserMemberResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		FolderId     openapi_types.UUID  `json:"folderId"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamFolderUserMemberWithResponse calls POST /api/v1/pam/folders/{folderId}/users/{userId} with a typed body.
+func (c *ClientWithResponses) AddPamFolderUserMemberWithResponse(ctx context.Context, folderId openapi_types.UUID, userId openapi_types.UUID, body AddPamFolderUserMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamFolderUserMemberResponse, error) {
+	return c.AddPamFolderUserMemberWithBodyWithResponse(ctx, folderId, userId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamFolderUserMemberWithBodyWithResponse calls POST /api/v1/pam/folders/{folderId}/users/{userId}.
+func (c *ClientWithResponses) AddPamFolderUserMemberWithBodyWithResponse(ctx context.Context, folderId openapi_types.UUID, userId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamFolderUserMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/folders/{folderId}/users/{userId}")
+	req.pathParam("folderId", folderId)
+	req.pathParam("userId", userId)
+	req.setBody(contentType, body)
+	res := new(AddPamFolderUserMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamAccessCapabilitiesResponse is the answer to GetPamAccessCapabilities.
+type GetPamAccessCapabilitiesResponse struct {
+	Response
+	JSON200 *struct {
+		CanViewAuditLogs bool `json:"canViewAuditLogs"`
+		CanViewSessions  bool `json:"canViewSessions"`
+		IsProductAdmin   bool `json:"isProductAdmin"`
+		IsResourceAdmin  bool `json:"isResourceAdmin"`
+	}
+}
+
+// GetPamAccessCapabilitiesWithResponse calls GET /api/v1/pam/memberships/capabilities.
+func (c *ClientWithResponses) GetPamAccessCapabilitiesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPamAccessCapabilitiesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/memberships/capabilities")
+	res := new(GetPamAccessCapabilitiesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamProductGroupMembersResponse is the answer to ListPamProductGroupMembers.
+type ListPamProductGroupMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamProductGroupMembersWithResponse calls GET /api/v1/pam/memberships/groups.
+func (c *ClientWithResponses) ListPamProductGroupMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamProductGroupMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/memberships/groups")
+	res := new(ListPamProductGroupMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamProductGroupMemberResponse is the answer to RemovePamProductGroupMember.
+type RemovePamProductGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamProductGroupMemberWithResponse calls DELETE /api/v1/pam/memberships/groups/{groupId}.
+func (c *ClientWithResponses) RemovePamProductGroupMemberWithResponse(ctx context.Context, groupId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamProductGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	res := new(RemovePamProductGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamProductGroupMemberRoleResponse is the answer to UpdatePamProductGroupMemberRole.
+type UpdatePamProductGroupMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamProductGroupMemberRoleWithResponse calls PATCH /api/v1/pam/memberships/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) UpdatePamProductGroupMemberRoleWithResponse(ctx context.Context, groupId openapi_types.UUID, body UpdatePamProductGroupMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamProductGroupMemberRoleResponse, error) {
+	return c.UpdatePamProductGroupMemberRoleWithBodyWithResponse(ctx, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamProductGroupMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/memberships/groups/{groupId}.
+func (c *ClientWithResponses) UpdatePamProductGroupMemberRoleWithBodyWithResponse(ctx context.Context, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamProductGroupMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamProductGroupMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamProductGroupMemberResponse is the answer to AddPamProductGroupMember.
+type AddPamProductGroupMemberResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamProductGroupMemberWithResponse calls POST /api/v1/pam/memberships/groups/{groupId} with a typed body.
+func (c *ClientWithResponses) AddPamProductGroupMemberWithResponse(ctx context.Context, groupId openapi_types.UUID, body AddPamProductGroupMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamProductGroupMemberResponse, error) {
+	return c.AddPamProductGroupMemberWithBodyWithResponse(ctx, groupId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamProductGroupMemberWithBodyWithResponse calls POST /api/v1/pam/memberships/groups/{groupId}.
+func (c *ClientWithResponses) AddPamProductGroupMemberWithBodyWithResponse(ctx context.Context, groupId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamProductGroupMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/memberships/groups/{groupId}")
+	req.pathParam("groupId", groupId)
+	req.setBody(contentType, body)
+	res := new(AddPamProductGroupMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamProductIdentityMembersResponse is the answer to ListPamProductIdentityMembers.
+type ListPamProductIdentityMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email             *string             `json:"email,omitempty"`
+			ExpiresAt         *time.Time          `json:"expiresAt,omitempty"`
+			GroupId           *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId        *openapi_types.UUID `json:"identityId,omitempty"`
+			IdentityOrgId     *openapi_types.UUID `json:"identityOrgId,omitempty"`
+			IdentityProjectId *openapi_types.UUID `json:"identityProjectId,omitempty"`
+			IsActive          bool                `json:"isActive"`
+			MembershipId      openapi_types.UUID  `json:"membershipId"`
+			Name              string              `json:"name"`
+			Role              string              `json:"role"`
+			UserId            *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamProductIdentityMembersWithResponse calls GET /api/v1/pam/memberships/identities.
+func (c *ClientWithResponses) ListPamProductIdentityMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamProductIdentityMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/memberships/identities")
+	res := new(ListPamProductIdentityMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamProductIdentityMemberResponse is the answer to RemovePamProductIdentityMember.
+type RemovePamProductIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+	}
+}
+
+// RemovePamProductIdentityMemberWithResponse calls DELETE /api/v1/pam/memberships/identities/{identityId}.
+func (c *ClientWithResponses) RemovePamProductIdentityMemberWithResponse(ctx context.Context, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamProductIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/memberships/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(RemovePamProductIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamProductIdentityMemberRoleResponse is the answer to UpdatePamProductIdentityMemberRole.
+type UpdatePamProductIdentityMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamProductIdentityMemberRoleWithResponse calls PATCH /api/v1/pam/memberships/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdatePamProductIdentityMemberRoleWithResponse(ctx context.Context, identityId openapi_types.UUID, body UpdatePamProductIdentityMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamProductIdentityMemberRoleResponse, error) {
+	return c.UpdatePamProductIdentityMemberRoleWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamProductIdentityMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/memberships/identities/{identityId}.
+func (c *ClientWithResponses) UpdatePamProductIdentityMemberRoleWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamProductIdentityMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/memberships/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamProductIdentityMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamProductIdentityMemberResponse is the answer to AddPamProductIdentityMember.
+type AddPamProductIdentityMemberResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt    time.Time           `json:"createdAt"`
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// AddPamProductIdentityMemberWithResponse calls POST /api/v1/pam/memberships/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) AddPamProductIdentityMemberWithResponse(ctx context.Context, identityId openapi_types.UUID, body AddPamProductIdentityMemberJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamProductIdentityMemberResponse, error) {
+	return c.AddPamProductIdentityMemberWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamProductIdentityMemberWithBodyWithResponse calls POST /api/v1/pam/memberships/identities/{identityId}.
+func (c *ClientWithResponses) AddPamProductIdentityMemberWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamProductIdentityMemberResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/memberships/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(AddPamProductIdentityMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamProductMembersResponse is the answer to ListPamProductMembers.
+type ListPamProductMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Members []struct {
+			CreatedAt time.Time `json:"createdAt"`
+
+			// Email The user's email. Null for group and identity members.
+			Email        *string             `json:"email,omitempty"`
+			ExpiresAt    *time.Time          `json:"expiresAt,omitempty"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			IsActive     bool                `json:"isActive"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+
+			// Username The user's username, which adding members by email matches against. Null for group and identity members.
+			Username *string `json:"username,omitempty"`
+		} `json:"members"`
+	}
+}
+
+// ListPamProductMembersWithResponse calls GET /api/v1/pam/memberships/users.
+func (c *ClientWithResponses) ListPamProductMembersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamProductMembersResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/memberships/users")
+	res := new(ListPamProductMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// AddPamProductUserMembersResponse is the answer to AddPamProductUserMembers.
+type AddPamProductUserMembersResponse struct {
+	Response
+	JSON200 *struct {
+		Memberships []struct {
+			CreatedAt    time.Time           `json:"createdAt"`
+			GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+			IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+			MembershipId openapi_types.UUID  `json:"membershipId"`
+			Role         string              `json:"role"`
+			UserId       *openapi_types.UUID `json:"userId,omitempty"`
+		} `json:"memberships"`
+
+		// Skipped Users that were already members of the product
+		Skipped []string `json:"skipped"`
+	}
+}
+
+// AddPamProductUserMembersWithResponse calls POST /api/v1/pam/memberships/users with a typed body.
+func (c *ClientWithResponses) AddPamProductUserMembersWithResponse(ctx context.Context, body AddPamProductUserMembersJSONRequestBody, reqEditors ...RequestEditorFn) (*AddPamProductUserMembersResponse, error) {
+	return c.AddPamProductUserMembersWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// AddPamProductUserMembersWithBodyWithResponse calls POST /api/v1/pam/memberships/users.
+func (c *ClientWithResponses) AddPamProductUserMembersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddPamProductUserMembersResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/memberships/users")
+	req.setBody(contentType, body)
+	res := new(AddPamProductUserMembersResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// RemovePamProductUserMemberResponse is the answer to RemovePamProductUserMember.
+type RemovePamProductUserMemberResponse struct {
+	Response
+	JSON200 *struct {
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// RemovePamProductUserMemberWithResponse calls DELETE /api/v1/pam/memberships/users/{userId}.
+func (c *ClientWithResponses) RemovePamProductUserMemberWithResponse(ctx context.Context, userId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RemovePamProductUserMemberResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/pam/memberships/users/{userId}")
+	req.pathParam("userId", userId)
+	res := new(RemovePamProductUserMemberResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdatePamProductUserMemberRoleResponse is the answer to UpdatePamProductUserMemberRole.
+type UpdatePamProductUserMemberRoleResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      *openapi_types.UUID `json:"groupId,omitempty"`
+		IdentityId   *openapi_types.UUID `json:"identityId,omitempty"`
+		MembershipId openapi_types.UUID  `json:"membershipId"`
+		Role         string              `json:"role"`
+		UserId       *openapi_types.UUID `json:"userId,omitempty"`
+	}
+}
+
+// UpdatePamProductUserMemberRoleWithResponse calls PATCH /api/v1/pam/memberships/users/{userId} with a typed body.
+func (c *ClientWithResponses) UpdatePamProductUserMemberRoleWithResponse(ctx context.Context, userId openapi_types.UUID, body UpdatePamProductUserMemberRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdatePamProductUserMemberRoleResponse, error) {
+	return c.UpdatePamProductUserMemberRoleWithBodyWithResponse(ctx, userId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdatePamProductUserMemberRoleWithBodyWithResponse calls PATCH /api/v1/pam/memberships/users/{userId}.
+func (c *ClientWithResponses) UpdatePamProductUserMemberRoleWithBodyWithResponse(ctx context.Context, userId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePamProductUserMemberRoleResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/pam/memberships/users/{userId}")
+	req.pathParam("userId", userId)
+	req.setBody(contentType, body)
+	res := new(UpdatePamProductUserMemberRoleResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamProjectResponse is the answer to GetPamProject.
+type GetPamProjectResponse struct {
+	Response
+	JSON200 *struct {
+		ProjectId string `json:"projectId"`
+	}
+}
+
+// GetPamProjectWithResponse calls GET /api/v1/pam/project.
+func (c *ClientWithResponses) GetPamProjectWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPamProjectResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/project")
+	res := new(GetPamProjectResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamResourceRolesResponse is the answer to ListPamResourceRoles.
+type ListPamResourceRolesResponse struct {
+	Response
+	JSON200 *struct {
+		Roles []struct {
+			Description string `json:"description"`
+			IsDefault   bool   `json:"isDefault"`
+			Name        string `json:"name"`
+			Slug        string `json:"slug"`
+		} `json:"roles"`
+	}
+}
+
+// ListPamResourceRolesWithResponse calls GET /api/v1/pam/roles.
+func (c *ClientWithResponses) ListPamResourceRolesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPamResourceRolesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/roles")
+	res := new(ListPamResourceRolesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListPamSessionsResponse is the answer to ListPamSessions.
+type ListPamSessionsResponse struct {
+	Response
+	JSON200 *struct {
+		Sessions []struct {
+			AccessMethod      *string             `json:"accessMethod,omitempty"`
+			AccountId         *openapi_types.UUID `json:"accountId,omitempty"`
+			AccountName       string              `json:"accountName"`
+			AccountType       string              `json:"accountType"`
+			ActorEmail        string              `json:"actorEmail"`
+			ActorIp           string              `json:"actorIp"`
+			ActorName         string              `json:"actorName"`
+			ActorUserAgent    string              `json:"actorUserAgent"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			EndedAt           *time.Time          `json:"endedAt,omitempty"`
+			ExpiresAt         time.Time           `json:"expiresAt"`
+			FolderId          *string             `json:"folderId,omitempty"`
+			FolderName        *string             `json:"folderName,omitempty"`
+			GatewayId         *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayIdentityId *string             `json:"gatewayIdentityId,omitempty"`
+			GatewayName       *string             `json:"gatewayName,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IdentityId        *openapi_types.UUID `json:"identityId,omitempty"`
+			Reason            *string             `json:"reason,omitempty"`
+			ResourceName      *string             `json:"resourceName,omitempty"`
+			SelectedHost      *string             `json:"selectedHost,omitempty"`
+			StartedAt         *time.Time          `json:"startedAt,omitempty"`
+			Status            string              `json:"status"`
+			UpdatedAt         time.Time           `json:"updatedAt"`
+			UserId            *openapi_types.UUID `json:"userId,omitempty"`
+		} `json:"sessions"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListPamSessionsWithResponse calls GET /api/v1/pam/sessions.
+func (c *ClientWithResponses) ListPamSessionsWithResponse(ctx context.Context, params *ListPamSessionsParams, reqEditors ...RequestEditorFn) (*ListPamSessionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("search", params.Search)
+		req.queryParam("status", params.Status)
+	}
+	res := new(ListPamSessionsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionRecordingStorageBackendsResponse is the answer to PamSessionRecordingStorageBackends.
+type PamSessionRecordingStorageBackendsResponse struct {
+	Response
+	JSON200 *struct {
+		Backends []string `json:"backends"`
+	}
+}
+
+// PamSessionRecordingStorageBackendsWithResponse calls GET /api/v1/pam/sessions/recording-storage-backends.
+func (c *ClientWithResponses) PamSessionRecordingStorageBackendsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PamSessionRecordingStorageBackendsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions/recording-storage-backends")
+	res := new(PamSessionRecordingStorageBackendsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetPamSessionResponse is the answer to GetPamSession.
+type GetPamSessionResponse struct {
+	Response
+	JSON200 *struct {
+		Session struct {
+			AccessMethod      *string             `json:"accessMethod,omitempty"`
+			AccountId         *openapi_types.UUID `json:"accountId,omitempty"`
+			AccountName       string              `json:"accountName"`
+			AccountType       string              `json:"accountType"`
+			ActorEmail        string              `json:"actorEmail"`
+			ActorIp           string              `json:"actorIp"`
+			ActorName         string              `json:"actorName"`
+			ActorUserAgent    string              `json:"actorUserAgent"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			EndedAt           *time.Time          `json:"endedAt,omitempty"`
+			ExpiresAt         time.Time           `json:"expiresAt"`
+			FolderId          *string             `json:"folderId,omitempty"`
+			FolderName        *string             `json:"folderName,omitempty"`
+			GatewayId         *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayIdentityId *string             `json:"gatewayIdentityId,omitempty"`
+			GatewayName       *string             `json:"gatewayName,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IdentityId        *openapi_types.UUID `json:"identityId,omitempty"`
+			Reason            *string             `json:"reason,omitempty"`
+			ResourceName      *string             `json:"resourceName,omitempty"`
+			SelectedHost      *string             `json:"selectedHost,omitempty"`
+			StartedAt         *time.Time          `json:"startedAt,omitempty"`
+			Status            string              `json:"status"`
+			UpdatedAt         time.Time           `json:"updatedAt"`
+			UserId            *openapi_types.UUID `json:"userId,omitempty"`
+		} `json:"session"`
+	}
+}
+
+// GetPamSessionWithResponse calls GET /api/v1/pam/sessions/{sessionId}.
+func (c *ClientWithResponses) GetPamSessionWithResponse(ctx context.Context, sessionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamSessionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions/{sessionId}")
+	req.pathParam("sessionId", sessionId)
+	res := new(GetPamSessionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionRecordChunkResponse is the answer to PamSessionRecordChunk.
+type PamSessionRecordChunkResponse struct {
+	Response
+	JSON200 *struct {
+		Ok             PamSessionRecordChunk200JSONResponseBodyOk `json:"ok"`
+		StorageBackend string                                     `json:"storageBackend"`
+	}
+}
+
+// PamSessionRecordChunkWithResponse calls POST /api/v1/pam/sessions/{sessionId}/chunks with a typed body.
+func (c *ClientWithResponses) PamSessionRecordChunkWithResponse(ctx context.Context, sessionId openapi_types.UUID, body PamSessionRecordChunkJSONRequestBody, reqEditors ...RequestEditorFn) (*PamSessionRecordChunkResponse, error) {
+	return c.PamSessionRecordChunkWithBodyWithResponse(ctx, sessionId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// PamSessionRecordChunkWithBodyWithResponse calls POST /api/v1/pam/sessions/{sessionId}/chunks.
+func (c *ClientWithResponses) PamSessionRecordChunkWithBodyWithResponse(ctx context.Context, sessionId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PamSessionRecordChunkResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/sessions/{sessionId}/chunks")
+	req.pathParam("sessionId", sessionId)
+	req.setBody(contentType, body)
+	res := new(PamSessionRecordChunkResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionChunkPresignedPutResponse is the answer to PamSessionChunkPresignedPut.
+type PamSessionChunkPresignedPutResponse struct {
+	Response
+	JSON200 *struct {
+		ExpiresInSeconds float32                                              `json:"expiresInSeconds"`
+		Method           PamSessionChunkPresignedPut200JSONResponseBodyMethod `json:"method"`
+		ObjectKey        string                                               `json:"objectKey"`
+		Url              string                                               `json:"url"`
+	}
+}
+
+// PamSessionChunkPresignedPutWithResponse calls POST /api/v1/pam/sessions/{sessionId}/chunks/presigned-put with a typed body.
+func (c *ClientWithResponses) PamSessionChunkPresignedPutWithResponse(ctx context.Context, sessionId openapi_types.UUID, body PamSessionChunkPresignedPutJSONRequestBody, reqEditors ...RequestEditorFn) (*PamSessionChunkPresignedPutResponse, error) {
+	return c.PamSessionChunkPresignedPutWithBodyWithResponse(ctx, sessionId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// PamSessionChunkPresignedPutWithBodyWithResponse calls POST /api/v1/pam/sessions/{sessionId}/chunks/presigned-put.
+func (c *ClientWithResponses) PamSessionChunkPresignedPutWithBodyWithResponse(ctx context.Context, sessionId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PamSessionChunkPresignedPutResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/sessions/{sessionId}/chunks/presigned-put")
+	req.pathParam("sessionId", sessionId)
+	req.setBody(contentType, body)
+	res := new(PamSessionChunkPresignedPutResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionChunkCiphertextResponse is the answer to PamSessionChunkCiphertext.
+type PamSessionChunkCiphertextResponse struct {
+	Response
+}
+
+// PamSessionChunkCiphertextWithResponse calls GET /api/v1/pam/sessions/{sessionId}/chunks/{chunkIndex}/ciphertext.
+func (c *ClientWithResponses) PamSessionChunkCiphertextWithResponse(ctx context.Context, sessionId openapi_types.UUID, chunkIndex int, reqEditors ...RequestEditorFn) (*PamSessionChunkCiphertextResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions/{sessionId}/chunks/{chunkIndex}/ciphertext")
+	req.pathParam("sessionId", sessionId)
+	req.pathParam("chunkIndex", chunkIndex)
+	res := new(PamSessionChunkCiphertextResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// GetPamSessionCredentialsResponse is the answer to GetPamSessionCredentials.
+type GetPamSessionCredentialsResponse struct {
+	Response
+	JSON200 *struct {
+		Credentials map[string]interface{} `json:"credentials"`
+		PolicyRules *struct {
+			CommandBlocking *struct {
+				Patterns []string `json:"patterns"`
+			} `json:"command-blocking,omitempty"`
+			OutputMasking *struct {
+				AccountCredentials bool     `json:"accountCredentials"`
+				CreditCards        bool     `json:"creditCards"`
+				Patterns           []string `json:"patterns"`
+			} `json:"output-masking,omitempty"`
+			SessionLogMasking *struct {
+				BuiltInDetection bool     `json:"builtInDetection"`
+				Patterns         []string `json:"patterns"`
+			} `json:"session-log-masking,omitempty"`
+		} `json:"policyRules,omitempty"`
+		Recording *struct {
+			ProjectId      string                                                             `json:"projectId"`
+			SessionId      string                                                             `json:"sessionId"`
+			SessionKey     string                                                             `json:"sessionKey"`
+			StorageBackend GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend `json:"storageBackend"`
+			UploadToken    string                                                             `json:"uploadToken"`
+		} `json:"recording"`
+	}
+}
+
+// GetPamSessionCredentialsWithResponse calls GET /api/v1/pam/sessions/{sessionId}/credentials.
+func (c *ClientWithResponses) GetPamSessionCredentialsWithResponse(ctx context.Context, sessionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPamSessionCredentialsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions/{sessionId}/credentials")
+	req.pathParam("sessionId", sessionId)
+	res := new(GetPamSessionCredentialsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// EndPamSessionResponse is the answer to EndPamSession.
+type EndPamSessionResponse struct {
+	Response
+	JSON200 *struct {
+		Message string `json:"message"`
+	}
+}
+
+// EndPamSessionWithResponse calls POST /api/v1/pam/sessions/{sessionId}/end.
+func (c *ClientWithResponses) EndPamSessionWithResponse(ctx context.Context, sessionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*EndPamSessionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/sessions/{sessionId}/end")
+	req.pathParam("sessionId", sessionId)
+	res := new(EndPamSessionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// PamSessionPlaybackResponse is the answer to PamSessionPlayback.
+type PamSessionPlaybackResponse struct {
+	Response
+	JSON200 *struct {
+		Chunks []struct {
+			ChunkIndex             int                                                       `json:"chunkIndex"`
+			CiphertextBytes        float32                                                   `json:"ciphertextBytes"`
+			CiphertextSha256       string                                                    `json:"ciphertextSha256"`
+			EndElapsedMs           float32                                                   `json:"endElapsedMs"`
+			ExternalChunkObjectKey *string                                                   `json:"externalChunkObjectKey"`
+			Iv                     string                                                    `json:"iv"`
+			PresignedGetUrl        *string                                                   `json:"presignedGetUrl"`
+			StartElapsedMs         float32                                                   `json:"startElapsedMs"`
+			StorageBackend         PamSessionPlayback200JSONResponseBodyChunksStorageBackend `json:"storageBackend"`
+		} `json:"chunks"`
+		ProjectId       string `json:"projectId"`
+		SessionComplete bool   `json:"sessionComplete"`
+		SessionKey      string `json:"sessionKey"`
+		StorageBackend  string `json:"storageBackend"`
+	}
+}
+
+// PamSessionPlaybackWithResponse calls GET /api/v1/pam/sessions/{sessionId}/playback.
+func (c *ClientWithResponses) PamSessionPlaybackWithResponse(ctx context.Context, sessionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*PamSessionPlaybackResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/pam/sessions/{sessionId}/playback")
+	req.pathParam("sessionId", sessionId)
+	res := new(PamSessionPlaybackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// TerminatePamSessionResponse is the answer to TerminatePamSession.
+type TerminatePamSessionResponse struct {
+	Response
+	JSON200 *struct {
+		Session struct {
+			AccessMethod      *string             `json:"accessMethod,omitempty"`
+			AccountId         *openapi_types.UUID `json:"accountId,omitempty"`
+			AccountName       string              `json:"accountName"`
+			AccountType       string              `json:"accountType"`
+			ActorEmail        string              `json:"actorEmail"`
+			ActorIp           string              `json:"actorIp"`
+			ActorName         string              `json:"actorName"`
+			ActorUserAgent    string              `json:"actorUserAgent"`
+			CreatedAt         time.Time           `json:"createdAt"`
+			EndedAt           *time.Time          `json:"endedAt,omitempty"`
+			ExpiresAt         time.Time           `json:"expiresAt"`
+			FolderId          *string             `json:"folderId,omitempty"`
+			FolderName        *string             `json:"folderName,omitempty"`
+			GatewayId         *openapi_types.UUID `json:"gatewayId,omitempty"`
+			GatewayIdentityId *string             `json:"gatewayIdentityId,omitempty"`
+			GatewayName       *string             `json:"gatewayName,omitempty"`
+			Id                openapi_types.UUID  `json:"id"`
+			IdentityId        *openapi_types.UUID `json:"identityId,omitempty"`
+			Reason            *string             `json:"reason,omitempty"`
+			ResourceName      *string             `json:"resourceName,omitempty"`
+			SelectedHost      *string             `json:"selectedHost,omitempty"`
+			StartedAt         *time.Time          `json:"startedAt,omitempty"`
+			Status            string              `json:"status"`
+			UpdatedAt         time.Time           `json:"updatedAt"`
+			UserId            *openapi_types.UUID `json:"userId,omitempty"`
+		} `json:"session"`
+	}
+}
+
+// TerminatePamSessionWithResponse calls POST /api/v1/pam/sessions/{sessionId}/terminate.
+func (c *ClientWithResponses) TerminatePamSessionWithResponse(ctx context.Context, sessionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*TerminatePamSessionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/pam/sessions/{sessionId}/terminate")
+	req.pathParam("sessionId", sessionId)
+	res := new(TerminatePamSessionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 

@@ -106,6 +106,8 @@ const kindLabel = (kind: PamMemberKind) => {
   return "Identity";
 };
 
+const resourceLabel = (resourceType: ResourceType) => (resourceType === ResourceType.PamFolder ? "folder" : "account");
+
 const resourceScope = (projectId: string, resourceType: ResourceType, resourceId: string) => ({
   scope: RESOURCE_SCOPE as typeof RESOURCE_SCOPE,
   scopeProjectId: projectId,
@@ -769,7 +771,7 @@ export const pamMembershipServiceFactory = ({
         );
         if (isStillActive) {
           throw new BadRequestError({
-            message: `${kindLabel(kind)} is already a member of this ${resourceKey}`
+            message: `${kindLabel(kind)} is already a member of this ${resourceLabel(resourceType)}`
           });
         }
         await membershipRoleDAL.delete({ membershipId: existing[0].id }, tx);
@@ -850,7 +852,7 @@ export const pamMembershipServiceFactory = ({
       );
       if (!membership) {
         throw new NotFoundError({
-          message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+          message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
         });
       }
 
@@ -897,7 +899,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this ${resourceKey}`
+        message: `${kindLabel(kind)} is not a member of this ${resourceLabel(resourceType)}`
       });
     }
 
@@ -981,7 +983,7 @@ export const pamMembershipServiceFactory = ({
     });
     if (!membership) {
       throw new NotFoundError({
-        message: `${kindLabel(kind)} is not a member of this folderId`
+        message: `${kindLabel(kind)} is not a member of this folder`
       });
     }
 

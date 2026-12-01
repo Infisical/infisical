@@ -150,7 +150,7 @@ export const gatewayV2ServiceFactory = ({
       });
 
     const orgCAs = await orgGatewayConfigV2DAL.transaction(async (tx) => {
-      const orgGatewayConfigV2 = await orgGatewayConfigV2DAL.findOne({ orgId });
+      const orgGatewayConfigV2 = await orgGatewayConfigV2DAL.findOne({ orgId }, tx);
       if (orgGatewayConfigV2) return orgGatewayConfigV2;
 
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.OrgGatewayV2Init(orgId)]);
@@ -274,17 +274,20 @@ export const gatewayV2ServiceFactory = ({
         plainText: Buffer.from(constructPemChainFromCerts([rootCaCert]))
       }).cipherTextBlob;
 
-      return orgGatewayConfigV2DAL.create({
-        orgId,
-        encryptedRootGatewayCaPrivateKey,
-        encryptedRootGatewayCaCertificate,
-        encryptedGatewayServerCaPrivateKey,
-        encryptedGatewayServerCaCertificate,
-        encryptedGatewayServerCaCertificateChain,
-        encryptedGatewayClientCaPrivateKey,
-        encryptedGatewayClientCaCertificate,
-        encryptedGatewayClientCaCertificateChain
-      });
+      return orgGatewayConfigV2DAL.create(
+        {
+          orgId,
+          encryptedRootGatewayCaPrivateKey,
+          encryptedRootGatewayCaCertificate,
+          encryptedGatewayServerCaPrivateKey,
+          encryptedGatewayServerCaCertificate,
+          encryptedGatewayServerCaCertificateChain,
+          encryptedGatewayClientCaPrivateKey,
+          encryptedGatewayClientCaCertificate,
+          encryptedGatewayClientCaCertificateChain
+        },
+        tx
+      );
     });
 
     const rootGatewayCaPrivateKey = orgKmsDecryptor({ cipherTextBlob: orgCAs.encryptedRootGatewayCaPrivateKey });
