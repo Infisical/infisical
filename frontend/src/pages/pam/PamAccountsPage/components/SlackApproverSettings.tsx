@@ -248,8 +248,8 @@ export const SlackApproverSettings = ({
                         onClick={() => setIsShowingAllUnmatched((isShowing) => !isShowing)}
                       >
                         {isShowingAllUnmatched
-                          ? "Show less"
-                          : `Show all ${unmatchedApprovers.length}`}
+                          ? "Show Less"
+                          : `Show All ${unmatchedApprovers.length}`}
                       </Button>
                     </>
                   )}
