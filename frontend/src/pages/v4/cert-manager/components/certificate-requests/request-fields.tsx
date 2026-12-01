@@ -391,13 +391,14 @@ const AlgorithmSelect = ({
         options={availableFirst(
           options.map((option) => {
             const gated = isPqcAlgorithm(option.value) && !hasPqc;
-            const incompatible =
-              !gated && Boolean(getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm));
+            const reason = gated
+              ? undefined
+              : getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
             return {
               value: option.value,
               label: option.label,
-              disabled: incompatible,
-              group: incompatible ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined,
+              disabledReason: reason,
+              group: reason ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined,
               meta: gated ? "Enterprise" : undefined
             };
           })

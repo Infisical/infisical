@@ -536,8 +536,9 @@ export const RequestCertificateSheet = ({
                 profileOptions.map(({ profile: option, isApiEnabled }) => ({
                   value: option.id,
                   label: option.slug,
-                  disabled: !isApiEnabled,
-                  group: isApiEnabled ? undefined : "API enrollment not configured"
+                  disabledReason: isApiEnabled
+                    ? undefined
+                    : "API enrollment isn't configured for this profile."
                 }))
               )}
               value={draft.profileId || undefined}

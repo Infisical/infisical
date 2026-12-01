@@ -1150,7 +1150,7 @@ const CredentialsForm = ({
           </SheetHeader>
           <SheetBody>
             <form id={formId} noValidate onSubmit={submit}>
-              <FieldSet disabled={pending} className="min-w-0">
+              <FieldSet disabled={pending}>
                 {fields
                   .filter((spec) => spec.visible?.(values) ?? true)
                   .map((spec) => (

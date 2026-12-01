@@ -343,7 +343,7 @@ export function AppConnectionForm({
   );
   return (
     <form id={id} noValidate data-slot="app-connection-form" onSubmit={submit}>
-      <FieldSet disabled={pending} className="min-w-0">
+      <FieldSet disabled={pending}>
         {!editing &&
           renderField({
             name: "name",
