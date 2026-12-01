@@ -747,7 +747,7 @@ export const SecretApprovalRequestChanges = ({
               </DetailGroup>
 
               {canSubmitAutoApproval && (
-                <Card className="shrink-0 gap-4 p-4">
+                <Card className="shrink-0">
                   <CardHeader>
                     <CardTitle className="text-base">
                       <ZapIcon className="size-4 text-warning" />
