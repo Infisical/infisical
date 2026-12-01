@@ -91,49 +91,57 @@ const UnknownUsageList = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => (
   </ul>
 );
 
-const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => (
-  <div className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-3">
-    <ul className="flex flex-col gap-2.5">
-      {usage.models.map((model) => (
-        <li
-          key={`${model.provider}-${model.model ?? ""}`}
-          className="flex flex-col gap-0.5 text-sm"
-        >
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate">
-              {model.model ?? "Unnamed model"}{" "}
-              <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
-            </span>
-            <span className="shrink-0 tabular-nums">
-              {formatEstimatedCostUsd(model.estimatedCostUsd)}
-            </span>
-          </span>
-          <span className="text-xs text-muted">
-            {model.requests === 1 ? "1 request" : `${model.requests.toLocaleString()} requests`} ·{" "}
-            {tokenSummary(model)}
-            {model.webSearchRequests > 0 &&
-              ` · ${model.webSearchRequests.toLocaleString()} web searches`}
-          </span>
-          {model.unpricedRequests > 0 && (
-            <span className="text-xs text-warning">
-              {model.unpricedRequests === model.requests
-                ? "No list price for this model, or for the speed, service tier or region it ran with"
-                : `No list price for the speed, service tier or region ${model.unpricedRequests.toLocaleString()} of these requests ran with`}
-              , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the estimate.
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
-    {usage.unknown.length > 0 && (
-      <div className="flex flex-col gap-2 border-t border-border pt-3">
-        <p className="text-xs text-label">Not counted</p>
-        <UnknownUsageList usage={usage} />
+const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
+  const exclusions = llmEstimateExclusions(usage);
+  return (
+    <div className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-3">
+      <div className="flex flex-col gap-0.5 border-b border-border pb-3">
+        <span className="text-xs text-label">Tokens</span>
+        <span className="text-sm">{tokenSummary(usage)}</span>
+        {exclusions && <span className="text-xs text-muted">{exclusions}</span>}
       </div>
-    )}
-    <p className="border-t border-border pt-3 text-xs text-muted">{ESTIMATED_COST_NOTE}</p>
-  </div>
-);
+      <ul className="flex flex-col gap-2.5">
+        {usage.models.map((model) => (
+          <li
+            key={`${model.provider}-${model.model ?? ""}`}
+            className="flex flex-col gap-0.5 text-sm"
+          >
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate">
+                {model.model ?? "Unnamed model"}{" "}
+                <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+              </span>
+              <span className="shrink-0 tabular-nums">
+                {formatEstimatedCostUsd(model.estimatedCostUsd)}
+              </span>
+            </span>
+            <span className="text-xs text-muted">
+              {model.requests === 1 ? "1 request" : `${model.requests.toLocaleString()} requests`} ·{" "}
+              {tokenSummary(model)}
+              {model.webSearchRequests > 0 &&
+                ` · ${model.webSearchRequests.toLocaleString()} web searches`}
+            </span>
+            {model.unpricedRequests > 0 && (
+              <span className="text-xs text-warning">
+                {model.unpricedRequests === model.requests
+                  ? "No list price for this model, or for the speed, service tier or region it ran with"
+                  : `No list price for the speed, service tier or region ${model.unpricedRequests.toLocaleString()} of these requests ran with`}
+                , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the estimate.
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {usage.unknown.length > 0 && (
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <p className="text-xs text-label">Not counted</p>
+          <UnknownUsageList usage={usage} />
+        </div>
+      )}
+      <p className="border-t border-border pt-3 text-xs text-muted">{ESTIMATED_COST_NOTE}</p>
+    </div>
+  );
+};
 
 // $0.00 would read as free when every request was left out, so say there is nothing to estimate.
 const EstimatedCostValue = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) =>
@@ -146,36 +154,31 @@ const EstimatedCostValue = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) =>
 const dottedTrigger =
   "shrink-0 rounded-sm text-muted outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50";
 
-/** The sheet's Estimated Cost row: the total, the note on what it is, and what it leaves out. */
+/**
+ * The sheet's Estimated Cost row, one field so it sits under Requests: the total, how many requests it leaves out, and
+ * the tokens per model behind a hover card.
+ */
 export const SessionLlmCostDetail = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
-  const exclusions = llmEstimateExclusions(usage);
+  const excluded = usage.unknownRequests + usage.unpricedRequests;
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <EstimatedCostValue usage={usage} />
+      <SessionAccessHoverCard content={<ModelBreakdown usage={usage} />}>
+        <button
+          type="button"
+          className={twMerge(dottedTrigger, "flex min-w-0 items-baseline gap-1.5 text-foreground")}
+        >
+          <span className="underline decoration-dotted underline-offset-2">
+            <EstimatedCostValue usage={usage} />
+          </span>
+          {excluded > 0 && (
+            <span className="truncate text-muted">({excluded.toLocaleString()} excluded)</span>
+          )}
+        </button>
+      </SessionAccessHoverCard>
       <EstimatedCostHint />
-      {exclusions && (
-        <SessionAccessHoverCard content={<ModelBreakdown usage={usage} />}>
-          <button type="button" className={dottedTrigger}>
-            <span className="truncate underline decoration-dotted underline-offset-2">
-              {exclusions}
-            </span>
-          </button>
-        </SessionAccessHoverCard>
-      )}
     </span>
   );
 };
-
-/** The sheet's Tokens row, with each model's share behind a hover card. */
-export const SessionLlmTokensDetail = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => (
-  <SessionAccessHoverCard content={<ModelBreakdown usage={usage} />}>
-    <button type="button" className={twMerge(dottedTrigger, "min-w-0 text-foreground")}>
-      <span className="block truncate underline decoration-dotted underline-offset-2">
-        {tokenSummary(usage)}
-      </span>
-    </button>
-  </SessionAccessHoverCard>
-);
 
 /** The sessions table's Estimated Cost cell. */
 export const SessionLlmCostCell = ({ usage }: { usage: TAgentVaultSessionLlmUsage | null }) => {
