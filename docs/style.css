@@ -2709,6 +2709,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: var(--cli-muted);
 }
 
+.cli-cmd h3[id] {
+  scroll-margin-top: calc(var(--cli-top) + var(--cli-head) + 1rem);
+}
+
 .cli-row {
   padding: 0.875rem 0.75rem;
   margin: 0 -0.75rem;
