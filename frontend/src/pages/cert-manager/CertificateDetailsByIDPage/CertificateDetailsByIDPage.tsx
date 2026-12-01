@@ -214,9 +214,7 @@ const Page = () => {
     (!caType || caSupportsCapability(caType, CaCapability.REVOKE_CERTIFICATES));
 
   const isDeleted = Boolean(certificate?.deletedAt);
-  const isRevocableAfterDeletion = certificate
-    ? canRevokeAfterDeletion(certificate, certificate.caType ?? caType)
-    : true;
+  const isRevocableAfterDeletion = certificate ? canRevokeAfterDeletion(certificate, caType) : true;
   const canOfferRevoke =
     supportsRevocation &&
     !isRevoked &&

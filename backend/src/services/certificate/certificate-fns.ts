@@ -592,6 +592,14 @@ export const assertCertificateNotDeleted = (
   });
 };
 
+// An ACME server identifies the certificate to revoke by the certificate itself, and deleting a certificate removes
+// its stored body.
+export const assertAcmeCertificateNotDeleted = (certificate: TDeletableCertificate, caName: string) =>
+  assertCertificateNotDeleted(
+    certificate,
+    `Infisical no longer has the certificate that ACME CA '${caName}' needs to revoke it. Revoke it directly at the ACME server.`
+  );
+
 export const assertCertificateMaterialAvailable = (certificate: TDeletableCertificate) =>
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 

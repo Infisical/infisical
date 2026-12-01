@@ -128,6 +128,7 @@ import {
 } from "../certificate-v3/certificate-renewal-fns";
 import { parseExtendedKeyUsages, parseKeyUsages } from "../certificate-v3/certificate-v3-fns";
 import {
+  assertAcmeCertificateNotDeleted,
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
   CertificateThumbprintAlgorithm,
@@ -891,6 +892,7 @@ export const certificateServiceFactory = ({
 
   const $assertCertificateRevocable = async (cert: TRevocableCertificate, ca: TRevocationCa) => {
     if (cert.status === CertStatus.REVOKED) throw $alreadyRevokedError(cert);
+    if (ca.externalCa?.type === CaType.ACME) assertAcmeCertificateNotDeleted(cert, ca.name);
     await $assertImportedCertificateIssuedByCa(cert, ca);
     await $validateRevocationPqcLicense(ca);
   };
@@ -952,7 +954,8 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.AWS_ACM_PUBLIC_CA ||
       ca.externalCa?.type === CaType.DIGICERT ||
       ca.externalCa?.type === CaType.GODADDY ||
-      ca.externalCa?.type === CaType.ADCS
+      ca.externalCa?.type === CaType.ADCS ||
+      ca.externalCa?.type === CaType.ACME
     ) {
       await certificateAuthorityService.revokeCertificate({
         caId: ca.id,
@@ -1503,7 +1506,10 @@ export const certificateServiceFactory = ({
     const cause = message ? asSentence(message) : "An unexpected error stopped the revocation.";
     return {
       kind: ApprovedRevocationOutcomeKind.Failed,
-      reason: current?.status === CertStatus.ACTIVE ? `${cause} The certificate is still active.` : cause
+      reason:
+        current?.status === CertStatus.ACTIVE && !current.deletedAt
+          ? `${cause} The certificate is still active.`
+          : cause
     };
   };
 

@@ -282,11 +282,23 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
     - Ensure systems stay up-to-date with certificate management practices
 
   </Accordion>
+  <Accordion title="What happens when I revoke an ACME certificate in Infisical?">
+    Infisical sends the revocation and its reason to the ACME CA. Infisical marks the certificate **Revoked** only after the ACME CA accepts the revocation or reports that the certificate is already revoked. In the following cases, Infisical doesn't mark the certificate **Revoked**:
+
+    - If the ACME CA refuses the revocation, for example because it doesn't accept the reason you chose, Infisical shows the reason the ACME CA gave
+    - If the ACME CA is rate limiting requests, doesn't answer within 30 seconds, or returns a server error, revoke the certificate again later. If the ACME CA had already revoked it, the retry records the revocation in Infisical
+    - If you deleted the certificate, Infisical no longer has the certificate that the ACME CA needs, so revoke it directly at the ACME CA
+
+  </Accordion>
   <Accordion title="Can I use multiple ACME providers?">
     Yes. You can register multiple ACME CAs in Infisical Certificate Management.
   </Accordion>
   <Accordion title="How do I use DNS CNAME delegation for ACME challenges?">
     CNAME delegation lets you redirect ACME DNS-01 challenge records to a separate DNS zone. Instead of granting Infisical write access to your main domain zone, you point `_acme-challenge` via a CNAME to a dedicated zone where Infisical creates the TXT records.
+
+    <Note>
+      If your ACME CA uses Azure DNS or DNS Made Easy, Infisical doesn't follow the CNAME. It creates the TXT record at `_acme-challenge.{your-domain}` in the configured zone, so your domain has to be inside that zone.
+    </Note>
 
     **How it works:** If you have a CNAME record pointing `_acme-challenge.example.com` to another domain (e.g., `_acme-challenge.ssl.example.com`), configure Infisical to manage the target zone. During validation, the ACME CA queries `_acme-challenge.example.com`, follows the CNAME, and finds the TXT record at the delegated location.
 

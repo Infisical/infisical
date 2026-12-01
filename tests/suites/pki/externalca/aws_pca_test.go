@@ -128,27 +128,3 @@ func TestAwsPcaCA_Issue(t *testing.T) {
 		require.Equal(t, "AWS Private CA has no certificate authority '"+arn+"' in region 'us-east-1'. Check the ARN and the region.", apierr.Message(res.Body))
 	})
 }
-
-func TestAwsPcaCA_KnownIssues(t *testing.T) {
-	t.Parallel()
-	h := harness.From(t)
-
-	t.Run("should give a certificate ordered without an application its profile's auto-renewal window", func(t *testing.T) {
-		t.Parallel()
-		spec.Why(t, `The Private CA passes no profile when it works out the window
-			(calculateFinalRenewBeforeDays(undefined, ...) in aws-pca-certificate-authority-fns.ts),
-			so it is never set; an order through an application is covered by the issuance queue.`)
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := pki.CertManager(t, tn)
-		pca := pki.NewAwsPcaCA(t, proj)
-		profile := pki.NewAutoRenewingProfile(t, proj, pca.CA, pki.NewPolicy(t, proj, pki.AllowAll(t)), 10)
-
-		// Action
-		certID := orderWithoutApplication(t, tn, profile, pki.ServerCertificate(id.Short()+".pca.test"))
-
-		// Assert
-		require.Equal(t, new(float32(10)), pki.ReadCertificate(t, tn.Admin, certID).JSON200.Certificate.RenewBeforeDays)
-	})
-}

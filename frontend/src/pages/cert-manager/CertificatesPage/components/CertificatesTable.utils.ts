@@ -6,7 +6,7 @@ import { TApprovalRequest } from "@app/hooks/api/approvalRequests/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaType } from "@app/hooks/api/ca/enums";
 import { getEnrollmentTypeName } from "@app/hooks/api/certificates/constants";
-import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import { TCertificateSource } from "@app/hooks/api/certificates/types";
 import {
   PkiApplicationResourceActions,
@@ -222,15 +222,30 @@ export const getCertificateDeletedBySummary = (certificate: TCertificateDeletedB
   return certificate.deletedByActorType === ActorType.IDENTITY ? "A machine identity" : "A user";
 };
 
+// An ACME server identifies the certificate to revoke by the certificate itself, which deletion removes. caType is
+// the CA's provider type from the CA list, which needs CA read access an application admin may lack; an internal
+// issuer is never ACME, so the certificate's own issuer kind stands in when the provider type is unknown. Otherwise
+// an unknown provider may be ACME, so revocation after deletion isn't offered.
 export const canRevokeAfterDeletion = (
-  certificate: { source?: string | null; profileId?: string | null },
+  certificate: {
+    source?: string | null;
+    profileId?: string | null;
+    caType?: CertificateIssuerKind | null;
+  },
   caType?: string | null
-) =>
-  !(
-    certificate.source === CertSource.Imported &&
-    Boolean(certificate.profileId) &&
-    caType === CaType.INTERNAL
+) => {
+  const providerType =
+    caType ?? (certificate.caType === CertificateIssuerKind.Internal ? CaType.INTERNAL : undefined);
+  return (
+    Boolean(providerType) &&
+    providerType !== CaType.ACME &&
+    !(
+      certificate.source === CertSource.Imported &&
+      Boolean(certificate.profileId) &&
+      providerType === CaType.INTERNAL
+    )
   );
+};
 
 type TCertificateDeletionSource = {
   status?: string | null;
@@ -262,7 +277,7 @@ const getCertificateTrustWarning = (
   const expiresOn = format(new Date(certificate.notAfter), "yyyy-MM-dd");
   if (!canRevoke) return ` It stays valid until ${expiresOn}.`;
   if (isRevocableAfterDeletion) return ` It stays trusted until ${expiresOn} unless you revoke it.`;
-  return " It can't be revoked once deleted, so revoke it first if clients should stop trusting it.";
+  return " Infisical can't revoke it once deleted, so revoke it first if clients should stop trusting it.";
 };
 
 export const getCertificateDeletionWarning = (

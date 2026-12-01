@@ -1663,6 +1663,23 @@ describe("certificate revocation behind an approval policy", () => {
       );
     });
 
+    it("doesn't call a deleted ACME certificate still active when the ACME server can't be asked to revoke it", async () => {
+      const acmeCa = { ...externalCa, name: "lets-encrypt", externalCa: { id: "external-ca-3", type: CaType.ACME } };
+      const ctx = buildRevocationService({ ca: acmeCa });
+      ctx.certificateDAL.findById.mockResolvedValue({
+        ...applicationCertificate,
+        deletedAt: new Date("2026-10-01T00:00:00.000Z")
+      });
+
+      await ctx.service.revokeApprovedCertificate(approvedRevocation);
+
+      expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
+      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        approvedRevocation,
+        expect.stringMatching(/Revoke it directly at the ACME server\.$/)
+      );
+    });
+
     it("passes on the CA's own message as a complete sentence", async () => {
       const adcsCa = { ...externalCa, name: "corp-adcs", externalCa: { id: "external-ca-2", type: CaType.ADCS } };
       const ctx = buildRevocationService({ ca: adcsCa });

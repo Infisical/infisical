@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
-import { CertStatus } from "@app/hooks/api/certificates/enums";
+import { CaType } from "@app/hooks/api/ca/enums";
+import { CertificateIssuerKind, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
   canRenewOnExistingKeyPair,
+  canRevokeAfterDeletion,
   getApplicationCertificateAccess,
   getCertificateDeletedBySummary,
   getCertificateDeletionWarning,
@@ -322,7 +324,7 @@ describe("getCertificateDeletionWarning", () => {
   it("tells the user to revoke first when the certificate cannot be revoked after deletion", () => {
     expect(
       getCertificateDeletionWarning({ status: CertStatus.ACTIVE, notAfter: future }, true, false)
-    ).toContain("It can't be revoked once deleted, so revoke it first");
+    ).toContain("Infisical can't revoke it once deleted, so revoke it first");
   });
 
   it("does not offer revocation when the issuer cannot revoke", () => {
@@ -351,6 +353,53 @@ describe("getCertificateDeletionWarning", () => {
     expect(
       getCertificateDeletionWarning({ status: CertStatus.ACTIVE, notAfter: past }, true)
     ).not.toContain("trusted");
+  });
+});
+
+describe("canRevokeAfterDeletion", () => {
+  it("refuses an ACME certificate, whose body the ACME server needs to revoke it", () => {
+    expect(canRevokeAfterDeletion({ source: CertSource.Issued, profileId: "p" }, CaType.ACME)).toBe(
+      false
+    );
+  });
+
+  it("allows other external CAs", () => {
+    expect(
+      canRevokeAfterDeletion({ source: CertSource.Issued, profileId: "p" }, CaType.DIGICERT)
+    ).toBe(true);
+  });
+
+  it("refuses when the CA's provider type is unknown, since it may be ACME", () => {
+    expect(canRevokeAfterDeletion({ source: CertSource.Issued, profileId: "p" }, undefined)).toBe(
+      false
+    );
+  });
+
+  it("offers revocation for an internal issuer when the CA list is unavailable", () => {
+    expect(
+      canRevokeAfterDeletion(
+        { source: CertSource.Issued, profileId: "p", caType: CertificateIssuerKind.Internal },
+        undefined
+      )
+    ).toBe(true);
+  });
+
+  it("refuses an imported certificate with an internal issuer when the CA list is unavailable", () => {
+    expect(
+      canRevokeAfterDeletion(
+        { source: CertSource.Imported, profileId: "p", caType: CertificateIssuerKind.Internal },
+        undefined
+      )
+    ).toBe(false);
+  });
+
+  it("refuses an external issuer when the CA list is unavailable, since it may be ACME", () => {
+    expect(
+      canRevokeAfterDeletion(
+        { source: CertSource.Issued, profileId: "p", caType: CertificateIssuerKind.External },
+        undefined
+      )
+    ).toBe(false);
   });
 });
 
