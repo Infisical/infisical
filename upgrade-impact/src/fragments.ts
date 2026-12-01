@@ -14,7 +14,8 @@ import {
   getModifiedFiles,
   getPreviousReleasedTag,
   getTagDate,
-  hasGitRef
+  hasGitRef,
+  isFileAddedWithin
 } from "./git.js";
 import { Evidence, ImpactEntry, ImpactLevelSchema, ReleaseImpact } from "./schema.js";
 
@@ -213,8 +214,10 @@ export const collectFragmentRelease = (tag: string, releasedVersions: ReadonlySe
 // Removes every fragment the tag contains, not only the ones this release added: a release PR built
 // on a branch cut before a fragment reached main cannot delete it, so a later release has to. A
 // fragment in a tag was collected by that release or an earlier one, which holds only while
-// previousTag is the tag the release collected from. The content check spares a new fragment that
-// reuses the name of one an older release line still carries.
+// previousTag is the tag the release collected from. That covers only the files the tag's own
+// history added: a change backported to another release line puts an identical fragment in that
+// line's tag, and deleting main's copy for it would keep the note out of main's next release. The
+// content check spares a fragment edited since the tag.
 export const removeReleasedFragmentFiles = async (repoRoot: string, tag: string, previousTag: string | null) => {
   // A release with no earlier one to diff against collects nothing, so its fragments wait for the
   // next one.
@@ -228,7 +231,7 @@ export const removeReleasedFragmentFiles = async (repoRoot: string, tag: string,
     const fullPath = path.join(repoRoot, file);
     const content = await readFileIfPresent(fullPath);
 
-    if (content !== null && content.trim() === getFileAtRef(tag, file)) {
+    if (content !== null && content.trim() === getFileAtRef(tag, file) && isFileAddedWithin(tag, file)) {
       await fs.rm(fullPath);
       removed.push(file);
     }

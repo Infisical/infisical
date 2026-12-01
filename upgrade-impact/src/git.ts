@@ -83,6 +83,22 @@ export const getFileDiff = (base: string, head: string, file: string, contextLin
   // Paths are repo-root relative, but git reads pathspecs from the cwd.
   runGit(["diff", `--unified=${contextLines}`, base, head, "--", `:(top)${file}`]);
 
+// Whether the commit that last added the file on the checked-out branch is part of the ref's history.
+export const isFileAddedWithin = (ref: string, file: string) => {
+  const sha = runGit(["log", "-1", "--no-renames", "--diff-filter=A", "--format=%H", "--", `:(top)${file}`]);
+
+  if (!sha) {
+    return false;
+  }
+
+  try {
+    runGit(["merge-base", "--is-ancestor", sha, ref]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export type AddingCommit = { sha: string; subject: string };
 
 export const getAddingCommit = (fromTag: string, toTag: string, file: string): AddingCommit | null => {

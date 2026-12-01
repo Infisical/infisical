@@ -119,15 +119,23 @@ describe("collectFragmentRelease", () => {
     ]);
   });
 
-  it("removes released fragments an earlier release left behind, and spares unreleased ones", async () => {
-    await commit("leftovers", {
+  it("removes the fragments a tag's history added, and spares the rest", async () => {
+    // from-commit.yaml comes back with the content v1.0.1 released, the way a change backported to
+    // another release line leaves an identical fragment on both.
+    await commit("backport", {
       "upgrade-impact/changes/from-commit.yaml": fragmentYaml("From a commit"),
-      "upgrade-impact/changes/from-pr.yaml": fragmentYaml("A new fragment reusing a released name"),
       "upgrade-impact/changes/unreleased.yaml": fragmentYaml("Unreleased")
     });
 
-    expect(await removeReleasedFragmentFiles(repo, "v1.0.1", "v1.0.0")).toEqual(["upgrade-impact/changes/from-commit.yaml"]);
-    expect(git("status", "--short").toString().trim()).toBe("D upgrade-impact/changes/from-commit.yaml");
+    // v1.0.1 also has from-merge.yaml and from-pr.yaml, but both changed after it.
+    expect(await removeReleasedFragmentFiles(repo, "v1.0.1", "v1.0.0")).toEqual([]);
+    expect(await removeReleasedFragmentFiles(repo, "v1.0.2", "v1.0.1")).toEqual([
+      "upgrade-impact/changes/from-merge.yaml",
+      "upgrade-impact/changes/from-pr.yaml"
+    ]);
+    expect(git("status", "--short").toString().trim()).toBe(
+      "D upgrade-impact/changes/from-merge.yaml\n D upgrade-impact/changes/from-pr.yaml"
+    );
     expect(await removeReleasedFragmentFiles(repo, "v1.0.0", null)).toEqual([]);
   });
 
