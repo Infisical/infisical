@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { Knex } from "knex";
 
 import { SecretType, TableName } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -87,8 +88,6 @@ import { TFolderCommitServiceFactory } from "../folder-commit/folder-commit-serv
 import { TGitHubAppDALFactory } from "../github-app/github-app-dal";
 import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TProjectSlackConfigDALFactory } from "../slack/project-slack-config-dal";
 
 const ORPHAN_REAP_BATCH_SIZE = 500;
@@ -153,7 +152,7 @@ type TSecretSyncQueueFactoryDep = {
   licenseService: TLicenseService;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
   projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
@@ -211,7 +210,7 @@ export const secretSyncQueueFactory = ({
   licenseService,
   gatewayV2Service,
   gatewayPoolService,
-  notificationService,
+  inAppNotificationService,
   projectSlackConfigDAL,
   projectMicrosoftTeamsConfigDAL,
   microsoftTeamsService,
@@ -1142,7 +1141,7 @@ export const secretSyncQueueFactory = ({
           projectMicrosoftTeamsConfigDAL
         }
       }),
-      notificationService.createUserNotifications(
+      inAppNotificationService.createUserNotifications(
         recipientUserIds.map((userId) => ({
           userId,
           orgId: project.orgId,

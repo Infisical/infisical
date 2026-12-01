@@ -1,14 +1,30 @@
+import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { UserNotificationsSchema } from "@app/db/schemas/user-notifications";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { AuthMode } from "@app/lib/auth/actor-types";
-import { UnauthorizedError } from "@app/lib/errors";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
-export const registerNotificationRouter = async (server: FastifyZodProvider) => {
+import { TInAppNotificationInboxService } from "../services/in-app-notification-inbox/service";
+
+export type TInAppNotificationsRouterServices = { inAppNotificationInboxService: TInAppNotificationInboxService };
+
+// verifyAuth already limits these routes to user sessions; this narrows the type.
+const inboxOwner = (req: FastifyRequest) => {
+  if (req.auth.authMode !== AuthMode.JWT) {
+    throw new PermissionDeniedError({ message: "This endpoint can only be accessed by users" });
+  }
+  return { userId: req.auth.userId, orgId: req.auth.orgId };
+};
+
+export const registerInAppNotificationsRouter = async (
+  server: FastifyZodProvider,
+  services: TInAppNotificationsRouterServices
+) => {
   server.route({
     url: "/user",
     config: {
@@ -25,16 +41,9 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.authMode !== AuthMode.JWT) {
-        throw new UnauthorizedError({ message: "This endpoint can only be accessed by users" });
-      }
+      const notifications = await services.inAppNotificationInboxService.listNotifications(inboxOwner(req));
 
-      const notifications = await server.services.notification.listUserNotifications({
-        userId: req.auth.userId,
-        orgId: req.auth.orgId
-      });
-
-      return { notifications };
+      return { notifications: notifications.map((notification) => notification.toJSON()) };
     }
   });
 
@@ -52,14 +61,7 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req, reply) => {
-      if (req.auth.authMode !== AuthMode.JWT) {
-        throw new UnauthorizedError({ message: "This endpoint can only be accessed by users" });
-      }
-
-      await server.services.notification.deleteUserNotifications({
-        userId: req.auth.userId,
-        orgId: req.auth.orgId
-      });
+      await services.inAppNotificationInboxService.deleteReadNotifications(inboxOwner(req));
 
       return reply.code(204).send("");
     }
@@ -84,16 +86,12 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.authMode !== AuthMode.JWT) {
-        throw new UnauthorizedError({ message: "This endpoint can only be accessed by users" });
-      }
-
-      const notification = await server.services.notification.deleteUserNotification({
+      const notification = await services.inAppNotificationInboxService.deleteNotification({
         notificationId: req.params.notificationId,
-        userId: req.auth.userId
+        userId: inboxOwner(req).userId
       });
 
-      return { notification };
+      return { notification: notification.toJSON() };
     }
   });
 
@@ -119,14 +117,10 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.authMode !== AuthMode.JWT) {
-        throw new UnauthorizedError({ message: "This endpoint can only be accessed by users" });
-      }
-
-      const notification = await server.services.notification.updateUserNotification({
+      const notification = await services.inAppNotificationInboxService.changeReadState({
         notificationId: req.params.notificationId,
-        userId: req.auth.userId,
-        ...req.body
+        userId: inboxOwner(req).userId,
+        isRead: req.body.isRead
       });
 
       await server.services.telemetry.sendPostHogEvents({
@@ -139,11 +133,10 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
         }
       });
 
-      return { notification };
+      return { notification: notification.toJSON() };
     }
   });
 
-  // Mark all user notifications as read
   server.route({
     url: "/user/mark-as-read",
     config: {
@@ -155,14 +148,7 @@ export const registerNotificationRouter = async (server: FastifyZodProvider) => 
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      if (req.auth.authMode !== AuthMode.JWT) {
-        throw new UnauthorizedError({ message: "This endpoint can only be accessed by users" });
-      }
-
-      await server.services.notification.markUserNotificationsAsRead({
-        userId: req.auth.userId,
-        orgId: req.auth.orgId
-      });
+      await services.inAppNotificationInboxService.markAllAsRead(inboxOwner(req));
     }
   });
 };

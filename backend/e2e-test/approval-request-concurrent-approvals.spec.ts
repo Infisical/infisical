@@ -4,6 +4,7 @@ import { Knex } from "knex";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { TableName } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { userGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { approvalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
@@ -23,7 +24,6 @@ import {
   TApprovalRequestDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
 import { createApprovalRequestWithSteps } from "@app/services/approval-policy/approval-request-fns";
-import { NotificationType } from "@app/services/notification/notification-types";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
 import { waitUntilBlockedBy } from "./testUtils/poll";
@@ -86,7 +86,7 @@ const buildService = () => {
       userGroupMembershipDAL,
       approvalPolicyDAL,
       orgPermissionService: { getOrgPermission: async () => ({}) },
-      notificationService: {
+      inAppNotificationService: {
         createUserNotifications: async (rows: { userId: string; title: string }[]) => {
           delivered.push(...rows.map(({ userId, title }) => ({ userId, title })));
         }

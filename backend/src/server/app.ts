@@ -184,6 +184,7 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
     });
     domains.license.start();
     domains.kmsCore.start(cronJob);
+    domains.inAppNotifications.start();
 
     await server.register(registerRoutes, {
       smtp,

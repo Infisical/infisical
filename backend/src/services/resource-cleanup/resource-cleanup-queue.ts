@@ -1,3 +1,4 @@
+import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAgentVaultSessionInlineServiceDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-service-dal";
 import { TAgentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
@@ -9,7 +10,6 @@ import { TKeyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
-import { TUserNotificationDALFactory } from "@app/services/notification/user-notification-dal";
 
 import { TApprovalRequestDALFactory, TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
@@ -36,7 +36,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   serviceTokenService: Pick<TServiceTokenServiceFactory, "notifyExpiringTokens">;
   cronJob: TCronJobFactory;
   orgService: TOrgServiceFactory;
-  userNotificationDAL: Pick<TUserNotificationDALFactory, "pruneNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
   scimService: Pick<TScimServiceFactory, "notifyExpiringTokens">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "markExpiredRequests">;
@@ -64,7 +64,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   serviceTokenService,
   scimService,
   orgService,
-  userNotificationDAL,
+  inAppNotificationService,
   keyValueStoreDAL,
   approvalRequestDAL,
   approvalRequestGrantsDAL,
@@ -101,7 +101,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
         await identityUniversalAuthClientSecretDAL.removeExpiredClientSecrets();
         await secretSharingDAL.pruneExpiredSharedSecrets();
         await secretSharingDAL.pruneExpiredSecretRequests();
-        await userNotificationDAL.pruneNotifications();
+        await inAppNotificationService.pruneExpiredNotifications();
         await keyValueStoreDAL.pruneExpiredKeys();
         await scepTransactionDAL.pruneExpiredTransactions();
         await identityAccessTokenRevocationDAL.removeExpiredRevocations();
