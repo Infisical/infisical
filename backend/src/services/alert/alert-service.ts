@@ -343,7 +343,7 @@ export const alertServiceFactory = ({
 
     await provider.assertConditionInScope?.({ projectId, resourceId: dto.resourceId, condition });
 
-    if (dto.resourceId) {
+    if (dto.resourceId && !provider.supportsMultipleAlertsPerEvent) {
       const duplicate = await alertDAL.findScopedDuplicate({
         orgId: dto.actor.org.id,
         projectId,

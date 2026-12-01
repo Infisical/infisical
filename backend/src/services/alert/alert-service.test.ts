@@ -37,6 +37,7 @@ const buildService = (opts?: {
   createError?: Error;
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
+  supportsMultipleAlertsPerEvent?: boolean;
   atOrgScope?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
@@ -80,6 +81,7 @@ const buildService = (opts?: {
     },
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
+    supportsMultipleAlertsPerEvent: opts?.supportsMultipleAlertsPerEvent,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -410,6 +412,12 @@ describe("alert service", () => {
   test("rejects a duplicate alert in the same scope", async () => {
     const { service } = buildService({ duplicateExists: true });
     await expect(service.createAlert(validCreate)).rejects.toThrow(/already exists/);
+  });
+
+  test("accepts another alert of the same event when the provider allows several", async () => {
+    const { service, alerts } = buildService({ duplicateExists: true, supportsMultipleAlertsPerEvent: true });
+    await service.createAlert(validCreate);
+    expect(alerts.size).toBe(1);
   });
 
   test("runs the provider resource-scope check when resourceId is set", async () => {

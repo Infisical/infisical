@@ -63,9 +63,6 @@ const CERTIFICATE_ALERT_EVENT_GROUPS: {
 export const getScopeEventGroups = (scope: TCertificateAlertScope) =>
   CERTIFICATE_ALERT_EVENT_GROUPS.filter((group) => group.scopes.includes(scope.kind));
 
-export const getScopeEventTypes = (scope: TCertificateAlertScope) =>
-  getScopeEventGroups(scope).flatMap((group) => group.events);
-
 export const isExpiryEventType = (eventType: TCertificateAlertEventType) =>
   eventType === CertificateApplicationAlertEventType.Expiry ||
   eventType === SignerAlertEventType.CertificateExpiry;

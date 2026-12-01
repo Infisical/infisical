@@ -249,6 +249,10 @@ export interface IResourceAlertProvider<TTarget = unknown> {
 
   supportsScopeWideAlerts?: boolean;
 
+  // Lets a resource have several alerts of the same event type. Its resourceType must also be in the NOT IN list
+  // of the alert_unique_single_per_event index, which keeps one alert per event for every other resource type.
+  supportsMultipleAlertsPerEvent?: boolean;
+
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;
