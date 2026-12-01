@@ -6,9 +6,8 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectsAuditEvent,
-  registerDeletedProjectRouter,
   registerOrgAdminProjectRouter,
-  registerProjectReadRouter,
+  registerProjectRouter as registerProjectManagementRouter,
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -250,10 +249,10 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
-      await projectRouter.register(registerProjectReadRouter, {
-        projectReadsService: domains.projectManagement.projectReadsService
+      await projectRouter.register(registerProjectManagementRouter, {
+        projectReadsService: domains.projectManagement.projectReadsService,
+        projectLifecycleService: domains.projectManagement.projectLifecycleService
       });
-      await projectRouter.register(registerDeletedProjectRouter, projectsRouterDeps(server, domains));
       await projectRouter.register(registerProjectMembershipRouter);
       await projectRouter.register(registerProjectIdentityRouter);
       await projectRouter.register(registerProjectEnvRouter);

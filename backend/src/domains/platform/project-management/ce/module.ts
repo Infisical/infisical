@@ -53,10 +53,9 @@ export const projectProductPolicy = (projectType: string | null | undefined) =>
 export type { TProjectProductPolicy } from "./models/project-product-policies";
 export { ProjectsAuditEvent } from "./router/audit";
 export type { TProjectsAuditLog } from "./router/audit";
-export { deletedBySchema, registerDeletedProjectRouter } from "./router/deleted-project-router";
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
-export { projectWithEnv, registerProjectReadRouter } from "./router/project-read-router";
-export type { TProjectReadRouterDeps } from "./router/project-read-router";
+export { deletedBySchema, projectWithEnv, registerProjectRouter } from "./router/project-router";
+export type { TProjectRouterDeps } from "./router/project-router";
 export type {
   TProjectDetails,
   TProjectFilter,

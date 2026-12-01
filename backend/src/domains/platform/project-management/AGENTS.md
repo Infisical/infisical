@@ -56,9 +56,9 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   dependency). Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
   whose access is its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
   `list-projects` tool reach it through `server.services.projectReads`.
-- **Routers:** `ce/router/` serves `/api/v1/organization-admin/projects*`, `GET /api/v1/projects/deleted` and the
-  project reads (`project-read-router.ts`), with deps typed beside them and audit events mapped onto the catalog at
-  the mount site (`server/routes/v1/index.ts`).
+- **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
+  `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them and audit
+  events mapped onto the catalog at the mount site (`server/routes/v1/index.ts`).
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through
