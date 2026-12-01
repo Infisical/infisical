@@ -58,7 +58,7 @@ import {
   ForwardIcon,
   GitBranchIcon,
   MessageSquareIcon,
-  StickyNoteIcon,
+  PencilLineIcon,
   TagsIcon,
   UsersIcon,
   WorkflowIcon,
@@ -475,7 +475,7 @@ export function AnnotateMenu({
               tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
             >
-              <Icon icon={StickyNoteIcon} />
+              <Icon icon={PencilLineIcon} />
               <span className="sr-only">{`Annotate ${label}`}</span>
             </Button>
           </DropdownMenuTrigger>
@@ -918,7 +918,7 @@ function SecretActionsRow({
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
-            <Icon icon={StickyNoteIcon} />
+            <Icon icon={PencilLineIcon} />
             Annotate
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
