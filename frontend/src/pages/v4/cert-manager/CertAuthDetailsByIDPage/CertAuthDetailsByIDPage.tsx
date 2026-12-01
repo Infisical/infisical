@@ -298,12 +298,14 @@ const CaPopups = ({
   orgId,
   popup,
   signingConfig,
+  parentNotAfter,
   onClose
 }: {
   ca: TInternalCertificateAuthority;
   orgId: string;
   popup?: Popup;
   signingConfig?: TCaSigningConfig | null;
+  parentNotAfter?: string;
   onClose: () => void;
 }) => {
   const navigate = useNavigate();
@@ -311,6 +313,7 @@ const CaPopups = ({
     <>
       <RenewCaDialog
         caId={ca.id}
+        validity={{ ...ca.configuration, parentNotAfter }}
         signingConfig={signingConfig}
         open={popup === "renew"}
         onClose={onClose}
@@ -399,6 +402,9 @@ const CaDetail = ({
         orgId={orgId}
         popup={popup}
         signingConfig={signingConfig}
+        parentNotAfter={
+          parent?.type === CaType.INTERNAL ? parent.configuration.notAfter : undefined
+        }
         onClose={() => setPopup(undefined)}
       />
     </Stack>
