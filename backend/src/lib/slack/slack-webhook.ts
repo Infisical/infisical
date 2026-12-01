@@ -4,8 +4,15 @@ export type TSlackBlock =
   | { type: "header"; text: { type: "plain_text"; text: string; emoji?: boolean } }
   | { type: "section"; text: { type: "mrkdwn"; text: string } }
   | { type: "section"; fields: Array<{ type: "mrkdwn"; text: string }> }
-  | { type: "context"; elements: Array<{ type: "mrkdwn"; text: string }> }
+  | { type: "context"; elements: Array<{ type: "mrkdwn" | "plain_text"; text: string }> }
   | { type: "divider" }
+  | {
+      type: "rich_text";
+      elements: Array<{
+        type: "rich_text_section" | "rich_text_quote";
+        elements: Array<{ type: "text"; text: string; style?: { bold?: boolean } }>;
+      }>;
+    }
   | {
       type: "actions";
       elements: Array<{
