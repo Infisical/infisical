@@ -1,6 +1,6 @@
 import { ReactNode, useMemo, useState } from "react";
 import { IconType } from "react-icons";
-import { SiGo, SiPython, SiTypescript } from "react-icons/si";
+import { SiGnubash, SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { Button, CodeBlock, Tabs, TabsList, TabsTrigger } from "@app/components/v3";
@@ -21,6 +21,7 @@ export { SandboxPlatform };
 
 type TPlatformDetails = {
   name: string;
+  // A file in /images/integrations, rendered with ProviderIcon so it has a light theme variant.
   logo: string;
   description: string;
   guideUrl: string;
@@ -29,40 +30,47 @@ type TPlatformDetails = {
 export const PLATFORMS: Record<SandboxPlatform, TPlatformDetails> = {
   [SandboxPlatform.Modal]: {
     name: "Modal",
-    logo: "/images/integrations/Modal.svg",
+    logo: "Modal.svg",
     description: "The proxy runs in a sidecar next to each sandbox, so nothing else can reach it.",
     guideUrl: AgentVaultDocsUrls.modalGuide
   },
   [SandboxPlatform.Daytona]: {
     name: "Daytona",
-    logo: "/images/integrations/Daytona.png",
+    logo: "Daytona.png",
     description:
       "The proxy runs in its own sandbox, and only the agent's linked sandbox can reach it.",
     guideUrl: AgentVaultDocsUrls.daytonaGuide
   },
   [SandboxPlatform.E2B]: {
     name: "E2B",
-    logo: "/images/integrations/E2B.svg",
+    logo: "E2B.svg",
     description: "Each sandbox sends its traffic to one proxy you run, over SOCKS5.",
     guideUrl: AgentVaultDocsUrls.e2bGuide
   },
   [SandboxPlatform.Docker]: {
     name: "Docker",
-    logo: "/images/integrations/Docker.png",
+    logo: "Docker.png",
     description:
       "The proxy runs in a container beside each agent's container, on a network with no internet access.",
     guideUrl: AgentVaultDocsUrls.dockerGuide
   },
   [SandboxPlatform.Kubernetes]: {
     name: "Kubernetes",
-    logo: "/images/integrations/Kubernetes.png",
+    logo: "Kubernetes.png",
     description:
       "The proxy runs in your cluster, and an orchestrator starts each agent's pod with its own session.",
     guideUrl: AgentVaultDocsUrls.kubernetesSetupGuide
   },
+  [SandboxPlatform.AwsNitro]: {
+    name: "Nitro Sandboxes",
+    logo: "Amazon Web Services.png",
+    description:
+      "Each agent's pod runs in its own Nitro Sandbox on Amazon EKS, and can only connect to the proxy.",
+    guideUrl: AgentVaultDocsUrls.awsNitroGuide
+  },
   [SandboxPlatform.Cursor]: {
     name: "Cursor Cloud Agents",
-    logo: "/images/integrations/Cursor.svg",
+    logo: "Cursor.svg",
     description:
       "Self-hosted workers in your Kubernetes cluster, where a spawn hook gives each run its own session.",
     guideUrl: AgentVaultDocsUrls.cursorGuide
@@ -70,12 +78,14 @@ export const PLATFORMS: Record<SandboxPlatform, TPlatformDetails> = {
 };
 
 const LANGUAGE_NAMES: Record<ScriptLanguage, string> = {
+  [ScriptLanguage.Bash]: "Bash",
   [ScriptLanguage.TypeScript]: "TypeScript",
   [ScriptLanguage.Python]: "Python",
   [ScriptLanguage.Go]: "Go"
 };
 
 const LANGUAGE_ICONS: Record<ScriptLanguage, IconType> = {
+  [ScriptLanguage.Bash]: SiGnubash,
   [ScriptLanguage.TypeScript]: SiTypescript,
   [ScriptLanguage.Python]: SiPython,
   [ScriptLanguage.Go]: SiGo
