@@ -346,7 +346,7 @@ type TApprovedCertificateActionCase = {
     failCertificateRead: () => void;
     orgDAL: { findById: TMock; findMembership: TMock; findActorsWithActiveOrgAccess: TMock };
     applicationPermissionService: { getApplicationPermission: TMock };
-    userDAL: { findById: TMock };
+    userDAL: { findById: TMock; find: TMock };
     actorContextService: { forPrincipal: TMock };
     approvalPolicyService: { notifyApprovedActionFailed: TMock };
     auditEvents: () => { type: EventType; metadata: Record<string, unknown> }[];
@@ -460,6 +460,33 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
     it("refuses a requester deactivated in the organization, though their Application role is unchanged", async () => {
       const ctx = c.build();
       ctx.orgDAL.findMembership.mockResolvedValue([{ actorUserId: "user-1", isActive: false, status: "accepted" }]);
+
+      await ctx.approve();
+
+      expectRefused(ctx, noOrgAccess("Ada Lovelace"));
+    });
+
+    it("lets a requester who reaches the organization only through a group still get the action done", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findMembership.mockResolvedValue([]);
+      ctx.userDAL.find.mockResolvedValue([{ id: "user-1", isAccepted: true }]);
+
+      await ctx.approve();
+
+      expect(ctx.acted()).toBe(true);
+    });
+
+    it.each([
+      ["only through a group, with an account they never accepted", [], [{ id: "user-1", isAccepted: false }]],
+      [
+        "with an org membership still at the invited stage",
+        [{ actorUserId: "user-1", isActive: true, status: "invited" }],
+        []
+      ]
+    ])("refuses a requester who reaches the organization %s", async (_label, memberships, users) => {
+      const ctx = c.build();
+      ctx.orgDAL.findMembership.mockResolvedValue(memberships);
+      ctx.userDAL.find.mockResolvedValue(users);
 
       await ctx.approve();
 
@@ -2573,6 +2600,39 @@ describe("certificate revocation behind an approval policy", () => {
       expect.stringMatching(/^Certificate '.+' no longer exists\.$/)
     );
   });
+
+  it.each([
+    [
+      "is still active, keeps the refusal",
+      CertStatus.ACTIVE,
+      "'Ada Lovelace' can no longer request revocation of certificates in Application 'web', so the approved revocation didn't run. Someone who can still request it has to request it again."
+    ],
+    ["was already revoked, records nothing", CertStatus.REVOKED, null]
+  ])(
+    "for a refused requester of a certificate deleted and imported again whose copy %s",
+    async (_label, copyStatus, reason) => {
+      const ctx = buildRevocationService();
+      ctx.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+        Permission.fromRules({ rules: [{ action: ["read", "list"], subject: "certificates" }] })
+      );
+      ctx.certificateDAL.findById.mockResolvedValue({
+        ...applicationCertificate,
+        deletedAt: new Date("2026-10-01T00:00:00.000Z")
+      });
+      ctx.certificateDAL.findSameCertificateRecords.mockResolvedValue([
+        { ...applicationCertificate, id: "cert-2", status: copyStatus }
+      ]);
+
+      await ctx.service.revokeApprovedCertificate(approvedRevocation);
+
+      if (reason) {
+        expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedRevocation, reason);
+      } else {
+        expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(ctx.auditEvents()).toEqual([]);
+      }
+    }
+  );
 
   describe("revokeApprovedCertificate", () => {
     it("revokes the certificate and records who requested it", async () => {

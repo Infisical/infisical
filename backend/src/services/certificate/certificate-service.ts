@@ -1845,8 +1845,8 @@ export const certificateServiceFactory = ({
     commonName,
     serialNumber
   }: Pick<TCertRevocationRequestData, "certificateId" | "commonName" | "serialNumber">): Promise<
-    | { settled: TApprovedRevocationOutcome; cert?: undefined }
-    | { settled: null; cert: NonNullable<Awaited<ReturnType<typeof certificateDAL.findById>>> }
+    | { settled: TApprovedRevocationOutcome; cert?: undefined; reimported?: true }
+    | { settled: null; cert: NonNullable<Awaited<ReturnType<typeof certificateDAL.findById>>>; reimported?: undefined }
   > => {
     const cert = await certificateDAL.findById(certificateId, certificateDAL.primaryNode());
     if (!cert) {
@@ -1869,7 +1869,8 @@ export const certificateServiceFactory = ({
         settled: {
           kind: ApprovedRevocationOutcomeKind.Failed,
           reason: `Certificate '${getCertificateDisplayName(cert)}' was deleted and imported again after this request was made. Request revocation of the imported certificate instead, so its approval policy applies.`
-        }
+        },
+        reimported: true
       };
     }
     return { settled: null, cert };
@@ -1972,7 +1973,11 @@ export const certificateServiceFactory = ({
   const revokeApprovedCertificate = (approvalRequest: TApprovalRequest) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertRevocation, {
       perform: (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
-      findSettledOutcome: async (requestData) => (await $readApprovedRevocationTarget(requestData)).settled,
+      findSettledOutcome: async (requestData) => {
+        const { settled, reimported } = await $readApprovedRevocationTarget(requestData);
+        // The copy imported again can still be revoked, so the requester's refusal is why this request ends.
+        return reimported ? null : settled;
+      },
       fail: (reason): TApprovedRevocationOutcome => ({ kind: ApprovedRevocationOutcomeKind.Failed, reason }),
       record: (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome)
     });
