@@ -192,6 +192,7 @@ const Services = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
         )}
         <FilterBar
           label="Service filters"
+          editor="batched"
           searchValue={search}
           fields={FILTER_FIELDS}
           value={onlyRequiringSetup ? [{ field: "setup", values: ["requires-setup"] }] : []}

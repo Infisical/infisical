@@ -270,6 +270,7 @@ const Content = ({ identity }: { identity: Identity }) => {
             <>
               <FilterBar
                 label="Delegation filters"
+                editor="batched"
                 fields={[
                   {
                     key: TYPE_FIELD,
