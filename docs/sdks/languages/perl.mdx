@@ -123,7 +123,7 @@ my @secrets = $client->secrets->list(
 - `recursive` (boolean, optional): whether to also list the secrets in every subfolder of `secret_path` (defaults to false)
 - `view_secret_value` (boolean, optional): whether to return the secrets' values (defaults to true; if false, each secret's `secret_value_hidden` is true and its value is a placeholder)
 - `tag_slugs` (array reference, optional): tag slugs, to list only the secrets that have at least one of these tags
-- `attach_to_env` (boolean, optional): whether to also [load the secrets into `%ENV`](#load-secrets-into-environment-variables) (defaults to false)
+- `attach_to_env` (boolean, optional): whether to also load the secrets into `%ENV` (defaults to false)
 
 **Returns:**
 - A list of `Infisical::SDK::Secret` objects, or the number of secrets if you call `list` in scalar context
