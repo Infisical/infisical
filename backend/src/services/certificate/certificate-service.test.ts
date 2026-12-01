@@ -1144,6 +1144,23 @@ describe("certificate deletion behind an approval policy", () => {
       expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ["was left without one when its Application was deleted", { applicationId: null }],
+      ["was assigned to another Application since", { applicationId: "app-2" }],
+      ["changed profile since", { profileId: "profile-2" }]
+    ])("fails, and says why, once the certificate %s", async (_label, moved) => {
+      const ctx = buildDeletionService();
+      ctx.certificateDAL.findByIdForUpdate.mockResolvedValue({ ...applicationCertificate, ...moved });
+
+      await ctx.service.deleteApprovedCertificate(approvedDeletion);
+
+      expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
+      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        approvedDeletion,
+        "Certificate 'web' is no longer in this request's Application and profile, so it wasn't deleted. Delete it again to apply the rules that cover it now."
+      );
+    });
+
     it("fails, and says why, once a code signing signer uses the certificate", async () => {
       const ctx = buildDeletionService();
       ctx.signerDAL.findOne.mockImplementation(async (_filter: unknown, db?: unknown) =>

@@ -40,8 +40,10 @@ leave only when their CA or project is deleted, through the `ON DELETE CASCADE` 
   sync the delete queued removes that copy from the destination through it.
 - **Cleanup skips certificates a code signing signer uses**, the same rule the delete endpoint enforces. Deleting
   directly and deleting after an approval both check it again under the serial number lock in
-  `$softDeleteCertificate`, because a signer can take the certificate while a request waits, so a new rule that
-  refuses a delete goes there, as an outcome each caller maps.
+  `$softDeleteCertificate`, because a signer can take the certificate while a request waits. A new rule that
+  refuses a delete goes there, as an outcome each caller maps, and also in the checks `deleteCert` runs before it
+  opens a request (`assertStillActionable` included) and in the cleanup job's query
+  (`certificate-cleanup-queue.ts`), which deletes without `$softDeleteCertificate`.
 - **Deleted certificates are not restored, but they can be imported again as a new row.** A re-import can land
   in another Application, profile or organization, or without a profile, and the deleted row stays as the record
   of what was deleted, so it is never revived in place. Serial numbers are

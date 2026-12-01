@@ -1984,7 +1984,7 @@ export const certificateServiceFactory = ({
 
   const $deleteForApproval = async (
     approvalRequest: TApprovalRequest,
-    { certificateId, commonName, friendlyName, serialNumber }: TCertDeletionRequestData
+    { certificateId, commonName, friendlyName, serialNumber, applicationId, profileId }: TCertDeletionRequestData
   ): Promise<TApprovedDeletionOutcome> => {
     // The certificate shows as deleted by whoever asked for it. The audit log records that an approval let it happen.
     // The requester check before this refuses a request whose requester was deleted, so one of the IDs is set.
@@ -1992,28 +1992,40 @@ export const certificateServiceFactory = ({
       ? { actorType: ActorType.USER, actorId: approvalRequest.requesterId }
       : { actorType: ActorType.IDENTITY, actorId: approvalRequest.machineIdentityId };
     try {
-      const outcome = await $softDeleteCertificate({ certificateId, serialNumber, deletedBy });
-      // A certificate whose CA was deleted is gone with it, which is the end the request asked for.
-      if (outcome.kind === CertificateSoftDeleteOutcomeKind.AlreadyDeleted) {
-        return { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted };
+      // The request was approved for its Application and profile, so a certificate that has left them since (its
+      // Application deleted, then assigned elsewhere) isn't deleted under that approval.
+      const outcome = await $softDeleteCertificate({
+        certificateId,
+        serialNumber,
+        deletedBy,
+        expectedCoverage: { applicationId, profileId }
+      });
+      const certificateName = getCertificateDisplayName({ commonName, friendlyName, serialNumber });
+      switch (outcome.kind) {
+        // A certificate whose CA was deleted is gone with it, which is the end the request asked for.
+        case CertificateSoftDeleteOutcomeKind.AlreadyDeleted:
+          return { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted };
+        case CertificateSoftDeleteOutcomeKind.Deleted:
+          return {
+            kind: ApprovedDeletionOutcomeKind.Deleted,
+            deletedCert: outcome.deletedCert,
+            pkiSyncIdsHoldingCertificate: outcome.pkiSyncIdsHoldingCertificate
+          };
+        case CertificateSoftDeleteOutcomeKind.UsedBySigner:
+          return {
+            kind: ApprovedDeletionOutcomeKind.Failed,
+            reason: `Certificate '${certificateName}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
+          };
+        case CertificateSoftDeleteOutcomeKind.CoverageChanged:
+          return {
+            kind: ApprovedDeletionOutcomeKind.Failed,
+            reason: `Certificate '${certificateName}' is no longer in this request's Application and profile, so it wasn't deleted. Delete it again to apply the rules that cover it now.`
+          };
+        default: {
+          const unhandled: never = outcome;
+          throw new Error(`Unhandled outcome for an approved deletion [outcome=${JSON.stringify(unhandled)}]`);
+        }
       }
-      if (outcome.kind === CertificateSoftDeleteOutcomeKind.Deleted) {
-        return {
-          kind: ApprovedDeletionOutcomeKind.Deleted,
-          deletedCert: outcome.deletedCert,
-          pkiSyncIdsHoldingCertificate: outcome.pkiSyncIdsHoldingCertificate
-        };
-      }
-      if (outcome.kind === CertificateSoftDeleteOutcomeKind.UsedBySigner) {
-        return {
-          kind: ApprovedDeletionOutcomeKind.Failed,
-          reason: `Certificate '${getCertificateDisplayName({ commonName, friendlyName, serialNumber })}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
-        };
-      }
-      // Never reached: no expectedCoverage is passed, because deleting the request's Application deletes the request
-      // too (pkiApplicationService), so an approved request's certificate isn't re-checked against another one.
-      const unexpected: CertificateSoftDeleteOutcomeKind.CoverageChanged = outcome.kind;
-      throw new Error(`Unexpected outcome for an approved deletion [outcome=${unexpected}]`);
     } catch (error) {
       logger.error(
         error,
