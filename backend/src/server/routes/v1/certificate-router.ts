@@ -1406,7 +1406,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       operationId: "renewCertificate",
       tags: [ApiDocsTags.PkiCertificates],
       description:
-        "Renew a certificate. The renewed certificate copies the one being renewed, then applies only the changes supplied here. Profile defaults are not applied, except the profile's custom extension defaults.",
+        "Renew a certificate. The renewed certificate copies the one being renewed, then applies only the changes supplied here. Profile defaults are not applied.",
       params: z.object({
         id: z.string().uuid().describe(CERTIFICATES.RENEW.id)
       }),

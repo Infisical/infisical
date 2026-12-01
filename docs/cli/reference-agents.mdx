@@ -878,9 +878,9 @@ infisical cert-manager
 
 Work with [Certificate Management](/documentation/platform/pki/overview) from your terminal. The commands come in three groups:
 
-- [infisical cert-manager applications](#cert-manager-applications) finds the [applications](/documentation/platform/pki/applications/overview) you can access, and the certificate profiles with API enrollment in each one.
-- [infisical cert-manager certificates](#cert-manager-certificates) issues, lists, downloads, renews, and revokes certificates in an application, and picks up certificates that waited for an approval or the CA. Use it for one-off work and scripts.
-- [infisical cert-manager agent](#cert-manager-agent) runs the Infisical Agent, which keeps the certificates in its configuration issued and renewed on a machine. Use it for certificates a host needs all the time.
+- [infisical cert-manager applications](#cert-manager-applications) finds the [applications](/documentation/platform/pki/applications/overview) you can access and the certificate profiles with API enrollment in each one
+- [infisical cert-manager certificates](#cert-manager-certificates) issues, lists, downloads, renews, revokes, and picks up certificates in an application, for one-off work and scripts
+- [infisical cert-manager agent](#cert-manager-agent) runs the Infisical Agent, which keeps the certificates a host needs issued and renewed
 
 The sections below apply to the `applications` and `certificates` commands. The agent reads how to authenticate and where to write its certificates from its configuration file.
 
@@ -924,6 +924,7 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `profile_not_api_enabled` | The profile is attached to the application without API enrollment, so the CLI can't issue from it |
 | `profile_required` | `certificates issue` ran without `--certificate-profile`, and the application doesn't have exactly one profile with API enrollment |
 | `certificate_not_found` | The certificate doesn't exist, or it belongs to another application, so nothing was changed |
+| `certificate_not_renewable` | Infisical can't renew the certificate, for example because it isn't linked to a certificate profile or wasn't issued through API enrollment (the message has the reason) |
 | `certificate_request_not_found` | The certificate request doesn't exist, or it belongs to another application |
 | `certificate_request_pending` | The certificate request isn't issued yet, so nothing was written |
 | `certificate_request_rejected` | The certificate request was rejected or failed (the message has the reason) |
@@ -931,7 +932,7 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `certificate_revocation_rejected` | The revocation's approval request was rejected, expired, or cancelled, or too few of its approvers can still approve it. The approval request didn't revoke the certificate |
 | `private_key_unavailable` | You asked for the private key of a certificate whose key isn't in Infisical, such as one issued from a CSR, so nothing was written |
 | `certificate_unavailable` | The certificate request was issued, but its certificate was deleted from Infisical, so nothing was written |
-| `certificate_not_written` | Infisical issued the certificate, but the CLI couldn't write its files. `next` has the command that downloads it again |
+| `certificate_not_written` | The certificate is in Infisical, but the CLI couldn't write the files you asked for. `next` has the command that downloads it again |
 | `invalid_argument` | The certificate ID or request ID isn't a valid ID |
 | `invalid_flag_value` | A flag is missing or has a value the command can't use, such as a `--status` that isn't in the list or a `--output-certificate-file` that already exists |
 | `service_token_not_supported` | `--token` holds a service token |
@@ -1047,12 +1048,16 @@ The CLI prints a private key only if you pass `--include-private-key`. To save t
 
 ### Issuer limits
 
-Some CAs set parts of the certificate themselves or don't support some flags:
+Some CAs set parts of the certificate themselves or don't support some flags. Infisical still checks every flag you pass against the profile's [certificate policy](/documentation/platform/pki/settings/policies) before it sends the request, so a value the CA won't apply can still make the command fail.
 
-- Validity: [Microsoft ADCS](/documentation/platform/pki/ca/adcs) takes the validity from the CA's certificate template and ignores `--ttl`. [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) asks the CA for the `--ttl` you pass, and the CA applies it only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on. AWS Certificate Manager issues every certificate for 198 days: `certificates issue` rejects any other `--ttl`, and `certificates renew` ignores `--ttl`. No external CA receives `--not-before` or `--not-after`.
-- Usages and CA certificates: Microsoft ADCS and Azure ADCS take the key usages and extended key usages from the template, so they ignore `--key-usage` and `--extended-key-usage`. Of the external CAs, only AWS Private CA issues CA certificates: on any other, `certificates issue` with `--is-ca` or `--key-usage key_cert_sign` fails, and a Microsoft ADCS or Azure ADCS renewal ignores `--is-ca` and `--path-length`.
-- Domain components: only Infisical's internal CA and self-signed profiles apply `--domain-component`. No external CA receives the values. On a CA that signs your CSR as sent, such as Microsoft ADCS, pass a CSR whose subject has them instead.
-- Custom extensions: `--custom-extension` and `--critical-extension` work with Infisical's internal CA, self-signed profiles, Microsoft ADCS, and AWS Private CA. On any other CA, including Azure ADCS, `certificates issue` fails at once, and Infisical accepts a renewal but fails it before sending it to the CA. When you renew with `--csr` on Microsoft ADCS, the CSR must already carry each custom extension the request ends up with, with the same value and criticality, or the renewal fails. To change an extension there, pass a CSR that has the new one, or let Infisical generate the key.
+| Flags | Limits |
+| --- | --- |
+| `--ttl`, `--not-before`, `--not-after` | [Microsoft ADCS](/documentation/platform/pki/ca/adcs) takes the validity from the CA's certificate template. [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) asks the CA for the `--ttl` you pass, and the CA applies it only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on. AWS Certificate Manager issues every certificate for 198 days: `certificates issue` rejects any other `--ttl`, and `certificates renew` doesn't apply it. No external CA receives `--not-before` or `--not-after` |
+| `--key-usage`, `--extended-key-usage` | Microsoft ADCS and Azure ADCS take the key usages and extended key usages from the template, and AWS Certificate Manager sets its own, so these CAs don't apply the flags |
+| `--is-ca`, `--path-length` | Of the external CAs, only AWS Private CA issues CA certificates. On any other, `certificates issue` with `--is-ca` or `--key-usage key_cert_sign` fails, and a Microsoft ADCS or Azure ADCS renewal doesn't apply `--is-ca` or `--path-length` |
+| Subject flags | Only Infisical's internal CA and self-signed profiles apply `--domain-component`, and no external CA receives the values. When Infisical generates the key, Microsoft ADCS and Azure ADCS receive only the common name, not `--organization`, `--organizational-unit`, `--country`, `--state`, or `--locality`. On a CA that signs your CSR as sent, such as Microsoft ADCS, pass a CSR whose subject has the values instead |
+| `--common-name`, `--subject-alternative-name` on renewal | An AWS Certificate Manager renewal keeps the certificate's names. To change them, run `certificates issue` with the names you want |
+| `--custom-extension`, `--critical-extension` | These work with Infisical's internal CA, self-signed profiles, Microsoft ADCS, and AWS Private CA. On any other CA, including Azure ADCS, `certificates issue` fails at once, and Infisical accepts a renewal but fails it before sending it to the CA. Microsoft ADCS copies an extension into the certificate only if the CA's `EnableRequestExtensionList` has its OID (see [Troubleshooting](/documentation/platform/pki/ca/adcs#troubleshooting)), and otherwise the request fails after the CA issues the certificate. When you renew with `--csr` on Microsoft ADCS, the CSR must already carry each custom extension the request ends up with, with the same value and criticality, or the renewal fails. To change an extension there, pass a CSR that has the new one, or let Infisical generate the key |
 
 ### Approvals and pending certificates
 
@@ -1212,16 +1217,16 @@ Without `--csr`, Infisical generates a new private key, so save it with `--outpu
 - `--application <string>` (required): The name or ID of the application the certificate belongs to.
 - `--common-name <string>`: A new common name (CN) for the subject.
 - `--country <string>`: A new country (C) for the subject, as a two-letter code such as `US`.
-- `--critical-extension <stringArray>`: The OID of a custom extension to mark critical. Pass the flag once for each extension. It sets no value, so for an OID the profile has no default value for, also pass `--custom-extension <oid>=<value>`. Like `--custom-extension`, it replaces the extensions the certificate was requested with, so pass every one you want to keep.
+- `--critical-extension <stringArray>`: The OID of a custom extension to mark critical. Pass the flag once for each extension. It sets no value, so also pass `--custom-extension <oid>=<value>` with the value the extension should have, including when you keep its current value. Like `--custom-extension`, it replaces the extensions the certificate was requested with, so pass every one you want to keep.
 - `--csr <string>`: The path to a PEM certificate signing request. The renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Infisical returns no private key. Can't be combined with the subject, subject alternative name, key, and usage flags, `--output-private-key-file`, or `--include-private-key`. `--custom-extension` and `--critical-extension` still apply, though on Microsoft ADCS the CSR must already match them (see [Issuer limits](#issuer-limits)).
-- `--custom-extension <stringArray>`: A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. Pass the flag once for each extension. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep. The profile's default values still apply to any OID you leave out.
+- `--custom-extension <stringArray>`: A [custom extension](/documentation/platform/pki/settings/profiles#custom-extensions), as `<oid>=<value>`, with the value as text that Infisical encodes. Pass the flag once for each extension. The extensions you pass with this flag and `--critical-extension` replace the ones the certificate was requested with, so pass every one you want to keep.
 - `--domain-component <stringArray>`: A domain component (DC) of the subject. Pass the flag once for each component. The values you pass replace the certificate's current ones, so pass every one you want to keep. Only some CAs apply it; see [Issuer limits](#issuer-limits).
-- `--extended-key-usage <stringArray>`: An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. Pass the flag once for each usage. The values you pass replace the certificate's current ones, so pass every one you want to keep.
+- `--extended-key-usage <stringArray>`: An extended key usage: `client_auth`, `server_auth`, `code_signing`, `email_protection`, `ocsp_signing`, `smart_card_logon`, `time_stamping`, or `any_purpose`. Pass the flag once for each usage. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 - `--force`: Overwrite files that already exist. A symlink in an output path must lead to an existing file or directory. A replaced certificate or chain keeps its mode, owner, and group.
 - `--include-private-key`: Print the new private key, and include it as `privateKey` in `-o json` or `-o yaml` output.
-- `--is-ca`: Make the renewed certificate a CA certificate, if the profile's certificate policy allows it.
+- `--is-ca`: Make the renewed certificate a CA certificate, if the profile's certificate policy allows it. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 - `--key-algorithm <string>`: The key algorithm of the new key, such as `RSA_2048` or `EC_prime256v1`.
-- `--key-usage <stringArray>`: A key usage: `digital_signature`, `key_encipherment`, `non_repudiation`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, or `decipher_only`. Pass the flag once for each usage. The values you pass replace the certificate's current ones, so pass every one you want to keep.
+- `--key-usage <stringArray>`: A key usage: `digital_signature`, `key_encipherment`, `non_repudiation`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, or `decipher_only`. Pass the flag once for each usage. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 - `--locality <string>`: A new locality (L) for the subject.
 - `--no-wait`: Don't wait for an approval or a pending certificate. A certificate issued right away is written to any files you passed and returned as usual; a pending one returns its certificate request's ID for a later pickup.
 - `--organization <string>`: A new organization (O) for the subject.
@@ -1230,14 +1235,14 @@ Without `--csr`, Infisical generates a new private key, so save it with `--outpu
 - `--output-certificate-file <string>`: Write the renewed certificate to this file. Without `--csr`, also pass `--output-private-key-file` or `--include-private-key`: the renewed certificate has a new private key.
 - `--output-chain-file <string>`: Write the certificate chain to this file.
 - `--output-private-key-file <string>`: Write the new private key to this file, with mode `0600`.
-- `--path-length <int>`: The path length constraint of a CA certificate, from 0 to 255. Needs `--is-ca`, unless the certificate you renew is already a CA certificate.
+- `--path-length <int>`: The path length constraint of a CA certificate, from 0 to 255. Needs `--is-ca`, unless the certificate you renew is already a CA certificate. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 - `--remove-roots-from-chain`: Leave the root CA certificates out of the chain.
 - `--signature-algorithm <string>`: The signature algorithm, such as `RSA-SHA256` or `ECDSA-SHA256`.
 - `--state <string>`: A new state or province (ST) for the subject.
-- `--subject-alternative-name <stringArray>`: A subject alternative name (SAN): a DNS name, an IP address, an email address, or a URI. The CLI detects the type from the value. Pass the flag once for each name. The values you pass replace the certificate's current ones, so pass every one you want to keep.
+- `--subject-alternative-name <stringArray>`: A subject alternative name (SAN): a DNS name, an IP address, an email address, or a URI. The CLI detects the type from the value. Pass the flag once for each name. The values you pass replace the certificate's current ones, so pass every one you want to keep. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 - `--timeout <duration>` (default `5m`): How long to wait for an approval or a pending certificate, such as `10m` or `1h`.
 - `--token <string>`: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
-- `--ttl <string>`: How long the renewed certificate is valid, such as `90d` or `12h`.
+- `--ttl <string>`: How long the renewed certificate is valid, such as `90d` or `12h`. Some CAs don't apply it; see [Issuer limits](#issuer-limits).
 
 ### Examples
 
@@ -1326,7 +1331,7 @@ If a [revocation policy](/documentation/platform/pki/applications/approvals#revo
 
 To follow a pending revocation, find the request under **Approval Requests** in Certificate Manager by the certificate's common name, or by its serial number if it has none. The list shows only pending requests at first: to find one that was already approved or rejected, open the filter beside the search box and clear **Pending**. To see whether the certificate is revoked, for example before you revoke it again, run [infisical cert-manager certificates get](#cert-manager-certificates-get): `infisical cert-manager certificates get <certificate-id> --application <name-or-id>`.
 
-If no revocation policy covers the profile, Infisical revokes the certificate right away. If Infisical revokes the certificate but can't regenerate the certificate revocation list, the command prints a warning, and `crlWarning` holds it in `-o json` or `-o yaml` output. After an approved revocation, the CLI can't see that warning, so `crlWarning` stays null.
+If no revocation policy covers the profile, the revocation doesn't wait for approval. If Infisical revokes the certificate but can't regenerate the certificate revocation list, the command prints a warning, and `crlWarning` holds it in `-o json` or `-o yaml` output. After an approved revocation, the CLI can't see that warning, so `crlWarning` stays null.
 
 Without a revocation policy, only Application Admins can revoke a certificate. With one, Application Admins and Operators can request a revocation, and the policy's approvers need the Admin or Operator role.
 

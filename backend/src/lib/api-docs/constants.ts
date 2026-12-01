@@ -2632,7 +2632,7 @@ export const CERTIFICATES = {
       "How the renewed certificate's key pair is handled. 'new' generates a fresh pair, 'reuse' keeps the current one so the renewed certificate carries the same public key, and 'csr' takes the key from a supplied signing request. Defaults to 'new'.",
     csr: "A PEM-encoded certificate signing request to renew from. Its subject, key and extensions take precedence, so only TTL and basic constraints may be set alongside it.",
     attributes:
-      "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied, except for custom extensions: a supplied customExtensions list replaces the current one, and the profile's defaults fill any extension, value or criticality it leaves unset.",
+      "Certificate fields to change on renewal. Anything omitted is copied from the certificate being renewed. Profile defaults are not applied.",
     removeRootsFromChain: "Whether to remove the root certificate from the returned certificate chain.",
     externalConfiguration: "Options for certificates issued by an external certificate authority.",
     reissue:
