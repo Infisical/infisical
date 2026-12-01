@@ -42,7 +42,7 @@ func TestCertificateAutoRenewalJob(t *testing.T) {
 		require.Nil(t, original.RenewedByCertificateId)
 
 		// Action
-		runJob(t, h, api.CertificateV3AutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal)
 
 		// Assert
 		renewedID, res := renewedBy(t, o.Operator, due)
@@ -60,7 +60,7 @@ func TestCertificateAutoRenewalJob(t *testing.T) {
 		require.Equal(t, "active", control.Status)
 		require.Nil(t, control.RenewedByCertificateId)
 
-		runJob(t, h, api.CertificateV3AutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal)
 		require.Equal(t, 3, pki.Requests(t, proj, profile), "a second run should order no renewal: two orders and one renewal")
 		require.Equal(t, 1, acmCertificateFor(t, acm.Acct, "due."+acm.ZoneName).Renewals)
 		require.Equal(t, 0, acmCertificateFor(t, acm.Acct, "kept."+acm.ZoneName).Renewals)
@@ -82,7 +82,7 @@ func TestCertificateAutoRenewalJob(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "turning auto-renewal on returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 
 		// Action
-		runJob(t, h, api.CertificateV3AutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal)
 
 		// Assert
 		got := pki.ReadCertificate(t, g.Operator, issued.ID).JSON200.Certificate
@@ -97,7 +97,7 @@ func TestCertificateAutoRenewalJob(t *testing.T) {
 		issued := g.Issue(t, pki.ServerCertificate(id.Short()+".renewal.test"))
 
 		// Action
-		runJob(t, h, api.CertificateV3AutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal)
 
 		// Assert
 		got := pki.ReadCertificate(t, g.Operator, issued.ID).JSON200.Certificate
@@ -113,9 +113,9 @@ func TestCertificateAutoRenewalJob(t *testing.T) {
 func renewedBy(t *testing.T, as *harness.Principal, certID uuid.UUID) (uuid.UUID, *api.GetCertificateResponse) {
 	t.Helper()
 	res := pki.Poll(t, "reading the certificate", func(ctx context.Context) (*api.GetCertificateResponse, int, []byte, error) {
-		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return as.API.GetCertificate(ctx, certID, nil)
-		}, api.ParseGetCertificateResponse)
+		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*api.GetCertificateResponse, error) {
+			return as.API.GetCertificateWithResponse(ctx, certID, nil)
+		})
 		if err == nil && status == http.StatusOK && res.JSON200 == nil {
 			err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 		}

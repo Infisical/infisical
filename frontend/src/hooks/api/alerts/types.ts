@@ -65,6 +65,7 @@ export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [AlertResourc
 // Only secrets and secret scanning have a project-wide audience, so other resource types don't offer project
 // recipients
 export const ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS: string[] = [
+  AlertResourceType.IdentityAuthentication,
   AlertResourceType.SecretReminder,
   AlertResourceType.SecretRotation,
   AlertResourceType.SecretSync,

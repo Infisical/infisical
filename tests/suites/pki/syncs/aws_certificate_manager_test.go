@@ -52,7 +52,7 @@ func newACMSync(t *testing.T, tn *harness.Tenant, g *pki.Graph, prepare func(*aw
 	res, err := tn.Admin.API.CreateAwsCertificateManagerPkiSyncWithResponse(t.Context(), body)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return acmSync{id: res.JSON200.Id.String(), get: tn.Admin.API.GetAwsCertificateManagerPkiSync, acct: acct, conn: conn}
+	return acmSync{id: res.JSON200.Id.String(), get: rawGet(tn.Admin.API.GetAwsCertificateManagerPkiSyncWithResponse), acct: acct, conn: conn}
 }
 
 // acmCertificateFor is the certificate ACM holds with cert's leaf, nil when none does.
@@ -319,7 +319,7 @@ func TestAwsCertificateManagerPkiSync_Update(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNilf(t, created.JSON200, "creating the sync returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
 		syncID := created.JSON200.Id.String()
-		cloudSyncSucceeded(t, tn.Admin.API.GetAwsCertificateManagerPkiSync, syncID, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetAwsCertificateManagerPkiSyncWithResponse), syncID, nil)
 		droppedARN := acmCertificateFor(t, acct, dropped).ARN
 		mark := acct.ACM.Mark(t)
 		var body api.UpdateAwsCertificateManagerPkiSyncJSONRequestBody
