@@ -105520,7 +105520,7 @@ type DeleteUserNotificationResponse struct {
 }
 
 // DeleteUserNotificationWithResponse calls DELETE /api/v1/notifications/user/{notificationId}.
-func (c *ClientWithResponses) DeleteUserNotificationWithResponse(ctx context.Context, notificationId string, reqEditors ...RequestEditorFn) (*DeleteUserNotificationResponse, error) {
+func (c *ClientWithResponses) DeleteUserNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteUserNotificationResponse, error) {
 	req := c.newRequest(http.MethodDelete, "/api/v1/notifications/user/{notificationId}")
 	req.pathParam("notificationId", notificationId)
 	res := new(DeleteUserNotificationResponse)
@@ -105547,12 +105547,12 @@ type UpdateUserNotificationResponse struct {
 }
 
 // UpdateUserNotificationWithResponse calls PATCH /api/v1/notifications/user/{notificationId} with a typed body.
-func (c *ClientWithResponses) UpdateUserNotificationWithResponse(ctx context.Context, notificationId string, body UpdateUserNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
+func (c *ClientWithResponses) UpdateUserNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, body UpdateUserNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
 	return c.UpdateUserNotificationWithBodyWithResponse(ctx, notificationId, "application/json", jsonBody(body), reqEditors...)
 }
 
 // UpdateUserNotificationWithBodyWithResponse calls PATCH /api/v1/notifications/user/{notificationId}.
-func (c *ClientWithResponses) UpdateUserNotificationWithBodyWithResponse(ctx context.Context, notificationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
+func (c *ClientWithResponses) UpdateUserNotificationWithBodyWithResponse(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
 	req := c.newRequest(http.MethodPatch, "/api/v1/notifications/user/{notificationId}")
 	req.pathParam("notificationId", notificationId)
 	req.setBody(contentType, body)

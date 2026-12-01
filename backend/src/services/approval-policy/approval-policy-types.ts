@@ -4,11 +4,11 @@ import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@a
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Event } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 

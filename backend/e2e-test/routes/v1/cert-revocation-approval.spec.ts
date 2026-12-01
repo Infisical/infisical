@@ -7,13 +7,13 @@
 // approved revocation fail and send that notice.
 import { ProjectMembershipRole, OrgMembershipRole, TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStepStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 
 import {
   addApplicationGroup,
