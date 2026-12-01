@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { use, useState } from "react";
 import { Controller, type FieldValues, useFieldArray, useWatch } from "react-hook-form";
 import {
   Accordion,
@@ -34,12 +34,15 @@ import { RegionCombobox } from "../../../../components/region-combobox";
 import { useV4Adapter } from "../../../../data/adapters";
 import {
   ConnectionField,
+  RecursiveConflictsAlert,
   type ReviewItems,
   SwitchField,
+  SyncConnections,
   SyncField,
   type SyncView,
   TextField,
   useConnectionOptions,
+  useSourceConflicts,
   useSyncForm,
   yesNo
 } from "./sync-fields";
@@ -70,6 +73,42 @@ function AwsRegionField() {
   );
 }
 
+function PreserveFolderStructureField({
+  description,
+  canPreserve = true
+}: {
+  description: string;
+  canPreserve?: boolean;
+}) {
+  const { control } = useSyncForm();
+  const { projectId } = use(SyncConnections);
+  const values = useWatch({ control }) as FieldValues;
+  const conflicts = useSourceConflicts(projectId, values);
+  if (!values.syncOptions?.includeAllSubFolders) return null;
+  const preserve = canPreserve && Boolean(values.syncOptions?.preserveFolderStructure);
+  return (
+    <>
+      {canPreserve && (
+        <SwitchField
+          name="syncOptions.preserveFolderStructure"
+          label="Preserve folder structure"
+          description={description}
+        />
+      )}
+      {!preserve && conflicts.length > 0 && (
+        <RecursiveConflictsAlert
+          conflicts={conflicts}
+          description={
+            canPreserve
+              ? "With the folder structure flattened, each name can be used only once. Turn on Preserve folder structure to keep each secret at its own path, or rename or move one secret in each pair."
+              : "Many-to-one mapping writes every secret into one AWS secret, so each name can be used only once. Switch to one-to-one mapping and turn on Preserve folder structure, or rename or move one secret in each pair."
+          }
+        />
+      )}
+    </>
+  );
+}
+
 function AwsParameterStoreDestination() {
   const { setValue } = useSyncForm();
   return (
@@ -88,6 +127,7 @@ function AwsParameterStoreDestination() {
           </>
         }
       />
+      <PreserveFolderStructureField description="Recreate the Infisical folder tree under the path, so duplicate keys never collide. Turn off to write every key directly at the path, where each key name must be unique across folders." />
     </Stack>
   );
 }
@@ -118,6 +158,7 @@ function AwsSecretsManagerDestination() {
               onValueChange={(value) => {
                 field.onChange(value);
                 setValue("syncOptions.syncSecretMetadataAsTags", false);
+                if (value === "many-to-one") setValue("syncOptions.preserveFolderStructure", false);
               }}
               options={[
                 { value: "one-to-one", label: "One-to-one" },
@@ -136,6 +177,10 @@ function AwsSecretsManagerDestination() {
           placeholder="Secret name..."
         />
       )}
+      <PreserveFolderStructureField
+        canPreserve={mappingBehavior !== "many-to-one"}
+        description="Prefix each secret's name with its folder, so duplicate keys never collide. Secrets directly at the source path keep their name. Turn off to name each secret by its key alone, where each key name must be unique across folders."
+      />
     </Stack>
   );
 }

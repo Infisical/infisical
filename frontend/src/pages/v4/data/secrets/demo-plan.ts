@@ -4,6 +4,7 @@ import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 
 import type { OverviewPlan, SecretsPlanAdapter } from "./contract-plan";
 import { useScenario, useStore } from "./demo-store";
+import { FOLDER_STRUCTURE_SYNCS } from "./demo-syncs";
 
 const FREE: OverviewPlan = {
   environmentLimit: 3,
@@ -60,6 +61,7 @@ export const secretsPlanDemo: SecretsPlanAdapter = {
       name: destination,
       destination,
       canImportSecrets: false,
+      supportsPreserveFolderStructure: FOLDER_STRUCTURE_SYNCS.includes(destination),
       enterprise: destination === SecretSync.OCIVault || destination === SecretSync.Chef
     })),
     isPending: false,

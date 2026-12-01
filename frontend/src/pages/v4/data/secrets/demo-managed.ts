@@ -26,7 +26,7 @@ import { syncDeployDemo } from "./demo-sync-deploy";
 import { syncGitDemo } from "./demo-sync-git";
 import { syncHostingDemo } from "./demo-sync-hosting";
 import { syncVaultsDemo } from "./demo-sync-vaults";
-import { DEMO_SYNC_CONNECTIONS, demoSync } from "./demo-syncs";
+import { DEMO_SYNC_CONNECTIONS, demoSync, FOLDER_STRUCTURE_SYNCS } from "./demo-syncs";
 import { type DemoSecret, envOf } from "./fixtures";
 
 const patchSync = (store: DemoStore, syncId: string, patch: Partial<TSecretSync>) =>
@@ -426,7 +426,8 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       name: SECRET_SYNC_MAP[destination].name,
       destination,
       canImportSecrets: IMPORT_CAPABLE_SYNCS.includes(destination),
-      canRemoveSecretsOnDeletion: true
+      canRemoveSecretsOnDeletion: true,
+      supportsPreserveFolderStructure: FOLDER_STRUCTURE_SYNCS.includes(destination)
     })),
     isPending: false,
     error: null,

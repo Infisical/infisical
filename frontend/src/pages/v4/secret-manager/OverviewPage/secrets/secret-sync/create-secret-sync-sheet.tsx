@@ -84,7 +84,13 @@ import {
   failureAlertReviewItems
 } from "./failure-alert";
 import { FailureAlertFields } from "./failure-alert-fields";
-import { enabledBadge, SyncConnections } from "./sync-fields";
+import {
+  enabledBadge,
+  RecursiveConflictsAlert,
+  SyncConnections,
+  useSourceConflicts,
+  useSyncOption
+} from "./sync-fields";
 import { IMPORT_CAPABLE_SYNCS, type LocalSecretSync, type LocalSyncConnection } from "./sync-model";
 import { SYNC_VIEWS } from "./sync-views";
 
@@ -224,43 +230,30 @@ function ProviderPicker({ onSelect }: { onSelect: (destination: SecretSync) => v
 const useSyncValues = () => useWatch() as FieldValues;
 const useSyncFormContext = () => useFormContext<FieldValues>();
 
-export const useSourceConflicts = (projectId: string, values: FieldValues) => {
-  const enabled =
-    Boolean(values.destination) &&
-    Boolean(values.syncOptions?.includeAllSubFolders) &&
-    Boolean(values.environment?.slug) &&
-    Boolean(values.secretPath);
-  const { data } = useV4Adapter("secrets").useSecretSyncRecursiveConflicts(
-    {
-      destination: values.destination,
-      projectId,
-      environment: values.environment?.slug,
-      secretPath: values.secretPath,
-      keySchema: values.syncOptions?.keySchema
-    },
-    { enabled }
-  );
-  return enabled ? (data?.conflicts ?? []) : [];
-};
-
-const MAX_DISPLAYED_CONFLICTS = 5;
-
 function IncludeSubfoldersSwitch({
   checked,
-  onChange
+  onChange,
+  supportsFolderStructure
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  supportsFolderStructure: boolean;
 }) {
   const { setValue } = useSyncFormContext();
   return (
     <Switch
       layout="row"
       label="Include secrets from all subfolders"
-      description="Includes every nested folder. Secret names must be unique across them."
+      description={
+        supportsFolderStructure
+          ? "Includes every nested folder. You choose how folders map to the destination in the next step."
+          : "Includes every nested folder. Secret names must be unique across them."
+      }
       checked={checked}
       onCheckedChange={(next) => {
         onChange(next);
+        if (!next && supportsFolderStructure)
+          setValue("syncOptions.preserveFolderStructure", false);
         if (next)
           setValue(
             "syncOptions.initialSyncBehavior",
@@ -280,6 +273,9 @@ export function SourceFields({
 }) {
   const { destination, syncOptions } = useSyncValues();
   const Source = SYNC_VIEWS[destination as SecretSync]?.Source;
+  const supportsFolderStructure = Boolean(
+    useSyncOption(destination)?.supportsPreserveFolderStructure
+  );
   return (
     <Stack gap={16}>
       <Controller
@@ -310,47 +306,31 @@ export function SourceFields({
           name="syncOptions.includeAllSubFolders"
           render={({ field }) => (
             <Stack gap={12}>
-              <IncludeSubfoldersSwitch checked={Boolean(field.value)} onChange={field.onChange} />
+              <IncludeSubfoldersSwitch
+                checked={Boolean(field.value)}
+                onChange={field.onChange}
+                supportsFolderStructure={supportsFolderStructure}
+              />
               {Boolean(field.value) && canImport(destination) && (
                 <Alert tone="warn" title="Initial sync is set to overwrite the destination">
                   A sync that includes subfolders cannot import secrets from the destination into
                   Infisical, because there is no single folder to import them into.
                 </Alert>
               )}
-              {Boolean(syncOptions?.includeAllSubFolders) && conflicts.length > 0 && (
-                <Alert
-                  tone="bad"
-                  title={
-                    conflicts.length === 1
-                      ? "1 secret name conflicts across folders"
-                      : `${conflicts.length} secret names conflict across folders`
-                  }
-                >
-                  <Stack gap={8}>
-                    <span>
-                      This destination stores secrets in a single flat list, so each name can be
-                      used only once. Rename or move one secret in each pair, or point the sync at a
-                      narrower secret path.
-                    </span>
-                    {conflicts.slice(0, MAX_DISPLAYED_CONFLICTS).map((conflict) => (
-                      <span key={conflict.key}>
-                        <code>&quot;{conflict.key}&quot;</code> is used in {conflict.paths.length}{" "}
-                        folders:
-                        <ul className={styles.conflictList}>
-                          {conflict.paths.map((path) => (
-                            <li key={path}>
-                              <code>{path}</code>
-                            </li>
-                          ))}
-                        </ul>
-                      </span>
-                    ))}
-                    {conflicts.length > MAX_DISPLAYED_CONFLICTS && (
-                      <span>and {conflicts.length - MAX_DISPLAYED_CONFLICTS} more</span>
-                    )}
-                  </Stack>
-                </Alert>
-              )}
+              {Boolean(syncOptions?.includeAllSubFolders) &&
+                conflicts.length > 0 &&
+                (supportsFolderStructure ? (
+                  <RecursiveConflictsAlert
+                    conflicts={conflicts}
+                    tone="warn"
+                    description="Turn on Preserve folder structure in the destination settings to keep each secret at its own path, or rename or move one secret in each pair."
+                  />
+                ) : (
+                  <RecursiveConflictsAlert
+                    conflicts={conflicts}
+                    description="This destination stores secrets in a single flat list, so each name can be used only once. Rename or move one secret in each pair, or point the sync at a narrower secret path."
+                  />
+                ))}
             </Stack>
           )}
         />
@@ -685,9 +665,7 @@ export function OptionsFields() {
   const destinationName = nameOf(destination);
   const [confirmAllowDeletion, setConfirmAllowDeletion] = useState<(value: boolean) => void>();
   const Extra = SYNC_VIEWS[destination as SecretSync]?.Options;
-  const support = useV4Adapter("secrets")
-    .useSecretSyncOptions()
-    .data?.find((entry) => entry.destination === destination);
+  const support = useSyncOption(destination);
   return (
     <Stack gap={16}>
       {support?.supportsDisableSecretDeletion !== false && (
@@ -1009,6 +987,9 @@ export function CreateSecretSyncSheet({
     "create secret syncs here"
   );
   const conflicts = useSourceConflicts(scope.project, values);
+  const supportsFolderStructure = Boolean(
+    useSyncOption(destination ?? undefined)?.supportsPreserveFolderStructure
+  );
   const canManageAlert = canManageFailureAlert(permission, alertScopeOf(values));
   const duplicate =
     destination && values.connection?.id
@@ -1156,8 +1137,14 @@ export function CreateSecretSyncSheet({
     );
   };
   const disabledReason = (index: number) => {
-    if (index === 0 && conflicts.length)
-      return "Resolve the secret name conflicts before you continue.";
+    if (
+      conflicts.length &&
+      index === (supportsFolderStructure ? 1 : 0) &&
+      !(supportsFolderStructure && values.syncOptions?.preserveFolderStructure)
+    )
+      return supportsFolderStructure
+        ? "Turn on Preserve folder structure or resolve the secret name conflicts before you continue."
+        : "Resolve the secret name conflicts before you continue.";
     return index === tabs.length - 1 ? createBlock : undefined;
   };
   const steps: MultiStepStep[] = [

@@ -45,6 +45,11 @@ const DEMO_CLOUDFLARE_PAGES_PROJECTS = [
 
 const DEMO_CLOUDFLARE_WORKERS_SCRIPTS = [{ id: "acme-demo-edge" }, { id: "acme-demo-router" }];
 
+const DEMO_CLOUDFLARE_WORKERS_PREVIEWS = [
+  { id: "cf-preview-staging", name: "staging" },
+  { id: "cf-preview-feature-checkout", name: "feature-checkout" }
+];
+
 const DEMO_CLOUDFLARE_SECRETS_STORES = [
   { id: "cf-store-acme-demo", name: "acme-demo-store" },
   { id: "cf-store-acme-labs", name: "acme-labs-store" }
@@ -67,5 +72,7 @@ export const syncCloudDemo: SyncCloudLookups = {
   useDigitalOceanApps: listOf(DEMO_DIGITAL_OCEAN_APPS),
   useCloudflarePagesProjects: listOf(DEMO_CLOUDFLARE_PAGES_PROJECTS),
   useCloudflareWorkersScripts: listOf(DEMO_CLOUDFLARE_WORKERS_SCRIPTS),
+  useCloudflareWorkersPreviews: ({ scriptId }, options) =>
+    ready(scriptId ? DEMO_CLOUDFLARE_WORKERS_PREVIEWS : [], options?.enabled ?? true),
   useCloudflareSecretsStores: listOf(DEMO_CLOUDFLARE_SECRETS_STORES)
 };

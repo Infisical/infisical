@@ -5,6 +5,7 @@ import {
 import {
   useCloudflareConnectionListPagesProjects,
   useCloudflareConnectionListSecretsStores,
+  useCloudflareConnectionListWorkersPreviews,
   useCloudflareConnectionListWorkersScripts
 } from "@app/hooks/api/appConnections/cloudflare";
 import { useDigitalOceanConnectionListApps } from "@app/hooks/api/appConnections/digital-ocean";
@@ -33,6 +34,8 @@ export const syncCloudLive: SyncCloudLookups = {
     useCloudflareConnectionListPagesProjects(connectionId, options),
   useCloudflareWorkersScripts: (connectionId, options) =>
     useCloudflareConnectionListWorkersScripts(connectionId, options),
+  useCloudflareWorkersPreviews: ({ connectionId, scriptId }, options) =>
+    useCloudflareConnectionListWorkersPreviews(connectionId, scriptId, options),
   useCloudflareSecretsStores: (connectionId, options) =>
     useCloudflareConnectionListSecretsStores(connectionId, options)
 };
