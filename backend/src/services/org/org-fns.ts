@@ -2,7 +2,7 @@ import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
-import { OrgMemberRules } from "@app/domains/platform/organizations/ce/module";
+import { OrgRoles } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { auditRevokedProjectAccess } from "@app/services/org/org-access-fns";
@@ -47,7 +47,7 @@ export const deleteOrgMembershipsFn = async ({
     const { removed } = await memberships.removeMembers({
       scope: { scope: AccessScope.Organization, orgId },
       membershipIds: orgMembershipIds,
-      mustRetainRole: OrgMemberRules.retainAdminIn(orgId)
+      mustRetainRole: OrgRoles.retainAdminIn(orgId)
     });
     const orgMemberships = removed.map((membership) => membership.toJSON());
 

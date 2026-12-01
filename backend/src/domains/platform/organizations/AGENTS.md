@@ -29,9 +29,9 @@ What every request and every domain needs about orgs.
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
-  `OrgMemberRules.permissionsFor`), checks the privilege boundary and applies the org's rules (`models/org-member-rules.ts`:
-  built-in role slugs, the org must keep an admin, a sub-org links only its root org's groups and can't unlink its own),
-  then writes through Access Control's `membershipService`. The plan is read here (`PlanFeature.Rbac`, only when a role
+  `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
+  the org's rules (`OrgRoles`: built-in role slugs and that the org must keep an admin; `Organization`: a sub-org links
+  only its root org's groups), then writes through Access Control's `membershipService`. The plan is read here (`PlanFeature.Rbac`, only when a role
   is custom) and handed to Access Control as values.
   - Groups: `addGroup`, `updateGroup`, `getGroup`, `listGroups` write themselves.
   - Users and identities: `authorizeUserUpdate`, `authorizeUserRemoval`, `authorizeIdentityAdd`,

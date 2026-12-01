@@ -4,7 +4,7 @@ import slugify from "@sindresorhus/slugify";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import type { TActorOrg, TActorOrgSsoPolicy } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 
 import { SsoPolicy } from "./sso-policy";
@@ -92,6 +92,34 @@ export class Organization {
     if (scope === OrganizationActionScope.ChildOrganization && !this.isSubOrg()) {
       throw new PermissionDeniedError({ message: "Parent organization cannot do this operation" });
     }
+  }
+
+  // Groups belong to the root org; a sub-org only links them, so only a sub-org can hold a group membership it
+  // didn't create the group for.
+  assertCanLinkGroups(): void {
+    if (!this.isSubOrg()) {
+      throw new RuleViolationError({
+        message: "Organization membership cannot be created for groups in root organization"
+      });
+    }
+  }
+
+  assertGroupIsLinkable(group: { orgId: string; name: string }): void {
+    if (group.orgId === this.record.id) {
+      throw new RuleViolationError({
+        message: `Group '${group.name}' belongs to this organization. Only groups from the parent organization can be linked to it.`
+      });
+    }
+  }
+
+  // A group of the org's root, linked into a sub-org.
+  isLinkedFromRoot(group: { orgId: string }): boolean {
+    return this.isSubOrg() && group.orgId !== this.record.id;
+  }
+
+  // A sub-org sees its own groups and its root org's.
+  isGroupVisible(group: { orgId: string }): boolean {
+    return group.orgId === this.record.id || group.orgId === this.record.rootOrgId;
   }
 
   // Comes from the root org: every session in the org tree has to satisfy it.

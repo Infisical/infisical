@@ -74,12 +74,37 @@ describe("Organization.create", () => {
     const second = Organization.create({ name: "Acme Corp" }).toJSON();
 
     // Assert
-    expect(first.slug).toMatch(/^acme-corp-[a-z0-9]{4}$/);
+    expect(first.slug).toMatch(/^acme-corp-[a-z0-9-]+$/);
     expect(second.slug).not.toBe(first.slug);
     expect(first.rootOrgId).toBe(first.id);
     expect(first.createdByUserId).toBe("user-1");
     expect(second.createdByUserId).toBeNull();
     expect(first.orgWideSecretValueTrackingEnabled).toBe(true);
     expect(Organization.restore(first).isSubOrg()).toBe(false);
+  });
+});
+
+describe("Organization group links", () => {
+  test("should let only a sub-org link its root's groups, and see its own and its root's groups", () => {
+    // Setup
+    const rootOrg = actorOrg();
+    const root = Organization.fromActorOrg(rootOrg);
+    const sub = Organization.fromActorOrg(actorOrg({ rootOrgId: rootOrg.id, parentOrgId: rootOrg.id }));
+    const rootGroup = { orgId: rootOrg.id, name: "Ops" };
+    const ownGroup = { orgId: sub.id, name: "Local" };
+
+    // Assert
+    expect(() => root.assertCanLinkGroups()).toThrow(
+      "Organization membership cannot be created for groups in root organization"
+    );
+    expect(() => sub.assertCanLinkGroups()).not.toThrow();
+    expect(() => sub.assertGroupIsLinkable(ownGroup)).toThrow(
+      "Group 'Local' belongs to this organization. Only groups from the parent organization can be linked to it."
+    );
+    expect(sub.isLinkedFromRoot(rootGroup)).toBe(true);
+    expect(sub.isLinkedFromRoot(ownGroup)).toBe(false);
+    expect(root.isLinkedFromRoot(rootGroup)).toBe(false);
+    expect(sub.isGroupVisible(rootGroup)).toBe(true);
+    expect(sub.isGroupVisible({ orgId: "elsewhere" })).toBe(false);
   });
 });

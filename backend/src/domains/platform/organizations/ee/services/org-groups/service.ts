@@ -11,7 +11,7 @@ import {
 } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  OrgMemberRules,
+  OrgRoles,
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
   TOrgPermissionService,
@@ -53,7 +53,7 @@ const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
 // The roles a group holds now, by slug, for comparing it against the actor's own permission.
 const heldRoleSlugs = (roles: TOrgGroupRole[]) => [
   ...new Set(
-    OrgMemberRules.rolesNeedingBounds(
+    OrgRoles.rolesNeedingBounds(
       roles
         .filter((role) => TemporaryAccess.restore(role).isActive())
         .map((role) => ({ role: role.customRoleSlug || role.role }))

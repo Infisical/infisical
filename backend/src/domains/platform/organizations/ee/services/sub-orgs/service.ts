@@ -5,7 +5,7 @@ import { TTransaction } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
-  OrgMemberRules,
+  OrgRoles,
   OrgPermissionSubjects,
   OrgPermissionSubOrgActions,
   TActorContextService,
@@ -162,7 +162,7 @@ export class SubOrgService implements TSubOrgService {
       roles: [{ role: OrgMembershipRole.Member, isTemporary: false }],
       status: OrgMembershipStatus.Accepted,
       ifAlreadyMember: "refuse",
-      builtInRoles: OrgMemberRules.builtInRoles,
+      builtInRoles: OrgRoles.builtInSlugs,
       plan: NO_PLAN_FLAGS
     });
     return subOrg.toJSON();

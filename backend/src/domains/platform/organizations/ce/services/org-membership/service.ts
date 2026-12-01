@@ -19,8 +19,14 @@ import {
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { OrgMemberKind, OrgMemberRules } from "../../models/org-member-rules";
-import { OrgPermissionSubjects, OrgPermissionSubOrgActions } from "../../models/permissions/org-permission-set";
+import { OrgRoles } from "../../models/org-roles";
+import { Organization } from "../../models/organization";
+import {
+  ORG_MEMBER_PERMISSIONS,
+  OrgMemberKind,
+  OrgPermissionSubjects,
+  OrgPermissionSubOrgActions
+} from "../../models/permissions/org-permission-set";
 import { TActorContextService } from "../actor-context/service";
 import { TOrgPermissionService, TOrgRolePermission } from "../org-permission/service";
 
@@ -125,15 +131,13 @@ export type TOrgMembershipTransaction = {
 
 const orgScopeOf = (actor: TActorContext) => ({ scope: AccessScope.Organization as const, orgId: actor.org.id });
 
-const levelOf = (actor: TActorContext) => ({ orgId: actor.org.id, rootOrgId: actor.org.rootOrgId });
-
 const toBoundsTargets = (rolePermissions: TOrgRolePermission[]) =>
   rolePermissions.map(({ permission, role }) => ({ permission, roleSlug: role?.slug }));
 
 // The roles a membership holds now, by slug, for comparing it against the actor's own permission.
 const heldRoleSlugs = (roles: TGroupMembershipRoleView[]) => [
   ...new Set(
-    OrgMemberRules.rolesNeedingBounds(
+    OrgRoles.rolesNeedingBounds(
       roles
         .filter((role) => TemporaryAccess.restore(role).isActive())
         .map((role) => ({ role: role.customRoleSlug || role.role }))
@@ -143,9 +147,9 @@ const heldRoleSlugs = (roles: TGroupMembershipRoleView[]) => [
 
 const heldSlugsOf = (membership: Membership) => [
   ...new Set(
-    OrgMemberRules.rolesNeedingBounds(
-      membership.activeRoles().map((assignment) => ({ role: assignment.effectiveSlug }))
-    ).map((role) => role.role)
+    OrgRoles.rolesNeedingBounds(membership.activeRoles().map((assignment) => ({ role: assignment.effectiveSlug }))).map(
+      (role) => role.role
+    )
   )
 ];
 
@@ -166,11 +170,11 @@ export class OrgMembershipService implements TOrgMembershipService {
     const groupRef = ActorRef.group(groupId);
     Membership.assertValidRoles(groupRef, roles);
 
-    const level = levelOf(actor);
-    OrgMemberRules.assertCanLinkGroups(level);
+    const level = Organization.fromActorOrg(actor.org);
+    level.assertCanLinkGroups();
     await this.assertCanLinkRootGroups(actor);
 
-    const { subject, create, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Group);
+    const { subject, create, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Group];
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       scope: OrganizationActionScope.ChildOrganization
@@ -178,11 +182,11 @@ export class OrgMembershipService implements TOrgMembershipService {
     permission.assert({ action: create, subject });
 
     const group = await this.findVisibleGroup(actor, groupId);
-    OrgMemberRules.assertGroupIsLinkable(level, group);
+    level.assertGroupIsLinkable(group);
 
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
     requested.forEach(({ permission: target }) =>
       permission.assertBounds({
@@ -197,7 +201,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       scope: orgScopeOf(actor),
       actors: [groupRef],
       roles,
-      builtInRoles: OrgMemberRules.builtInRoles,
+      builtInRoles: OrgRoles.builtInSlugs,
       plan: await this.planFlags(actor.org.id, roles),
       ifAlreadyMember: "refuse"
     });
@@ -205,17 +209,17 @@ export class OrgMembershipService implements TOrgMembershipService {
   }
 
   async updateGroup({ actor, groupId, roles }: TUpdateOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
-    const { subject, edit, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Group);
+    const { subject, edit, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Group];
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
 
-    const level = levelOf(actor);
+    const level = Organization.fromActorOrg(actor.org);
     const group = await this.findVisibleGroup(actor, groupId);
-    if (OrgMemberRules.isLinkedFromRoot(level, group)) await this.assertCanLinkRootGroups(actor);
+    if (level.isLinkedFromRoot(group)) await this.assertCanLinkRootGroups(actor);
 
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
     const current = await this.groupService.findGroupMembership(orgScopeOf(actor), groupId);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
@@ -240,7 +244,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     // Legacy order: plan, then the role rules, then whether the group is a member.
     const plan = await this.planFlags(actor.org.id, roles);
-    Membership.assertPlanAllowsRoles(ActorRef.group(groupId), roles, OrgMemberRules.builtInRoles, plan);
+    Membership.assertPlanAllowsRoles(ActorRef.group(groupId), roles, OrgRoles.builtInSlugs, plan);
     Membership.assertValidRoles(ActorRef.group(groupId), roles);
 
     const membership = await this.membershipService.getMember(orgScopeOf(actor), ActorRef.group(groupId));
@@ -249,7 +253,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     await this.membershipService.changeMembership({
       membershipId: membership.id,
       roles,
-      builtInRoles: OrgMemberRules.builtInRoles,
+      builtInRoles: OrgRoles.builtInSlugs,
       plan
     });
     return { group: { id: group.id, name: group.name } };
@@ -276,7 +280,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     metadata,
     assertTarget
   }: TAuthorizeUserUpdateInput): Promise<TOrgMemberChange> {
-    const { subject, edit, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.User);
+    const { subject, edit, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.User];
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: edit, subject });
 
@@ -314,11 +318,11 @@ export class OrgMembershipService implements TOrgMembershipService {
     }
 
     let customRoleIds: ReadonlyMap<string, string> = new Map();
-    if (role && !OrgMemberRules.isBuiltInRole(role)) {
+    if (role && !OrgRoles.isBuiltInRole(role)) {
       const [resolved] = await this.roleService.resolveRoles({
         owner: { orgId },
         slugs: [role],
-        builtInSlugs: OrgMemberRules.builtInRoles,
+        builtInSlugs: OrgRoles.builtInSlugs,
         ignoreUnresolvedRoles: true
       });
       if (!resolved?.role)
@@ -332,7 +336,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       customRoleIds = new Map([[role, resolved.role.id]]);
     }
 
-    if (role && OrgMemberRules.rolesNeedingBounds([{ role }]).length) {
+    if (role && OrgRoles.rolesNeedingBounds([{ role }]).length) {
       const requested = toBoundsTargets(
         await this.orgPermissionService.getOrgPermissionByRoles({ orgId, roles: [role] })
       );
@@ -344,7 +348,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       });
     }
 
-    const keepsActiveAdmin = role === OrgMemberRules.mustRetainRole.role && isActive !== false;
+    const keepsActiveAdmin = role === OrgRoles.mustRetainRole.role && isActive !== false;
     const changesNoRoleOrActivation = role === undefined && (isActive === undefined || isActive === true);
     return {
       orgId,
@@ -358,7 +362,7 @@ export class OrgMembershipService implements TOrgMembershipService {
   }
 
   async authorizeUserRemoval({ actor, orgId, membershipIds }: TAuthorizeUserRemovalInput): Promise<void> {
-    const { subject, delete: remove } = OrgMemberRules.permissionsFor(OrgMemberKind.User);
+    const { subject, delete: remove } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.User];
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: remove, subject });
 
@@ -396,7 +400,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     const identity = ActorRef.identity(identityId);
     Membership.assertValidRoles(identity, roles);
 
-    const { subject, create, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const { subject, create, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       scope: OrganizationActionScope.ChildOrganization
@@ -405,7 +409,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     await assertIdentity();
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
     requested.forEach(({ permission: target }) =>
       permission.assertBounds({
@@ -420,7 +424,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       scope: orgScopeOf(actor),
       actor: identity,
       roles,
-      builtInRoles: OrgMemberRules.builtInRoles,
+      builtInRoles: OrgRoles.builtInSlugs,
       plan: await this.planFlags(actor.org.id, roles)
     });
     return { orgId: actor.org.id, actor: identity, roles, customRoleIds };
@@ -434,13 +438,13 @@ export class OrgMembershipService implements TOrgMembershipService {
     assertIdentity
   }: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange> {
     const identity = ActorRef.identity(identityId);
-    const { subject, edit, grantPrivileges } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const { subject, edit, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
 
     const requested = await this.orgPermissionService.getOrgPermissionByRoles({
       orgId: actor.org.id,
-      roles: OrgMemberRules.rolesNeedingBounds(roles).map((role) => role.role)
+      roles: OrgRoles.rolesNeedingBounds(roles).map((role) => role.role)
     });
     const current = await this.membershipService.getMember(orgScopeOf(actor), identity);
     const held = await this.orgPermissionService.getOrgPermissionByRoles({
@@ -466,7 +470,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     // Legacy order: plan, then the role rules, then whether the identity is a member.
     const plan = await this.planFlags(actor.org.id, roles);
-    Membership.assertPlanAllowsRoles(identity, roles, OrgMemberRules.builtInRoles, plan);
+    Membership.assertPlanAllowsRoles(identity, roles, OrgRoles.builtInSlugs, plan);
     Membership.assertValidRoles(identity, roles);
     if (!current) throw new RuleViolationError({ message: "Identity doesn't have membership" });
 
@@ -474,7 +478,7 @@ export class OrgMembershipService implements TOrgMembershipService {
       scope: orgScopeOf(actor),
       actor: identity,
       roles,
-      builtInRoles: OrgMemberRules.builtInRoles,
+      builtInRoles: OrgRoles.builtInSlugs,
       plan
     });
     return {
@@ -493,7 +497,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     assertIdentity
   }: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }> {
     const identity = ActorRef.identity(identityId);
-    const { subject, delete: remove } = OrgMemberRules.permissionsFor(OrgMemberKind.Identity);
+    const { subject, delete: remove } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
       scope: OrganizationActionScope.ChildOrganization
@@ -543,7 +547,7 @@ export class OrgMembershipService implements TOrgMembershipService {
           membershipId,
           roles,
           isActive,
-          mustRetainRole: mustRetainAdmin ? OrgMemberRules.retainAdminIn(orgId) : undefined
+          mustRetainRole: mustRetainAdmin ? OrgRoles.retainAdminIn(orgId) : undefined
         });
         if (attributes) await memberships.replaceAttributes({ orgId, actor, attributes });
         return { wasActive, membership: membership.toJSON() };
@@ -560,7 +564,7 @@ export class OrgMembershipService implements TOrgMembershipService {
   }
 
   private async assertCanRead(actor: TActorContext) {
-    const { subject, read } = OrgMemberRules.permissionsFor(OrgMemberKind.Group);
+    const { subject, read } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Group];
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: read, subject });
   }
@@ -580,7 +584,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
   private async findVisibleGroup(actor: TActorContext, groupId: string) {
     const [group] = await this.groupService.findGroupsByIds({ ids: [groupId] });
-    if (!group || !OrgMemberRules.isGroupVisible(levelOf(actor), group)) {
+    if (!group || !Organization.fromActorOrg(actor.org).isGroupVisible(group)) {
       throw new EntityNotFoundError({ message: `Group with ID '${groupId}' not found` });
     }
     return group;
@@ -588,7 +592,7 @@ export class OrgMembershipService implements TOrgMembershipService {
 
   // Read only when a role isn't built in, the one case the plan decides.
   private async planFlags(orgId: string, roles: TRoleInput[]): Promise<TMembershipPlanFlags> {
-    if (roles.every((role) => OrgMemberRules.isBuiltInRole(role.role))) {
+    if (roles.every((role) => OrgRoles.isBuiltInRole(role.role))) {
       return { customRoles: false, temporaryAccess: true };
     }
     const plan = await this.licenseService.getPlan(orgId);

@@ -31,7 +31,6 @@ export * from "./models/incident-contact";
 export * from "./models/organization";
 export * from "./models/org-permission";
 export * from "./models/permissions/org-permission-set";
-export * from "./models/org-member-rules";
 export * from "./models/org-roles";
 export * from "./models/sso-policy";
 export type { TActorContextService, TRequestActorContext } from "./services/actor-context/service";

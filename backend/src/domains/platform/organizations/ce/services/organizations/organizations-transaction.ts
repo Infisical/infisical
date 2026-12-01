@@ -4,7 +4,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
 import { EventModificationType, TEventEmitterTransaction } from "@app/domains/platform/events/ce/module";
 
-import { OrgMemberRules } from "../../models/org-member-rules";
+import { OrgRoles } from "../../models/org-roles";
 import { Organization } from "../../models/organization";
 import { TNewSubOrganizationRow, TOrganizationRow, TOrganizationsStores } from "../dependencies";
 import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
@@ -76,7 +76,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
         await this.memberships.addMembers({
           scope: { scope: AccessScope.Organization, orgId: organization.id },
           actors: [ActorRef.user(creatorUserId)],
-          roles: [{ role: OrgMemberRules.creatorRole, isTemporary: false }],
+          roles: [{ role: OrgRoles.creatorRole, isTemporary: false }],
           customRoleIds: new Map(),
           status: OrgMembershipStatus.Accepted
         });
@@ -91,7 +91,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
       await this.memberships.addMembers({
         scope: { scope: AccessScope.Organization, orgId: organization.id },
         actors: [creator],
-        roles: [{ role: OrgMemberRules.creatorRole, isTemporary: false }],
+        roles: [{ role: OrgRoles.creatorRole, isTemporary: false }],
         customRoleIds: new Map(),
         status: OrgMembershipStatus.Accepted
       });
