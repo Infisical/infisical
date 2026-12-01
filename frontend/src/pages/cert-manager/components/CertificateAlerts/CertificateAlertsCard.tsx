@@ -199,7 +199,9 @@ const AlertRow = ({
                 <InfoIcon className="size-3.5 shrink-0 text-accent" />
               </TooltipTrigger>
               <TooltipContent side="right" className="max-w-xs">
-                <p className="line-clamp-6 whitespace-pre-wrap wrap-anywhere">{alert.description}</p>
+                <p className="line-clamp-6 wrap-anywhere whitespace-pre-wrap">
+                  {alert.description}
+                </p>
               </TooltipContent>
             </Tooltip>
           ) : null}
