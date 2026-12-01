@@ -1,7 +1,11 @@
 import { ComponentProps, useRef, useState } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 
-import { ComboboxDialogCreationConfig, DiscardChangesAlertDialog } from "@app/components/v3";
+import {
+  Button,
+  ComboboxDialogCreationConfig,
+  DiscardChangesAlertDialog
+} from "@app/components/v3";
 import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
 import { ProjectPermissionAppConnectionActions } from "@app/context/ProjectPermissionContext/types";
 import { APP_CONNECTION_MAP, isFederatedAppConnection } from "@app/helpers/appConnections";
@@ -76,14 +80,16 @@ export const useConnectionCreationDialog = <TOption,>(
     renderForm: ({ complete, cancel }) => (
       <>
         {apps.length > 1 && app && !createdConnection && (
-          <button
-            type="button"
+          <Button
+            variant="link"
+            size="xs"
+            className="mb-2 w-fit px-0"
+            isDisabled={isPending}
             onClick={requestAppSelect}
-            className="mb-2 flex w-fit cursor-pointer items-center gap-1 text-xs text-muted transition-colors hover:text-foreground hover:underline"
           >
-            <ArrowLeftIcon className="size-3" />
+            <ArrowLeftIcon />
             Select Another App
-          </button>
+          </Button>
         )}
         {/* eslint-disable-next-line no-nested-ternary */}
         {!app ? (
