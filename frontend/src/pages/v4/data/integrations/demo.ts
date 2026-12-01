@@ -525,6 +525,9 @@ const migrationGateways = [
 
 export const demoConnections = () => store.get();
 
+export const useDemoConnections = (app: AppConnection) =>
+  store.use().filter((entry) => entry.app === app);
+
 export const integrationsDemo: IntegrationsAdapter = {
   useConnections: (projectId) => ({
     data: store.use().filter((entry) => !projectId || entry.projectId === projectId),

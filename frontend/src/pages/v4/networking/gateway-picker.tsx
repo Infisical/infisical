@@ -52,6 +52,7 @@ export const gatewayRouteOptions = ({
 export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
+  const refresh = useV4Adapter("networking").useRefreshGatewayRoutes();
   const canSetUp = isPoolRequired
     ? permission.can(
         OrgGatewayPoolPermissionActions.CreateGatewayPools,
@@ -64,7 +65,13 @@ export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
     `/networking?selectedTab=gateways${isPoolRequired ? "&gatewayView=gateway-pools" : ""}`
   );
   return (
-    <ComboboxFooterAction icon="plus" onClick={() => window.open(href, "_blank", "noopener")}>
+    <ComboboxFooterAction
+      icon="plus"
+      onClick={() => {
+        window.open(href, "_blank", "noopener");
+        window.addEventListener("focus", refresh, { once: true });
+      }}
+    >
       {isPoolRequired ? "Create gateway pool" : "Set up a gateway"}
     </ComboboxFooterAction>
   );

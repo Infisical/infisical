@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   useAddGatewayToPool,
   useCreateGatewayPool,
   useDeleteGatewayPool,
   useGetGatewayPoolConnectedResources,
+  gatewayPoolsQueryKeys,
   useListGatewayPools,
   useRemoveGatewayFromPool,
   useUpdateGatewayPool
@@ -46,6 +47,13 @@ export const networkingLive: NetworkingAdapter = {
   useTriggerGatewayHeartbeat: useTriggerGatewayV2Heartbeat,
   useMintGatewayToken,
   useRevokeGateway: useRevokeGatewayAccess,
+  useRefreshGatewayRoutes: () => {
+    const queryClient = useQueryClient();
+    return () => {
+      queryClient.invalidateQueries({ queryKey: gatewaysQueryKeys.allKey() });
+      queryClient.invalidateQueries({ queryKey: gatewayPoolsQueryKeys.allKey() });
+    };
+  },
   usePools: useListGatewayPools,
   usePoolResources: useGetGatewayPoolConnectedResources,
   useCreatePool: useCreateGatewayPool,

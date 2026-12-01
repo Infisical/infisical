@@ -421,6 +421,7 @@ const PresetStep = ({
   formId,
   returnTo,
   beforeRedirect,
+  canCreateGitHubApp,
   projectId,
   option,
   resumeApp,
@@ -436,6 +437,7 @@ const PresetStep = ({
   formId: string;
   returnTo?: string;
   beforeRedirect?: () => void;
+  canCreateGitHubApp: boolean;
   projectId?: string;
   option?: Record<string, unknown>;
   resumeApp?: AppConnection;
@@ -525,7 +527,7 @@ const PresetStep = ({
           }
         }
         gitHubApps={
-          method === GitHubConnectionMethod.App && returnTo
+          method === GitHubConnectionMethod.App && returnTo && canCreateGitHubApp
             ? {
                 projectId,
                 onCreate: createGitHubApp,
@@ -649,6 +651,7 @@ export const AddConnectionSheet = ({
                     formId={formId}
                     returnTo={returnTo}
                     beforeRedirect={beforeRedirect}
+                    canCreateGitHubApp={!onCreated}
                     projectId={projectId}
                     option={option as Record<string, unknown> | undefined}
                     resumeApp={app}

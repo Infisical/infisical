@@ -12,6 +12,7 @@ import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-con
 
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { useDemoConnections } from "../integrations/demo";
 import type { AgentVaultSettingsAdapter, TSessionLogPlan } from "./contract";
 
 const PLATFORM = "agent-platform";
@@ -133,6 +134,12 @@ const readCheckOf = (projectId: string): TAgentVaultSessionLogReadCheck | null =
   };
 };
 
+const useAwsConnections = () => {
+  const own = connections.use();
+  const created = useDemoConnections(AppConnection.AWS);
+  return [...own, ...created.filter((entry) => !own.some(({ id }) => id === entry.id))];
+};
+
 export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
   useAccess: () => {
     const scenario = useRouterState({
@@ -185,7 +192,7 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
     }
   }),
   useProjectConnections: (projectId, options) => {
-    const all = connections.use();
+    const all = useAwsConnections();
     return {
       data:
         options?.enabled === false
@@ -196,7 +203,7 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
     };
   },
   useAvailableConnections: (app, projectId, options) => {
-    const all = connections.use();
+    const all = useAwsConnections();
     return {
       data:
         options?.enabled === false

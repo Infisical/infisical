@@ -1,4 +1,5 @@
-import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import type { TAppConnection, TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import { CaType } from "@app/hooks/api/ca/enums";
 import {
   MicrosoftAutoenrollmentChannelBindingStatus,
@@ -9,6 +10,7 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { useDemoConnections } from "../integrations/demo";
 import type { PkiApplicationsEnrollmentAdapter } from "./contract-enrollment";
 import {
   DEMO_PROJECT_ID,
@@ -161,6 +163,12 @@ const intuneConnections = createFixtureStore<TAvailableAppConnection[]>([
   { id: INTUNE_CONNECTION_ID, name: "intune-warehouse-tenant", projectId: DEMO_PROJECT_ID },
   { id: "e5a90d13-7c2b-4e6f-8a14-9d3b6f1c0e27", name: "intune-corporate", projectId: null }
 ]);
+
+const available = ({ id, name, projectId }: TAppConnection): TAvailableAppConnection => ({
+  id,
+  name,
+  projectId
+});
 
 const appName = (applicationId: string) =>
   demoApplications.get().find((entry) => entry.id === applicationId)?.name;
@@ -364,7 +372,10 @@ export const enrollmentDemo: PkiApplicationsEnrollmentAdapter = {
   ),
   useIntuneConnections: (projectId) =>
     ready(
-      intuneConnections.use().filter((entry) => !entry.projectId || entry.projectId === projectId)
+      [
+        ...intuneConnections.use(),
+        ...useDemoConnections(AppConnection.MicrosoftIntune).map(available)
+      ].filter((entry) => !entry.projectId || entry.projectId === projectId)
     ),
   useSetMicrosoftAutoenrollmentEnrollment: fixtureMutation(
     ({ applicationId, profileId, ...input }) =>
@@ -393,7 +404,9 @@ export const enrollmentDemo: PkiApplicationsEnrollmentAdapter = {
     ready({ servicePrincipalName: SERVICE_PRINCIPAL_NAME }),
   useLdapConnections: (projectId) =>
     ready(
-      ldapConnections.use().filter((entry) => !entry.projectId || entry.projectId === projectId)
+      [...ldapConnections.use(), ...useDemoConnections(AppConnection.LDAP).map(available)].filter(
+        (entry) => !entry.projectId || entry.projectId === projectId
+      )
     ),
   useLdapGroups: (connectionId, search) => {
     const query = search?.toLowerCase() ?? "";
