@@ -262,6 +262,7 @@ export const PamAccountsPage = () => {
         />
         <FilterBar
           label="Account filters"
+          editor="batched"
           fields={[]}
           value={[]}
           onChange={() => undefined}
