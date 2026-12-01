@@ -35,7 +35,10 @@ import {
   resolveSelectedHost,
   webAccessUnavailableReason
 } from "../pam-account/pam-account-schemas";
-import { TPamDevicePostureServiceFactory } from "../pam-device-posture/pam-device-posture-service";
+import {
+  getGrantDeviceSerialNumber,
+  TPamDevicePostureServiceFactory
+} from "../pam-device-posture/pam-device-posture-service";
 import { assertUserStillActiveInOrg } from "../pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
 import { reportPamSessionEnded } from "../pam-session/pam-session-fns";
@@ -63,7 +66,7 @@ import {
 } from "./pam-web-access-types";
 
 type TPamWebAccessServiceFactoryDep = {
-  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce">;
+  pamDevicePostureService: Pick<TPamDevicePostureServiceFactory, "enforce" | "findActiveDeviceGrant">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "checkGrant">;
   pamPermissionService: TPamPermissionService;
@@ -117,6 +120,7 @@ type THandleWebSocketConnectionDTO = {
   reason: string | null | undefined;
   maxSessionDurationMs?: number;
   selectedHost?: string | null;
+  deviceSerialNumber?: string | null;
   preAuthMessages: TEarlyBufferedMsg[];
   preAuthHandler: (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => void;
 };
@@ -272,6 +276,7 @@ export const pamWebAccessServiceFactory = ({
     }
 
     const { grant: deviceGrant } = await pamDevicePostureService.enforce({ account, deviceVerificationId, actor });
+    const deviceSerialNumber = deviceGrant ? getGrantDeviceSerialNumber(deviceGrant.attributes) : null;
     if (deviceGrant) {
       grantRemainingMs = deviceGrant.expiresAt ? new Date(deviceGrant.expiresAt).getTime() - Date.now() : null;
     }
@@ -324,7 +329,8 @@ export const pamWebAccessServiceFactory = ({
         auditLogInfo,
         reason: trimmedReason,
         maxSessionDurationMs,
-        selectedHost: resolvedHost
+        selectedHost: resolvedHost,
+        deviceSerialNumber
       })
     });
 
@@ -360,6 +366,7 @@ export const pamWebAccessServiceFactory = ({
     reason: accessReason,
     maxSessionDurationMs: policyDurationMs,
     selectedHost,
+    deviceSerialNumber,
     preAuthMessages,
     preAuthHandler
   }: THandleWebSocketConnectionDTO): Promise<void> => {
@@ -516,6 +523,27 @@ export const pamWebAccessServiceFactory = ({
             return;
           }
           sessionDurationCapMs = Math.min(sessionDurationCapMs, grantRemainingMs);
+        }
+        if (deviceSerialNumber && account.projectId) {
+          const deviceGrant = await pamDevicePostureService.findActiveDeviceGrant({
+            account: { id: account.id, projectId: account.projectId, folderId: account.folderId },
+            userId,
+            deviceSerialNumber
+          });
+          if (!deviceGrant) {
+            sendMessage(socket, {
+              type: TerminalServerMessageType.Output,
+              data: `${SessionEndReason.ApprovalRevoked}\n`
+            });
+            sendSessionEndAndClose(socket, SessionEndReason.ApprovalRevoked);
+            return;
+          }
+          if (deviceGrant.expiresAt) {
+            sessionDurationCapMs = Math.min(
+              sessionDurationCapMs,
+              new Date(deviceGrant.expiresAt).getTime() - Date.now()
+            );
+          }
         }
       }
 

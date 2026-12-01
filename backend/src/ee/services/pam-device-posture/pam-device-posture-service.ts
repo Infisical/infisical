@@ -91,7 +91,7 @@ export const toVerificationResponse = (
   };
 };
 
-const getGrantDeviceSerialNumber = (attributes: unknown) => {
+export const getGrantDeviceSerialNumber = (attributes: unknown) => {
   const serial = (attributes as { deviceSerialNumber?: unknown } | null)?.deviceSerialNumber;
   return typeof serial === "string" && serial ? serial : null;
 };
@@ -578,5 +578,19 @@ export const pamDevicePostureServiceFactory = ({
     return { grant };
   };
 
-  return { createVerification, checkDevice, completeVerification, getVerification, enforce };
+  // A web session's ticket outlives the check that issued it, so connecting re-confirms the device's grant
+  const findActiveDeviceGrant = async ({
+    account,
+    userId,
+    deviceSerialNumber
+  }: {
+    account: { id: string; projectId: string; folderId?: string | null };
+    userId: string;
+    deviceSerialNumber: string;
+  }) => {
+    const bound = getBoundGrants(await findActiveGrants(account, userId, PamAccessType.Session));
+    return bound?.find((grant) => getGrantDeviceSerialNumber(grant.attributes) === deviceSerialNumber) ?? null;
+  };
+
+  return { createVerification, checkDevice, completeVerification, getVerification, enforce, findActiveDeviceGrant };
 };

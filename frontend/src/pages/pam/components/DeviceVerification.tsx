@@ -118,6 +118,7 @@ export const DeviceVerification = ({
         forRequest
       });
     } catch {
+      setTicket(null);
       return;
     }
     if (attempt !== attemptRef.current) return;
