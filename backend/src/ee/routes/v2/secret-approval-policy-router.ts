@@ -388,8 +388,10 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       response: {
         200: z.object({
           policy: secretChangePolicyPubSchema
+            .omit({ autoApproval: true })
             .extend({
-              userApprovers: z.object({ userId: z.string().nullable().optional() }).array()
+              userApprovers: z.object({ userId: z.string().nullable().optional() }).array(),
+              hasAutoApproval: z.boolean().describe(SECRET_CHANGE_POLICIES.hasAutoApproval)
             })
             .optional()
         })

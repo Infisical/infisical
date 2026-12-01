@@ -121,6 +121,7 @@ export type TSecretApprovalRequest = {
   autoApproval?: TAutoApprovalOutcome;
   autoApprovedAt: string | null;
   autoApprovalInputs: TAutoApprovalInputDetails[];
+  canRetryAutoApproval: boolean;
   autoApprovalAttemptsUsed: number;
   autoApprovalAttemptsRemaining: number;
   conflicts: Array<{ secretId: string; op: CommitType.UPDATE }>;

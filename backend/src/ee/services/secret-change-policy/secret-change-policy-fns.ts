@@ -43,7 +43,7 @@ type TSecretChangePolicyFnsFactoryDep = {
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
   userDAL: Pick<TUserDALFactory, "find">;
-  autoApprovalService: Pick<TAutoApprovalServiceFactory, "replaceConfig">;
+  autoApprovalService: Pick<TAutoApprovalServiceFactory, "replaceConfig" | "findByPolicyIds" | "toPolicyResponse">;
 };
 
 type TUpdatePolicyInput = Pick<
@@ -205,6 +205,18 @@ export const secretChangePolicyFnsFactory = ({
   autoApprovalService
 }: TSecretChangePolicyFnsFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
+
+  const withAutoApproval = async (policies: TSecretChangePolicy[], tx?: Knex): Promise<TSecretChangePolicy[]> => {
+    if (!policies.length) return policies;
+    const stored = await autoApprovalService.findByPolicyIds(
+      policies.map((policy) => policy.id),
+      tx
+    );
+    return policies.map((policy) => ({
+      ...policy,
+      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
+    }));
+  };
 
   const findSecretChangePolicyById = async (policyId: string, tx?: Knex) => {
     const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId }, tx);
@@ -473,10 +485,12 @@ export const secretChangePolicyFnsFactory = ({
       }
 
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: policy.id }, tx);
-      return toSecretChangePolicy(row);
+      const [updated] = await withAutoApproval([toSecretChangePolicy(row)], tx);
+      return updated;
     });
 
   return {
+    withAutoApproval,
     findSecretChangePolicyById,
     findSecretChangePoliciesByEnvId,
     findSecretChangePoliciesByProjectId,

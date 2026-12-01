@@ -1016,6 +1016,7 @@ describe("secretChangePolicy auto-approval", () => {
       availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
     });
     expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], TX);
     expect(policy.autoApproval).toEqual({ inputs: storedAutoApproval.inputs, rules: storedAutoApproval.rules });
   });
 
@@ -1056,6 +1057,7 @@ describe("secretChangePolicy auto-approval", () => {
     );
     expect(deps.approvalPolicyDAL.findByIdForUpdate).toHaveBeenCalledWith("policy-1", TX);
     expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], TX);
   });
 
   test("keeps the stored rules when an update leaves them out", async () => {
@@ -1091,9 +1093,9 @@ describe("secretChangePolicy auto-approval", () => {
     expect(policies.map((policy) => policy.autoApproval?.rules.length)).toEqual([0, 1]);
   });
 
-  test("returns the folder's policy with its rules on the board", async () => {
+  test("tells the board only whether the folder's policy has rules, not what they are", async () => {
     const { service } = buildService({
-      permission: allowRead,
+      permission: denyAll,
       storedAutoApproval: new Map([["policy-1", storedAutoApproval]])
     });
 
@@ -1104,7 +1106,21 @@ describe("secretChangePolicy auto-approval", () => {
       secretPath: "/"
     });
 
-    expect(policy?.autoApproval?.rules).toHaveLength(1);
+    expect(policy?.hasAutoApproval).toBe(true);
+    expect(policy).not.toHaveProperty("autoApproval");
+  });
+
+  test("reports no rules on the board for a policy without any", async () => {
+    const { service } = buildService({ permission: allowRead });
+
+    const policy = await service.getSecretApprovalPolicyBoard({
+      ...ctx,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      secretPath: "/"
+    });
+
+    expect(policy?.hasAutoApproval).toBe(false);
   });
 
   test("leaves the rules off the folder lookup used on secret writes", async () => {

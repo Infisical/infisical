@@ -6107,6 +6107,7 @@ export const SECRET_CHANGE_POLICIES = {
   },
   autoApproval:
     "Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.",
+  hasAutoApproval: "Whether the policy has auto-approval rules that can approve change requests without a review.",
   enforceOnSecretImports:
     "When true, imports from the same project into the folders this policy governs must respect approval policies, so changes to their values need approval. Existing imports that read their source directly are not changed and have to be recreated. Imports from other projects are not affected.",
   LIST_IMPORTS: {
@@ -6146,7 +6147,9 @@ export const SECRET_CHANGE_REQUESTS = {
   autoApprovalInputs:
     "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.",
   autoApprovalAttemptsRemaining:
-    "How many more times the user or machine identity that opened the request can submit it for auto-approval."
+    "How many more times the user or machine identity that opened the request can submit it for auto-approval.",
+  canRetryAutoApproval:
+    "Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else."
 };
 
 export const HONEY_TOKENS = {

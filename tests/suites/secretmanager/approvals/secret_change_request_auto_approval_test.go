@@ -10,10 +10,12 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/incidentio"
 	"github.com/Infisical/infisical/tests/fakes/jira"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/fixture/secretmanager"
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/Infisical/infisical/tests/internal/wait"
@@ -147,6 +149,49 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "submitting returned %s", apierr.Body(res.Body))
 		require.NotNil(t, res.JSON200.AutoApprovedAt)
 		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
+	})
+
+	t.Run("should let the opener check again and approve a request whose background check couldn't reach incident.io", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		committer := proj.NewUser(t, fixture.WithPrincipalName("committer"))
+		reviewer := proj.NewUser(t, fixture.WithPrincipalName("reviewer"))
+		conn := fixture.NewAppConnection(t, tn, fixture.IncidentIoAPIKeyAppConnection)
+		incidentIo := incidentio.Open(t, conn.FakenetAdmin(t), conn.Nonce())
+		incidentIo.Seed(t,
+			incidentio.Schedules(incidentio.Schedule{ID: "01HSCHEDULEPRIMARY", Name: "Primary"}),
+			incidentio.Shifts(incidentio.Shift{
+				ScheduleID: "01HSCHEDULEPRIMARY",
+				UserEmail:  committer.Email,
+				StartAt:    time.Now().Add(-time.Hour),
+				EndAt:      time.Now().Add(time.Hour),
+			}))
+		newPolicy(t, proj, []policyMember{userMember(reviewer)}, withAutoApproval(t, autoApprovalConfig{
+			Inputs: []autoApprovalInput{},
+			Rules:  []autoApprovalRule{onCallRule(conn)},
+		}))
+		incidentIo.Fail(t, http.MethodGet, "/v2/schedule_entries", http.StatusServiceUnavailable, fakenet.Times(1))
+		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
+		outage := waitForAutoApprovalOutcome(t, reviewer, held.ID)
+		require.Nil(t, outage.AutoApprovedAt)
+		require.Len(t, outage.failedReasons(), 1)
+		require.Contains(t, outage.failedReasons()[0], "Couldn't read who is on call in Primary")
+		require.True(t, readAutoApproval(t, committer, held.ID).CanRetry)
+		require.False(t, readAutoApproval(t, reviewer, held.ID).CanRetry)
+
+		// Action
+		res := submitAutoApproval(t, committer, held.ID)
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "checking again returned %s", apierr.Body(res.Body))
+		require.NotNil(t, res.JSON200.AutoApprovedAt)
+		require.EqualValues(t, maxAutoApprovalAttempts-1, res.JSON200.AutoApprovalAttemptsRemaining)
+		require.False(t, readAutoApproval(t, committer, held.ID).CanRetry)
+		merge(t, committer, held.ID)
+		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "API_KEY").Value)
 	})
 
 	t.Run("should show the rule outcome to an approver but not to an opener who is not one", func(t *testing.T) {
@@ -647,6 +692,7 @@ type requestAutoApproval struct {
 	CreatedAt         time.Time  `json:"createdAt"`
 	AutoApprovedAt    *time.Time `json:"autoApprovedAt"`
 	AttemptsRemaining int        `json:"autoApprovalAttemptsRemaining"`
+	CanRetry          bool       `json:"canRetryAutoApproval"`
 	Inputs            []any      `json:"autoApprovalInputs"`
 	Outcome           *struct {
 		Rules []struct {

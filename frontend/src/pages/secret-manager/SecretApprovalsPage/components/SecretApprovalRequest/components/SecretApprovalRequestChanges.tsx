@@ -12,6 +12,7 @@ import {
   InfoIcon,
   KeyRoundIcon,
   MessageSquareIcon,
+  RotateCwIcon,
   ShieldAlertIcon,
   UserXIcon,
   ZapIcon
@@ -238,16 +239,18 @@ export const SecretApprovalRequestChanges = ({
   const { mutate: submitAutoApproval, isPending: isSubmittingAutoApproval } =
     useSubmitSecretApprovalAutoApproval();
 
-  const handleSubmitAutoApproval = () => {
+  const handleSubmitAutoApproval = ({ withInputs }: { withInputs: boolean }) => {
     if (!secretApprovalRequestDetails) return;
     submitAutoApproval(
       {
         id: approvalRequestId,
         projectId,
-        autoApprovalInputs: toAutoApprovalInputValues(
-          secretApprovalRequestDetails.autoApprovalInputs,
-          autoApprovalValues
-        )
+        autoApprovalInputs: withInputs
+          ? toAutoApprovalInputValues(
+              secretApprovalRequestDetails.autoApprovalInputs,
+              autoApprovalValues
+            )
+          : []
       },
       {
         onSuccess: ({ autoApprovedAt, autoApprovalAttemptsRemaining }) => {
@@ -368,6 +371,9 @@ export const SecretApprovalRequestChanges = ({
     !isRejected &&
     autoApprovalInputs.length > 0 &&
     autoApprovalAttemptsRemaining > 0
+  );
+  const canRetryAutoApproval = Boolean(
+    isCommitter && !canSubmitAutoApproval && secretApprovalRequestDetails?.canRetryAutoApproval
   );
   const isAutoApprovalExhausted = Boolean(
     secretApprovalRequestDetails && !isAutoApproved && autoApprovalAttemptsRemaining === 0
@@ -707,7 +713,9 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
-                {!canSubmitAutoApproval && (isAutoApproved || isAutoApprovalExhausted) && (
+                {!canSubmitAutoApproval &&
+                  !canRetryAutoApproval &&
+                  (isAutoApproved || isAutoApprovalExhausted) && (
                   <Detail>
                     <DetailLabel>Auto-approval</DetailLabel>
                     <DetailValue>
@@ -788,9 +796,42 @@ export const SecretApprovalRequestChanges = ({
                           autoApprovalValues[getInputKey(input)]?.trim()
                         )
                       }
-                      onClick={handleSubmitAutoApproval}
+                      onClick={() => handleSubmitAutoApproval({ withInputs: true })}
                     >
                       Submit
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+
+              {canRetryAutoApproval && (
+                <Card className="shrink-0 gap-4 p-4">
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      <ZapIcon className="size-4 text-warning" />
+                      Auto-approve
+                    </CardTitle>
+                    <CardDescription>
+                      No auto-approval rule approved this request. If a connected service was
+                      unavailable when it was checked, check the rules again.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3">
+                    <Alert variant="info">
+                      <InfoIcon />
+                      <AlertDescription>
+                        {autoApprovalAttemptsRemaining} attempt
+                        {autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.
+                      </AlertDescription>
+                    </Alert>
+                    <Button
+                      variant="outline"
+                      isFullWidth
+                      isPending={isSubmittingAutoApproval}
+                      onClick={() => handleSubmitAutoApproval({ withInputs: false })}
+                    >
+                      <RotateCwIcon />
+                      Check again
                     </Button>
                   </CardContent>
                 </Card>

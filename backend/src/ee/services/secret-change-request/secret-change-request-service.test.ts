@@ -2012,6 +2012,49 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect(forApprover.autoApprovalInputs).toEqual([]);
   });
 
+  test("lets the opener retry rules that need no form field only after a check stored a result", async () => {
+    const { service, deps } = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+    expect((await details(service, { actorId: "user-1" })).canRetryAutoApproval).toBe(false);
+
+    deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+    expect((await details(service, { actorId: "user-1" })).canRetryAutoApproval).toBe(true);
+    expect((await details(service)).canRetryAutoApproval).toBe(false);
+
+    deps.secretChangeRequestDAL.findOne.mockResolvedValue({
+      ...SECRET_CHANGE_REQUEST,
+      autoApprovalAttempts: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+    });
+    expect((await details(service, { actorId: "user-1" })).canRetryAutoApproval).toBe(false);
+  });
+
+  test("offers no retry when every rule needs a form field or an approver rejected the request", async () => {
+    const inputsOnly = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    inputsOnly.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+    expect((await details(inputsOnly.service, { actorId: "user-1" })).canRetryAutoApproval).toBe(false);
+
+    const rejected = buildDetailsService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [
+        {
+          ...reviewedStep,
+          approvals: [{ ...reviewedStep.approvals[0], decision: ApprovalRequestApprovalDecision.Rejected }]
+        }
+      ]
+    });
+    rejected.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+    expect((await details(rejected.service, { actorId: "user-1" })).canRetryAutoApproval).toBe(false);
+  });
+
   test("refuses a service token and reads an unknown id or a missing folder as not found", async () => {
     const { service, deps } = buildDetailsService();
 

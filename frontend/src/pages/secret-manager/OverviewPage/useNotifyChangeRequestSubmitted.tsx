@@ -30,7 +30,7 @@ export const useNotifyChangeRequestSubmitted = (
         )
       )
         .then((policies) =>
-          policies.some((policy) => Boolean(policy && policy.autoApproval?.rules.length))
+          policies.some((policy) => Boolean(policy && policy.hasAutoApproval))
         )
         .catch(() => false);
 

@@ -18,6 +18,10 @@ export type TSecretApprovalPolicy = {
   autoApproval?: TAutoApprovalConfigResponse;
 };
 
+export type TSecretApprovalBoardPolicy = Omit<TSecretApprovalPolicy, "autoApproval"> & {
+  hasAutoApproval: boolean;
+};
+
 export enum ApproverType {
   User = "user",
   Group = "group"

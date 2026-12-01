@@ -617,6 +617,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
               autoApprovalAttemptsRemaining: z.number().describe(SECRET_CHANGE_REQUESTS.autoApprovalAttemptsRemaining),
+              canRetryAutoApproval: z.boolean().describe(SECRET_CHANGE_REQUESTS.canRetryAutoApproval),
               commits: secretRawSchema
                 .omit({
                   _id: true,

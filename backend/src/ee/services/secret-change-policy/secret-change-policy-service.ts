@@ -57,7 +57,8 @@ export const secretChangePolicyServiceFactory = ({
     resolveBypassers,
     resolveApproverUserIds,
     verifyPolicyActorsMembership,
-    updatePolicy
+    updatePolicy,
+    withAutoApproval
   } = secretChangePolicyFnsFactory({
     approvalPolicyDAL,
     approvalPolicyStepsDAL,
@@ -80,15 +81,6 @@ export const secretChangePolicyServiceFactory = ({
       throw new NotFoundError({ message: `Secret approval policy with ID '${secretPolicyId}' not found` });
     }
     return toSecretChangePolicy(row);
-  };
-
-  const $withAutoApproval = async (policies: TSecretChangePolicy[]): Promise<TSecretChangePolicy[]> => {
-    if (!policies.length) return policies;
-    const stored = await autoApprovalService.findByPolicyIds(policies.map((policy) => policy.id));
-    return policies.map((policy) => ({
-      ...policy,
-      autoApproval: autoApprovalService.toPolicyResponse(stored.get(policy.id))
-    }));
   };
 
   const $validateAutoApproval = (projectId: string, actor: TCreateSapDTO["actor"], config?: TAutoApprovalConfig) =>
@@ -238,11 +230,11 @@ export const secretChangePolicyServiceFactory = ({
       }
 
       const [row] = await secretChangePolicyDAL.findSecretChangePolicies({ policyId: doc.id }, tx);
-      return toSecretChangePolicy(row);
+      const [created] = await withAutoApproval([toSecretChangePolicy(row)], tx);
+      return created;
     });
 
-    const [withAutoApproval] = await $withAutoApproval([policy]);
-    return withAutoApproval;
+    return policy;
   };
 
   const updateSecretApprovalPolicy: TSecretChangePolicyMethods["updateSecretApprovalPolicy"] = async ({
@@ -306,7 +298,7 @@ export const secretChangePolicyServiceFactory = ({
 
     const autoApprovalConfig = await $validateAutoApproval(policy.projectId, actor, autoApproval);
 
-    const updated = await updatePolicy({
+    return updatePolicy({
       policy,
       resourceLimits: await getResourceLimits(licenseService, actor.org.id),
       name,
@@ -324,9 +316,6 @@ export const secretChangePolicyServiceFactory = ({
       groupBypassers,
       autoApproval: autoApprovalConfig
     });
-
-    const [withAutoApproval] = await $withAutoApproval([updated]);
-    return withAutoApproval;
   };
 
   const deleteSecretApprovalPolicy: TSecretChangePolicyMethods["deleteSecretApprovalPolicy"] = async ({
@@ -363,8 +352,8 @@ export const secretChangePolicyServiceFactory = ({
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
     permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
-    const [withAutoApproval] = await $withAutoApproval([policy]);
-    return withAutoApproval;
+    const [withRules] = await withAutoApproval([policy]);
+    return withRules;
   };
 
   const getSecretApprovalPolicyByProjectId: TSecretChangePolicyMethods["getSecretApprovalPolicyByProjectId"] = async ({
@@ -375,7 +364,7 @@ export const secretChangePolicyServiceFactory = ({
     permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretApproval });
 
     const policies = await findSecretChangePoliciesByProjectId(projectId);
-    return $withAutoApproval(policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
+    return withAutoApproval(policies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
   };
 
   const $findEnvPolicies = async (projectId: string, environment: string, tx?: Knex) => {
@@ -427,11 +416,13 @@ export const secretChangePolicyServiceFactory = ({
     return getSecretApprovalPolicy(projectId, environment, secretPath);
   };
 
+  // Any project member reads the board, so it says only whether rules exist; the rules themselves stay
+  // behind Read on SecretApproval.
   const getSecretApprovalPolicyBoard: TSecretChangePolicyMethods["getSecretApprovalPolicyBoard"] = async (dto) => {
     const policy = await getSecretApprovalPolicyOfFolder(dto);
     if (!policy) return undefined;
-    const [withAutoApproval] = await $withAutoApproval([policy]);
-    return withAutoApproval;
+    const stored = (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id);
+    return { ...policy, hasAutoApproval: Boolean(stored?.rules.length) };
   };
 
   // Imports from the same project in the folders this policy governs. A folder governed by a more specific

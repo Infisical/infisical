@@ -298,6 +298,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     autoApprovedAt: Date | null;
     autoApprovalAttemptsUsed: number;
     autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
+    canRetryAutoApproval: boolean;
     autoApprovalAttemptsRemaining: number;
   };
 

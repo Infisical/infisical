@@ -142,7 +142,9 @@ export type TSecretChangePolicyMethods = {
     tx?: Knex
   ) => Promise<Map<string, TSecretChangePolicy>>;
   getSecretApprovalPolicyOfFolder: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
-  getSecretApprovalPolicyBoard: (dto: TGetBoardSapDTO) => Promise<TSecretChangePolicy | undefined>;
+  getSecretApprovalPolicyBoard: (
+    dto: TGetBoardSapDTO
+  ) => Promise<(Omit<TSecretChangePolicy, "autoApproval"> & { hasAutoApproval: boolean }) | undefined>;
   listSecretApprovalPolicyImports: (dto: TListSecretChangePolicyImportsDTO) => Promise<TSecretChangePolicyImport[]>;
   getAutoApprovalCatalog: (dto: TGetSapAutoApprovalCatalogDTO) => ReturnType<TAutoApprovalServiceFactory["getCatalog"]>;
   listAutoApprovalOptions: (

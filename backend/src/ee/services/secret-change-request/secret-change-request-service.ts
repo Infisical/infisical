@@ -1198,12 +1198,21 @@ export const secretChangeRequestServiceFactory = ({
 
     const isOpener = $isRequestOpener(approvalRequest, actor);
     const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
-    const autoApprovalInputs =
-      policy && isOpener
-        ? await autoApprovalService.getInputDetails(
-            (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id)
-          )
-        : [];
+    const storedAutoApproval =
+      policy && isOpener ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id) : undefined;
+    const autoApprovalInputs = storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
+    // Offered only once a check has stored a result, so a check still queued for a new request doesn't cost
+    // the opener an attempt.
+    const canRetryAutoApproval = Boolean(
+      isOpener &&
+      approvalRequest.autoApprovalEvidence &&
+      autoApprovalService.hasRuleWithoutInputs(storedAutoApproval) &&
+      !$findAutoApprovalBlocker(
+        approvalRequest,
+        secretChangeRequest,
+        reviews.some((review) => review.decision === ApprovalRequestApprovalDecision.Rejected)
+      )
+    );
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -1265,6 +1274,7 @@ export const secretChangeRequestServiceFactory = ({
         : undefined,
       autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
       autoApprovalInputs,
+      canRetryAutoApproval,
       autoApprovalAttemptsUsed: secretChangeRequest.autoApprovalAttempts,
       autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(secretChangeRequest)
     };
