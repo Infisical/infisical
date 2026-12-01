@@ -67,6 +67,9 @@ import { SheetSaveBar } from "../../components/SheetSaveBar";
 import { PamDocsUrls } from "../../pam-docs-urls";
 import { RecordingConnectionPicker } from "../../PamAccountsPage/components/RecordingConnectionPicker";
 
+const STORAGE_SWITCH_WARNING =
+  "Recordings made before switching storage backends can't be viewed in Infisical, even if you copy them.";
+
 const configSchema = z.object({
   name: z.string().min(1, "Name is required").max(64),
   description: z.string().max(256).optional()
@@ -441,7 +444,10 @@ const SettingsTab = ({
   const savedSettings = (template.settings ?? {}) as {
     rotation?: { intervalSeconds?: number | null };
     heartbeat?: { intervalSeconds?: number | null };
+    recordingStorageBackend?: string;
   };
+  const isSwitchingStorageBackend =
+    storageBackend !== (savedSettings.recordingStorageBackend ?? "postgres");
   const requiresRecording = accountTypeRequiresRecording(template.type);
   const supportsSessionLogMasking = pamAccountTypeSupportsSessionLogMasking(template.type);
 
@@ -944,6 +950,14 @@ const SettingsTab = ({
             </Alert>
           )}
 
+          {storageBackend === "postgres" && isSwitchingStorageBackend && (
+            <Alert variant="warning">
+              <AlertTriangleIcon />
+              <AlertTitle>Changing storage backend affects existing recordings</AlertTitle>
+              <AlertDescription>{STORAGE_SWITCH_WARNING}</AlertDescription>
+            </Alert>
+          )}
+
           {storageBackend !== "postgres" && (
             <>
               <Alert variant="warning">
@@ -955,7 +969,7 @@ const SettingsTab = ({
                 <AlertDescription>
                   Existing recordings stay in the old{" "}
                   {storageBackend === "azure-blob" ? "container" : "bucket"}. Copy them over under
-                  the same names to keep playing them back.
+                  the same names to keep playing them back. {STORAGE_SWITCH_WARNING}
                 </AlertDescription>
               </Alert>
 

@@ -354,7 +354,10 @@ export const pamSessionChunkServiceFactory = ({
       (c) => isExternalRecordingBackend(c.storageBackend) && c.storageBackend !== config?.backend
     );
     if (!playbackLinkError && strandedChunk && isExternalRecordingBackend(strandedChunk.storageBackend)) {
-      playbackLinkError = `Parts of this recording are stored in ${PAM_RECORDING_BACKEND_DETAILS[strandedChunk.storageBackend].name}, but the account's template no longer stores recordings there, so they can't be played back.`;
+      const storeName = PAM_RECORDING_BACKEND_DETAILS[strandedChunk.storageBackend].name;
+      playbackLinkError = session.accountId
+        ? `Parts of this recording are stored in ${storeName}, but the account's template no longer stores recordings there, so they can't be played back.`
+        : `Parts of this recording are stored in ${storeName}, and the session's account was deleted, so Infisical no longer has the connection to play them back.`;
     }
 
     return {

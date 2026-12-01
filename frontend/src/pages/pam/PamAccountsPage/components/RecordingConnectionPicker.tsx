@@ -2,6 +2,8 @@ import { useState } from "react";
 
 import { useOrgAppConnectionCreation } from "@app/components/app-connections";
 import { Combobox } from "@app/components/v3";
+import { OrgPermissionSubjects, useOrgPermission } from "@app/context";
+import { OrgPermissionAppConnectionActions } from "@app/context/OrgPermissionContext/types";
 import { APP_CONNECTION_MAP, getAppConnectionProviderName } from "@app/helpers/appConnections";
 import { TAppConnection, TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -31,7 +33,14 @@ export const RecordingConnectionPicker = ({
 }: Props) => {
   // Org-level and Connect-filtered, which is what the backend checks; the full list needs org Read
   const { connections, isPending } = useListAvailableAppConnectionsForApps(apps);
-  const { data: detailedConnections = [] } = useListAppConnections();
+  const { permission } = useOrgPermission();
+  const canReadConnections = permission.can(
+    OrgPermissionAppConnectionActions.Read,
+    OrgPermissionSubjects.AppConnections
+  );
+  const { data: detailedConnections = [] } = useListAppConnections(undefined, {
+    enabled: canReadConnections
+  });
   // Shown until the connection list refetches after an inline create
   const [created, setCreated] = useState<TAppConnection | null>(null);
 
