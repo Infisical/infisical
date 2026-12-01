@@ -48,7 +48,7 @@ func newCloudflareSync(t *testing.T, tn *harness.Tenant, g *pki.Graph, prepare f
 	res, err := tn.Admin.API.CreateCloudflareCustomCertificatePkiSyncWithResponse(t.Context(), body)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return cloudflareSync{id: res.JSON200.Id.String(), get: tn.Admin.API.GetCloudflareCustomCertificatePkiSync, cf: cf, zone: zone}
+	return cloudflareSync{id: res.JSON200.Id.String(), get: rawGet(tn.Admin.API.GetCloudflareCustomCertificatePkiSyncWithResponse), cf: cf, zone: zone}
 }
 
 func (s cloudflareSync) trigger(t *testing.T, tn *harness.Tenant) {

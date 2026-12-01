@@ -123,7 +123,7 @@ func TestCertificate_Policy(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		policy := pki.AllowAll(t)
-		policy.Algorithms.KeyAlgorithm = &[]string{"ECDSA-P256"}
+		policy.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"ECDSA-P256"}
 		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
 
 		// Action
@@ -162,7 +162,7 @@ func TestCertificate_Policy(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		policy := allowSANs(t, "*.allowed.test")
-		policy.Algorithms.KeyAlgorithm = &[]string{"ECDSA-P256"}
+		policy.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"ECDSA-P256"}
 		policy.Validity.Max = new("30d")
 		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
 		body := withSAN(pki.ServerCertificate(id.Short()+".allowed.test"), "x.denied.test")

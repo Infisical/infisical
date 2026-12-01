@@ -27,7 +27,8 @@ export const registerUserRouter = async (server: FastifyZodProvider) => {
     method: "GET",
     url: "/",
     config: {
-      rateLimit: readLimit
+      rateLimit: readLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "getCurrentUserV1",

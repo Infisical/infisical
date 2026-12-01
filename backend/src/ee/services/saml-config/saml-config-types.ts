@@ -12,6 +12,20 @@ export enum SamlProviders {
   AUTH0_SAML = "auth0-saml"
 }
 
+// Non-secret config fields recorded on create and update audit events.
+export const SAML_CONFIG_AUDIT_FIELDS = [
+  "authProvider",
+  "isActive",
+  "entryPoint",
+  "issuer",
+  "enableGroupSync",
+  "mfaSignalAttribute",
+  "mfaAuthnContexts",
+  "mfaAttributeValues"
+] as const;
+
+export type TSamlConfigAuditFields = Pick<TCreateSamlCfgDTO, (typeof SAML_CONFIG_AUDIT_FIELDS)[number]>;
+
 export type TCreateSamlCfgDTO = {
   authProvider: SamlProviders;
   isActive: boolean;
@@ -22,7 +36,6 @@ export type TCreateSamlCfgDTO = {
   mfaSignalAttribute?: string | null;
   mfaAuthnContexts?: string[] | null;
   mfaAttributeValues?: string[] | null;
-  orgId: string;
 } & TActorInput;
 
 export type TUpdateSamlCfgDTO = Partial<{
@@ -36,12 +49,13 @@ export type TUpdateSamlCfgDTO = Partial<{
   mfaAuthnContexts?: string[] | null;
   mfaAttributeValues?: string[] | null;
 }> &
-  ({ orgId: string } & TActorInput);
+  TActorInput;
+
+export type TDeleteSamlCfgDTO = TActorInput;
 
 export type TGetSamlCfgDTO =
   | ({
       type: "org";
-      orgId: string;
     } & TActorInput)
   | {
       type: "domain";
@@ -72,8 +86,11 @@ export type TSamlLoginDTO = {
 };
 
 export type TSamlConfigServiceFactory = {
-  createSamlCfg: (arg: TCreateSamlCfgDTO) => Promise<TSamlConfigs>;
-  updateSamlCfg: (arg: TUpdateSamlCfgDTO) => Promise<TSamlConfigs>;
+  createSamlCfg: (arg: TCreateSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
+  updateSamlCfg: (
+    arg: TUpdateSamlCfgDTO
+  ) => Promise<TSamlConfigs & { organizationName: string; ssoEnforcementDisabled: boolean }>;
+  deleteSamlCfg: (arg: TDeleteSamlCfgDTO) => Promise<TSamlConfigs & { organizationName: string }>;
   getSaml: (arg: TGetSamlCfgDTO) => Promise<{
     id: string;
     organization: string;
@@ -88,6 +105,8 @@ export type TSamlConfigServiceFactory = {
     mfaSignalAttribute?: string | null;
     mfaAuthnContexts?: string[] | null;
     mfaAttributeValues?: string[] | null;
+    acsUrl: string;
+    spEntityId: string;
   }>;
   samlLogin: (arg: TSamlLoginDTO) => Promise<TProviderAuthResult & { userId: string; orgId: string; orgName: string }>;
   consumeSamlAssertion: (arg: { samlConfigId: string; parsedAssertion: unknown }) => Promise<void>;

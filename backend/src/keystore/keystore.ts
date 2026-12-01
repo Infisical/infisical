@@ -83,6 +83,10 @@ export const KeyStorePrefixes = {
     `app-connection-command-mutex-${connectionId}${targetHost ? `-${targetHost.toLowerCase()}` : ""}` as const,
   AcmeDnsRecordLock: (connectionId: string, zoneId: string, recordName: string) =>
     `acme-dns-record-mutex-${connectionId}-${zoneId.toLowerCase()}-${recordName.toLowerCase()}` as const,
+  DigiCertDomainValidationLock: (organizationId: number, domain: string) =>
+    `digicert-domain-validation-mutex-${organizationId}-${domain.toLowerCase()}` as const,
+  DigiCertPersistentTxtRecordLock: (provider: string, zoneId: string) =>
+    `digicert-persistent-txt-record-mutex-${provider}-${zoneId.toLowerCase()}` as const,
   LdapHostLogin: (fingerprint: string) => `ldap-host-login-${fingerprint}` as const,
   LdapDirectoryMachines: (connectionId: string, search: string, limit: number) =>
     `ldap-directory-machines-${connectionId}-${limit}-${search}` as const,
@@ -228,6 +232,8 @@ export const KeyStorePrefixes = {
   CertPqcTrend: (projectId: string, range: string) => `cert-pqc-trend:${projectId}:${range}` as const,
   SigningActivityTrend: (projectId: string, range: string, signerId?: string) =>
     `signing-activity-trend:${projectId}:${range}:${signerId ?? "all"}` as const,
+  SigningActivityBySigner: (projectId: string, range: string, orderBy: string, orderDirection: string) =>
+    `signing-activity-by-signer:${projectId}:${range}:${orderBy}:${orderDirection}` as const,
   RefreshTokenGrace: (sessionId: string, refreshVersion: number) =>
     `refresh-token-grace:${sessionId}:${refreshVersion}` as const,
   EmailSignupOtpHash: (hash: string) => `email-signup-otp:${hash}:hash` as const,

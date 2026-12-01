@@ -8,7 +8,10 @@ const salesforce = vi.hoisted(() => ({
   pages: {} as Record<string, { apps: { identifier: string; developerName: string }[]; nextPageUrl: string | null }>
 }));
 
-vi.mock("@app/lib/validator", () => ({ blockLocalAndPrivateIpAddresses: vi.fn() }));
+vi.mock("@app/lib/validator", async () => ({
+  blockLocalAndPrivateIpAddresses: vi.fn(),
+  safeRequest: (await import("@app/lib/config/request")).request
+}));
 vi.mock("@app/lib/config/request", () => ({
   request: {
     request: async ({ url }: { url: string }) => {

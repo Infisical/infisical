@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import ldapjs from "@infisical/ldapjs";
 import handlebars from "handlebars";
 import ldif from "ldif";
@@ -9,6 +11,7 @@ import { TDynamicSecrets } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 import { sanitizeString } from "@app/lib/fn";
 import { validateHandlebarTemplate } from "@app/lib/template/validate-handlebars";
+import { buildUrlForValidatedHost } from "@app/lib/validator";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
 import { verifyHostInputValidity } from "../dynamic-secret-fns";
@@ -85,17 +88,33 @@ export const LdapProvider = (): TDynamicProviderFns => {
     if (!ldapHost) {
       throw new BadRequestError({ message: "Invalid LDAP URL. Missing host." });
     }
-    await verifyHostInputValidity({ host: ldapHost, isDynamicSecret: true });
+    const validatedIps = (await verifyHostInputValidity({ host: ldapHost, isDynamicSecret: true })).filter((ip) =>
+      isIP(ip)
+    );
+    // ldapjs cannot connect to a bracketed IPv6 address in a URL
+    const ipv4Addresses = validatedIps.filter((ip) => isIP(ip) === 4);
+    if (validatedIps.length && !ipv4Addresses.length) {
+      throw new BadRequestError({
+        message: "The LDAP host resolves only to IPv6 addresses. Use a host with an IPv4 address."
+      });
+    }
+    const { url, checkServerIdentity } = await buildUrlForValidatedHost(providerInputs.url, {
+      hostname: ldapHost.endsWith(".") ? ldapHost.slice(0, -1) : ldapHost,
+      entries: ipv4Addresses.map((address) => ({ address, family: 4 }))
+    });
 
     return new Promise((resolve, reject) => {
       const client = ldapjs.createClient({
-        url: providerInputs.url,
-        tlsOptions: providerInputs.ca
-          ? {
-              ca: providerInputs.ca ? providerInputs.ca : null,
-              rejectUnauthorized: providerInputs.sslRejectUnauthorized
-            }
-          : undefined,
+        url,
+        tlsOptions:
+          providerInputs.ca || checkServerIdentity
+            ? {
+                ...(providerInputs.ca
+                  ? { ca: providerInputs.ca, rejectUnauthorized: providerInputs.sslRejectUnauthorized }
+                  : {}),
+                ...(checkServerIdentity ? { checkServerIdentity } : {})
+              }
+            : undefined,
         reconnect: true,
         bindDN: providerInputs.binddn,
         bindCredentials: providerInputs.bindpass
