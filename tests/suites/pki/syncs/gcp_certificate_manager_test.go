@@ -103,7 +103,7 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		s := newGCPSync(t, tn, g, cert, gcpSyncSetup{})
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, nil)
 		state := s.gcp.CertificateManager.State(t)
 		require.Len(t, state.Certificates, 1)
 		for name, created := range state.Certificates {
@@ -124,7 +124,7 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newGCPSync(t, tn, g, cert, gcpSyncSetup{certificateMap: true})
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, nil)
 		name := s.certificate(cert.ID.String())
 
 		// Action
@@ -133,12 +133,13 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.gcp.CertificateManager.ExpectEvent[oauth.GCPCertificateUpdated](t, func(e oauth.GCPCertificateUpdated) bool { return e.Name == name })
 		state := s.gcp.CertificateManager.State(t)
 		require.Len(t, state.Certificates, 1)
 		require.Contains(t, state.Certificates, name)
 		require.True(t, strings.HasPrefix(state.Certificates[name].PemCertificate, strings.TrimSpace(renewed.JSON200.Certificate)))
+		requireRenewedKey(t, g.Operator, cert, renewed.JSON200.CertificateId, state.Certificates[name].PemCertificate, state.Certificates[name].PemPrivateKey)
 		require.Equal(t, []string{name}, state.CertificateMapEntries[s.entry()].Certificates)
 	})
 
@@ -149,7 +150,7 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newGCPSync(t, tn, g, cert, gcpSyncSetup{certificateMap: true, preserveItemOnRenewal: new(false)})
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, nil)
 		old := s.certificate(cert.ID.String())
 
 		// Action
@@ -158,13 +159,14 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.gcp.CertificateManager.ExpectEvent[oauth.GCPCertificateDeleted](t, func(e oauth.GCPCertificateDeleted) bool { return e.Name == old })
 		state := s.gcp.CertificateManager.State(t)
 		fresh := s.certificate(renewed.JSON200.CertificateId)
 		require.Len(t, state.Certificates, 1)
 		require.Contains(t, state.Certificates, fresh)
 		require.True(t, strings.HasPrefix(state.Certificates[fresh].PemCertificate, strings.TrimSpace(renewed.JSON200.Certificate)))
+		requireRenewedKey(t, g.Operator, cert, renewed.JSON200.CertificateId, state.Certificates[fresh].PemCertificate, state.Certificates[fresh].PemPrivateKey)
 		require.Equal(t, []string{fresh}, state.CertificateMapEntries[s.entry()].Certificates)
 	})
 
@@ -175,7 +177,7 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newGCPSync(t, tn, g, cert, gcpSyncSetup{certificateMap: true})
-		cloudSyncSucceeded(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, nil)
 		mark := s.gcp.CertificateManager.Mark(t)
 
 		// Action
@@ -206,7 +208,7 @@ func TestGcpCertificateManagerPkiSync_Sync(t *testing.T) {
 		s := newGCPSync(t, tn, g, cert, gcpSyncSetup{prepare: reject})
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetGcpCertificateManagerPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetGcpCertificateManagerPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, `Failed to sync certificate: GCP rejected the certificate upload: The certificate chain is not valid. for certificate "infisical-`+
 			strings.ReplaceAll(cert.ID.String(), "-", "")+`"`, failureMessage(t, tn, s.id))
 		require.Empty(t, s.gcp.CertificateManager.State(t).Certificates)

@@ -32,11 +32,12 @@ import {
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { z } from "zod";
 
+import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/context";
 import { OIDCJWTSignatureAlgorithm } from "@app/hooks/api/oidcConfig/types";
 import type { OIDCConfigData } from "@app/hooks/api/oidcConfig/types";
 import { SsoMfaTrust } from "@app/hooks/api/organization/types";
 
-import { useOrgId } from "../../../access/permissions";
+import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 import { FormSection, rejectDuplicateTag } from "./form-section";
@@ -168,6 +169,9 @@ export const OidcConfigDialog = ({
   const { data } = sso.useOidcConfig(orgId);
   const create = sso.useCreateOidcConfig();
   const update = sso.useUpdateOidcConfig();
+  const remove = sso.useDeleteOidcConfig();
+  const { permission } = useOrgPermission();
+  const canDelete = permission.can(OrgPermissionSsoActions.Delete, OrgPermissionSubjects.Sso);
   const formId = useId();
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -191,24 +195,12 @@ export const OidcConfigDialog = ({
   const isPending = create.isPending || update.isPending;
   const isMfaSignalInUse = org?.ssoMfaTrust === SsoMfaTrust.Signal;
 
-  const handleOidcSoftDelete = async () => {
+  const handleOidcDelete = async () => {
     setDeleting(true);
     try {
-      await update.mutateAsync({
-        issuer: "",
-        discoveryURL: "",
-        authorizationEndpoint: "",
-        allowedEmailDomains: "",
-        jwksUri: "",
-        tokenEndpoint: "",
-        userinfoEndpoint: "",
-        clientId: "",
-        clientSecret: "",
-        mfaClaimName: "amr",
-        mfaAmrValues: null,
-        isActive: false,
-        organizationId: orgId
-      });
+      await remove.mutateAsync({ organizationId: orgId });
+      reset(toFormValues(null));
+      onOpenChange(false);
       saved("Successfully deleted OIDC configuration");
       setIsDeleteOpen(false);
     } catch (error) {
@@ -572,7 +564,12 @@ export const OidcConfigDialog = ({
                   </SheetClose>
                 </Inline>
                 {!hideDelete && (
-                  <Button type="button" variant="destructive" onClick={() => setIsDeleteOpen(true)}>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabledReason={canDelete ? undefined : "You need permission to delete SSO."}
+                    onClick={() => setIsDeleteOpen(true)}
+                  >
                     Delete
                   </Button>
                 )}
@@ -587,13 +584,14 @@ export const OidcConfigDialog = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete OIDC configuration?</AlertDialogTitle>
             <AlertDialogDescription>
-              This clears the OIDC connection. Members will no longer be able to sign in via OIDC
-              until it&apos;s reconfigured.
+              This removes the OIDC configuration and turns off SSO enforcement and SCIM for the
+              organization. Members can&apos;t sign in through OIDC until it&apos;s configured
+              again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <Button variant="destructive" loading={deleting} onClick={handleOidcSoftDelete}>
+            <Button variant="destructive" loading={deleting} onClick={handleOidcDelete}>
               Delete
             </Button>
           </AlertDialogFooter>

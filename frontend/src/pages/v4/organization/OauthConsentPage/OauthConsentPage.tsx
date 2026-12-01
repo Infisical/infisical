@@ -68,7 +68,12 @@ const OauthConsent = () => {
   const sso = useV4Adapter("sso");
   const search = useSearch({ from: "/v4/organization/oauth-consent" });
   const [isRedirecting, setIsRedirecting] = useState(false);
-  const info = sso.useOauthAuthorizeInfo(search.client_id, search.redirect_uri, search.scope);
+  const info = sso.useOauthAuthorizeInfo(
+    search.client_id,
+    search.redirect_uri,
+    search.scope,
+    search.resource
+  );
   const consent = sso.useOauthConsent();
 
   // The backend validates the client and redirect URI when it returns authorize info. Until then
@@ -84,7 +89,8 @@ const OauthConsent = () => {
         state: search.state,
         codeChallenge: search.code_challenge,
         codeChallengeMethod: search.code_challenge_method,
-        scope: search.scope
+        scope: search.scope,
+        resource: search.resource
       });
       setIsRedirecting(true);
       if (mode === "live") window.location.href = callbackUrl;

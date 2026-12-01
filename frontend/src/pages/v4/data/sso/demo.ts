@@ -77,9 +77,11 @@ const emailDomains = createFixtureStore<TEmailDomain[]>([
     id: "domain-acme-com",
     orgId: V4_DEMO_ORG_ID,
     domain: "acme.com",
-    verificationMethod: "dns-txt",
-    verificationCode: "4f1c9e2a7b",
-    verificationRecordName: "_infisical-verification.acme.com",
+    verificationRecord: {
+      type: "TXT",
+      name: "_infisical-verification.acme.com",
+      value: "4f1c9e2a7b"
+    },
     status: "verified",
     verifiedAt: at,
     codeExpiresAt: "2026-09-09T16:20:00Z",
@@ -90,9 +92,11 @@ const emailDomains = createFixtureStore<TEmailDomain[]>([
     id: "domain-acme-io",
     orgId: V4_DEMO_ORG_ID,
     domain: "acme.io",
-    verificationMethod: "dns-txt",
-    verificationCode: "93d0b61e5c",
-    verificationRecordName: "_infisical-verification.acme.io",
+    verificationRecord: {
+      type: "TXT",
+      name: "_infisical-verification.acme.io",
+      value: "93d0b61e5c"
+    },
     status: "pending",
     verifiedAt: null,
     codeExpiresAt: "2026-11-17T16:20:00Z",
@@ -224,6 +228,7 @@ const authorizeInfo = (
   return {
     clientName: client.name,
     clientDescription: client.description,
+    publicClientHost: null,
     requirePkce: client.requirePkce,
     requestedScopes: requested.map((entry) => ({ scope: entry, description: oauthScopes[entry] }))
   };
@@ -282,6 +287,10 @@ export const ssoDemo: SsoAdapter = {
     );
     return {};
   }),
+  useDeleteOidcConfig: fixtureMutation(() => {
+    oidc.update(() => null);
+    return {};
+  }),
   useLdapConfig: () => ready(ldap.use()),
   useCreateLdapConfig: fixtureMutation(({ organizationId, clientKeyCertificate, ...dto }) => {
     put(ldap, {
@@ -334,9 +343,11 @@ export const ssoDemo: SsoAdapter = {
       id: crypto.randomUUID(),
       orgId: V4_DEMO_ORG_ID,
       domain,
-      verificationMethod: "dns-txt",
-      verificationCode: `${crypto.randomUUID().slice(0, 10)}`,
-      verificationRecordName: `_infisical-verification.${domain}`,
+      verificationRecord: {
+        type: "TXT",
+        name: `_infisical-verification.${domain}`,
+        value: `${crypto.randomUUID().slice(0, 10)}`
+      },
       status: "pending",
       verifiedAt: null,
       codeExpiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),

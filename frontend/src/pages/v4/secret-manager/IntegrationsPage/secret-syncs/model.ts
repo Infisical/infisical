@@ -81,6 +81,27 @@ export const INITIAL_SYNC_LABEL: Record<SecretSyncInitialSyncBehavior, (name: st
     `Import, prioritize ${name} values`
 };
 
+const shortNameOf = (name: string) =>
+  name.startsWith("Digital Ocean") ? "Digital Ocean" : name.split(" ")[0];
+
+export const initialSyncCopy = (key: SecretSyncInitialSyncBehavior, destinationName: string) => {
+  const shortName = shortNameOf(destinationName);
+  if (key === SecretSyncInitialSyncBehavior.OverwriteDestination)
+    return {
+      title: `Overwrite ${destinationName}`,
+      description: `Infisical writes its secrets to ${destinationName} and imports nothing. Depending on your options, secrets in ${shortName} can be removed.`
+    };
+  if (key === SecretSyncInitialSyncBehavior.ImportPrioritizeSource)
+    return {
+      title: `Import from ${shortName}, prioritize Infisical`,
+      description: `Imports secrets from ${destinationName} first. Where a secret exists in both, the Infisical value is kept.`
+    };
+  return {
+    title: `Import from ${shortName}, prioritize ${shortName}`,
+    description: `Imports secrets from ${destinationName} first. Where a secret exists in both, the ${shortName} value overwrites Infisical.`
+  };
+};
+
 export const plainValueOf = (value: unknown): string | undefined => {
   if (value === null || value === undefined || value === "") return undefined;
   if (typeof value === "boolean") return value ? "Enabled" : "Disabled";

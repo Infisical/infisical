@@ -85,6 +85,10 @@ export const KeyStorePrefixes = {
     `app-connection-command-mutex-${connectionId}${targetHost ? `-${targetHost.toLowerCase()}` : ""}` as const,
   AcmeDnsRecordLock: (connectionId: string, zoneId: string, recordName: string) =>
     `acme-dns-record-mutex-${connectionId}-${zoneId.toLowerCase()}-${recordName.toLowerCase()}` as const,
+  DigiCertDomainValidationLock: (organizationId: number, domain: string) =>
+    `digicert-domain-validation-mutex-${organizationId}-${domain.toLowerCase()}` as const,
+  DigiCertPersistentTxtRecordLock: (provider: string, zoneId: string) =>
+    `digicert-persistent-txt-record-mutex-${provider}-${zoneId.toLowerCase()}` as const,
   LdapHostLogin: (fingerprint: string) => `ldap-host-login-${fingerprint}` as const,
   LdapDirectoryMachines: (connectionId: string, search: string, limit: number) =>
     `ldap-directory-machines-${connectionId}-${limit}-${search}` as const,
@@ -132,11 +136,6 @@ export const KeyStorePrefixes = {
 
   AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
     `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
-
-  ProjectPermissionMarker: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-marker:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
-  ProjectPermissionData: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-data:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
 
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
@@ -235,6 +234,8 @@ export const KeyStorePrefixes = {
   CertPqcTrend: (projectId: string, range: string) => `cert-pqc-trend:${projectId}:${range}` as const,
   SigningActivityTrend: (projectId: string, range: string, signerId?: string) =>
     `signing-activity-trend:${projectId}:${range}:${signerId ?? "all"}` as const,
+  SigningActivityBySigner: (projectId: string, range: string, orderBy: string, orderDirection: string) =>
+    `signing-activity-by-signer:${projectId}:${range}:${orderBy}:${orderDirection}` as const,
   RefreshTokenGrace: (sessionId: string, refreshVersion: number) =>
     `refresh-token-grace:${sessionId}:${refreshVersion}` as const,
   EmailSignupOtpHash: (hash: string) => `email-signup-otp:${hash}:hash` as const,
@@ -310,8 +311,6 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
-  ProjectPermissionMarkerTtlSeconds: 10, // 10 seconds - short-lived marker for fingerprint validation
-  ProjectPermissionDataTtlSeconds: 600, // 10 minutes - longer-lived data payload
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker

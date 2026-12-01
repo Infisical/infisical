@@ -53,6 +53,9 @@ value**, so generating a key changes nothing until you deploy it.
     Set `ENCRYPTION_KEY` to the new value and restart your instances as you normally would. A rolling
     restart works and needs no downtime.
 
+    Set the new value only in `ENCRYPTION_KEY`. If your deployment also sets `ROOT_ENCRYPTION_KEY`, remove
+    it, because Infisical replaces it with the new key.
+
     The first instance that starts with the new key applies the rotation. Instances that haven't restarted
     yet keep serving normally, and instances that restart on the old key still start.
 
@@ -120,3 +123,16 @@ far you have got.
 
 The window in the middle row exists so instances can finish rolling over. It isn't a way to undo the
 rotation.
+
+### Rolling back to a version before v0.168.0
+
+Versions before v0.168.0 can't read the 256-bit key that rotation generates. Whether you can roll back after a
+rotation depends on the previous key and on the version you roll back to:
+
+- **The previous key is a 32-character key, and the version supports key rotation:** set `ENCRYPTION_KEY` back
+  to the previous key before you remove it (a version supports key rotation if the **Encryption**
+  page of its Server Console has a **Generate New Key** button)
+- **The previous key is also a 256-bit key:** versions before v0.168.0 can't read it either, so you can't roll
+  back to them
+- **The version doesn't support key rotation:** it can't find the previous key once the rotation applies, so
+  restore a database backup taken before the rotation

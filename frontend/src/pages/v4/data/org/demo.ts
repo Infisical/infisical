@@ -46,6 +46,7 @@ const organization = createFixtureStore<Organization>({
   blockDuplicateSecretSyncDestinations: false,
   allowCrossProjectSecretSharing: false,
   requireGatewayPools: false,
+  mcpEnabled: true,
   parentOrgId: null,
   rootOrgId: null,
   pamProjectId: null
@@ -323,6 +324,20 @@ export const orgDemo: OrgAdapter = {
       return {};
     }
   ),
+  useUpdateSsoSettings: fixtureMutation(({ orgId, ...settings }) => {
+    const defined = Object.fromEntries(
+      Object.entries(settings).filter(([, value]) => value !== undefined)
+    );
+    organization.update((current) => ({ ...current, ...defined }));
+    const next = organization.get();
+    return {
+      orgId,
+      authEnforced: next.authEnforced,
+      googleSsoAuthEnforced: next.googleSsoAuthEnforced,
+      bypassOrgAuthEnabled: next.bypassOrgAuthEnabled,
+      ssoMfaTrust: next.ssoMfaTrust
+    };
+  }),
   useRoles: () => ({ data: roles, isPending: false, error: null }),
   useIncidentContacts: () => ({ data: contacts.use(), isPending: false, error: null }),
   useAddIncidentContact: fixtureMutation(({ email }) => {

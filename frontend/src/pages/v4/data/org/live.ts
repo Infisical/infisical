@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { apiRequest } from "@app/config/request";
@@ -13,8 +13,10 @@ import {
 import {
   useDeleteOrgById,
   useGetOrganizationById,
+  organizationKeys,
   useGetOrgProductStats,
-  useUpdateOrg
+  useUpdateOrg,
+  useUpdateOrgSsoSettings
 } from "@app/hooks/api/organization/queries";
 import { getAuthToken, onRequestError } from "@app/hooks/api/reactQuery";
 import { useGetOrgRoles } from "@app/hooks/api/roles/queries";
@@ -30,6 +32,18 @@ export const orgLive: OrgAdapter = {
   useOrganization: useGetOrganizationById,
   useProductStats: useGetOrgProductStats,
   useUpdateOrganization: useUpdateOrg,
+  useUpdateSsoSettings: () => {
+    const queryClient = useQueryClient();
+    const update = useUpdateOrgSsoSettings();
+    return {
+      isPending: update.isPending,
+      mutateAsync: async ({ orgId, ...dto }) => {
+        const settings = await update.mutateAsync(dto);
+        await queryClient.invalidateQueries({ queryKey: organizationKeys.getOrgById(orgId) });
+        return settings;
+      }
+    };
+  },
   useDeleteOrganization: () => {
     const deleteOrg = useDeleteOrgById();
     const navigate = useNavigate();

@@ -1016,6 +1016,9 @@ const awsOptionsReview = (options: FieldValues, tagsLabel: string): ReviewItems 
     ...(options.tags?.length ? [[tagsLabel, tags] as const] : []),
     ...(options.syncSecretMetadataAsTags
       ? [["Sync secret metadata as resource tags", enabled] as const]
+      : []),
+    ...(options.includeAllSubFolders && options.preserveFolderStructure
+      ? [["Preserve folder structure", enabled] as const]
       : [])
   ];
 };

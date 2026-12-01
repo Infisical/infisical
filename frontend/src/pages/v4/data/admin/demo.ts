@@ -146,6 +146,7 @@ const organization = (id: string, name: string, slug: string, createdAt: string)
   blockDuplicateSecretSyncDestinations: false,
   allowCrossProjectSecretSharing: false,
   requireGatewayPools: false,
+  mcpEnabled: true,
   parentOrgId: null,
   rootOrgId: null,
   pamProjectId: null

@@ -42,10 +42,11 @@ func TestCaAutoRenewalJob(t *testing.T) {
 
 	t.Run("should renew a CA inside its renew-before window with a certificate valid as long as the old one", func(t *testing.T) {
 		// Setup
+		avoidScheduledFire(t, caRenewalFire)
 		tn := h.NewTenant(t)
 		ca := expiringRootCA(t, tn, pki.CertManager(t, tn))
 		before := pki.CACertificate(t, tn.Admin, ca.ID)
-		res, err := tn.Admin.API.UpdateCaAutoRenewalConfigWithResponse(t.Context(), ca.ID.String(), api.UpdateCaAutoRenewalConfigJSONRequestBody{
+		res, err := tn.Admin.API.UpdateCaAutoRenewalConfigWithResponse(t.Context(), ca.ID, api.UpdateCaAutoRenewalConfigJSONRequestBody{
 			AutoRenewalEnabled:          new(true),
 			AutoRenewalDaysBeforeExpiry: new(float32(10)),
 		})
@@ -53,13 +54,13 @@ func TestCaAutoRenewalJob(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "turning auto-renewal on returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 
 		// Action
-		runJob(t, h, api.CaDailyAutoRenewal)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCaDailyAutoRenewal)
 
 		// Assert
 		cfg := pki.Poll(t, "reading the CA's auto-renewal config", func(ctx context.Context) (*api.GetCaAutoRenewalConfigResponse, int, []byte, error) {
-			res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-				return tn.Admin.API.GetCaAutoRenewalConfig(ctx, ca.ID.String())
-			}, api.ParseGetCaAutoRenewalConfigResponse)
+			res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*api.GetCaAutoRenewalConfigResponse, error) {
+				return tn.Admin.API.GetCaAutoRenewalConfigWithResponse(ctx, ca.ID)
+			})
 			if err == nil && status == http.StatusOK && res.JSON200 == nil {
 				err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 			}
