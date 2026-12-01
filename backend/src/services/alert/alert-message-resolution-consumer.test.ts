@@ -1,5 +1,6 @@
 import { EventResultStatus, TEvent } from "@app/domains/platform/events/ce/module";
 
+import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { alertMessageResolutionConsumerFactory } from "./alert-message-resolution-consumer";
 
 const ORG_ID = "6f1f6f9e-4a4b-4a4b-8a8a-1f1f1f1f1f1f";
@@ -32,9 +33,10 @@ const setup = (errors: string[] = []) => {
 };
 
 describe("alertMessageResolutionConsumer", () => {
-  test("subscribes only to the providers' closing events", () => {
+  test("subscribes only to the providers' closing events and failed updates", () => {
     const { consumer } = setup();
     expect(consumer.subscribesTo(CLOSING_EVENT)).toBe(true);
+    expect(consumer.subscribesTo(AlertMessageUpdateFailedEventV1.type)).toBe(true);
     expect(consumer.subscribesTo("pam.folder.access-requested")).toBe(false);
   });
 
@@ -74,6 +76,17 @@ describe("alertMessageResolutionConsumer", () => {
     const [result] = await consumer.handle([event({ data: { orgId: "not-a-uuid" } })]);
 
     expect(result.status).toBe(EventResultStatus.Failed);
+    expect(resolveMessages).not.toHaveBeenCalled();
+  });
+
+  test("fails a malformed event for good and names what was wrong", async () => {
+    const { consumer, resolveMessages } = setup();
+    const [result] = await consumer.handle([
+      event({ data: { orgId: ORG_ID, resourceType: "pam.folder", targetIds: [] } })
+    ]);
+
+    expect(result.status).toBe(EventResultStatus.Failed);
+    expect(result.error).toContain("Unreadable alert message resolution payload");
     expect(resolveMessages).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import {
-  PamAccessRequestClosedEvent,
+  PamAccessRequestCancelledEventV1,
+  PamAccessRequestExpiredEventV1,
   PamAccessRequestEvent
 } from "@app/ee/services/pam-access-request/pam-access-request-events";
 import {
@@ -153,11 +154,11 @@ describe("pam.folder messageResolver", () => {
         PamAccessRequestEvent.Approved,
         PamAccessRequestEvent.Denied,
         PamAccessRequestEvent.Bypassed,
-        PamAccessRequestClosedEvent.Cancelled,
-        PamAccessRequestClosedEvent.Expired
+        PamAccessRequestCancelledEventV1.type,
+        PamAccessRequestExpiredEventV1.type
       ].sort()
     );
-    expect(registry.eventTriggeredKeys().has(PamAccessRequestClosedEvent.Cancelled)).toBe(false);
-    expect(registry.eventTriggeredKeys().has(PamAccessRequestClosedEvent.Expired)).toBe(false);
+    expect(registry.eventTriggeredKeys().has(PamAccessRequestCancelledEventV1.type)).toBe(false);
+    expect(registry.eventTriggeredKeys().has(PamAccessRequestExpiredEventV1.type)).toBe(false);
   });
 });

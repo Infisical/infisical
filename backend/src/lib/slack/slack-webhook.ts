@@ -7,6 +7,13 @@ export type TSlackBlock =
   | { type: "context"; elements: Array<{ type: "mrkdwn" | "plain_text"; text: string }> }
   | { type: "divider" }
   | {
+      type: "rich_text";
+      elements: Array<{
+        type: "rich_text_section" | "rich_text_quote";
+        elements: Array<{ type: "text"; text: string; style?: { bold?: boolean } }>;
+      }>;
+    }
+  | {
       type: "actions";
       block_id?: string;
       elements: Array<{

@@ -327,6 +327,16 @@ describe("updateSlackAppMessage", () => {
     });
   });
 
+  // A reinstalled Slack app recovers the edits queued while it was disconnected.
+  test("asks for a retry when the Slack token was revoked", async () => {
+    update.mockRejectedValue(platformError("token_revoked"));
+
+    await expect(updateSlackAppMessage(deps(), target)).resolves.toMatchObject({
+      result: SlackMessageUpdateResult.Retry,
+      error: "token_revoked"
+    });
+  });
+
   test("asks for a retry when Slack rate limits the edit", async () => {
     update.mockRejectedValue(Object.assign(new Error("rate limited"), { code: ErrorCode.RateLimitedError }));
 

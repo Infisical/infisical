@@ -291,6 +291,8 @@ Routes use Fastify's Zod type provider — schemas auto-generate OpenAPI docs. E
 
 See `src/server/routes/v4/secret-router.ts` for a representative router file.
 
+Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
+
 ### Auth System
 
 Auth extraction happens in `src/server/plugins/auth/`:
@@ -348,6 +350,15 @@ read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code el
 (`auth-fns.ts`) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
 
+#### One active SSO method per organization
+
+An organization has one active SSO method at a time (SAML, OIDC or LDAP); inactive configs of the other
+methods may exist beside it. `assertNoOtherActiveSsoMethod` (`ee/services/sso-config/sso-config-fns.ts`)
+returns a 409 while another method's config is active, and every path that can turn a config on calls it: a
+create with `isActive: true`, and an update that changes `isActive` from false to true (not one that resends
+true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
+added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
+
 #### Delegated OAuth tokens
 
 Two grants issue them: the authorization code flow (consented `scopes`) and the RFC 8693 token exchange
@@ -369,7 +380,7 @@ surfaces it covers:
 
 - **org access control** — members, groups, identities (including memberships, templates, and all
   thirteen `identity-*-auth-router.ts`), org roles, invites, external group-to-role mapping
-- **usage & billing** — `ee/v1/license-router.ts`, `ee/v1/license-v2-router.ts`
+- **usage & billing**: `domains/platform/billing/ee/router/` (`billing-router.ts`, `org-plan-router.ts`)
 - **audit logs** — the org and project log reads plus audit log streams
 - **org settings** — org update and incident contacts, SSO and provisioning (SAML, OIDC, LDAP, SCIM,
   GitHub org sync, email domains), networking (gateways, gateway pools, relays), encryption (external
@@ -454,7 +465,8 @@ only do what a route accepting `AuthMode.OAUTH` does. The tools call services di
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
 live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
 product's scopes, so a connection only lists the tools of products it was granted; register through the context's
-`registerTool`, which applies the scope check and denial audit every tool needs.
+`registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
+`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
 
 **Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
 `tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and
@@ -683,7 +695,7 @@ Invariants worth knowing before extending it:
 - **Channel configs are encrypted** with the org/project KMS cipher (`alert-channel-crypto-fns.ts`) — never store or return them in plaintext.
 - **One alert per `(scope, resource, event)` for resource-bound alerts**, enforced by the partial `alert_unique_scope_resource_event_bound` index. A provider that sets `supportsScopeWideAlerts` also accepts alerts with no `resourceId`: such an alert watches every resource of its type in scope, several can watch the same event because they differ by condition, and `assertConditionInScope` is where the provider checks the IDs inside a condition, on create and on update (newly added IDs only). `findEnabledForEvent` matches exactly: the bound alerts for a `resourceId`, or the resource-less ones when it is null. To let a scope-wide provider hear another provider's events without a second outbox write, an event definition can declare `sourceEvent: { resourceType, eventKey }`; the consumer then runs the source resource's alerts plus the resource-less alerts of every event sourced from it (`alertProviderRegistry.findEventsBySource`), each under its own `eventType`. Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) alerts are scope-wide providers, and creating or editing either requires the project Admin role, since PKI permissions are admin or member, not granular. **Every provider hook is opt-in, and its absence must reproduce the behaviour identity alerts had before any other provider existed.** `recipientPolicy` decides who can receive: `atOrgScope` validates and resolves user and group recipients against the org instead of the alert's project, and `allowEmailAddresses` accepts plain `EMAIL` recipients and makes test sends validate recipients like create and update do, instead of silently dropping out-of-scope ones (application alerts set both). `includeLastRun` adds `lastRun` to alert responses, and `resourceName` is only returned by providers that implement `getResourceNames`, and `filters` (read-only `{ id, name }` lists for the IDs inside a condition, keyed by kind, such as `applications` and `profiles` on a Certificate Manager-wide alert, with a null name for deleted IDs, matching how approval policies return approvers) only by providers that implement `getFilters`. Resolve such names there rather than adding ID filters to another domain's list endpoint. `assertChannelTypesAllowed` is where a provider gates paid channel types on create and on update (new, retyped, or re-enabled channels only, so a downgraded org can still edit the alert). `getResourceNames` (batched) supplies the resource's display name for alert responses. `resolveProjectId` lets create, list and test sends omit `projectId` when the resource already belongs to one project (`resolveAlertProjectId` in `alert-provider-registry.ts`). `getTelemetryEvent` lets a provider map alert create, update and delete to its own PostHog event, so the shared router never branches on a resource type. Audit logs are not a provider hook: every alert, whatever its resource type, logs the generic `create-alert`, `update-alert`, `delete-alert` and `test-alert-channel` events (`getAuditEvent` in `alert-service.ts`), which carry `resourceType`, `resourceId` and `resourceName` (from `getResourceNames`, so a provider with resource-bound alerts must implement it) so admins can tell them apart. Do not add per-provider audit event types. The deprecated `pki/alerts` and `applications/:applicationId/alerts` routes only serve legacy PKI Alerts V2 rows. Add features to `/api/v1/alerts`, not to them.
 - **Email channels accept plain addresses as `EMAIL` recipients when the provider opts in** (`recipientPolicy.allowEmailAddresses`), with the address as `principalId`, besides users and groups. Every address must be on one of the org's verified email domains, checked on create, update and test sends (`alert-channel-service.ts`), and again at send time, so an address on a domain the org has since removed stops receiving alerts. The resolver sends to them directly and skips an address that a user recipient on the same channel already covers.
-- **Two recipients name a whole project rather than a principal**, both with the project id as `principalId` and only on project alerts: `project-members` (everyone in the project, directly or through a group) and `project-admins` (direct project members with an unexpired admin role, the audience the rotation failure email had; `findProjectAdminUserIds`, which the in-app rotation notification uses too). Only providers that set `recipientPolicy.allowProjectAdmins` accept `project-admins`, and today those are the secret rotation, secret sync, secret reminder, honey token and secret scanning providers. Both resolve at send time, so the audience follows membership changes. Instead of the resolver's direct-org-membership check, which would drop everyone in a sub-org, they use `findUsersWithOrgAccess`: an active, accepted org membership of the user's own, or without one, a finished signup (`users.isAccepted`) and a group linked into the org. A group row's `isPending` is not trusted either way, since nothing clears it after signup. Project memberships outlive a lost org path until the org access reconcile runs, so the member listings alone would still email those users. Users and groups picked by name keep the direct check. `PROJECT_WIDE_PRINCIPAL_TYPES` (`alert-types.ts`) lists them for validation and scope filtering; a new one goes there and gets its own case in `alert-recipient-resolver.ts`.
+- **Two recipients name a whole project rather than a principal**, both with the project id as `principalId` and only on project alerts: `project-members` (everyone in the project, directly or through a group) and `project-admins` (direct project members with an unexpired admin role, the audience the rotation failure email had; `findProjectAdminUserIds`, which the in-app rotation notification uses too). Only providers that set `recipientPolicy.allowProjectAdmins` accept `project-admins`, and today those are the machine identity, secret rotation, secret sync, secret reminder, honey token and secret scanning providers. Both resolve at send time, so the audience follows membership changes. Instead of the resolver's direct-org-membership check, which would drop everyone in a sub-org, they use `findUsersWithOrgAccess`: an active, accepted org membership of the user's own, or without one, a finished signup (`users.isAccepted`) and a group linked into the org. A group row's `isPending` is not trusted either way, since nothing clears it after signup. Project memberships outlive a lost org path until the org access reconcile runs, so the member listings alone would still email those users. Users and groups picked by name keep the direct check. `PROJECT_WIDE_PRINCIPAL_TYPES` (`alert-types.ts`) lists them for validation and scope filtering; a new one goes there and gets its own case in `alert-recipient-resolver.ts`.
 - **Secret rotation failures go only through this module.** The `secret.rotation` provider's single event, `secret.rotation.failed`, is emitted by `rotateGeneratedCredentials` in the transaction that marks a rotation Failed, and only on the final attempt of a scheduled rotation (the same trigger the removed admin email had). Admins still get the in-app notification from the `SecretRotationV2SendNotification` job, and the project webhook still fires. Existing rotations were given a "Rotation failure alert" emailing `project-admins` by migration `20261104120000`; new ones get theirs from the frontend, which creates the alert with a second call after the rotation is saved, so a rotation created through the API has no alert unless the caller creates one. Deleting a rotation reaps its alerts in the delete transaction, and `reapOrphanedRotationAlerts` on the daily rotation cron catches rotations removed by folder, environment or project cascades.
 - **Secret scanning notifications go only through this module**, with no in-app notification and no notification to the commit author. Its rules live in `src/ee/services/secret-scanning-v2/AGENTS.md`. A product that gives a new resource alerts nobody created (each secret scanning data source's defaults) builds them with `alertService.prepareDefaultAlert`, which skips the permission and recipient checks a user's create runs, and writes them with `applyPreparedAlert` in its own transaction; prepare before that transaction, since preparing calls KMS.
 - **Secret sync failures go only through this module.** The `secret.sync` provider's single event, `secret.sync.failed` (`services/secret-sync/secret-sync-events.ts`), is emitted by `secret-sync-queue.ts` in the transaction that marks a sync, import or remove Failed, on its final attempt or when it gives up on lock contention (the same triggers the removed admin email had), and carries the action and the failure message. Project admins still get the in-app notification, and the project's Slack and Microsoft Teams integrations still fire, from the `SecretSyncSendActionFailedNotifications` job. Existing syncs were given a "Sync failure alert" emailing `project-admins` by migration `20261113120000`; new ones get theirs from the frontend, which creates the alert with a second call after the sync is saved, so a sync created through the API has no alert unless the caller creates one. A sync whose source folder was deleted keeps its alert (`folderId` is SET NULL and the sync keeps failing), and the provider checks permissions on it without an environment or path, as the sync service does. Deleting a sync, directly or after removing its secrets, reaps its alerts in the delete transaction, and `$reapOrphanedSyncAlerts` on the daily sync retry job catches syncs removed by project cascades.
@@ -927,6 +939,8 @@ Note that `logger.ts` also has a `redactedKeys` list applied to structured-objec
 - an agent: `buildSsrfSafeAgent`, but only if the client parses its URL with the WHATWG `URL` parser. The agent pins the checked hostname, and a client using the legacy `url.parse` can read another host from the same string (`http://127.0.0.1%61.example` is `127.0.0.1` to it), which skips the pin. jwks-rsa is one: give `JwksClient` a `fetcher` from `buildSsrfSafeJwksFetcher` instead of a `requestAgent`.
 - a lookup function (openid-client): `ssrfSafeLookup`, with `validateAndPinUrl` on each URL first because Node skips the lookup for an IP literal host (not `validateSsrfUrl`, which rejects bracketed IPv6 literals), and a dedicated agent without keep-alive because a pooled socket skips it too (see `ee/services/oidc/oidc-ssrf-fns.ts`).
 - neither (ldapjs): `buildSsrfSafeUrl`, which puts a validated IP in the URL and keeps the certificate check on the original name.
+  A caller that checks the host with `verifyHostInputValidity` instead passes the addresses it returns to `buildUrlForValidatedHost`.
+- a command-line client that takes the address separately (smbclient and rpcclient `-I`): `validateAndPinUrl`, then pass the address from `pickValidatedAddress`.
 
 Do not hand such a URL to a vendor SDK that makes its own requests; it follows redirects and resolves the host again, so call the API through `safeRequest`. To prove a client is pinned, use `src/lib/validator/dns-rebinding.test-utils.ts`, whose DNS answers differently at validation and at connect.
 
@@ -940,6 +954,24 @@ Do not hand such a URL to a vendor SDK that makes its own requests; it follows r
 - Deletion is not revocation: CRL and OCSP keep deleted certificates, the licence quota still counts an
   issued one until it expires or is revoked, and a deleted certificate is never renewed
   (`assertCertificateNotDeleted`).
+
+### PKI error messages
+
+Certificate Manager errors are written for an agent fixing its own request: quote the value sent, give the allowed
+values or limit, and say the next step in product words (no projects, templates or subscribers). A not-found message
+names the list or search endpoint to call for the right ID; other messages name no API paths. An app connection
+not-found is the exception and names no endpoint, because `/api/v1/app-connections/<app>/available` sits outside the
+Certificate Manager routes and lists that product's connections only when given a project ID.
+- Throw the shared constructors instead of writing a new message for a case they cover:
+  `certificate-authority/certificate-authority-errors.ts`, `certificate-common/certificate-errors.ts` and
+  `certificate-profile/certificate-profile-errors.ts`.
+- Join policy violations with `joinPolicyViolations` or `describePolicyViolations` (`certificate-policy-fns.ts`), so
+  every path that runs the policy check returns the same text, and quote literal policy values with
+  `quotePolicyValues`.
+- A certificate, CA, policy or profile that belongs to another organization answers the same 404 as a missing one,
+  whether it is looked up by ID or named in another request: call `assertPkiResourceInActorOrg`
+  (`certificate-common/pki-org-scope-fns.ts`) before the permission check, which would otherwise answer a foreign ID
+  with a 403 and so confirm that it exists.
 
 ### Certificate revocation: CRL and OCSP
 
@@ -984,6 +1016,15 @@ matters: a project hard delete cascades away project-scoped connections and the 
 the same transaction. Keys are released on CA delete, on project hard delete, and when CA creation
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
+
+### DNS providers for CA domain validation
+
+ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
+A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
+(`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
+canonical zone id, or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
+`configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
+`hasDigiCertCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -1049,6 +1090,16 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
   made elsewhere, such as KMIP, show within that TTL.
 - KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
   before a JWKS verifier accepts it.
+
+### Resource Limits (everything is bounded)
+
+Every row a tenant can create and every field a tenant can send needs an upper bound.
+
+- **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a `secretManagerMappings` entry in `feature-mapping.ts`, all named with the `secrets` prefix (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
+- **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
+- **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
+- **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
 
 ### Enterprise (EE) Features
 
@@ -1295,5 +1346,6 @@ Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schema
 3. Wire in `src/server/routes/index.ts`: instantiate DAL → instantiate service → add to `server.decorate("services", {...})`
 4. Create router in `src/server/routes/v<N>/` (or `src/ee/routes/v<N>/` for EE) and register it
 5. Plan the blackbox tests in the root `tests/` suite (see "Every API change gets a blackbox test plan")
-6. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
-7. Run `make reviewable-api` to verify lint + types
+6. Bound the new resource: a count cap on its create path and a `.max()` on every input field (see "Resource Limits")
+7. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
+8. Run `make reviewable-api` to verify lint + types

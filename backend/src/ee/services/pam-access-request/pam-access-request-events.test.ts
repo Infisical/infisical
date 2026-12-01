@@ -3,7 +3,8 @@ import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/services
 import {
   buildPamAccessRequestEvent,
   PAM_FOLDER_RESOURCE_TYPE,
-  PamAccessRequestClosedEvent,
+  PamAccessRequestCancelledEventV1,
+  PamAccessRequestExpiredEventV1,
   PamAccessRequestEvent
 } from "./pam-access-request-events";
 
@@ -32,10 +33,10 @@ describe("buildPamAccessRequestEvent", () => {
 
   test("emits closed events for cancelled and expired requests", () => {
     expect(buildPamAccessRequestEvent({ ...request, event: ApprovalRequestClosure.Cancelled })?.type).toBe(
-      PamAccessRequestClosedEvent.Cancelled
+      PamAccessRequestCancelledEventV1.type
     );
     expect(buildPamAccessRequestEvent({ ...request, event: ApprovalRequestClosure.Expired })?.type).toBe(
-      PamAccessRequestClosedEvent.Expired
+      PamAccessRequestExpiredEventV1.type
     );
   });
 });

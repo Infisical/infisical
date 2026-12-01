@@ -79,7 +79,8 @@ export const registerAdminRouter = async (server: FastifyZodProvider) => {
     method: "GET",
     url: "/config",
     config: {
-      rateLimit: readLimit
+      rateLimit: readLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "getAdminConfig",

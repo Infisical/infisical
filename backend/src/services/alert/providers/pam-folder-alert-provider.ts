@@ -10,7 +10,8 @@ import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/m
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import {
   PAM_FOLDER_RESOURCE_TYPE,
-  PamAccessRequestClosedEvent,
+  PamAccessRequestCancelledEventV1,
+  PamAccessRequestExpiredEventV1,
   PamAccessRequestEvent
 } from "@app/ee/services/pam-access-request/pam-access-request-events";
 import { PamAccessType } from "@app/ee/services/pam/pam-enums";
@@ -272,8 +273,8 @@ export const pamFolderAlertProviderFactory = ({
       PamAccessRequestEvent.Approved,
       PamAccessRequestEvent.Denied,
       PamAccessRequestEvent.Bypassed,
-      PamAccessRequestClosedEvent.Cancelled,
-      PamAccessRequestClosedEvent.Expired
+      PamAccessRequestCancelledEventV1.type,
+      PamAccessRequestExpiredEventV1.type
     ],
     resolveTargets: async ({ orgId, projectId, targetIds }) => {
       const resolutions = new Map<string, TAlertMessageResolution>();

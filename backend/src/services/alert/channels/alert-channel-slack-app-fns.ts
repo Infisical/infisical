@@ -153,7 +153,14 @@ export enum SlackMessageUpdateResult {
   Retry = "retry"
 }
 
-const SLACK_TRANSIENT_ERRORS = ["internal_error", "fatal_error", "service_unavailable", "request_timeout"];
+// An auth error clears once an admin reconnects the Slack app, so it is retried like an outage.
+const SLACK_RETRYABLE_ERRORS = [
+  "internal_error",
+  "fatal_error",
+  "service_unavailable",
+  "request_timeout",
+  ...SLACK_AUTH_ERRORS
+];
 
 export const updateSlackAppMessage = async (
   deps: Pick<TAlertChannelDeps, "slackIntegrationDAL" | "kmsDataKeyService">,
@@ -179,8 +186,8 @@ export const updateSlackAppMessage = async (
     return { result: SlackMessageUpdateResult.Updated };
   } catch (err) {
     const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
-    // Slack rejects a bad edit the same way every time, so only outages and rate limits are worth retrying.
-    if (code === ErrorCode.PlatformError && data?.error && !SLACK_TRANSIENT_ERRORS.includes(data.error)) {
+    // Slack rejects a bad edit the same way every time, so only outages, auth and rate limits are worth retrying.
+    if (code === ErrorCode.PlatformError && data?.error && !SLACK_RETRYABLE_ERRORS.includes(data.error)) {
       return { result: SlackMessageUpdateResult.Gone, error: data.error };
     }
     return { result: SlackMessageUpdateResult.Retry, error: data?.error ?? (err instanceof Error ? err.message : "") };

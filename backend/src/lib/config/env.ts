@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
 import { RunMode } from "@app/lib/types";
 import {
@@ -800,7 +801,7 @@ export const initEnvConfig = async (
   }
 
   const config = Object.freeze(parsedEnv.data);
-  envCfg = config;
+  envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled: false }));
 
   if (!originalEnvConfig) {
     originalEnvConfig = config;
@@ -812,14 +813,7 @@ export const initEnvConfig = async (
     await initializePqcSupport();
 
     if (fipsEnabled) {
-      const newEnvCfg = {
-        ...parsedEnv.data,
-        ROOT_ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY
-      };
-
-      delete newEnvCfg.ENCRYPTION_KEY;
-
-      envCfg = Object.freeze(newEnvCfg);
+      envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
     }
   }
 

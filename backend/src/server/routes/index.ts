@@ -2,16 +2,8 @@ import type { ClickHouseClient } from "@clickhouse/client";
 import type { FastifyCookieOptions } from "@fastify/cookie";
 import cookie from "@fastify/cookie";
 import { Knex } from "knex";
-import { monitorEventLoopDelay } from "perf_hooks";
-import { z } from "zod";
 
 import { TDomains } from "@app/domains/domains";
-import { registerCertificateEstRouter } from "@app/ee/routes/est/certificate-est-router";
-import { registerMicrosoftAutoenrollmentRouter } from "@app/ee/routes/microsoft-autoenrollment/microsoft-autoenrollment-router";
-import { registerPkiScepRouter } from "@app/ee/routes/scep/pki-scep-router";
-import { registerV1EERoutes } from "@app/ee/routes/v1";
-import { registerV2EERoutes } from "@app/ee/routes/v2";
-import { registerV3EERoutes } from "@app/ee/routes/v3";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -126,8 +118,6 @@ import { kmipServiceFactory } from "@app/ee/services/kmip/kmip-service";
 import { ldapConfigDALFactory } from "@app/ee/services/ldap-config/ldap-config-dal";
 import { ldapConfigServiceFactory } from "@app/ee/services/ldap-config/ldap-config-service";
 import { ldapGroupMapDALFactory } from "@app/ee/services/ldap-config/ldap-group-map-dal";
-import { licenseV2BreakdownDALFactory } from "@app/ee/services/license-v2/license-v2-breakdown-dal";
-import { licenseV2ServiceFactory } from "@app/ee/services/license-v2/license-v2-service";
 import { channelBindingCacheFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-channel-binding-cache";
 import { checkMicrosoftAutoenrollmentRequestBeforeSigning } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-eligibility-fns";
 import { microsoftAutoenrollmentRequestDALFactory } from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-request-dal";
@@ -235,7 +225,6 @@ import { trustedIpDALFactory } from "@app/ee/services/trusted-ip/trusted-ip-dal"
 import { trustedIpServiceFactory } from "@app/ee/services/trusted-ip/trusted-ip-service";
 import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
-import { ApiDocsTags } from "@app/lib/api-docs";
 import { getConfig, TEnvConfig } from "@app/lib/config/env";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
@@ -245,10 +234,8 @@ import { logger } from "@app/lib/logger";
 import { RunMode } from "@app/lib/types";
 import { workerHeartbeatFactory } from "@app/lib/worker-heartbeat/worker-heartbeat";
 import { TQueueServiceFactory } from "@app/queue";
-import { readLimit } from "@app/server/config/rateLimiter";
 import { registerSecretScanningV2Webhooks } from "@app/server/plugins/secret-scanner-v2";
-import { registerMcpResourceMetadataRouter, registerMcpRouter } from "@app/server/routes/mcp/mcp-router";
-import { registerOauthServerMetadataRouter } from "@app/server/routes/v1/oauth-router";
+import { registerApiRoutes } from "@app/server/routes/api-routes";
 import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue/access-token-queue";
 import { accountRecoveryServiceFactory } from "@app/services/account-recovery/account-recovery-service";
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -486,7 +473,6 @@ import { notificationQueueServiceFactory } from "@app/services/notification/noti
 import { notificationServiceFactory } from "@app/services/notification/notification-service";
 import { userNotificationDALFactory } from "@app/services/notification/user-notification-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
-import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { offlineUsageReportDALFactory } from "@app/services/offline-usage-report/offline-usage-report-dal";
@@ -630,13 +616,6 @@ import { injectIdentity } from "../plugins/auth/inject-identity";
 import { injectPamProjectId } from "../plugins/inject-pam-project-id";
 import { injectRateLimits } from "../plugins/inject-rate-limits";
 import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
-import { registerV1Routes } from "./v1";
-import { registerV2Routes } from "./v2";
-import { registerV3Routes } from "./v3";
-import { registerV4Routes } from "./v4";
-
-const histogram = monitorEventLoopDelay({ resolution: 20 });
-histogram.enable();
 
 export const registerRoutes = async (
   server: FastifyZodProvider,
@@ -885,22 +864,6 @@ export const registerRoutes = async (
     actorContextService,
     identityDAL,
     userDAL
-  });
-
-  const licenseV2BreakdownDAL = licenseV2BreakdownDALFactory(db);
-
-  // Billing surface: catalog, subscription and entitlement reads through the License Server billing client.
-  const licenseV2Service = licenseV2ServiceFactory({
-    orgPermissionService,
-    envConfig,
-    orgDAL,
-    licenseService,
-    usageMeteringService,
-    licenseBilling: domains.licenseBilling,
-    organizationsService,
-    projectsService,
-    certManagerService,
-    breakdownDAL: licenseV2BreakdownDAL
   });
 
   // Project events SSE service (for clients to subscribe to secret mutation events)
@@ -1167,7 +1130,8 @@ export const registerRoutes = async (
     smtpService,
     slackIntegrationDAL,
     alertSlackMessageDAL,
-    alertMessageResolution
+    alertMessageResolution,
+    eventEmitter
   });
   const alertQueue = alertQueueServiceFactory({
     cronJob,
@@ -1218,7 +1182,8 @@ export const registerRoutes = async (
     alertChannelService,
     kmsDataKeyService,
     alertProviderRegistry,
-    alertHistoryDAL
+    alertHistoryDAL,
+    alertSlackMessageDAL
   });
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     honeyTokenDAL,
@@ -1664,6 +1629,8 @@ export const registerRoutes = async (
   const samlService = samlConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    oidcConfigDAL,
+    ldapConfigDAL,
     auditLogService,
     identityMetadataDAL,
     additionalPrivilegeDAL,
@@ -1700,6 +1667,8 @@ export const registerRoutes = async (
   const ldapService = ldapConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    oidcConfigDAL,
     auditLogService,
     additionalPrivilegeDAL,
     ldapConfigDAL,
@@ -2028,7 +1997,8 @@ export const registerRoutes = async (
   const certificatePolicyService = certificatePolicyServiceFactory({
     projectPermissionService,
     applicationPermissionService,
-    certificatePolicyDAL
+    certificatePolicyDAL,
+    projectDAL
   });
 
   const pkiApplicationService = pkiApplicationServiceFactory({
@@ -2294,7 +2264,8 @@ export const registerRoutes = async (
     integrationAuthDAL,
     integrationDAL,
     projectBotService,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   // Populated after gatewayV2Service and gatewayPoolService exist; both depend on
@@ -2656,13 +2627,21 @@ export const registerRoutes = async (
   const projectEnvService = projectEnvServiceFactory({
     secretsPermissionService,
     projectEnvDAL,
+    webhookDAL,
+    secretRotationV2DAL,
+    secretImportDAL,
     keyStore,
     licenseService,
     folderDAL,
     approvalPolicySecretEnvironmentDAL
   });
 
-  const secretTagService = secretTagServiceFactory({ secretTagDAL, secretsPermissionService, secretV2BridgeDAL });
+  const secretTagService = secretTagServiceFactory({
+    secretTagDAL,
+    secretsPermissionService,
+    secretV2BridgeDAL,
+    licenseService
+  });
   const secretValidationRuleService = secretValidationRuleServiceFactory({
     secretsPermissionService,
     secretValidationRuleDAL,
@@ -2671,7 +2650,8 @@ export const registerRoutes = async (
     folderDAL,
     secretDAL: secretV2BridgeDAL,
     secretVersionV2BridgeDAL,
-    projectDAL
+    projectDAL,
+    licenseService
   });
   const secretImportService = secretImportServiceFactory({
     secretsPermissionService,
@@ -2895,7 +2875,8 @@ export const registerRoutes = async (
     projectDAL,
     accessTokenQueue,
     smtpService,
-    orgDAL
+    orgDAL,
+    licenseService
   });
 
   const identityService = identityServiceFactory({
@@ -3349,6 +3330,8 @@ export const registerRoutes = async (
   const oidcService = oidcConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    ldapConfigDAL,
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
@@ -3435,7 +3418,8 @@ export const registerRoutes = async (
     folderVersionDAL,
     notificationService,
     secretChangeRequestService,
-    auditLogService
+    auditLogService,
+    licenseService
   });
 
   const externalGroupOrgRoleMappingService = externalGroupOrgRoleMappingServiceFactory({
@@ -3470,6 +3454,7 @@ export const registerRoutes = async (
     appConnectionCredentialRotationService,
     identityUaDAL,
     gitHubAppDAL,
+    externalCertificateAuthorityDAL,
     keyStore,
     oidcIssuerService
   });
@@ -3733,7 +3718,8 @@ export const registerRoutes = async (
     webhookDAL,
     projectEnvDAL,
     projectDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   const secretSyncService = secretSyncServiceFactory({
@@ -4082,6 +4068,7 @@ export const registerRoutes = async (
     caSigningConfigDAL,
     certificateAuthorityDAL,
     internalCertificateAuthorityDAL,
+    projectDAL,
     licenseService,
     appConnectionService,
     caAutoRenewalQueue
@@ -4170,7 +4157,11 @@ export const registerRoutes = async (
     certificateBodyDAL,
     certificateSecretDAL,
     kmsDataKeyService,
-    kmsKeyService
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService
   });
 
   const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
@@ -5331,9 +5322,9 @@ export const registerRoutes = async (
     licenseService,
     instanceConfigService,
     actorContextService,
+    blocklistService: domains.blocklist.blocklistService,
     orgPermissionService,
     memberPermissionAudit: memberPermissionAuditService,
-    licenseV2: licenseV2Service,
     trustedIp: trustedIpService,
     scim: scimService,
     secretBlindIndex: secretBlindIndexService,
@@ -5416,6 +5407,10 @@ export const registerRoutes = async (
   // (license plan, Microsoft Teams bot), so an API pod that stopped running them would serve stale
   // config rather than shed background work.
   const cronJobs: TLocalRefreshHandle[] = [];
+  const blocklistSyncJob = domains.blocklist.startBackgroundSync();
+  if (blocklistSyncJob) {
+    cronJobs.push(blocklistSyncJob);
+  }
   if (appCfg.isProductionMode) {
     const licenseSyncJob = domains.license.startBackgroundSync();
     if (licenseSyncJob) {
@@ -5448,98 +5443,11 @@ export const registerRoutes = async (
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);
 
-  server.route({
-    method: "GET",
-    url: "/api/status",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      hide: false,
-      operationId: "getInstanceStatus",
-      tags: [ApiDocsTags.Instance],
-      description:
-        "Get the status of the Infisical instance and the features configured on it. Public and unauthenticated; used by liveness and readiness probes and exempt from the API-wide rate limit.",
-      response: {
-        200: z.object({
-          date: z.date(),
-          message: z.string().optional(),
-          emailConfigured: z.boolean().optional(),
-          inviteOnlySignup: z.boolean().optional(),
-          redisConfigured: z.boolean().optional(),
-          secretScanningConfigured: z.boolean().optional(),
-          samlDefaultOrgSlug: z.string().optional(),
-          auditLogStorageDisabled: z.boolean().optional(),
-          maxIdentityAccessTokenTTL: z.number().optional()
-        })
-      }
-    },
-    handler: async () => {
-      const cfg = getConfig();
-      const { allowSignUp } = await instanceConfigService.getSettings();
-      const { DISABLE_POSTGRES_AUDIT_LOG_STORAGE } = await instanceConfigService.getOverridableEnv();
-
-      const meanLagMs = histogram.mean / 1e6;
-      const maxLagMs = histogram.max / 1e6;
-      const p99LagMs = histogram.percentile(99) / 1e6;
-
-      logger.info(
-        `Event loop stats - Mean: ${meanLagMs.toFixed(2)}ms, Max: ${maxLagMs.toFixed(2)}ms, p99: ${p99LagMs.toFixed(
-          2
-        )}ms`
-      );
-
-      logger.info(`Raw event loop stats: ${JSON.stringify(histogram, null, 2)}`);
-
-      return {
-        date: new Date(),
-        message: "Ok",
-        emailConfigured: cfg.isSmtpConfigured,
-        inviteOnlySignup: Boolean(allowSignUp),
-        redisConfigured: cfg.isRedisConfigured,
-        secretScanningConfigured: cfg.isSecretScanningConfigured,
-        samlDefaultOrgSlug: cfg.samlDefaultOrgSlug,
-        auditLogStorageDisabled: Boolean(DISABLE_POSTGRES_AUDIT_LOG_STORAGE),
-        maxIdentityAccessTokenTTL: cfg.MAX_MACHINE_IDENTITY_TOKEN_AGE
-      };
-    }
+  await registerApiRoutes(server, {
+    instanceConfigService,
+    billing: domains.billing,
+    isApiRunModeEnabled: envConfig.isApiRunModeEnabled
   });
-
-  // A worker-only pod still serves /api/status so liveness and readiness probes keep working, but
-  // none of the product API.
-  if (envConfig.isApiRunModeEnabled) {
-    // register special routes
-    await server.register(registerCertificateEstRouter, { prefix: "/.well-known/est" });
-    await server.register(registerOauthServerMetadataRouter, { prefix: "/.well-known/oauth-authorization-server" });
-    await server.register(registerMcpResourceMetadataRouter, { prefix: "/.well-known/oauth-protected-resource" });
-    await server.register(registerMcpRouter, { prefix: MCP_ENDPOINT_PATH });
-    await server.register(registerPkiScepRouter, { prefix: "/scep" });
-    await server.register(registerMicrosoftAutoenrollmentRouter);
-
-    // register routes for v1
-    await server.register(
-      async (v1Server) => {
-        await v1Server.register(registerV1EERoutes);
-        await v1Server.register(registerV1Routes);
-      },
-      { prefix: "/api/v1" }
-    );
-    await server.register(
-      async (v2Server) => {
-        await v2Server.register(registerV2EERoutes);
-        await v2Server.register(registerV2Routes);
-      },
-      { prefix: "/api/v2" }
-    );
-    await server.register(
-      async (v3Server) => {
-        await v3Server.register(registerV3EERoutes);
-        await v3Server.register(registerV3Routes);
-      },
-      { prefix: "/api/v3" }
-    );
-    await server.register(registerV4Routes, { prefix: "/api/v4" });
-  }
 
   server.addHook("onClose", async () => {
     gatewayLoadTracker.shutdown();

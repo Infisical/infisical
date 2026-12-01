@@ -14,12 +14,14 @@ import LdapStrategy from "passport-ldapauth";
 import { z } from "zod";
 
 import { LdapGroupMapsSchema } from "@app/db/schemas";
-import { TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
-import { isValidLdapFilter, searchGroups } from "@app/ee/services/ldap-config/ldap-fns";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { LDAP_CONFIG_AUDIT_FIELDS, TLDAPConfig } from "@app/ee/services/ldap-config/ldap-config-types";
+import { isValidLdapFilter, sanitizeLdapConfigAuditFields, searchGroups } from "@app/ee/services/ldap-config/ldap-fns";
 import { ApiDocsTags, LdapSso } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
+import { pick } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -29,7 +31,13 @@ import { ProviderAuthResult } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { resolveAssertedProfileName } from "@app/services/user-alias/user-alias-fns";
 
-export const registerLdapRouter = async (server: FastifyZodProvider) => {
+export const registerLdapRouter = async (
+  server: FastifyZodProvider,
+  { isLegacyPath = false }: { isLegacyPath?: boolean } = {}
+) => {
+  const describeRoute = (description: string) =>
+    isLegacyPath ? `Deprecated: use /api/v1/sso/ldap/config instead. ${description}` : description;
+
   const appCfg = getConfig();
   const passport = new Authenticator({ key: "ldap", userProperty: "passportUser" });
   await server.register(fastifySession, { secret: server.cookieSigningKey });
@@ -120,7 +128,7 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
       rateLimit: writeLimit
     },
     schema: {
-      operationId: "loginWithLdapSso",
+      ...(isLegacyPath ? {} : { operationId: "loginWithLdapSso" }),
       body: z.object({
         organizationSlug: z.string().trim(),
         callbackPort: z.coerce.number().optional()
@@ -168,21 +176,19 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      operationId: "getLdapConfig",
+      ...(isLegacyPath ? {} : { operationId: "getLdapConfig" }),
       hide: false,
       tags: [ApiDocsTags.LdapSso],
-      description: "Get LDAP config",
+      description: describeRoute("Get LDAP config"),
       security: [
         {
           bearerAuth: []
         }
       ],
-      querystring: z.object({
-        organizationId: z.string().trim().describe(LdapSso.GET_CONFIG.organizationId)
-      }),
       response: {
         200: z.object({
           id: z.string(),
+          orgId: z.string(),
           organization: z.string(),
           isActive: z.boolean(),
           url: z.string(),
@@ -201,8 +207,7 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const ldap = await server.services.ldap.getLdapCfgWithPermissionCheck({
-        actor: req.actor,
-        orgId: req.query.organizationId
+        actor: req.actor
       });
       return ldap;
     }
@@ -216,17 +221,16 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      operationId: "createLdapConfig",
+      ...(isLegacyPath ? {} : { operationId: "createLdapConfig" }),
       hide: false,
       tags: [ApiDocsTags.LdapSso],
-      description: "Create LDAP config",
+      description: describeRoute("Create LDAP config"),
       security: [
         {
           bearerAuth: []
         }
       ],
       body: z.object({
-        organizationId: z.string().trim().describe(LdapSso.CREATE_CONFIG.organizationId),
         isActive: z.boolean().describe(LdapSso.CREATE_CONFIG.isActive),
         url: z.string().trim().describe(LdapSso.CREATE_CONFIG.url),
         bindDN: z.string().trim().describe(LdapSso.CREATE_CONFIG.bindDN),
@@ -251,8 +255,20 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const ldap = await server.services.ldap.createLdapCfg({
         actor: req.actor,
-        orgId: req.body.organizationId,
         ...req.body
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.CREATE_LDAP_CONFIG,
+          metadata: {
+            ldapConfigId: ldap.id,
+            organizationName: ldap.organizationName,
+            ...sanitizeLdapConfigAuditFields(pick(req.body, [...LDAP_CONFIG_AUDIT_FIELDS]))
+          }
+        }
       });
 
       void server.services.telemetry
@@ -280,10 +296,10 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      operationId: "updateLdapConfig",
+      ...(isLegacyPath ? {} : { operationId: "updateLdapConfig" }),
       hide: false,
       tags: [ApiDocsTags.LdapSso],
-      description: "Update LDAP config",
+      description: describeRoute("Update LDAP config"),
       security: [
         {
           bearerAuth: []
@@ -304,8 +320,7 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
           clientCertificate: z.string().trim().describe(LdapSso.UPDATE_CONFIG.clientCertificate),
           clientKeyCertificate: z.string().trim().describe(LdapSso.UPDATE_CONFIG.clientKeyCertificate)
         })
-        .partial()
-        .merge(z.object({ organizationId: z.string().trim().describe(LdapSso.UPDATE_CONFIG.organizationId) })),
+        .partial(),
       response: {
         200: SanitizedLdapConfigSchema
       }
@@ -313,8 +328,24 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const ldap = await server.services.ldap.updateLdapCfg({
         actor: req.actor,
-        orgId: req.body.organizationId,
         ...req.body
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.UPDATE_LDAP_CONFIG,
+          metadata: {
+            ldapConfigId: ldap.id,
+            organizationName: ldap.organizationName,
+            ...sanitizeLdapConfigAuditFields(pick(req.body, [...LDAP_CONFIG_AUDIT_FIELDS])),
+            bindPassUpdated: req.body.bindPass !== undefined,
+            caCertUpdated: req.body.caCert !== undefined,
+            clientCertificateUpdated:
+              req.body.clientCertificate !== undefined || req.body.clientKeyCertificate !== undefined
+          }
+        }
       });
 
       void server.services.telemetry
@@ -334,29 +365,83 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     }
   });
 
+  if (!isLegacyPath) {
+    server.route({
+      method: "DELETE",
+      url: "/config",
+      config: {
+        rateLimit: writeLimit
+      },
+      onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+      schema: {
+        operationId: "deleteLdapConfig",
+        hide: false,
+        tags: [ApiDocsTags.LdapSso],
+        description: "Delete LDAP config",
+        security: [
+          {
+            bearerAuth: []
+          }
+        ],
+        response: {
+          200: SanitizedLdapConfigSchema
+        }
+      },
+      handler: async (req) => {
+        const ldap = await server.services.ldap.deleteLdapCfg({
+          actor: req.actor
+        });
+
+        await server.services.auditLog.createAuditLog({
+          ...req.auditLogInfo,
+          orgId: req.actor.orgId,
+          event: {
+            type: EventType.DELETE_LDAP_CONFIG,
+            metadata: {
+              ldapConfigId: ldap.id,
+              organizationName: ldap.organizationName
+            }
+          }
+        });
+
+        return ldap;
+      }
+    });
+  }
+
   server.route({
     method: "GET",
     url: "/config/:configId/group-maps",
     config: {
       rateLimit: readLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
-      operationId: "listLdapGroupMaps",
+      ...(isLegacyPath ? {} : { operationId: "listLdapGroupMaps" }),
+      hide: false,
+      tags: [ApiDocsTags.LdapSso],
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      description: describeRoute("List LDAP group mappings"),
       params: z.object({
-        configId: z.string().trim()
+        configId: z.string().uuid().describe(LdapSso.GROUP_MAP.configId)
       }),
       response: {
         200: z.array(
           z.object({
-            id: z.string(),
-            ldapConfigId: z.string(),
-            ldapGroupCN: z.string(),
-            group: z.object({
-              id: z.string(),
-              name: z.string(),
-              slug: z.string()
-            })
+            id: z.string().describe(LdapSso.GROUP_MAP.groupMapId),
+            ldapConfigId: z.string().describe(LdapSso.GROUP_MAP.ldapConfigId),
+            ldapGroupCN: z.string().describe(LdapSso.GROUP_MAP.ldapGroupCN),
+            group: z
+              .object({
+                id: z.string(),
+                name: z.string(),
+                slug: z.string()
+              })
+              .describe(LdapSso.GROUP_MAP.group)
           })
         )
       }
@@ -364,7 +449,6 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const ldapGroupMaps = await server.services.ldap.getLdapGroupMaps({
         actor: req.actor,
-        orgId: req.actor.orgId,
         ldapConfigId: req.params.configId
       });
       return ldapGroupMaps;
@@ -375,17 +459,25 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     method: "POST",
     url: "/config/:configId/group-maps",
     config: {
-      rateLimit: readLimit
+      rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      operationId: "createLdapGroupMap",
+      ...(isLegacyPath ? {} : { operationId: "createLdapGroupMap" }),
+      hide: false,
+      tags: [ApiDocsTags.LdapSso],
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      description: describeRoute("Create LDAP group mapping"),
       params: z.object({
-        configId: z.string().trim()
+        configId: z.string().uuid().describe(LdapSso.GROUP_MAP.configId)
       }),
       body: z.object({
-        ldapGroupCN: z.string().trim(),
-        groupSlug: z.string().trim()
+        ldapGroupCN: z.string().trim().min(1).max(255).describe(LdapSso.GROUP_MAP.ldapGroupCN),
+        groupSlug: z.string().trim().min(1).max(255).describe(LdapSso.GROUP_MAP.groupSlug)
       }),
       response: {
         200: LdapGroupMapsSchema
@@ -394,10 +486,25 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const ldapGroupMap = await server.services.ldap.createLdapGroupMap({
         actor: req.actor,
-        orgId: req.actor.orgId,
         ldapConfigId: req.params.configId,
         ...req.body
       });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.CREATE_LDAP_GROUP_MAP,
+          metadata: {
+            ldapConfigId: ldapGroupMap.ldapConfigId,
+            organizationName: ldapGroupMap.organizationName,
+            ldapGroupMapId: ldapGroupMap.id,
+            ldapGroupCN: ldapGroupMap.ldapGroupCN,
+            groupSlug: ldapGroupMap.groupSlug
+          }
+        }
+      });
+
       return ldapGroupMap;
     }
   });
@@ -406,14 +513,22 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     method: "DELETE",
     url: "/config/:configId/group-maps/:groupMapId",
     config: {
-      rateLimit: readLimit
+      rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      operationId: "deleteLdapGroupMap",
+      ...(isLegacyPath ? {} : { operationId: "deleteLdapGroupMap" }),
+      hide: false,
+      tags: [ApiDocsTags.LdapSso],
+      security: [
+        {
+          bearerAuth: []
+        }
+      ],
+      description: describeRoute("Delete LDAP group mapping"),
       params: z.object({
-        configId: z.string().trim(),
-        groupMapId: z.string().trim()
+        configId: z.string().uuid().describe(LdapSso.GROUP_MAP.configId),
+        groupMapId: z.string().uuid().describe(LdapSso.GROUP_MAP.groupMapId)
       }),
       response: {
         200: LdapGroupMapsSchema
@@ -422,10 +537,25 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const ldapGroupMap = await server.services.ldap.deleteLdapGroupMap({
         actor: req.actor,
-        orgId: req.actor.orgId,
         ldapConfigId: req.params.configId,
         ldapGroupMapId: req.params.groupMapId
       });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.DELETE_LDAP_GROUP_MAP,
+          metadata: {
+            ldapConfigId: ldapGroupMap.ldapConfigId,
+            organizationName: ldapGroupMap.organizationName,
+            ldapGroupMapId: ldapGroupMap.id,
+            ldapGroupCN: ldapGroupMap.ldapGroupCN,
+            groupSlug: ldapGroupMap.groupSlug
+          }
+        }
+      });
+
       return ldapGroupMap;
     }
   });
@@ -438,7 +568,7 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     schema: {
-      operationId: "testLdapConnection",
+      ...(isLegacyPath ? {} : { operationId: "testLdapConnection" }),
       body: z.object({
         url: z.string().trim(),
         bindDN: z.string().trim(),
@@ -454,7 +584,6 @@ export const registerLdapRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const result = await server.services.ldap.testLDAPConnection({
         actor: req.actor,
-        orgId: req.actor.orgId,
         ...req.body
       });
 

@@ -1,5 +1,6 @@
 import {
   EventResultStatus,
+  parseEventPayload,
   runEventsConcurrentlyByKey,
   TEvent,
   TEventConsumer,
@@ -7,6 +8,7 @@ import {
 } from "@app/domains/platform/events/ce/module";
 
 import { AlertEventPayloadSchema } from "./alert-event-consumer";
+import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { TAlertMessageResolutionService } from "./alert-message-resolution-fns";
 import { TAlertProviderRegistry } from "./alert-provider-registry";
 
@@ -23,15 +25,14 @@ export const alertMessageResolutionConsumerFactory = ({
   alertProviderRegistry,
   alertMessageResolution
 }: TAlertMessageResolutionConsumerDep): TEventConsumer => {
-  const subscribesTo = (eventType: string): boolean => alertProviderRegistry.messageClosingKeys().has(eventType);
+  const subscribesTo = (eventType: string): boolean =>
+    eventType === AlertMessageUpdateFailedEventV1.type || alertProviderRegistry.messageClosingKeys().has(eventType);
 
   const $handleEvent = async (event: TEvent): Promise<TEventConsumerResult> => {
     const { id } = event;
 
-    const payload = AlertEventPayloadSchema.safeParse(event.data);
-    if (!payload.success) {
-      return { id, status: EventResultStatus.Failed, error: "Unreadable alert event payload" };
-    }
+    const payload = parseEventPayload(event, AlertEventPayloadSchema, "alert message resolution");
+    if (payload.failure) return payload.failure;
     const { orgId, projectId, resourceType, targetIds } = payload.data;
 
     const errors = await alertMessageResolution.resolveMessages({ orgId, projectId, resourceType, targetIds });

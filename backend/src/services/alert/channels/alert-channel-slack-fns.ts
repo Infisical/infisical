@@ -109,7 +109,14 @@ const WHITESPACE_RUN = new RE2("\\s+", "g");
 // Collapses user text to one line so it can't add lines that look like part of the message.
 const toSingleLine = (value: string, maxLength: number): string => {
   const line = value.replace(WHITESPACE_RUN, " ").trim();
-  return line.length > maxLength ? `${line.slice(0, maxLength - 1)}…` : line;
+  if (line.length <= maxLength) return line;
+  // Cut between characters, since half an emoji makes Slack reject the whole message.
+  let cut = "";
+  for (const char of line) {
+    if (cut.length + char.length > maxLength - 1) break;
+    cut += char;
+  }
+  return `${cut}…`;
 };
 
 const stripSlackFormatting = (value: string): string =>
@@ -139,10 +146,15 @@ export const buildResolvedSlackPayload = (
   );
   blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${display.label}*${actor} · ${when}` } });
   if (resolution.comment && display.commentLabel) {
+    // Rich text renders the comment literally, so it can't use Slack formatting to pass for a decision.
     blocks.push({
-      type: "context",
+      type: "rich_text",
       elements: [
-        { type: "plain_text", text: `${display.commentLabel}: ${toSingleLine(resolution.comment, MAX_COMMENT_LENGTH)}` }
+        { type: "rich_text_section", elements: [{ type: "text", text: display.commentLabel, style: { bold: true } }] },
+        {
+          type: "rich_text_quote",
+          elements: [{ type: "text", text: toSingleLine(resolution.comment, MAX_COMMENT_LENGTH) }]
+        }
       ]
     });
   }

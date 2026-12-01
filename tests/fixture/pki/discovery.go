@@ -16,9 +16,9 @@ import (
 func ScanFinished(tt *testing.T, as *harness.Principal, discoveryID uuid.UUID) *api.GetPkiDiscoveryLatestScanResponse {
 	tt.Helper()
 	return Poll(tt, "reading the latest scan", func(ctx context.Context) (*api.GetPkiDiscoveryLatestScanResponse, int, []byte, error) {
-		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return as.API.GetPkiDiscoveryLatestScan(ctx, discoveryID)
-		}, api.ParseGetPkiDiscoveryLatestScanResponse)
+		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*api.GetPkiDiscoveryLatestScanResponse, error) {
+			return as.API.GetPkiDiscoveryLatestScanWithResponse(ctx, discoveryID)
+		})
 		// A 200 with no scan yet is JSON null, so a nil JSON200 alone is not malformed.
 		if err == nil && status == http.StatusOK {
 			if ct := res.HTTPResponse.Header.Get("Content-Type"); !strings.Contains(ct, "json") {

@@ -70,6 +70,14 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   `[iv16][CBC-PAD ct][HMAC32]`. `ce/testing/fixtures/kms-wire-format.json` holds what the previous service wrote;
   `models/wire-format.test.ts`, `services/wire-format.test.ts` and `services/wire-format.integration-test.ts` must keep
   decrypting it.
+- **The env key has two formats, told apart by `isBase64EncryptionKey` (`lib/crypto/encryption-key-format.ts`)**:
+  a padded base64 256-bit value (44 chars, what rotation issues and the docs tell users to generate) or a legacy
+  32-byte UTF-8 `ENCRYPTION_KEY`, still accepted for existing instances. `relabelEncryptionKeyEnv` moves a base64
+  `ENCRYPTION_KEY` to `ROOT_ENCRYPTION_KEY` (always under FIPS), and `env.ts`, the migration env and the legacy
+  `process.env` fallback in `crypto.ts` must all call it, because a fresh database creates its root key inside a
+  migration and the legacy tier reads `ENCRYPTION_KEY` as text. The relabel replaces any `ROOT_ENCRYPTION_KEY`
+  already set, so never rely on the two variables holding independent keys: an older key lives only in the legacy-key
+  snapshot, which migrations do not load, so a migration that decrypts legacy rows must load it explicitly.
 - **The root key never leaves the domain.** Callers encrypt and decrypt with it (`encryptWithRootKey`) and get a key
   derived from it (`getCookieSigningKey`). The checks on the env key that wraps it (missing `ENCRYPTION_KEY`, its FIPS
   format) run in `RootKeyLoader`, not in `crypto.initialize`.

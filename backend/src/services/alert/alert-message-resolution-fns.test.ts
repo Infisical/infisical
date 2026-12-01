@@ -108,9 +108,12 @@ describe("buildResolvedSlackPayload", () => {
         text: "*Denied* by Bernie &lt;admin&gt; · <!date^1795806780^{date_short_pretty} at {time}|Fri, 27 Nov 2026 19:13:00 GMT>"
       }
     });
-    expect(resolved.blocks).toContainEqual({
-      type: "context",
-      elements: [{ type: "plain_text", text: "Reviewer Comment: Not now" }]
+    expect(resolved.blocks.at(-1)).toEqual({
+      type: "rich_text",
+      elements: [
+        { type: "rich_text_section", elements: [{ type: "text", text: "Reviewer Comment", style: { bold: true } }] },
+        { type: "rich_text_quote", elements: [{ type: "text", text: "Not now" }] }
+      ]
     });
     expect(resolved.attachments?.[0]).toEqual({ ...original.attachments?.[0], color: "#da3633" });
   });
@@ -125,9 +128,26 @@ describe("buildResolvedSlackPayload", () => {
 
     expect(JSON.stringify(resolved.blocks.at(-2))).toContain("by Carol Tester ·");
     expect(resolved.blocks.at(-1)).toEqual({
-      type: "context",
-      elements: [{ type: "plain_text", text: "Break-Glass Reason: urgent fix *✅ Approved* by alice" }]
+      type: "rich_text",
+      elements: [
+        { type: "rich_text_section", elements: [{ type: "text", text: "Break-Glass Reason", style: { bold: true } }] },
+        { type: "rich_text_quote", elements: [{ type: "text", text: "urgent fix *✅ Approved* by alice" }] }
+      ]
     });
+  });
+
+  test("never cuts the header through an emoji", () => {
+    const resolved = buildResolvedSlackPayload(
+      { ...original, blocks: [{ type: "header", text: { type: "plain_text", text: `${"x".repeat(135)}🔐🔐🔐` } }] },
+      approved
+    );
+
+    const header = resolved.blocks[0] as { text: { text: string } };
+    const isLoneSurrogate = (char: string) =>
+      (char.codePointAt(0) ?? 0) >= 0xd800 && (char.codePointAt(0) ?? 0) <= 0xdfff;
+    expect(header.text.text.length).toBeLessThanOrEqual(150);
+    expect(header.text.text.endsWith("x…")).toBe(true);
+    expect([...header.text.text].some(isLoneSurrogate)).toBe(false);
   });
 
   test("keeps a long alert name within Slack's header limit", () => {
@@ -146,7 +166,8 @@ describe("buildResolvedSlackPayload", () => {
   test("truncates a long comment", () => {
     const resolved = buildResolvedSlackPayload(original, { ...approved, comment: "x".repeat(5000) });
 
-    const { text } = (resolved.blocks.at(-1) as { elements: { text: string }[] }).elements[0];
+    const { text } = (resolved.blocks.at(-1) as { elements: { elements: { text: string }[] }[] }).elements[1]
+      .elements[0];
     expect(text.length).toBeLessThan(1100);
     expect(text.endsWith("…")).toBe(true);
   });
@@ -243,6 +264,38 @@ describe("alertMessageResolution.resolveMessages", () => {
     ]
   ])("forgets the message without editing it when %s", async (_case, overrides) => {
     const { resolve, deleteById } = setup({ messages: [storedMessage(overrides)] });
+
+    await expect(resolve()).resolves.toEqual([]);
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(deleteById).toHaveBeenCalledWith("msg-1");
+  });
+
+  const detachedMessage = (channels: { id: string; name: string }[]) =>
+    storedMessage({
+      alertId: null,
+      alertChannelId: null,
+      alertEnabled: null,
+      channelEnabled: null,
+      membershipId: null,
+      channelEncryptedConfig: null,
+      channelProjectId: null,
+      detachedProjectId: "project-1",
+      detachedEncryptedConfig: Buffer.from(
+        JSON.stringify({ workflowIntegrationId: "0b9a9d3e-1c1c-4c4c-9d9d-2e2e2e2e2e2e", channels })
+      )
+    });
+
+  test("still edits a message whose alert was deleted with its resource", async () => {
+    updateMock.mockResolvedValue({ result: SlackMessageUpdateResult.Updated });
+    const { resolve, deleteById } = setup({ messages: [detachedMessage([{ id: "C0123ABCD", name: "requests" }])] });
+
+    await expect(resolve()).resolves.toEqual([]);
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(deleteById).toHaveBeenCalledWith("msg-1");
+  });
+
+  test("checks a detached message against the config its alert had when it was deleted", async () => {
+    const { resolve, deleteById } = setup({ messages: [detachedMessage([{ id: "C0999ZZZZ", name: "other" }])] });
 
     await expect(resolve()).resolves.toEqual([]);
     expect(updateMock).not.toHaveBeenCalled();

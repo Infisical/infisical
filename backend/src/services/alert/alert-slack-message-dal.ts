@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { TDbClient } from "@app/db";
 import { TableName, TAlertSlackMessages } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
@@ -53,6 +55,37 @@ export const alertSlackMessageDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Keeps only messages whose alert still posted there, with a copy of the channel config to check against later.
+  const detachFromAlerts = async (alertIds: string[], tx?: Knex) => {
+    if (alertIds.length === 0) return;
+    const client = tx || db;
+    try {
+      await client.raw(
+        `DELETE FROM ?? m WHERE m."alertId" = ANY(?) AND NOT EXISTS (
+          SELECT 1 FROM ?? a
+          JOIN ?? c ON c.id = m."alertChannelId"
+          JOIN ?? cm ON cm."alertId" = a.id AND cm."channelId" = c.id
+          WHERE a.id = m."alertId" AND a.enabled AND c.enabled
+        )`,
+        [
+          TableName.AlertSlackMessage,
+          alertIds,
+          TableName.Alert,
+          TableName.AlertChannel,
+          TableName.AlertChannelMembership
+        ]
+      );
+      await client.raw(
+        `UPDATE ?? m SET "alertId" = NULL, "alertChannelId" = NULL,
+          "detachedEncryptedConfig" = c."encryptedConfig", "detachedProjectId" = c."projectId"
+        FROM ?? c WHERE c.id = m."alertChannelId" AND m."alertId" = ANY(?)`,
+        [TableName.AlertSlackMessage, TableName.AlertChannel, alertIds]
+      );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "DetachAlertSlackMessagesFromAlerts" });
+    }
+  };
+
   const deleteCreatedBefore = async (before: Date) => {
     try {
       return await db(TableName.AlertSlackMessage).where("createdAt", "<", before).delete();
@@ -61,5 +94,5 @@ export const alertSlackMessageDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findByTargets, deleteCreatedBefore };
+  return { ...orm, findByTargets, detachFromAlerts, deleteCreatedBefore };
 };

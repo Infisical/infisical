@@ -4,6 +4,7 @@ import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 
 import { AlertChannelType, TAlertPayload } from "./alert-channel-types";
 import { alertEngineFactory, TAlertEngineDep } from "./alert-engine";
+import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { alertProviderRegistryFactory } from "./alert-provider-registry";
 import {
   AlertPrincipalType,
@@ -146,6 +147,7 @@ const buildEngine = (opts: {
     return [] as string[];
   });
 
+  const emittedEvents: Array<{ type: string; data: unknown }> = [];
   const sentMail: Array<{ recipients: string[] }> = [];
   const historyWrites: Array<{ deliveries: TDelivery[]; status: string; eventId?: string }> = [];
   const eventLookups: Array<{ alertId: string; eventId: string }> = [];
@@ -198,6 +200,11 @@ const buildEngine = (opts: {
     },
     alertProviderRegistry: registry,
     alertMessageResolution: { resolveMessages },
+    eventEmitter: {
+      emit: async (events: Array<{ type: string; data: unknown }>) => {
+        emittedEvents.push(...events);
+      }
+    },
     alertRecipientResolver: {
       resolveMany: async (rowsByChannel: Map<string, unknown[]>) => {
         const resolved = opts.recipients ?? [{ userId: "u1", email: "user@example.com", firstName: "U" }];
@@ -231,6 +238,7 @@ const buildEngine = (opts: {
     eventLookups,
     eventPayloads,
     resolveMessages,
+    emittedEvents,
     getHistoryAttempts: () => historyAttempts,
     getPeakConcurrentSends: () => peakConcurrentSends,
     getFindScheduledTargetsCalls: () => findScheduledTargetsCalls
@@ -818,13 +826,29 @@ describe("alert engine, messages a later event can update", () => {
     expect(resolveMessages).not.toHaveBeenCalled();
   });
 
-  test("reports a partial delivery when the follow-up update fails, so the event retries it", async () => {
-    const { outcome } = await runCapturingPayload(
+  // Retrying the delivered event could post it twice when its history write failed.
+  test("keeps the delivery outcome and retries only the update when the follow-up update fails", async () => {
+    const { outcome, emittedEvents } = await runCapturingPayload(
       { targets: [{ id: "t1" }], channels: [slackAppChannel], messageResolver, failMessageResolution: true },
       ["t1"]
     );
 
-    expect(outcome).toBe(AlertDispatchOutcome.DeliveryPartial);
+    expect(outcome).toBe(AlertDispatchOutcome.DeliverySuccess);
+    expect(emittedEvents.map(({ type, data }) => ({ type, data }))).toEqual([
+      {
+        type: AlertMessageUpdateFailedEventV1.type,
+        data: { orgId: "org-1", projectId: null, resourceType: RESOURCE_TYPE, targetIds: ["t1"] }
+      }
+    ]);
+  });
+
+  test("emits nothing when the follow-up update succeeds", async () => {
+    const { emittedEvents } = await runCapturingPayload(
+      { targets: [{ id: "t1" }], channels: [slackAppChannel], messageResolver },
+      ["t1"]
+    );
+
+    expect(emittedEvents).toEqual([]);
   });
 
   test("runs the follow-up update again on a retry whose channels were all delivered", async () => {
