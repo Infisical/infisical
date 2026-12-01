@@ -31,6 +31,8 @@ import {
   NO_SERVICE_HOOK,
   toServiceHookColumns
 } from "../agent-vault-hook/agent-vault-hook-fns";
+import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { toSessionLlmUsageView } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
 import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
 import { generateSessionLogKey, wrapSessionLogKey } from "../agent-vault-session-log/agent-vault-session-log-secrets";
 import { TAgentVaultSkillBundleDALFactory } from "../agent-vault-skill/agent-vault-skill-bundle-dal";
@@ -119,6 +121,7 @@ type TAgentVaultSessionServiceFactoryDep = {
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: Pick<TLicenseService, "getPlan">;
+  agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "findBySessionIds">;
 };
 
 export type TAgentVaultSessionServiceFactory = ReturnType<typeof agentVaultSessionServiceFactory>;
@@ -147,7 +150,8 @@ export const agentVaultSessionServiceFactory = ({
   accessBundlePermissionService,
   actorContextService,
   kmsDataKeyService,
-  licenseService
+  licenseService,
+  agentVaultLlmUsageDAL
 }: TAgentVaultSessionServiceFactoryDep) => {
   const requireSessionActor = (ctx: TMintSessionDTO["ctx"]) => {
     if (ctx.principal.type !== ActorType.USER && ctx.principal.type !== ActorType.IDENTITY) {
@@ -337,6 +341,17 @@ export const agentVaultSessionServiceFactory = ({
     return sessions.map((session) => ({ ...session, services: servicesOf(session.id), skills: skillsOf(session.id) }));
   };
 
+  const withLlmUsage = async <T extends { id: string }>(sessions: T[]) => {
+    const { rows, unknownRows } = await agentVaultLlmUsageDAL.findBySessionIds(sessions.map((session) => session.id));
+    return sessions.map((session) => ({
+      ...session,
+      llmUsage: toSessionLlmUsageView(
+        rows.filter((row) => row.sessionId === session.id),
+        unknownRows.filter((row) => row.sessionId === session.id)
+      )
+    }));
+  };
+
   const withServicesSkillsAndMetadata = async <T extends { id: string }>(
     sessions: T[],
     readerAccessBundleIds: string[] | null,
@@ -346,7 +361,9 @@ export const agentVaultSessionServiceFactory = ({
       withSessionServicesAndSkills(sessions, readerAccessBundleIds, permission),
       findSessionMetadata(sessions.map((session) => session.id))
     ]);
-    return withServices.map((session) => ({ ...session, metadata: metadataBySession.get(session.id) ?? {} }));
+    return withLlmUsage(
+      withServices.map((session) => ({ ...session, metadata: metadataBySession.get(session.id) ?? {} }))
+    );
   };
 
   const resolveSessionTtl = (ttl: string | undefined, isOnBehalfOf: boolean) =>
@@ -1141,10 +1158,12 @@ export const agentVaultSessionServiceFactory = ({
 
     const { previousLabel } = result.written;
     const currentLabel = label === undefined ? previousLabel : label;
-    const [view] = await withSessionServicesAndSkills(
-      [toSessionView({ ...session, label: currentLabel })],
-      accessBundleIds,
-      permission
+    const [view] = await withLlmUsage(
+      await withSessionServicesAndSkills(
+        [toSessionView({ ...session, label: currentLabel })],
+        accessBundleIds,
+        permission
+      )
     );
     return {
       session: { ...view, metadata: result.currentMetadata },

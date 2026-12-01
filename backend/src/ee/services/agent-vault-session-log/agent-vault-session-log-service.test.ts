@@ -156,6 +156,7 @@ type TOverrides = {
   isAdmin?: boolean;
   plan?: TPlanFeatures;
   statsFail?: boolean;
+  llmUsageFail?: boolean;
 };
 
 const toPlan = ({ hasExternal = true, hasDefault = true, retentionDays = null }: TPlanFeatures = {}) =>
@@ -180,6 +181,9 @@ const build = (overrides: TOverrides = {}) => {
   const addChunkCounts = vi.fn(async () => {
     if (overrides.statsFail) throw new Error("db is down");
   });
+  const addChunkUsage = vi.fn(async () => {
+    if (overrides.llmUsageFail) throw new Error("db is down");
+  });
 
   const service = agentVaultSessionLogServiceFactory({
     agentVaultSessionLogConfigDAL: {
@@ -189,6 +193,7 @@ const build = (overrides: TOverrides = {}) => {
     } as never,
     agentVaultSessionDAL: { findOne: findSession } as never,
     agentVaultSessionStatsDAL: { addChunkCounts } as never,
+    agentVaultLlmUsageDAL: { addChunkUsage } as never,
     agentVaultProxyDAL: {
       findByIdWithOrg: vi.fn(async () => ("proxy" in overrides ? overrides.proxy : PROXY))
     } as never,
@@ -207,7 +212,16 @@ const build = (overrides: TOverrides = {}) => {
     objectStorage: { at } as never
   });
 
-  return { service, validateConnection, upsertConfig, streamAdd, streamRange, findSession, addChunkCounts };
+  return {
+    service,
+    validateConnection,
+    upsertConfig,
+    streamAdd,
+    streamRange,
+    findSession,
+    addChunkCounts,
+    addChunkUsage
+  };
 };
 
 const record = (
@@ -483,6 +497,66 @@ describe("createChunkUploadUrl: the session's request counts", () => {
   test("counts that can't be saved still hand out the upload url", async () => {
     const { service } = build({ statsFail: true });
     await expect(record(service, counted())).resolves.toMatchObject({
+      uploadUrl: "https://bucket.s3.amazonaws.com/signed-put"
+    });
+  });
+});
+
+describe("createChunkUploadUrl: the session's LLM usage", () => {
+  const withUsage = () => ({
+    ...validChunk(),
+    recordCount: 3,
+    llmUsage: {
+      calls: [
+        {
+          provider: "anthropic",
+          model: "claude-sonnet-5-5",
+          promptBand: "up_to_100k",
+          requests: 2,
+          inputTokens: 1_000_000,
+          outputTokens: 100_000,
+          cacheReadInputTokens: 0,
+          cacheWrite5mInputTokens: 0,
+          cacheWrite1hInputTokens: 0,
+          webSearchRequests: 0
+        }
+      ],
+      unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+    }
+  });
+
+  test("adds the chunk's priced usage and unknown requests to the session", async () => {
+    const { service, addChunkUsage } = build();
+    await record(service, withUsage());
+    expect(addChunkUsage).toHaveBeenCalledWith(SESSION_ID, {
+      rows: [
+        expect.objectContaining({
+          provider: "anthropic",
+          model: "claude-sonnet-5-5",
+          requests: 2,
+          estimatedCostNanoUsd: 3_000_000_000,
+          unpricedRequests: 0
+        })
+      ],
+      unknownRows: [{ provider: "openai", reason: "stream_without_usage", requests: 1 }]
+    });
+  });
+
+  test("a chunk without usage adds none", async () => {
+    const { service, addChunkUsage } = build();
+    await record(service);
+    expect(addChunkUsage).not.toHaveBeenCalled();
+  });
+
+  test("a chunk that is refused adds no usage", async () => {
+    const { service, addChunkUsage } = build({ plan: { hasExternal: false } });
+    await expect(record(service, withUsage())).rejects.toThrow();
+    expect(addChunkUsage).not.toHaveBeenCalled();
+  });
+
+  test("usage that can't be saved still hands out the upload url", async () => {
+    const { service } = build({ llmUsageFail: true });
+    await expect(record(service, withUsage())).resolves.toMatchObject({
       uploadUrl: "https://bucket.s3.amazonaws.com/signed-put"
     });
   });

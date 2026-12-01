@@ -28,6 +28,7 @@ agent-vault-session/         mint, revoke, list, get, edit label and metadata
 agent-vault-proxy/           create/rotate (proxy token + CA), bootstrap, heartbeat, resolve, credential refresh, session skills
 agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: discovery, registration, authorizations, refresh
 agent-vault-session-log/     storage settings, chunk ingest, playback
+agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
 
@@ -1142,7 +1143,7 @@ from `POST /variables/:variableId/authorizations` that the customer's own callba
 
 HTTP and MCP records are metadata only (method, host, path, status, decision). Bodies, headers and the query string
 are never stored; for an MCP service the proxy reads only the JSON-RPC method and tool name of each call from the
-body. Database and SSH records are not metadata only: they hold the SQL statements, the SSH commands, piped input (up
+body, and for an Anthropic or OpenAI request only the model and token counts from the provider's response. Database and SSH records are not metadata only: they hold the SQL statements, the SSH commands, piped input (up
 to 8 KiB) and output (up to 64 KiB), and any of these can carry a secret, such as a password typed into a statement.
 Treat session logs as sensitive data when widening who can read them or adding an export. The agent is hostile
 input: nothing it sends may erase or hide its own records, so the proxy logs every request it drops.
@@ -1216,7 +1217,17 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   link adds the proxy's own unchecked `recordCount` (and `brokered` when its split adds up) through `addChunkCounts`,
   and a write to `agent_vault_sessions` would move the `updatedAt` that retires an orphaned session. `brokered` goes
   null for good once a chunk comes without a split (CLIs before 0.45.5). A link asked for again counts its chunk again;
-  fine for a display number, not for billing. Token and spend counts belong in the same table.
+  fine for a display number, not for billing.
+- **LLM usage rides the same upload link, into its own tables** (`agent_vault_session_llm_usage` per provider and
+  model, `agent_vault_session_llm_unknown_usage` per reason). The proxy reads usage from Anthropic and OpenAI
+  responses and sums it per chunk; `priceChunkLlmUsage` prices each call when it arrives, from the list prices in
+  `agent-vault-llm-pricing.ts`, so a price change never rewrites a session's history and air-gapped installs estimate
+  the same way. Change prices by pull request, copied from the providers' pricing pages, never from memory. The
+  estimate is list price only; every surface that shows it says so (`ESTIMATED_COST_NOTE` in the frontend).
+- **Usage never costs a chunk.** `AgentVaultSessionLogLlmUsageSchema` drops usage that fails validation instead of
+  refusing the upload, and takes providers, prompt bands and reasons this server doesn't know yet as plain bounded
+  strings, which then read as unpriced. A request whose tokens the proxy couldn't read is never counted as zero: it is
+  stored with its reason, and the UI says what each reason means and how to fix it.
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**

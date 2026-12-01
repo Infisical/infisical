@@ -18,6 +18,8 @@ import { isS3DirectoryBucket } from "@app/services/object-storage/object-storage
 import { TObjectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
+import { TAgentVaultLlmUsageDALFactory } from "../agent-vault-llm-usage/agent-vault-llm-usage-dal";
+import { priceChunkLlmUsage } from "../agent-vault-llm-usage/agent-vault-llm-usage-fns";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
@@ -86,6 +88,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   >;
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findOne">;
   agentVaultSessionStatsDAL: Pick<TAgentVaultSessionStatsDALFactory, "addChunkCounts">;
+  agentVaultLlmUsageDAL: Pick<TAgentVaultLlmUsageDALFactory, "addChunkUsage">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
@@ -123,6 +126,7 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultSessionLogConfigDAL,
   agentVaultSessionDAL,
   agentVaultSessionStatsDAL,
+  agentVaultLlmUsageDAL,
   agentVaultProxyDAL,
   appConnectionDAL,
   appConnectionService,
@@ -284,6 +288,15 @@ export const agentVaultSessionLogServiceFactory = ({
         })
         .catch((error) =>
           logger.warn(error, `agentVaultSessionLog: could not add a chunk's counts [sessionId=${session.id}]`)
+        );
+    }
+
+    // Priced now, against today's list prices, for the same reasons as the counts above.
+    if (chunk.llmUsage) {
+      void agentVaultLlmUsageDAL
+        .addChunkUsage(session.id, priceChunkLlmUsage(chunk.llmUsage))
+        .catch((error) =>
+          logger.warn(error, `agentVaultSessionLog: could not add a chunk's LLM usage [sessionId=${session.id}]`)
         );
     }
 

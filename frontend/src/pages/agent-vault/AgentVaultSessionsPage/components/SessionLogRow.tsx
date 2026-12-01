@@ -33,6 +33,7 @@ import {
   TAgentVaultSessionLogRecord
 } from "@app/hooks/api/agentVault/types";
 
+import { SessionLogLlmUsage } from "./SessionLlmUsage";
 import {
   groupRepeatedMcpCalls,
   hasNativeSessionLogDetails,
@@ -305,12 +306,21 @@ const RequestTypeIcon = ({ record }: { record: TAgentVaultSessionLogRecord }) =>
   );
 };
 
-const RequestDetail = ({ record }: { record: TAgentVaultSessionLogRecord }) =>
-  record.serviceType === AgentVaultServiceType.Mcp ? (
-    <McpDetail record={record} />
-  ) : (
-    <PathDetail record={record} />
+const RequestDetail = ({ record }: { record: TAgentVaultSessionLogRecord }) => {
+  const detail =
+    record.serviceType === AgentVaultServiceType.Mcp ? (
+      <McpDetail record={record} />
+    ) : (
+      <PathDetail record={record} />
+    );
+  if (!record.llm) return detail;
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="min-w-0 flex-1">{detail}</span>
+      <SessionLogLlmUsage llm={record.llm} />
+    </span>
   );
+};
 
 type Props = {
   record: TAgentVaultSessionLogRecord;

@@ -487,12 +487,42 @@ export type TAgentVaultSession = {
   skills: TAgentVaultSessionSkill[];
   /** Null until the proxy uploads the session's first log chunk. */
   stats: TAgentVaultSessionStats | null;
+  /** Null until the proxy uploads a log chunk with an LLM request in it. */
+  llmUsage: TAgentVaultSessionLlmUsage | null;
 };
 
 export type TAgentVaultSessionStats = {
   requests: number;
   /** Null when a proxy on a CLI older than 0.45.5 uploaded any of the session's logs. */
   brokered: number | null;
+};
+
+export type TAgentVaultSessionLlmModelUsage = {
+  provider: string;
+  model: string | null;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWriteInputTokens: number;
+  webSearchRequests: number;
+  estimatedCostUsd: number;
+  unpricedRequests: number;
+};
+
+export type TAgentVaultSessionLlmUsage = {
+  /** At list API prices; leaves out unknown and unpriced requests. */
+  estimatedCostUsd: number;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWriteInputTokens: number;
+  unpricedRequests: number;
+  unknownRequests: number;
+  models: TAgentVaultSessionLlmModelUsage[];
+  /** A reason can be one this frontend doesn't know yet. */
+  unknown: { provider: string; reason: string; requests: number }[];
 };
 
 export type TAgentVaultDelegation = {
@@ -876,6 +906,30 @@ export type TAgentVaultSessionLogHookOutcome = {
   deliveryId?: string;
 };
 
+// One model that ran for an LLM request. Field names match the CLI's llmCall JSON tags.
+export type TAgentVaultSessionLogLlmCall = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadInputTokens: number;
+  cacheWrite5mInputTokens: number;
+  cacheWrite1hInputTokens: number;
+  webSearchRequests: number;
+  speed?: string;
+  serviceTier?: string;
+  inferenceGeo?: string;
+};
+
+// What the proxy read from an LLM provider's response. Written by the proxy; field names match the CLI's llmDetail
+// JSON tags.
+export type TAgentVaultSessionLogLlmDetail = {
+  provider: string;
+  model?: string;
+  streamed: boolean;
+  unknownReason?: string;
+  calls?: TAgentVaultSessionLogLlmCall[];
+};
+
 export type TAgentVaultSessionLogRecord = {
   ts: string;
   seq: number;
@@ -893,6 +947,7 @@ export type TAgentVaultSessionLogRecord = {
   mcp?: TAgentVaultSessionLogMcpDetail;
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
+  llm?: TAgentVaultSessionLogLlmDetail;
 };
 
 export type TAgentVaultSessionLogGapReason =

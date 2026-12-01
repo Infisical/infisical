@@ -85,6 +85,51 @@ describe("parseSessionLogRecords", () => {
     assert.deepEqual(parseSessionLogRecords([hookRecord]), [hookRecord]);
   });
 
+  it("keeps what the proxy read from an LLM provider's response", () => {
+    const llmRecord = {
+      ...record,
+      method: "POST",
+      host: "api.anthropic.com",
+      path: "/v1/messages",
+      llm: {
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        streamed: true,
+        calls: [
+          {
+            model: "claude-opus-5-5",
+            inputTokens: 1800,
+            outputTokens: 950,
+            cacheReadInputTokens: 64000,
+            cacheWrite5mInputTokens: 2400,
+            cacheWrite1hInputTokens: 0,
+            webSearchRequests: 0,
+            speed: "fast"
+          }
+        ]
+      }
+    };
+    assert.deepEqual(parseSessionLogRecords([llmRecord]), [llmRecord]);
+  });
+
+  it("keeps an LLM request whose usage the proxy couldn't read", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: { provider: "openai", streamed: true, unknownReason: "stream_without_usage" }
+      }
+    ])!;
+    assert.equal(parsed.llm?.unknownReason, "stream_without_usage");
+  });
+
+  it("drops a malformed LLM detail rather than the whole chunk", () => {
+    const [parsed] = parseSessionLogRecords([
+      { ...record, llm: { provider: "anthropic", streamed: true, calls: [{ model: "x" }] } }
+    ])!;
+    assert.equal(parsed.llm, undefined);
+    assert.equal(parsed.host, "api.github.com");
+  });
+
   it("drops a malformed hook outcome rather than the whole chunk", () => {
     const [parsed] = parseSessionLogRecords([{ ...record, status: 403, hook: "nope" }])!;
     assert.equal(parsed.hook, undefined);

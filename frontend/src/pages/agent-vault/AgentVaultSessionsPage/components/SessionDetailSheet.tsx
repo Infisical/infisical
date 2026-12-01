@@ -52,6 +52,7 @@ import {
   SessionSkillsList
 } from "./SessionAccessHoverCard";
 import { SessionExpiry } from "./SessionExpiry";
+import { SessionLlmCostDetail, SessionLlmTokensDetail } from "./SessionLlmUsage";
 import { SessionLogsPanel } from "./SessionLogsPanel";
 import { SessionRequestCount } from "./SessionRequestCount";
 import { SessionStatusBadge } from "./SessionStatusBadge";
@@ -233,6 +234,8 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
         session.revokedAt,
         session.status !== AgentVaultSessionStatus.Revoked,
         session.stats,
+        session.llmUsage,
+        session.llmUsage,
         metadataEntries.length
       ].filter(Boolean).length
     : 0;
@@ -458,6 +461,17 @@ export const SessionDetailSheet = ({ session, isPending = false, onRevoke, onEdi
                     </DetailRow>
                   )}
                 </DetailSection>
+
+                {session.llmUsage && (
+                  <DetailSection label="LLM Usage" rowsPerColumn={rowsPerColumn}>
+                    <DetailRow label="Estimated Cost">
+                      <SessionLlmCostDetail usage={session.llmUsage} />
+                    </DetailRow>
+                    <DetailRow label="Tokens">
+                      <SessionLlmTokensDetail usage={session.llmUsage} />
+                    </DetailRow>
+                  </DetailSection>
+                )}
 
                 {metadataEntries.length > 0 && (
                   // One labeled cell holding the key/value pairs, so user-defined keys never read as built-in fields.
