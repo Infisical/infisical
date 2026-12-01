@@ -213,6 +213,7 @@ export const AddMemberModal = ({ popUp, handlePopUpToggle }: Props) => {
       : undefined;
     const requesterStatus = {
       isProjectUser: Boolean(requesterEmail) && wsUserUsernames.has(requesterEmail as string),
+      userId: requester?.id,
       userLabel: requester ? getUserLabel(requester) : "",
       hasRequester: Boolean(requester)
     };
