@@ -519,6 +519,7 @@ output-options:
     - sendAccountRecoveryEmail
     - sendPasswordSetupEmail
     - setupPassword
+    - testAlertChannel
     - triggerGatewayHeartbeat
     - unlockUser
     - updateAlert
