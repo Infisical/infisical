@@ -9,19 +9,27 @@ import {
   GitPullRequestClosedIcon,
   GitPullRequestIcon,
   HourglassIcon,
+  InfoIcon,
   KeyRoundIcon,
   MessageSquareIcon,
   ShieldAlertIcon,
-  UserXIcon
+  UserXIcon,
+  ZapIcon
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import {
   Alert,
+  AlertDescription,
   AlertTitle,
   Badge,
   Button,
   ButtonGroup,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Detail,
   DetailGroup,
   DetailLabel,
@@ -63,11 +71,17 @@ import {
   useGetSecretApprovalRequestDetails,
   useGetSecretImports,
   usePerformSecretApprovalRequestMerge,
+  useSubmitSecretApprovalAutoApproval,
   useUpdateSecretApprovalReviewStatus
 } from "@app/hooks/api";
 import { ApprovalStatus, CommitType } from "@app/hooks/api/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import { formatReservedPaths, parsePathFromReplicatedPath } from "@app/lib/fn/string";
+import {
+  AutoApprovalRequestInputs,
+  getInputKey,
+  toAutoApprovalInputValues
+} from "@app/pages/pam/components/auto-approval/AutoApprovalRequestInputs";
 
 import { SecretApprovalRequestAction } from "./SecretApprovalRequestAction";
 import { SecretApprovalRequestChangeItem } from "./SecretApprovalRequestChangeItem";
@@ -180,12 +194,14 @@ export const SecretApprovalRequestChanges = ({
   const [comment, setComment] = useState("");
   const [willMerge, setWillMerge] = useState(false);
   const [isReviewPopoverOpen, setIsReviewPopoverOpen] = useState(false);
+  const [autoApprovalValues, setAutoApprovalValues] = useState<Record<string, string>>({});
 
   // Reset the review draft whenever the request changes (or the sheet closes, which
   // sets approvalRequestId to "") so state never carries over to a different request.
   useEffect(() => {
     setComment("");
     setIsReviewPopoverOpen(false);
+    setAutoApprovalValues({});
   }, [approvalRequestId]);
 
   const { data: secretApprovalRequestDetails, isPending: isLoading } =
@@ -217,6 +233,39 @@ export const SecretApprovalRequestChanges = ({
   } = useUpdateSecretApprovalReviewStatus();
 
   const { mutateAsync: performSecretApprovalMerge } = usePerformSecretApprovalRequestMerge();
+
+  const { mutate: submitAutoApproval, isPending: isSubmittingAutoApproval } =
+    useSubmitSecretApprovalAutoApproval();
+
+  const handleSubmitAutoApproval = () => {
+    if (!secretApprovalRequestDetails) return;
+    submitAutoApproval(
+      {
+        id: approvalRequestId,
+        projectId,
+        autoApprovalInputs: toAutoApprovalInputValues(
+          secretApprovalRequestDetails.autoApprovalInputs,
+          autoApprovalValues
+        )
+      },
+      {
+        onSuccess: ({ autoApproval, autoApprovalAttemptsRemaining }) => {
+          setAutoApprovalValues({});
+          if (autoApproval?.approvedAt) {
+            createNotification({ type: "success", text: "Change request auto-approved." });
+            return;
+          }
+          const attemptsLeft = autoApprovalAttemptsRemaining
+            ? `${autoApprovalAttemptsRemaining} attempt${autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.`
+            : "It now needs a review from its approvers.";
+          createNotification({
+            type: "info",
+            text: `The change request wasn't auto-approved. ${attemptsLeft}`
+          });
+        }
+      }
+    );
+  };
 
   const handleReview = async (
     status: ApprovalStatus,
@@ -300,11 +349,28 @@ export const SecretApprovalRequestChanges = ({
 
   const hasMerged = secretApprovalRequestDetails?.hasMerged;
   const approvalsRequired = secretApprovalRequestDetails?.policy?.approvals ?? 0;
+  const autoApproval = secretApprovalRequestDetails?.autoApproval;
+  const isAutoApproved = Boolean(autoApproval?.approvedAt);
+  const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
+  const autoApprovalAttemptsRemaining =
+    secretApprovalRequestDetails?.autoApprovalAttemptsRemaining ?? 0;
+  const canSubmitAutoApproval = Boolean(
+    isCommitter &&
+    secretApprovalRequestDetails?.status === "open" &&
+    !hasMerged &&
+    !isAutoApproved &&
+    autoApprovalInputs.length > 0 &&
+    autoApprovalAttemptsRemaining > 0
+  );
+  const isAutoApprovalExhausted = Boolean(
+    autoApproval && !isAutoApproved && autoApprovalAttemptsRemaining === 0
+  );
   const isMergable =
+    isAutoApproved ||
     approvalsRequired <=
-    (secretApprovalRequestDetails?.policy?.approvers?.filter(
-      ({ userId }) => reviewedUsers?.[userId]?.status === ApprovalStatus.APPROVED
-    ).length ?? 0);
+      (secretApprovalRequestDetails?.policy?.approvers?.filter(
+        ({ userId }) => reviewedUsers?.[userId]?.status === ApprovalStatus.APPROVED
+      ).length ?? 0);
   const isMergableUponApprove =
     approvalsRequired <=
     (secretApprovalRequestDetails?.policy?.approvers?.filter(
@@ -634,7 +700,98 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
+                {autoApproval && !canSubmitAutoApproval && (
+                  <Detail>
+                    <DetailLabel>Auto-approval</DetailLabel>
+                    <DetailValue>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span>
+                            {isAutoApproved ? (
+                              <Badge variant="success">
+                                <ZapIcon />
+                                Approved
+                              </Badge>
+                            ) : (
+                              <Badge variant="danger">
+                                <BanIcon />
+                                Failed
+                              </Badge>
+                            )}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs break-words">
+                          {isAutoApproved
+                            ? `Approved by the auto-approval rule "${
+                                autoApproval.rules.find(
+                                  (rule) => rule.id === autoApproval.approvedByRuleId
+                                )?.name ?? "auto-approval"
+                              }".`
+                            : "No auto-approval rule approved this request."}
+                        </TooltipContent>
+                      </Tooltip>
+                    </DetailValue>
+                  </Detail>
+                )}
               </DetailGroup>
+
+              {canSubmitAutoApproval && (
+                <Card className="shrink-0 gap-4 p-4">
+                  <CardHeader>
+                    <CardTitle className="text-base">
+                      <ZapIcon className="size-4 text-warning" />
+                      Auto-approve
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <InfoIcon className="size-3.5 text-muted" />
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                          The ticket must meet every requirement of one of the policy&apos;s
+                          auto-approval rules. If your ticket isn&apos;t accepted, wait for an
+                          approver to review the request.
+                        </TooltipContent>
+                      </Tooltip>
+                    </CardTitle>
+                    <CardDescription>
+                      This request can be approved automatically. Provide a{" "}
+                      {[...new Set(autoApprovalInputs.map((input) => input.label))].join(" or a ")}{" "}
+                      to skip the review.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3">
+                    {autoApproval?.inputs.length ? (
+                      <Alert variant="danger">
+                        <BanIcon />
+                        <AlertTitle>Not auto-approved</AlertTitle>
+                        <AlertDescription>
+                          {autoApprovalAttemptsRemaining} attempt
+                          {autoApprovalAttemptsRemaining === 1 ? "" : "s"} left.
+                        </AlertDescription>
+                      </Alert>
+                    ) : null}
+                    <AutoApprovalRequestInputs
+                      inputs={autoApprovalInputs}
+                      values={autoApprovalValues}
+                      onChange={setAutoApprovalValues}
+                      description={null}
+                      isOptional={false}
+                    />
+                    <Button
+                      variant="project"
+                      isFullWidth
+                      isPending={isSubmittingAutoApproval}
+                      isDisabled={
+                        !autoApprovalInputs.some((input) =>
+                          autoApprovalValues[getInputKey(input)]?.trim()
+                        )
+                      }
+                      onClick={handleSubmitAutoApproval}
+                    >
+                      Submit
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
 
               {reviewerRows.length > 0 && (
                 <div className="flex min-h-0 flex-col gap-2">
@@ -691,6 +848,8 @@ export const SecretApprovalRequestChanges = ({
                                     {format(new Date(reviewer.createdAt), "MMM d, yyyy h:mm aa")}
                                   </TooltipContent>
                                 </Tooltip>
+                              ) : isAutoApproved ? (
+                                <Badge variant="neutral">Not needed</Badge>
                               ) : (
                                 getReviewStatusBadge(undefined)
                               )}
@@ -751,6 +910,8 @@ export const SecretApprovalRequestChanges = ({
               approvals={secretApprovalRequestDetails.policy.approvals || 0}
               status={secretApprovalRequestDetails.status}
               isMergable={isMergable}
+              isAutoApproved={isAutoApproved}
+              isAutoApprovalExhausted={isAutoApprovalExhausted}
               statusChangeByEmail={secretApprovalRequestDetails.statusChangedByUser?.email}
               enforcementLevel={secretApprovalRequestDetails.policy.enforcementLevel}
               bypassReason={secretApprovalRequestDetails.bypassReason}

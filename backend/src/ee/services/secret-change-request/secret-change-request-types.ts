@@ -58,6 +58,8 @@ import { TSecretChangeRequestDALFactory } from "./secret-change-request-dal";
 import { TFormattedSecretApprovalCommitV2Bridge } from "./secret-change-request-details-fns";
 import { TMergedSecretsV2Bridge } from "./secret-change-request-merge-fns";
 
+export const SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS = 3;
+
 export enum RequestState {
   Open = "open",
   Closed = "close"
@@ -245,6 +247,7 @@ export type TSecretChangeRequestAutoApprovalResult = {
   projectId: string;
   orgId: string;
   isApproved: boolean;
+  autoApprovalAttemptsRemaining: number;
   autoApproval: TAutoApprovalOutcome | null;
   auditMetadata: TSecretChangeRequestAutoApprovalAuditMetadata;
 };
@@ -292,6 +295,8 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     })[];
     commits: TFormattedSecretApprovalCommitV2Bridge[];
     autoApproval?: TAutoApprovalOutcome;
+    autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
+    autoApprovalAttemptsRemaining: number;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -377,7 +382,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
   >;
   autoApprovalService: Pick<
     TAutoApprovalServiceFactory,
-    "findByPolicyIds" | "hasRuleWithoutInputs" | "parseInputValues" | "evaluate"
+    "findByPolicyIds" | "hasRuleWithoutInputs" | "getInputDetails" | "parseInputValues" | "evaluate"
   >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;

@@ -66,6 +66,7 @@ import {
 import {
   ApprovalStatus,
   RequestState,
+  SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS,
   TApprovalRequestCountDTO,
   TApprovalRequestUser,
   TListApprovalsDTO,
@@ -79,6 +80,9 @@ import {
 type TRequestSteps = Awaited<ReturnType<TApprovalRequestDALFactory["findStepsByRequestId"]>>;
 
 const POLICY_DELETED_MESSAGE = "The policy associated with this secret approval request has been deleted.";
+
+const getAutoApprovalAttemptsRemaining = (secretChangeRequest: Pick<TSecretChangeRequests, "autoApprovalAttempts">) =>
+  Math.max(0, SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - secretChangeRequest.autoApprovalAttempts);
 
 export type TSecretChangeRequestServiceFactory = ReturnType<typeof secretChangeRequestServiceFactory>;
 
@@ -855,7 +859,7 @@ export const secretChangeRequestServiceFactory = ({
 
   const $findAutoApprovalBlocker = (
     approvalRequest: Pick<TApprovalRequests, "status" | "autoApprovedAt" | "requesterId" | "machineIdentityId">,
-    secretChangeRequest: Pick<TSecretChangeRequests, "hasMerged">
+    secretChangeRequest: Pick<TSecretChangeRequests, "hasMerged" | "autoApprovalAttempts">
   ) => {
     if (secretChangeRequest.hasMerged) return "This secret approval request has already been merged.";
     if (approvalRequest.status !== ApprovalRequestStatus.Open) {
@@ -867,6 +871,9 @@ export const secretChangeRequestServiceFactory = ({
     if (!approvalRequest.requesterId && !approvalRequest.machineIdentityId) {
       return "The user or machine identity that opened this secret approval request no longer exists, so it can't be auto-approved.";
     }
+    if (secretChangeRequest.autoApprovalAttempts >= SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS) {
+      return `This secret approval request has used all ${SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS} of its auto-approval attempts, so it needs a review from its approvers.`;
+    }
     return null;
   };
 
@@ -876,6 +883,7 @@ export const secretChangeRequestServiceFactory = ({
     policy,
     stored,
     values,
+    countAttempt,
     db
   }: {
     approvalRequest: TApprovalRequests;
@@ -883,6 +891,7 @@ export const secretChangeRequestServiceFactory = ({
     policy: TSecretChangePolicy;
     stored: TStoredAutoApproval;
     values: TAutoApprovalInputValue[];
+    countAttempt: boolean;
     db?: Knex;
   }): Promise<TSecretChangeRequestAutoApprovalResult> => {
     const { projectId, organizationId: orgId } = approvalRequest;
@@ -949,7 +958,10 @@ export const secretChangeRequestServiceFactory = ({
         { autoApprovalEvidence: evidence, ...(evidence.approvedByRuleId && { autoApprovedAt: new Date() }) },
         tx
       );
-      return { approvalRequest: updatedApprovalRequest, secretChangeRequest: lockedChangeRequest };
+      const countedChangeRequest = countAttempt
+        ? await secretChangeRequestDAL.updateById(lockedChangeRequest.id, { $incr: { autoApprovalAttempts: 1 } }, tx)
+        : lockedChangeRequest;
+      return { approvalRequest: updatedApprovalRequest, secretChangeRequest: countedChangeRequest };
     });
 
     return {
@@ -957,6 +969,7 @@ export const secretChangeRequestServiceFactory = ({
       projectId,
       orgId,
       isApproved: Boolean(evidence.approvedByRuleId),
+      autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(updated.secretChangeRequest),
       autoApproval: toAutoApprovalOutcome(updated.approvalRequest, { hideAi: true }),
       auditMetadata: buildAutoApprovalAuditMetadata({ ...updated, evidence })
     };
@@ -990,7 +1003,14 @@ export const secretChangeRequestServiceFactory = ({
       });
     }
 
-    return $runAutoApproval({ approvalRequest, secretChangeRequest, policy, stored, values: autoApprovalInputs });
+    return $runAutoApproval({
+      approvalRequest,
+      secretChangeRequest,
+      policy,
+      stored,
+      values: autoApprovalInputs,
+      countAttempt: true
+    });
   };
 
   const evaluateAutoApprovalInBackground: TSecretChangeRequestMethods["evaluateAutoApprovalInBackground"] = async ({
@@ -1017,7 +1037,15 @@ export const secretChangeRequestServiceFactory = ({
     if (!policy || !stored?.rules.length) return null;
 
     try {
-      return await $runAutoApproval({ approvalRequest, secretChangeRequest, policy, stored, values: [], db: primary });
+      return await $runAutoApproval({
+        approvalRequest,
+        secretChangeRequest,
+        policy,
+        stored,
+        values: [],
+        countAttempt: false,
+        db: primary
+      });
     } catch (error) {
       if (error instanceof BadRequestError || error instanceof NotFoundError) {
         logger.info(
@@ -1128,6 +1156,14 @@ export const secretChangeRequestServiceFactory = ({
       projectId
     });
 
+    const isOpener = $isRequestOpener(approvalRequest, actor);
+    const autoApprovalInputs =
+      policy && isOpener
+        ? await autoApprovalService.getInputDetails(
+            (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id)
+          )
+        : [];
+
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
       projectId,
@@ -1183,8 +1219,9 @@ export const secretChangeRequestServiceFactory = ({
           secretPath: folder.path
         })
       }),
-      autoApproval:
-        toAutoApprovalOutcome(approvalRequest, { hideAi: $isRequestOpener(approvalRequest, actor) }) ?? undefined
+      autoApproval: toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined,
+      autoApprovalInputs,
+      autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(secretChangeRequest)
     };
   };
 

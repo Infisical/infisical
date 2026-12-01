@@ -200,7 +200,10 @@ not wait on an external call. `$writeSecretChangeRequest` (`ee/services/secret-c
 `secret-change.request.auto-approval-requested` in the request's transaction when the policy has a rule that reads no
 request form field, and the `secret-change-request-auto-approval` consumer evaluates it. The opener submits the
 form fields (a Jira ticket) with `POST /api/v1/secret-approval-requests/:id/auto-approval`, which only the user or
-machine identity that opened the request may call. An approval sets `autoApprovedAt` and leaves the request `open`:
+machine identity that opened the request may call, at most `SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS` times:
+`secret_change_requests.autoApprovalAttempts` counts only evaluations that store a result, incremented in the
+transaction that stores it, so a refused call, a malformed field value or the background evaluation never uses one
+up. An approval sets `autoApprovedAt` and leaves the request `open`:
 `mergeSecretApprovalRequest` then needs no reviews, but a user still merges it. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).

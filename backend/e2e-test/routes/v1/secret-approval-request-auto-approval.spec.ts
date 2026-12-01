@@ -3,7 +3,10 @@ import { Knex } from "knex";
 import { SecretType, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
-import { RequestState } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import {
+  RequestState,
+  SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+} from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { createFolder, deleteFolder } from "e2e-test/testUtils/folders";
@@ -15,7 +18,14 @@ type TAutoApprovalOutcome = {
   approvedByRuleId: string | null;
   rules: { id: string; name: string; passed: boolean }[];
 };
-type TRequestDetails = { id: string; status: string; hasMerged: boolean; autoApproval?: TAutoApprovalOutcome };
+type TRequestDetails = {
+  id: string;
+  status: string;
+  hasMerged: boolean;
+  autoApproval?: TAutoApprovalOutcome;
+  autoApprovalInputs: unknown[];
+  autoApprovalAttemptsRemaining: number;
+};
 
 const getDb = () => (globalThis as unknown as { testDb: Knex }).testDb;
 
@@ -93,6 +103,7 @@ const OUTBOX_DELIVERY_TIMEOUT_MS = 30_000;
 describe("Secret change request auto-approval", () => {
   const ASYNC_FOLDER = "sar-auto-approval-async";
   const SUBMIT_FOLDER = "sar-auto-approval-submit";
+  const EXHAUSTED_FOLDER = "sar-auto-approval-exhausted";
   const folderIds: string[] = [];
   const policyIds: string[] = [];
   const requestIds: string[] = [];
@@ -108,7 +119,7 @@ describe("Secret change request auto-approval", () => {
   };
 
   beforeAll(async () => {
-    for await (const name of [ASYNC_FOLDER, SUBMIT_FOLDER]) {
+    for await (const name of [ASYNC_FOLDER, SUBMIT_FOLDER, EXHAUSTED_FOLDER]) {
       const folder = await createFolder({
         workspaceId: projectId,
         environmentSlug: envSlug,
@@ -142,8 +153,19 @@ describe("Secret change request auto-approval", () => {
       },
       authToken: jwtAuthToken
     });
+    const exhaustedPolicy = await createSecretChangePolicy({
+      body: {
+        projectId,
+        environment: envSlug,
+        secretPath: `/${EXHAUSTED_FOLDER}`,
+        approvers,
+        approvals: 1,
+        name: "auto-approval-exhausted-policy"
+      },
+      authToken: jwtAuthToken
+    });
     submitPolicyId = submitPolicy.id;
-    policyIds.push(asyncPolicy.id, submitPolicy.id);
+    policyIds.push(asyncPolicy.id, submitPolicy.id, exhaustedPolicy.id);
   });
 
   afterAll(async () => {
@@ -227,7 +249,14 @@ describe("Secret change request auto-approval", () => {
 
     const unreviewedMerge = await mergeRequest(requestId);
     expect(unreviewedMerge.statusCode).toBe(400);
+    expect(await getRequest(requestId)).toMatchObject({
+      autoApprovalInputs: [],
+      autoApprovalAttemptsRemaining: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+    });
     expect((await getRequest(requestId)).autoApproval).toBeUndefined();
+    expect(await db(TableName.SecretChangeRequests).where({ approvalRequestId: requestId }).first()).toMatchObject({
+      autoApprovalAttempts: 0
+    });
   });
 
   test("the opener submits a request, a rule approves it and it stays open until someone merges it", async () => {
@@ -241,13 +270,33 @@ describe("Secret change request auto-approval", () => {
     const res = await submitAutoApproval(requestId, { autoApprovalInputs: [] });
 
     expect(res.statusCode, res.payload).toBe(200);
-    const body = res.json<{ approval: TRequestDetails; autoApproval: TAutoApprovalOutcome }>();
+    const body = res.json<{
+      approval: TRequestDetails;
+      autoApproval: TAutoApprovalOutcome;
+      autoApprovalAttemptsRemaining: number;
+    }>();
     expect(body.approval).toMatchObject({ id: requestId, status: RequestState.Open, hasMerged: false });
+    expect(body.autoApprovalAttemptsRemaining).toBe(SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - 1);
     expect(body.autoApproval.approvedAt).toEqual(expect.any(String));
     expect(body.autoApproval.rules).toMatchObject([{ id: body.autoApproval.approvedByRuleId, passed: true }]);
 
     const mergeRes = await mergeRequest(requestId);
     expect(mergeRes.statusCode, mergeRes.payload).toBe(200);
     expect((await getSecret(`/${SUBMIT_FOLDER}`, "AUTO_SUBMIT")).statusCode).toBe(200);
+  });
+
+  test("a request whose opener used every attempt cannot be submitted again", async () => {
+    const requestId = await openRequest(`/${EXHAUSTED_FOLDER}`, "AUTO_SUBMIT_EXHAUSTED");
+    await getDb()(TableName.SecretChangeRequests)
+      .where({ approvalRequestId: requestId })
+      .update({ autoApprovalAttempts: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS });
+
+    const res = await submitAutoApproval(requestId, { autoApprovalInputs: [] });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ message: string }>().message).toContain(
+      `has used all ${SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS} of its auto-approval attempts`
+    );
+    expect((await getRequest(requestId)).autoApprovalAttemptsRemaining).toBe(0);
   });
 });

@@ -19,7 +19,11 @@ import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
 import { secretChangeRequestServiceFactory } from "./secret-change-request-service";
-import { ApprovalStatus, RequestState } from "./secret-change-request-types";
+import {
+  ApprovalStatus,
+  RequestState,
+  SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+} from "./secret-change-request-types";
 
 const buildSecretApprovalCommits = vi.fn();
 const resolveRequester = vi.fn();
@@ -99,7 +103,8 @@ const SECRET_CHANGE_REQUEST = {
   folderId: "folder-1",
   slug: "slug-1",
   hasMerged: false,
-  bypassReason: null
+  bypassReason: null,
+  autoApprovalAttempts: 0
 };
 const REQUEST_STEP = {
   id: "step-1",
@@ -197,6 +202,13 @@ const TICKET_RULE = {
 };
 const TICKET_INPUT = { id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" };
 const STORED_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKETLESS_RULE, TICKET_RULE] };
+const TICKET_INPUT_DETAILS = {
+  connectionId: "connection-1",
+  connectionName: "jira",
+  subject: "submitted-ticket",
+  label: "Jira ticket",
+  placeholder: "PAY-123"
+};
 const TICKET_VALUE = { connectionId: "connection-1", subject: "submitted-ticket", value: "PAY-1" };
 const PARSED_TICKET = {
   inputId: "input-1",
@@ -295,13 +307,17 @@ const buildService = ({
       findOne: vi.fn().mockResolvedValue(SECRET_CHANGE_REQUEST),
       findByProjectId: vi.fn().mockResolvedValue({ rows: [], totalCount: 0 }),
       countByProjectId: vi.fn().mockResolvedValue({ open: 2, closed: 1 }),
-      updateById: vi.fn((id: string, row: Record<string, unknown>) =>
-        Promise.resolve({
-          ...SECRET_CHANGE_REQUEST,
-          id,
-          ...row,
-          conflicts: typeof row.conflicts === "string" ? (JSON.parse(row.conflicts) as unknown) : row.conflicts
-        })
+      updateById: vi.fn(
+        (id: string, { $incr, ...row }: Record<string, unknown> & { $incr?: { autoApprovalAttempts: number } }) =>
+          Promise.resolve({
+            ...SECRET_CHANGE_REQUEST,
+            id,
+            ...row,
+            ...($incr && {
+              autoApprovalAttempts: SECRET_CHANGE_REQUEST.autoApprovalAttempts + $incr.autoApprovalAttempts
+            }),
+            conflicts: typeof row.conflicts === "string" ? (JSON.parse(row.conflicts) as unknown) : row.conflicts
+          })
       ),
       insertV2Bridge: vi.fn<(rows: Record<string, unknown>[], tx?: Knex) => Promise<Record<string, unknown>[]>>(
         (rows) => Promise.resolve(rows.map((row, index) => ({ id: `commit-${index}`, ...row })))
@@ -317,6 +333,7 @@ const buildService = ({
     autoApprovalService: {
       findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
       hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
+      getInputDetails: vi.fn().mockResolvedValue([TICKET_INPUT_DETAILS]),
       parseInputValues: vi.fn().mockResolvedValue([PARSED_TICKET]),
       evaluate: vi.fn().mockResolvedValue(evidenceFor("rule-2"))
     },
@@ -1591,6 +1608,68 @@ describe("secretChangeRequest submitAutoApproval", () => {
     expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
+  test("counts each check by the opener in the transaction that stores its result", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.autoApprovalService.evaluate.mockResolvedValue(evidenceFor(null));
+
+    const result = await submit(service);
+
+    expect(deps.secretChangeRequestDAL.updateById).toHaveBeenCalledWith(
+      "change-1",
+      { $incr: { autoApprovalAttempts: 1 } },
+      OWN_TX
+    );
+    expect(result.autoApprovalAttemptsRemaining).toBe(SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - 1);
+  });
+
+  test("refuses a request that used all its attempts before calling anything", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.secretChangeRequestDAL.findOne.mockResolvedValue({
+      ...SECRET_CHANGE_REQUEST,
+      autoApprovalAttempts: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+    });
+
+    await expect(submit(service)).rejects.toThrow(
+      `has used all ${SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS} of its auto-approval attempts`
+    );
+    expect(deps.autoApprovalService.parseInputValues).not.toHaveBeenCalled();
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when another check used the last attempt between the checks and the lock", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.secretChangeRequestDAL.findOne
+      .mockResolvedValueOnce({
+        ...SECRET_CHANGE_REQUEST,
+        autoApprovalAttempts: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - 1
+      })
+      .mockResolvedValueOnce({
+        ...SECRET_CHANGE_REQUEST,
+        autoApprovalAttempts: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+      });
+
+    await expect(submit(service)).rejects.toThrow("of its auto-approval attempts");
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("does not count a malformed value or a caller that did not open the request", async () => {
+    const malformed = buildAutoApprovalService();
+    malformed.deps.autoApprovalService.parseInputValues.mockRejectedValue(
+      new BadRequestError({ message: "Enter a Jira issue key such as PAY-123" })
+    );
+    await expect(submit(malformed.service)).rejects.toThrow("Enter a Jira issue key");
+
+    const stranger = buildAutoApprovalService();
+    await expect(submit(stranger.service, { actorId: "approver-1" })).rejects.toBeInstanceOf(ForbiddenRequestError);
+
+    [malformed, stranger].forEach(({ deps }) => {
+      expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+      expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
+    });
+  });
+
   test("refuses when the request was closed or its policy deleted between the checks and the lock", async () => {
     const closed = buildAutoApprovalService();
     closed.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
@@ -1623,7 +1702,13 @@ describe("secretChangeRequest evaluateAutoApprovalInBackground", () => {
     expect(deps.secretChangeRequestDAL.findCommitSummariesBySecretChangeId).toHaveBeenCalledWith("change-1", PRIMARY);
     expect(deps.autoApprovalService.parseInputValues).toHaveBeenCalledWith(expect.objectContaining({ values: [] }));
     expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ isApproved: true, orgId: "org-1", projectId: "project-1" });
+    expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      isApproved: true,
+      orgId: "org-1",
+      projectId: "project-1",
+      autoApprovalAttemptsRemaining: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS
+    });
   });
 
   test("does nothing for a request that is gone, closed, merged, already approved or without rules", async () => {
@@ -1821,6 +1906,23 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
 
     deps.approvalRequestDAL.findById.mockResolvedValue(APPROVAL_REQUEST);
     expect((await details(service)).autoApproval).toBeUndefined();
+  });
+
+  test("lists the auto-approval fields and remaining attempts only for the user who opened the request", async () => {
+    const { service, deps } = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+    deps.secretChangeRequestDAL.findOne.mockResolvedValue({ ...SECRET_CHANGE_REQUEST, autoApprovalAttempts: 1 });
+
+    const forRequester = await details(service, { actorId: "user-1" });
+    expect(deps.autoApprovalService.getInputDetails).toHaveBeenCalledWith(STORED_AUTO_APPROVAL);
+    expect(forRequester).toMatchObject({
+      autoApprovalInputs: [TICKET_INPUT_DETAILS],
+      autoApprovalAttemptsRemaining: SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - 1
+    });
+
+    deps.autoApprovalService.getInputDetails.mockClear();
+    const forApprover = await details(service);
+    expect(deps.autoApprovalService.getInputDetails).not.toHaveBeenCalled();
+    expect(forApprover.autoApprovalInputs).toEqual([]);
   });
 
   test("refuses a service token and reads an unknown id or a missing folder as not found", async () => {

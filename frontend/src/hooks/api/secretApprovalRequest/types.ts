@@ -1,3 +1,8 @@
+import {
+  TAutoApprovalInputDetails,
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome
+} from "../approvalPolicies/types";
 import { OrderByDirection } from "../generic/types";
 import { TSecretApprovalPolicy } from "../secretApproval/types";
 import { SecretV3Raw } from "../secrets/types";
@@ -113,6 +118,9 @@ export type TSecretApprovalRequest = {
     identityId: string;
     name: string;
   } | null;
+  autoApproval?: TAutoApprovalOutcome;
+  autoApprovalInputs: TAutoApprovalInputDetails[];
+  autoApprovalAttemptsRemaining: number;
   conflicts: Array<{ secretId: string; op: CommitType.UPDATE }>;
   commits: ({
     // if there is no secret means it was creation
@@ -161,6 +169,17 @@ export type TUpdateSecretApprovalRequestStatusDTO = {
   status: "open" | "close";
   id: string;
   projectId: string;
+};
+
+export type TSubmitSecretApprovalAutoApprovalDTO = {
+  id: string;
+  projectId: string;
+  autoApprovalInputs: TAutoApprovalInputValue[];
+};
+
+export type TSubmitSecretApprovalAutoApprovalResponse = {
+  autoApproval: TAutoApprovalOutcome | null;
+  autoApprovalAttemptsRemaining: number;
 };
 
 export type TPerformSecretApprovalRequestMerge = {
