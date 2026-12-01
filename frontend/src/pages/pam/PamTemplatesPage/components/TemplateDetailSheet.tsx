@@ -39,7 +39,10 @@ import {
   PAM_RECORDING_BACKEND_CONNECTION_APPS,
   TPamExternalRecordingBackend
 } from "@app/helpers/pamRecordingStorage";
-import { AppConnection, useListAppConnections } from "@app/hooks/api/appConnections";
+import {
+  AppConnection,
+  useListAvailableAppConnectionsForApps
+} from "@app/hooks/api/appConnections";
 import {
   accountTypeRequiresRecording,
   getRotationIntervalOptions,
@@ -52,6 +55,7 @@ import {
   usePamAccountTypeMap,
   useUpdatePamAccountTemplate
 } from "@app/hooks/api/pam";
+import { PAM_RECORDING_CONNECTION_APPS } from "@app/hooks/api/pam/constants";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 import { PamSheetTab, usePamSheetState } from "@app/hooks/usePamSheetState";
 
@@ -293,7 +297,9 @@ const SettingsTab = ({
 }) => {
   const { data: template, isLoading } = useGetPamAccountTemplate(templateId);
   const updateTemplate = useUpdatePamAccountTemplate({ skipValidationToast: true });
-  const { data: appConnections = [] } = useListAppConnections();
+  const { connections: recordingConnections } = useListAvailableAppConnectionsForApps(
+    PAM_RECORDING_CONNECTION_APPS
+  );
   const { map: accountTypeMap } = usePamAccountTypeMap();
 
   const maxPwLength = maxGeneratedPasswordLength(template?.type);
@@ -422,7 +428,7 @@ const SettingsTab = ({
   const gatewayPoolId = watch("gatewayPoolId");
   const policies = watch("policies");
   const storageBackend = watch("recordingStorageBackend");
-  const recordingConnectionApp = appConnections.find(
+  const recordingConnectionApp = recordingConnections.find(
     (conn) => conn.id === watch("recordingConnectionId")
   )?.app;
   const backendConnectionApps =
@@ -897,7 +903,7 @@ const SettingsTab = ({
                     value={field.value}
                     onValueChange={(v) => {
                       field.onChange(v);
-                      const selectedApp = appConnections.find(
+                      const selectedApp = recordingConnections.find(
                         (conn) => conn.id === watch("recordingConnectionId")
                       )?.app;
                       const fitsBackend =

@@ -40,6 +40,8 @@ const USER_DELEGATION_KEY_REFRESH_MS = 10 * 60 * 1000;
 const SAS_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 const DELEGATION_KEY_CACHE_MAX_ENTRIES = 200;
+const DELETE_PAGE_SIZE = 500;
+const DELETE_MAX_PAGES = 100;
 const delegationKeyCache = new Map<string, { key: Promise<UserDelegationKey>; expiresAt: number }>();
 
 export const resolveAzureBlobRecordingAccess = (
@@ -248,7 +250,16 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
     const containerClient = serviceClient.getContainerClient(container);
     const prefix = `${normalizeKeyPrefix(config.keyPrefix)}${projectId}/${sessionId}/`;
 
-    for await (const page of containerClient.listBlobsFlat({ prefix }).byPage({ maxPageSize: 50 })) {
+    let pages = 0;
+    for await (const page of containerClient.listBlobsFlat({ prefix }).byPage({ maxPageSize: DELETE_PAGE_SIZE })) {
+      if (pages >= DELETE_MAX_PAGES) {
+        logger.warn(
+          { container, prefix },
+          `Stopped deleting Azure recording blobs after ${DELETE_MAX_PAGES} pages [container=${container}]`
+        );
+        break;
+      }
+      pages += 1;
       await Promise.all(
         page.segment.blobItems.map((blob) =>
           containerClient.getBlobClient(blob.name).deleteIfExists(azureCallOptions())

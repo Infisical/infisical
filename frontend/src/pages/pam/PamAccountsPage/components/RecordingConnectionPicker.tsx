@@ -3,9 +3,14 @@ import { useState } from "react";
 import { useOrgAppConnectionCreation } from "@app/components/app-connections";
 import { Combobox } from "@app/components/v3";
 import { APP_CONNECTION_MAP, getAppConnectionProviderName } from "@app/helpers/appConnections";
-import { TAppConnection } from "@app/hooks/api/appConnections";
+import { TAppConnection, TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { useListAppConnections } from "@app/hooks/api/appConnections/queries";
+import {
+  useListAppConnections,
+  useListAvailableAppConnectionsForApps
+} from "@app/hooks/api/appConnections/queries";
+
+type TOption = TAvailableAppConnection & { app: AppConnection };
 
 type Props = {
   id?: string;
@@ -24,13 +29,13 @@ export const RecordingConnectionPicker = ({
   isError,
   includeNone
 }: Props) => {
-  const { data: connections = [], isPending } = useListAppConnections();
+  // Org-level and Connect-filtered, which is what the backend checks; the full list needs org Read
+  const { connections, isPending } = useListAvailableAppConnectionsForApps(apps);
+  const { data: detailedConnections = [] } = useListAppConnections();
   // Shown until the connection list refetches after an inline create
   const [created, setCreated] = useState<TAppConnection | null>(null);
 
-  const options = connections.filter(
-    (connection) => apps.includes(connection.app) && !connection.projectId
-  );
+  const options: TOption[] = connections.filter((connection) => !connection.projectId);
   if (
     created &&
     apps.includes(created.app) &&
@@ -39,7 +44,7 @@ export const RecordingConnectionPicker = ({
     options.push(created);
   }
 
-  const creation = useOrgAppConnectionCreation<TAppConnection>({
+  const creation = useOrgAppConnectionCreation<TOption>({
     apps,
     onCreated: (connection) => {
       setCreated(connection);
@@ -56,26 +61,36 @@ export const RecordingConnectionPicker = ({
     isError,
     placeholder: includeNone ? "None" : "Select a connection...",
     emptyMessage: `No ${appNames} connections found`,
-    getOptionValue: (option: TAppConnection) => option.id,
-    getOptionLabel: (option: TAppConnection) => option.name,
+    getOptionValue: (option: TOption) => option.id,
+    getOptionLabel: (option: TOption) => option.name,
     getOptionGroup:
-      apps.length > 1 ? (option: TAppConnection) => APP_CONNECTION_MAP[option.app].name : undefined,
-    renderOption: (option: TAppConnection) => (
-      <span>
-        {option.name} <span className="text-muted">({getAppConnectionProviderName(option)})</span>
-      </span>
-    ),
+      apps.length > 1 ? (option: TOption) => APP_CONNECTION_MAP[option.app].name : undefined,
+    renderOption: (option: TOption) => {
+      const detailed = detailedConnections.find(({ id: detailedId }) => detailedId === option.id);
+      return (
+        <span>
+          {option.name}{" "}
+          <span className="text-muted">
+            (
+            {detailed
+              ? getAppConnectionProviderName(detailed)
+              : APP_CONNECTION_MAP[option.app].name}
+            )
+          </span>
+        </span>
+      );
+    },
     creation
   };
 
   return includeNone ? (
-    <Combobox<TAppConnection>
+    <Combobox<TOption>
       {...sharedProps}
       clearAriaLabel="Clear connection"
       onValueChange={(option) => onChange(option?.id ?? null)}
     />
   ) : (
-    <Combobox<TAppConnection>
+    <Combobox<TOption>
       {...sharedProps}
       isClearable={false}
       onValueChange={(option) => onChange(option.id)}
