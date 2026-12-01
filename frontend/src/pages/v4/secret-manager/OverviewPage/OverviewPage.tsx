@@ -197,6 +197,8 @@ import {
   type AddNewBlocks,
   AddNewMenu,
   EnvironmentAction,
+  EnvironmentItems,
+  environmentChoice,
   ExportMenu,
   FolderBreadcrumbBar,
   type QuickAddAnnotations,
@@ -2270,31 +2272,33 @@ export const OverviewPage = () => {
                   className={styles.header}
                   title={nameLabel(projectName, "project")}
                   description={projectQuery.data?.description || undefined}
-                  moreActions={
+                  moreActions={[
                     single
-                      ? [
-                          {
-                            label: "Access",
-                            icon: "users",
-                            disabledReason: writeBlock ?? rootAccessBlockAt(activeEnvironment),
-                            onSelect: () => openRootAccess(activeEnvironment)
-                          }
-                        ]
-                      : undefined
-                  }
+                      ? {
+                          label: "Access",
+                          icon: "users",
+                          disabledReason: writeBlock ?? rootAccessBlockAt(activeEnvironment),
+                          onSelect: () => openRootAccess(activeEnvironment)
+                        }
+                      : {
+                          label: "Access",
+                          icon: "users",
+                          disabledReason: environmentChoice(
+                            visibleEnvironments,
+                            writeBlock,
+                            rootAccessBlockAt
+                          ).reason,
+                          menu: (
+                            <EnvironmentItems
+                              environments={visibleEnvironments}
+                              blockOf={rootAccessBlockAt}
+                              onSelect={(environment) => openRootAccess(environment.value)}
+                            />
+                          )
+                        }
+                  ]}
                   actions={
                     <>
-                      {!single && (
-                        <EnvironmentAction
-                          labelled
-                          label="Access"
-                          icon="users"
-                          environments={visibleEnvironments}
-                          disabledReason={writeBlock}
-                          blockOf={rootAccessBlockAt}
-                          onSelect={(environment) => openRootAccess(environment.value)}
-                        />
-                      )}
                       <EnvironmentAction
                         label="Commit history"
                         icon="history"
