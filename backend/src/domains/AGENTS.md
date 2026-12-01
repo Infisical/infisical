@@ -159,6 +159,10 @@ rule about it shows up.
 - Only stores take read options. A service method takes `options?: TReadOptions` only where a caller needs it, and
   passes it on. In-memory stores accept the options and ignore them.
 - Convert counts with `toCount` (`lib/data-access/`): Postgres returns `count(*)` as a string.
+- Never bind a list that grows with an org (its projects, members, memberships) one parameter per item: `whereIn`
+  binds each id, and Postgres refuses a query past 65,535 binds (an org holds 150k projects). Select such a set in the
+  query (a subquery on the owning table) or pass it as one array with `inList` (`lib/data-access/`,
+  `column = ANY(?::type[])`). A request-sized list (ids in a request body) can stay `whereIn`.
 - Wrap each query in `try/catch` and rethrow `DatabaseError` from `@app/lib/errors` with a `name` saying what
   failed. It's the one class from that file a domain uses.
 - Use `TableName` and the row types from `@app/db/schemas`, and helpers from `@app/lib/knex` (`orgTreeIds`).
