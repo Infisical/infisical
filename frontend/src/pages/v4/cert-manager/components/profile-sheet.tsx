@@ -621,15 +621,11 @@ const AlgorithmDefaults = ({
             options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
               ...(constraints?.signatureAlgorithms ?? []).map((option) => {
-                const incompatible = Boolean(
-                  getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm)
-                );
+                const reason = getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
                 return {
                   ...option,
-                  disabled: incompatible,
-                  group: incompatible
-                    ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm)
-                    : undefined
+                  disabledReason: reason,
+                  group: reason ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined
                 };
               })
             ])}

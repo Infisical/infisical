@@ -19,6 +19,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
@@ -370,13 +372,13 @@ export const useInventoryViewBand = ({
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
         {views.map((entry) => (
-          <DropdownMenuItem
+          <DropdownMenuRadioItem
             key={entry.id}
+            value={entry.id}
             actions={isOwned(entry) ? viewActions(entry as TCertificateInventoryView) : undefined}
-            onSelect={() => select(entry.id)}
           >
             {entry.name}
-          </DropdownMenuItem>
+          </DropdownMenuRadioItem>
         ))}
       </>
     ) : null;
@@ -395,14 +397,16 @@ export const useInventoryViewBand = ({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" style={{ maxWidth: 360 }}>
-        <DropdownMenuLabel>System views</DropdownMenuLabel>
-        {systemViews.map((entry) => (
-          <DropdownMenuItem key={entry.id} onSelect={() => select(entry.id)}>
-            {entry.name}
-          </DropdownMenuItem>
-        ))}
-        {group("Shared views", sharedViews)}
-        {group("My views", customViews)}
+        <DropdownMenuRadioGroup value={activeViewId ?? ""} onValueChange={select}>
+          <DropdownMenuLabel>System views</DropdownMenuLabel>
+          {systemViews.map((entry) => (
+            <DropdownMenuRadioItem key={entry.id} value={entry.id}>
+              {entry.name}
+            </DropdownMenuRadioItem>
+          ))}
+          {group("Shared views", sharedViews)}
+          {group("My views", customViews)}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

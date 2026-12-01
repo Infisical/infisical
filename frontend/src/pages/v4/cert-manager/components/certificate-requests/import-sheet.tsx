@@ -40,8 +40,6 @@ type ProfileOption = {
   isLinkable: boolean;
 };
 
-const NOT_LINKABLE = "CA not supported yet";
-
 const toProfileOption = (profile: TCertificateProfile): ProfileOption => {
   const caType = profile.caId
     ? ((profile.certificateAuthority?.externalType as CaType) ?? CaType.INTERNAL)
@@ -149,8 +147,7 @@ const ProfileSelect = ({
       ...options.map((option) => ({
         value: option.id,
         label: option.slug,
-        disabled: !option.isLinkable,
-        group: option.isLinkable ? undefined : NOT_LINKABLE
+        disabledReason: option.isLinkable ? undefined : "Its CA isn't supported for linking yet."
       }))
     ])}
     value={value}

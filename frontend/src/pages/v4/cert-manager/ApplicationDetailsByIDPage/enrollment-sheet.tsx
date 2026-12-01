@@ -22,7 +22,6 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { CertificateEnrollmentUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TPkiApplicationProfile } from "@app/hooks/api/pkiApplications/types";
@@ -74,7 +73,6 @@ type AddMenuProps = {
 };
 
 const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }: AddMenuProps) => {
-  const reasonId = useId();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -85,12 +83,12 @@ const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }
       <DropdownMenuContent align="end">
         {methods.map((method) => {
           const reason = unsupported[method];
-          const item = (
+          return (
             <DropdownMenuItem
               key={method}
               description={METHOD_DESCRIPTIONS[method]}
-              disabledReason={reason && "Not available for this profile"}
-              aria-describedby={reason && `${reasonId}-${method}`}
+              disabledReason={reason}
+              disabledHint={reason && "Not available for this profile"}
               onSelect={() => onAdd(method)}
             >
               <Inline gap={6} align="center" wrap={false}>
@@ -98,17 +96,6 @@ const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }
                 {locked[method] && <Badge tone="soft">Enterprise</Badge>}
               </Inline>
             </DropdownMenuItem>
-          );
-          if (!reason) return item;
-          return (
-            <Tooltip key={method} content={reason}>
-              <div>
-                {item}
-                <span id={`${reasonId}-${method}`} hidden>
-                  {reason}
-                </span>
-              </div>
-            </Tooltip>
           );
         })}
       </DropdownMenuContent>
