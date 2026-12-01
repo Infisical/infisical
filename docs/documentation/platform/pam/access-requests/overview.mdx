@@ -71,12 +71,12 @@ Infisical can send each new access request to the approvers' Slack direct messag
   </Step>
 </Steps>
 
-Infisical matches each approver to a Slack user with the same email address. Only approvers with a verified email address and an active organization membership get a direct message. If some approvers have no Slack account with their email, the **Approvers** section names them under **Slack Approvers**. An approver without a match still gets the in-app notification and, unless **Email Approvers** is off, the email. Each member of a group approver gets their own direct message.
+Infisical matches each approver to a Slack member with the same confirmed email address. Slack guests aren't matched. Only approvers with a verified email address and an active organization membership get a direct message. If some approvers have no Slack account with their email, the **Approvers** section names them under **Slack Approvers**. An approver without a match still gets the in-app notification and, unless **Email Approvers** is off, the email. Each member of a group approver gets their own direct message.
 
 When the request is approved, denied, cancelled, expires, or is bypassed with break-glass, Infisical updates every approver's direct message with the outcome and removes the buttons.
 
 <Warning>
-  A decision made with the buttons in a Slack direct message doesn't go through Infisical sign-in, SSO, or MFA. Slack vouches for who selected the button. Leave **Approve From Slack** off if every decision has to meet your Infisical sign-in requirements.
+  A decision made with the buttons in a Slack direct message doesn't go through Infisical sign-in, SSO, or MFA. Infisical trusts the Slack member whose confirmed email matches the approver's. Anyone who can change member emails in your Slack workspace, such as a Slack admin, can decide as that approver. Leave **Approve From Slack** off if every decision has to meet your Infisical sign-in requirements.
 </Warning>
 
 If the integration was connected before Infisical could send direct messages, the **Approvals** tab asks you to reconnect it. Reconnecting asks Slack for permission to look up people by email and message them. It needs permission to manage organization settings. Existing alerts keep working either way.

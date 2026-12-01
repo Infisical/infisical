@@ -1,9 +1,10 @@
+import { WebClient } from "@slack/web-api";
 import { describe, expect, it } from "vitest";
 
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { hasSlackDirectMessageScopes, isReturnPathInOrg } from "@app/services/slack/slack-scopes";
 
-import { SLACK_DECISION_BLOCK_ID, withoutDecisionButtons } from "./approval-slack-dm-fns";
+import { lookUpSlackUserIdByEmail, SLACK_DECISION_BLOCK_ID, withoutDecisionButtons } from "./approval-slack-dm-fns";
 
 describe("withoutDecisionButtons", () => {
   it("should remove the decision buttons and keep the View in Infisical link", () => {
@@ -63,5 +64,32 @@ describe("isReturnPathInOrg", () => {
 
     // Assert
     expect(result).toBe(expected);
+  });
+});
+
+describe("lookUpSlackUserIdByEmail", () => {
+  const clientReturning = (user: Record<string, unknown>) =>
+    ({ users: { lookupByEmail: async () => ({ user: { id: "U1", ...user } }) } }) as unknown as WebClient;
+
+  it("should return the Slack user for a confirmed full member", async () => {
+    // Action
+    const slackUserId = await lookUpSlackUserIdByEmail(clientReturning({ is_email_confirmed: true }), "a@example.com");
+
+    // Assert
+    expect(slackUserId).toBe("U1");
+  });
+
+  it.each([
+    ["an unconfirmed email", { is_email_confirmed: false }],
+    ["a guest", { is_restricted: true }],
+    ["a single-channel guest", { is_ultra_restricted: true }],
+    ["a bot", { is_bot: true }],
+    ["a deactivated account", { deleted: true }]
+  ])("should not match %s", async (_, user) => {
+    // Action
+    const slackUserId = await lookUpSlackUserIdByEmail(clientReturning(user), "a@example.com");
+
+    // Assert
+    expect(slackUserId).toBeNull();
   });
 });

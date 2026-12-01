@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { z } from "zod";
 
+import { TBlocklistService } from "@app/domains/domains";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -66,7 +67,8 @@ export type TApprovalSlackInteractionServiceDep = {
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
+  blocklistService: Pick<TBlocklistService, "findBlock">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "approveRequest" | "rejectRequest" | "buildAuditEvent">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -83,6 +85,7 @@ export const approvalSlackInteractionServiceFactory = ({
   kmsDataKeyService,
   userDAL,
   orgDAL,
+  blocklistService,
   actorContextService,
   approvalPolicyService,
   auditLogService,
@@ -145,6 +148,19 @@ export const approvalSlackInteractionServiceFactory = ({
     return { message, client, tellApprover };
   };
 
+  // Infisical Cloud's blocklist, which signed-in requests check in inject-actor-context.
+  const $isBlocked = async ({ userId, orgId }: { userId: string; orgId: string }) => {
+    const [user, org] = await Promise.all([userDAL.findById(userId), orgDAL.findById(orgId)]);
+    if (!user || !org) return true;
+    return Boolean(
+      blocklistService.findBlock({
+        orgIds: [org.id, org.rootOrgId].filter((id): id is string => Boolean(id)),
+        userId: user.id,
+        email: user.email ?? null
+      })
+    );
+  };
+
   const $checkCanDecide = async ({
     message,
     tellApprover
@@ -168,7 +184,7 @@ export const approvalSlackInteractionServiceFactory = ({
       );
       return null;
     }
-    if (!(await isActiveOrgMember(orgDAL, message.userId, message.orgId))) {
+    if (!(await isActiveOrgMember(orgDAL, message.userId, message.orgId)) || (await $isBlocked(message))) {
       await tellApprover("Your Infisical account can't review requests in this organization.");
       return null;
     }

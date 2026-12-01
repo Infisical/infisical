@@ -25,6 +25,7 @@ const sign = (body: string, timestamp: number, secret = SIGNING_SECRET) =>
 const arrange = ({
   signingSecret = SIGNING_SECRET,
   isActiveMember = true,
+  isBlocked = false,
   allowsSlackDecisions = true,
   requestStatus = ApprovalRequestStatus.Pending
 } = {}) => {
@@ -57,8 +58,10 @@ const arrange = ({
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
     userDAL: { findById: vi.fn().mockResolvedValue({ id: "user-1", username: "alice", email: "alice@example.com" }) },
     orgDAL: {
-      findEffectiveOrgMembership: vi.fn().mockResolvedValue(isActiveMember ? { isActive: true } : { isActive: false })
+      findEffectiveOrgMembership: vi.fn().mockResolvedValue(isActiveMember ? { isActive: true } : { isActive: false }),
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: "org-1" })
     },
+    blocklistService: { findBlock: vi.fn().mockReturnValue(isBlocked ? { scope: "user", message: "Blocked" } : null) },
     actorContextService: {
       forPrincipal: vi.fn(async ({ principal }: { principal: unknown }) => ({ principal, org: { id: "org-1" } }))
     },
@@ -165,6 +168,7 @@ describe("approvalSlackInteractionService.handleInteraction", () => {
 
   it.each([
     ["a deactivated member", { isActiveMember: false }, "can't review requests"],
+    ["a blocked user", { isBlocked: true }, "can't review requests"],
     ["a folder with Slack decisions turned off", { allowsSlackDecisions: false }, "turned off"],
     ["a request that is already closed", { requestStatus: ApprovalRequestStatus.Approved }, "already approved"]
   ])("should refuse a click from %s and tell the approver why", async (_, setup, reply) => {

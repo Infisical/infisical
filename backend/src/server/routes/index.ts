@@ -4250,6 +4250,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     userDAL,
     orgDAL,
+    blocklistService: domains.blocklist.blocklistService,
     actorContextService,
     approvalPolicyService,
     auditLogService,
