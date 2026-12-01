@@ -17,6 +17,7 @@ import { conditionsMatcher } from "@app/hooks/api/roles/permission-matcher";
 
 import {
   agentVaultSessionListScope,
+  canListAgentVaultSkills,
   agentVaultStartSessionDeniedReason,
   canAddServiceToAgentVaultBundle,
   canAddSkillToAgentVaultBundle,
@@ -386,5 +387,22 @@ describe("agentVaultSessionListScope", () => {
         canReadOthers: false
       })
     ).toBe(AgentVaultSessionScope.Mine);
+  });
+});
+
+describe("canListAgentVaultSkills", () => {
+  it("answers for a role that can use a bundle, whose skills the list holds, as well as one that reads skills", () => {
+    expect(canListAgentVaultSkills(abilityOf([useBundle(BUNDLE)]))).toBe(true);
+    expect(
+      canListAgentVaultSkills(
+        abilityOf([
+          {
+            action: ProjectPermissionAgentVaultSkillActions.Read,
+            subject: ProjectPermissionSub.AgentVaultSkills
+          }
+        ])
+      )
+    ).toBe(true);
+    expect(canListAgentVaultSkills(abilityOf(readEverything.slice(0, 2)))).toBe(false);
   });
 });

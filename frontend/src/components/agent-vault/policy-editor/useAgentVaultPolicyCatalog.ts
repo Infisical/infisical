@@ -2,9 +2,9 @@ import { useMemo } from "react";
 
 import { useProjectPermission } from "@app/context";
 import {
+  canListAgentVaultSkills,
   canReadAgentVaultAccessBundles,
-  canReadAgentVaultServices,
-  canReadAgentVaultSkills
+  canReadAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import {
   TAgentVaultAccessBundleListItem,
@@ -25,7 +25,7 @@ export const useAgentVaultPolicyCatalog = (projectId: string) => {
   // Each list refuses a caller who can see none of its kind, so only one who can see some asks for it.
   const canSeeBundles = canReadAgentVaultAccessBundles(permission);
   const canSeeServices = canReadAgentVaultServices(permission);
-  const canSeeSkills = canReadAgentVaultSkills(permission);
+  const canSeeSkills = canListAgentVaultSkills(permission);
   const accessBundles = useAgentVaultAccessBundleCatalog(projectId, { enabled: canSeeBundles });
   const services = useAgentVaultServiceCatalog(projectId, { enabled: canSeeServices });
   const skills = useAgentVaultSkillCatalog(projectId, { enabled: canSeeSkills });

@@ -15,14 +15,23 @@ import {
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
-// The library is for anyone who can read or use some skill, which its list needs. Skills reached only through a bundle
-// show on that bundle's page.
+// The library is for anyone who can read or use some skill. Skills reached only through a bundle show on that bundle's
+// page.
 export const canReadAgentVaultSkills = (permission: MongoAbility<ProjectPermissionSet>) =>
   [ProjectPermissionAgentVaultSkillActions.Read, ProjectPermissionAgentVaultSkillActions.Use].some(
     (action) => permission.can(action, ProjectPermissionSub.AgentVaultSkills)
   );
 
 // Services take their own subject: creating, editing and deleting them is what managing them means.
+// Whether the skills list answers the caller: it holds the skills they can read or use and the skills in a bundle they
+// can use. Who sees the library page is canReadAgentVaultSkills.
+export const canListAgentVaultSkills = (permission: MongoAbility<ProjectPermissionSet>) =>
+  canReadAgentVaultSkills(permission) ||
+  permission.can(
+    ProjectPermissionAgentVaultAccessBundleActions.Use,
+    ProjectPermissionSub.AgentVaultAccessBundles
+  );
+
 export const canManageAgentVaultServices = (permission: MongoAbility<ProjectPermissionSet>) =>
   [
     ProjectPermissionAgentVaultServiceActions.Create,

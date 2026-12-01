@@ -59,9 +59,9 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { useProjectPermission } from "@app/context";
 import {
+  canListAgentVaultSkills,
   canReadAgentVaultAccessBundles,
-  canReadAgentVaultServices,
-  canReadAgentVaultSkills
+  canReadAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { useDebounce } from "@app/hooks";
 import {
@@ -821,7 +821,7 @@ export const ServicesAccessCard = ({ projectId, isReadOnly, ...props }: TCardPro
 
 export const SkillsAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps) => {
   const { permission } = useProjectPermission();
-  const canSee = canReadAgentVaultSkills(permission);
+  const canSee = canListAgentVaultSkills(permission);
   const catalog = useAgentVaultSkillCatalog(projectId, { enabled: canSee });
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
