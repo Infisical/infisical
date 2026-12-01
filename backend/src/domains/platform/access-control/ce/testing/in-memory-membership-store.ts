@@ -16,9 +16,11 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProject
+  TReachableProjectsPage
 } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
+
+export type TInMemoryProjectRow = { id: string; orgId: string; name: string; type: string; deleteAfter?: Date | null };
 
 const byId = <T extends { id: string }>(a: T, b: T) => {
   if (a.id < b.id) return -1;
@@ -48,6 +50,8 @@ export const inScope = (row: TMemberships, scope: TMembershipScope) => {
 
 // Writes the rows the in-memory grant store reads, so a test's reads see its writes.
 export class InMemoryMembershipStore implements TMembershipStore {
+  private projectLookup: (() => TInMemoryProjectRow[]) | null = null;
+
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 
   async findByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]> {
@@ -83,9 +87,18 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return row ? this.restore(row) : null;
   }
 
-  async findByIds(ids: string[]): Promise<Membership[]> {
+  async findByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    { actorType }: { actorType?: Actor["type"] } = {}
+  ): Promise<Membership[]> {
     return this.rows()
-      .filter((row) => ids.includes(row.id))
+      .filter(
+        (row) =>
+          ids.includes(row.id) &&
+          inScope(row, scope) &&
+          (!actorType || Boolean(row[MembershipStore.actorColumn(actorType)]))
+      )
       .map((row) => this.restore(row));
   }
 
@@ -152,6 +165,20 @@ export class InMemoryMembershipStore implements TMembershipStore {
           ((row.actorUserId && userIds.includes(row.actorUserId)) ||
             (row.actorIdentityId && identityIds.includes(row.actorIdentityId)) ||
             (row.actorGroupId && groupIds.includes(row.actorGroupId)))
+      )
+      .map((row) => this.restore(row));
+    await this.deleteByIds(removed.map((membership) => membership.id));
+    return removed;
+  }
+
+  async deleteResourceMembershipsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<Membership[]> {
+    const removed = this.rows()
+      .filter(
+        (row) =>
+          row.scope === RESOURCE_SCOPE &&
+          orgIds.includes(row.scopeOrgId) &&
+          ((row.actorUserId && userIds.includes(row.actorUserId)) ||
+            (row.actorIdentityId && identityIds.includes(row.actorIdentityId)))
       )
       .map((row) => this.restore(row));
     await this.deleteByIds(removed.map((membership) => membership.id));
@@ -259,17 +286,46 @@ export class InMemoryMembershipStore implements TMembershipStore {
     };
   }
 
-  async findReachableProjects(actor: TRoleHolder): Promise<TReachableProject[]> {
+  async pageReachableProjects({
+    actor,
+    orgIds,
+    type,
+    limit,
+    offset = 0
+  }: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }> {
     const groupIds = this.groupIdsOf(actor);
     const column = InMemoryMembershipStore.directColumn(actor);
-    const reachable = new Map<string, boolean>();
-    [...this.grantStore.rows.memberships.values()].forEach((membership) => {
-      if (membership.scope !== AccessScope.Project || !membership.scopeProjectId) return;
-      const isDirect = membership[column] === actor.id;
-      if (!isDirect && !(membership.actorGroupId && groupIds.includes(membership.actorGroupId))) return;
-      reachable.set(membership.scopeProjectId, Boolean(reachable.get(membership.scopeProjectId)) || isDirect);
-    });
-    return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
+    const reachable = new Set(
+      [...this.grantStore.rows.memberships.values()]
+        .filter(
+          (membership) =>
+            membership.scope === AccessScope.Project &&
+            membership.scopeProjectId &&
+            (membership[column] === actor.id ||
+              Boolean(membership.actorGroupId && groupIds.includes(membership.actorGroupId)))
+        )
+        .map((membership) => membership.scopeProjectId as string)
+    );
+    const matching = this.projectRows()
+      .filter(
+        (project) =>
+          orgIds.includes(project.orgId) &&
+          !project.deleteAfter &&
+          reachable.has(project.id) &&
+          (!type || project.type === type)
+      )
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id));
+    const page = matching.slice(offset, limit === undefined ? undefined : offset + limit);
+    return { projectIds: page.map(({ id }) => id), totalCount: page.length || offset ? matching.length : 0 };
+  }
+
+  // Projects live in Projects Core's store; tests and builders hand them in, as Postgres joins them.
+  useProjects(rows: () => TInMemoryProjectRow[]): void {
+    this.projectLookup = rows;
+  }
+
+  private projectRows(): TInMemoryProjectRow[] {
+    return this.projectLookup?.() ?? [];
   }
 
   async findOrgMembershipsReaching({ actor, orgIds }: { actor: TRoleHolder; orgIds: string[] }): Promise<Membership[]> {

@@ -25,7 +25,8 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
 - **Reads:** `findProject` and `findProjectBySlug` read a live `Project` for a caller that need not be a member;
   `getProjectBySlug`, `findProjectNames`, `listOrgProjects`; the projects behind Project Management's listings
   (`listProjectsByIds`, `searchProjects`), which never check access: the caller picks the ids or checks the actor
-  first; the workspace count (`countWorkspaces`) and the per-project-type user and identity counts the product meters
+  first. `searchProjects` flags each project `isMember`/`isDirectMember` for the given member in its own query, a
+  declared read of Access Control's `memberships` and group member tables, so a search never loads an org's memberships; the workspace count (`countWorkspaces`) and the per-project-type user and identity counts the product meters
   bill.
 - **Row writes, no rules:** `projectsService` holds the project's deletion state (`softDeleteProject`,
   `expireDeletedProject`, `findIncludingDeleted`, `listDeletedProjects`) and `within(tx)` the row writes that join a

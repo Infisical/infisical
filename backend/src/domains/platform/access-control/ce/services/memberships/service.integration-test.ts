@@ -202,7 +202,7 @@ describe("Org exit through MembershipsTransaction on Postgres", () => {
 
   const exit = async (
     membershipService: ReturnType<typeof build>["membershipService"],
-    { root, subOrg, leaver, leaverMembership, project }: Awaited<ReturnType<typeof arrange>>,
+    { root, subOrg, leaver, leaverMembership }: Awaited<ReturnType<typeof arrange>>,
     failAtEnd = false
   ) =>
     h.db.transaction(async (trx) => {
@@ -229,7 +229,6 @@ describe("Org exit through MembershipsTransaction on Postgres", () => {
       });
       await memberships.revokeProjectAccessInOrgs({
         orgIds: [root.id, subOrg.id],
-        projectIds: [project.id],
         userIds: [leaver.id],
         identityIds: []
       });

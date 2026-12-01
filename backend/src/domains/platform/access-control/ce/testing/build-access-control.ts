@@ -61,6 +61,7 @@ export const buildAccessControl = () => {
     }
   );
   return {
+    membershipStore,
     grantStore,
     actorGrantsService: new ActorGrantsService(
       grantStore,

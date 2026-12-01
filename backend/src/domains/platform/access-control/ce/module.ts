@@ -39,7 +39,7 @@ export type {
   TRoleHolder,
   TGrantScope,
   TGroup,
-  TReachableProject,
+  TReachableProjectsPage,
   TRoleOwner
 } from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";

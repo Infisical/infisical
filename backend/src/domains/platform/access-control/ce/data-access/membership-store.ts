@@ -9,7 +9,7 @@ import {
   TMemberships
 } from "@app/db/schemas";
 import { Actor, TActorKind } from "@app/domains/lib/actor-context";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -28,7 +28,7 @@ import {
   TMembershipStore,
   TOrgActors,
   TProjectResourceActors,
-  TReachableProject
+  TReachableProjectsPage
 } from "../services/dependencies";
 
 type TGroupMembershipRow = {
@@ -222,11 +222,21 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findByIds(ids: string[], options?: TReadOptions): Promise<Membership[]> {
+  async findByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    { actorType }: { actorType?: Actor["type"] } = {},
+    options?: TReadOptions
+  ): Promise<Membership[]> {
     if (!ids.length) return [];
     try {
       const knex = this.connection.reader(options);
-      const rows = (await knex(TableName.Membership).whereIn("id", ids).select("*").orderBy("id")) as TMemberships[];
+      const query = scopeFilter(knex, scope)
+        .where(inList(knex, `${TableName.Membership}.id`, ids, "uuid"))
+        .select(`${TableName.Membership}.*`)
+        .orderBy(`${TableName.Membership}.id`);
+      if (actorType) void query.whereNotNull(`${TableName.Membership}.${MembershipStore.actorColumn(actorType)}`);
+      const rows = (await query) as TMemberships[];
       return await MembershipStore.withRoles(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find memberships by ids" });
@@ -278,8 +288,12 @@ export class MembershipStore implements TMembershipStore {
     if (!ids.length) return;
     try {
       const knex = this.connection.writer();
-      await knex(TableName.MembershipRole).whereIn("membershipId", ids).delete();
-      await knex(TableName.Membership).whereIn("id", ids).delete();
+      await knex(TableName.MembershipRole)
+        .where(inList(knex, "membershipId", ids, "uuid"))
+        .delete();
+      await knex(TableName.Membership)
+        .where(inList(knex, "id", ids, "uuid"))
+        .delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete memberships" });
     }
@@ -306,6 +320,27 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
+  async deleteResourceMembershipsInOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<Membership[]> {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return [];
+    try {
+      const knex = this.connection.writer();
+      const rows = (await knex(TableName.Membership)
+        .where("scope", RESOURCE_SCOPE)
+        .where(inList(knex, "scopeOrgId", orgIds, "uuid"))
+        .where((qb) => {
+          if (userIds.length) void qb.orWhereIn("actorUserId", userIds);
+          if (identityIds.length) void qb.orWhereIn("actorIdentityId", identityIds);
+        })
+        .select("*")
+        .orderBy("id")) as TMemberships[];
+      const memberships = await MembershipStore.withRoles(knex, rows);
+      await this.deleteByIds(rows.map((row) => row.id));
+      return memberships;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete resource memberships in orgs" });
+    }
+  }
+
   async deleteResourceMembershipsInProjects({
     projectIds,
     userIds = [],
@@ -317,7 +352,7 @@ export class MembershipStore implements TMembershipStore {
       const knex = this.connection.writer();
       const rows = (await knex(TableName.Membership)
         .where("scope", RESOURCE_SCOPE)
-        .whereIn("scopeProjectId", projectIds)
+        .where(inList(knex, "scopeProjectId", projectIds, "text"))
         .where((qb) => {
           if (userIds.length) void qb.orWhereIn("actorUserId", userIds);
           if (identityIds.length) void qb.orWhereIn("actorIdentityId", identityIds);
@@ -336,9 +371,9 @@ export class MembershipStore implements TMembershipStore {
   async lockByIds(ids: string[]): Promise<string[]> {
     if (!ids.length) return [];
     try {
-      const rows = (await this.connection
-        .writer()(TableName.Membership)
-        .whereIn("id", ids)
+      const knex = this.connection.writer();
+      const rows = (await knex(TableName.Membership)
+        .where(inList(knex, "id", ids, "uuid"))
         .orderBy("id")
         .select("id")
         .forUpdate()) as { id: string }[];
@@ -420,11 +455,17 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findReachableProjects(actor: TRoleHolder, options?: TReadOptions): Promise<TReachableProject[]> {
+  // Declared read of `projects` (orgId, type, deleteAfter, name) for the filters and the order: a page of an actor's
+  // projects has to be cut in SQL, since an org can hold more projects than a query may bind.
+  async pageReachableProjects(
+    { actor, orgIds, type, limit, offset = 0 }: TReachableProjectsPage,
+    options?: TReadOptions
+  ): Promise<{ projectIds: string[]; totalCount: number }> {
+    if (!orgIds.length) return { projectIds: [], totalCount: 0 };
     try {
       const knex = this.connection.reader(options);
       const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
-      const rows = (await knex(TableName.Membership)
+      const reachable = knex(TableName.Membership)
         .where(`${TableName.Membership}.scope`, AccessScope.Project)
         .whereNotNull(`${TableName.Membership}.scopeProjectId`)
         .where((qb) => {
@@ -435,17 +476,29 @@ export class MembershipStore implements TMembershipStore {
               knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
             );
         })
-        .select(
-          knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
-          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
-        )) as { projectId: string; directActorId: string | null }[];
-      const reachable = new Map<string, boolean>();
-      rows.forEach(({ projectId, directActorId }) => {
-        reachable.set(projectId, Boolean(reachable.get(projectId)) || directActorId === actor.id);
-      });
-      return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
+        .select(`${TableName.Membership}.scopeProjectId`);
+      const matching = () => {
+        const query = knex(TableName.Project)
+          .where(inList(knex, `${TableName.Project}.orgId`, orgIds, "uuid"))
+          .whereNull(`${TableName.Project}.deleteAfter`)
+          .whereIn(`${TableName.Project}.id`, reachable);
+        if (type) void query.where(`${TableName.Project}.type`, type);
+        return query;
+      };
+      const page = matching()
+        .select(`${TableName.Project}.id`, knex.raw(`count(*) over () as "totalCount"`))
+        .orderByRaw("lower(??) asc", [`${TableName.Project}.name`])
+        .orderBy(`${TableName.Project}.id`, "asc");
+      if (offset) void page.offset(offset);
+      if (limit !== undefined) void page.limit(limit);
+      const rows = (await page) as { id: string; totalCount: string }[];
+      if (rows.length) return { projectIds: rows.map(({ id }) => id), totalCount: toCount(rows[0].totalCount) };
+      // A page past the end carries no count, so count separately.
+      if (!offset) return { projectIds: [], totalCount: 0 };
+      const counted = (await matching().count("* as count").first()) as { count?: string | number } | undefined;
+      return { projectIds: [], totalCount: toCount(counted?.count) };
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find reachable projects" });
+      throw new DatabaseError({ error, name: "Page reachable projects" });
     }
   }
 
@@ -631,9 +684,13 @@ export class MembershipStore implements TMembershipStore {
     if (!rows.length) return [];
     const roleRows = (await knex(TableName.MembershipRole)
       .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
-      .whereIn(
-        `${TableName.MembershipRole}.membershipId`,
-        rows.map((row) => row.id)
+      .where(
+        inList(
+          knex,
+          `${TableName.MembershipRole}.membershipId`,
+          rows.map((row) => row.id),
+          "uuid"
+        )
       )
       .orderBy(`${TableName.MembershipRole}.id`)
       .select(

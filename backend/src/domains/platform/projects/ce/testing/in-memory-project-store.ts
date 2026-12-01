@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectsSchema, ProjectType } from "@app/db/schemas";
+import { TRoleHolder } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { Project, TProjectRecord } from "../models/project";
@@ -9,6 +10,7 @@ import {
   TOrgProjectPage,
   TProjectName,
   TProjectSearch,
+  TProjectSearchHit,
   TProjectStore
 } from "../services/dependencies";
 
@@ -26,6 +28,18 @@ export class InMemoryProjectStore implements TProjectStore {
   private readonly projects = new Map<string, TStoredProject>();
 
   private readonly versions = new Map<string, number>();
+
+  // Memberships live in Access Control's store; builders hand them in (project id to whether the row is direct), as
+  // Postgres reads them in the search query.
+  private membershipLookup: ((member: TRoleHolder) => Map<string, boolean>) | null = null;
+
+  useMemberships(lookup: (member: TRoleHolder) => Map<string, boolean>): void {
+    this.membershipLookup = lookup;
+  }
+
+  private membershipsOf(member: TRoleHolder): Map<string, boolean> {
+    return this.membershipLookup?.(member) ?? new Map<string, boolean>();
+  }
 
   add(
     record: Partial<TProjectRecord> & Pick<TProjectRecord, "orgId">,
@@ -167,12 +181,14 @@ export class InMemoryProjectStore implements TProjectStore {
 
   async search({
     orgId,
+    member,
     name,
     type,
     projectIds,
     limit,
     offset
-  }: TProjectSearch): Promise<{ projects: Project[]; totalCount: number }> {
+  }: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }> {
+    const memberships = this.membershipsOf(member);
     const matching = [...this.projects.values()]
       .filter(
         (project) =>
@@ -185,7 +201,11 @@ export class InMemoryProjectStore implements TProjectStore {
       .sort((a, b) => InMemoryProjectStore.byName(a, b));
     const page = matching.slice(offset, offset + limit);
     return {
-      projects: page.map((project) => InMemoryProjectStore.toProject(project)),
+      projects: page.map((project) => ({
+        project: InMemoryProjectStore.toProject(project),
+        isMember: memberships.has(project.id),
+        isDirectMember: Boolean(memberships.get(project.id))
+      })),
       totalCount: page.length ? matching.length : 0
     };
   }

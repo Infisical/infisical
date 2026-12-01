@@ -19,6 +19,8 @@ export type TProjectSearchSort = "name" | "description" | "createdAt";
 
 export type TProjectSearch = {
   orgId: string;
+  // Flags each project by whether this user or identity holds a membership in it, directly or through a group.
+  member: TRoleHolder;
   name?: string;
   type?: ProjectType;
   projectIds?: string[];
@@ -27,6 +29,8 @@ export type TProjectSearch = {
   limit: number;
   offset: number;
 };
+
+export type TProjectSearchHit = { project: Project; isMember: boolean; isDirectMember: boolean };
 
 export type TDeletedProjectView = {
   id: string;
@@ -76,7 +80,7 @@ export type TProjectStore = {
     options?: TReadOptions
   ): Promise<{ projects: Project[]; totalCount: number }>;
   // Live projects of the org, whether or not the caller is a member, filtered and sorted.
-  search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: Project[]; totalCount: number }>;
+  search(input: TProjectSearch, options?: TReadOptions): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
   // Still in their grace period, soonest to go first.
   listDeleted(orgId: string, type?: string, options?: TReadOptions): Promise<TDeletedProjectView[]>;
   // Only a live project. Returns null when it is no longer live.

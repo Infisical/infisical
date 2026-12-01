@@ -17,7 +17,8 @@ describe("Membership stores on Postgres", () => {
       privilegeStore: new PrivilegeStore(connection),
       seed: new KnexGrantSeeder(h.db),
       newOrg: async () => (await h.factories.organization()).id,
-      newProject: async (orgId) => (await h.factories.project({ orgId, environments: [] })).project.id,
+      newProject: async (orgId, overrides = {}) =>
+        (await h.factories.project({ orgId, environments: [], ...overrides })).project.id,
       newUser: async () => (await h.factories.user()).id,
       newIdentity: async (orgId) => {
         const [identity] = await h

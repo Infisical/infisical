@@ -105,14 +105,14 @@ export class ProjectReadsService implements TProjectReadsService {
   ) {}
 
   async listProjects({ actor, includeRoles, type, limit, offset = 0 }: TListProjectsInput) {
-    const reachable = await this.membershipService.findReachableProjects(memberOf(actor));
-    const { projects: found, totalCount } = await this.projectsService.listProjectsByIds({
-      projectIds: reachable.map(({ projectId }) => projectId),
+    const { projectIds, totalCount } = await this.membershipService.pageReachableProjects({
+      actor: memberOf(actor),
       orgIds: [actor.org.id],
       type,
       limit,
       offset
     });
+    const { projects: found } = await this.projectsService.listProjectsByIds({ projectIds, orgIds: [actor.org.id] });
     const environments = await this.secretsEnvironmentService.findLiveEnvironments(found.map(({ id }) => id));
     const projects: TProjectListing[] = found.map((project) => {
       const row = project.toJSON();
@@ -184,11 +184,9 @@ export class ProjectReadsService implements TProjectReadsService {
   }: TSearchProjectsInput) {
     // Any member of the org may search it.
     await this.orgPermissionService.getOrgPermission({ actor });
-    const reachable = await this.membershipService.findReachableProjects(memberOf(actor));
-    const member = new Set(reachable.map(({ projectId }) => projectId));
-    const direct = new Set(reachable.filter(({ isDirect }) => isDirect).map(({ projectId }) => projectId));
     const { projects, totalCount } = await this.projectsService.searchProjects({
       orgId: actor.org.id,
+      member: memberOf(actor),
       name,
       type,
       projectIds,
@@ -198,10 +196,10 @@ export class ProjectReadsService implements TProjectReadsService {
       offset
     });
     return {
-      projects: projects.map((project) => ({
+      projects: projects.map(({ project, isMember, isDirectMember }) => ({
         ...project.toJSON(),
-        isMember: member.has(project.id),
-        isDirectMember: direct.has(project.id)
+        isMember,
+        isDirectMember
       })),
       totalCount
     };
@@ -214,11 +212,9 @@ export class ProjectReadsService implements TProjectReadsService {
     );
     const user: TRoleHolder = { type: ActorType.USER, id: userId };
     const activeSubOrgs = await this.membershipService.findOrgsWithActiveMembership({ actor: user, orgIds: subOrgIds });
-    const reachable = await this.membershipService.findReachableProjects(user);
-    const { projects } = await this.projectsService.listProjectsByIds({
-      projectIds: reachable.map(({ projectId }) => projectId),
-      orgIds: [orgId, ...subOrgIds.filter((id) => activeSubOrgs.has(id))]
-    });
+    const orgIds = [orgId, ...subOrgIds.filter((id) => activeSubOrgs.has(id))];
+    const { projectIds } = await this.membershipService.pageReachableProjects({ actor: user, orgIds });
+    const { projects } = await this.projectsService.listProjectsByIds({ projectIds, orgIds });
     return projects.map(({ id, orgId: projectOrgId, name, slug, type }) => ({
       id,
       orgId: projectOrgId,

@@ -1,5 +1,5 @@
 import { TableName, TRoles } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -73,9 +73,9 @@ export class RoleStore implements TRoleStore {
   async listByProjects(projectIds: string[], options?: TReadOptions): Promise<Role[]> {
     if (!projectIds.length) return [];
     try {
-      const rows = await this.connection
-        .reader(options)<TRoles>(TableName.Role)
-        .whereIn(`${TableName.Role}.projectId`, projectIds)
+      const knex = this.connection.reader(options);
+      const rows = await knex<TRoles>(TableName.Role)
+        .where(inList(knex, `${TableName.Role}.projectId`, projectIds, "text"))
         .orderBy(`${TableName.Role}.slug`, "asc");
       return rows.map((row) => Role.restore(row));
     } catch (error) {

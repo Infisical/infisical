@@ -366,12 +366,13 @@ export class OrgMembershipService implements TOrgMembershipService {
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId });
     permission.assert({ action: remove, subject });
 
-    const found = (
-      await this.membershipService.listMembers(
-        { scope: AccessScope.Organization, orgId },
-        { actorType: ActorType.USER }
-      )
-    ).filter((membership) => membershipIds.includes(membership.id));
+    const found = await this.membershipService.getMembersByIds(
+      { scope: AccessScope.Organization, orgId },
+      membershipIds,
+      {
+        actorType: ActorType.USER
+      }
+    );
     const foundIds = new Set(found.map((membership) => membership.id));
     const missing = membershipIds.filter((id) => !foundIds.has(id));
     if (missing.length) throw membershipNotFound(missing.join("', '"));

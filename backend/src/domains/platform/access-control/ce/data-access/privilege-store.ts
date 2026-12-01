@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
@@ -238,18 +238,23 @@ export class PrivilegeStore implements TPrivilegeStore {
     }
   }
 
-  async deleteForActorsInProjects({
-    projectIds,
+  // Every project of the orgs, pending deletion included, so restoring one can't bring an offboarded actor's privileges
+  // back. Declared read of `projects` (id, orgId): org exit can't bind every project id of a large org.
+  async deleteForActorsInOrgs({
+    orgIds,
     userIds,
     identityIds
   }: {
-    projectIds: string[];
+    orgIds: string[];
     userIds: string[];
     identityIds: string[];
   }): Promise<number> {
-    if (!projectIds.length || (!userIds.length && !identityIds.length)) return 0;
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return 0;
     try {
       const knex = this.connection.writer();
+      const orgProjects = knex(TableName.Project)
+        .where(inList(knex, `${TableName.Project}.orgId`, orgIds, "uuid"))
+        .select(`${TableName.Project}.id`);
       let total = 0;
       for (const [column, ids] of [
         ["actorUserId", userIds],
@@ -259,7 +264,7 @@ export class PrivilegeStore implements TPrivilegeStore {
           // eslint-disable-next-line no-await-in-loop
           const deleted = (await knex(TableName.AdditionalPrivilege)
             .whereIn(column, ids)
-            .whereIn("projectId", projectIds)
+            .whereIn("projectId", orgProjects.clone())
             .delete()
             .returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];
           // eslint-disable-next-line no-await-in-loop
@@ -269,7 +274,7 @@ export class PrivilegeStore implements TPrivilegeStore {
       }
       return total;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Delete actor privileges in projects" });
+      throw new DatabaseError({ error, name: "Delete actor privileges in orgs" });
     }
   }
 

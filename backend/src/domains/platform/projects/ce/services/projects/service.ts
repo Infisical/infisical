@@ -11,6 +11,7 @@ import {
   TProjectIdentityStore,
   TProjectName,
   TProjectSearch,
+  TProjectSearchHit,
   TProjectStore,
   TProjectsStores
 } from "../dependencies";
@@ -43,7 +44,7 @@ export type TProjectsService = {
     limit?: number;
     offset?: number;
   }): Promise<{ projects: Project[]; totalCount: number }>;
-  searchProjects(input: TProjectSearch): Promise<{ projects: Project[]; totalCount: number }>;
+  searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
   // The row's deletion state. Each write changes nothing and returns null when the project isn't in the state it
   // starts from, so concurrent writers can't both succeed. Rules are the caller's (Project Management).
   findIncludingDeleted(projectId: string, options?: TReadOptions): Promise<Project | null>;
@@ -110,7 +111,7 @@ export class ProjectsService implements TProjectsService {
     return this.projectStore.listByIds(input);
   }
 
-  searchProjects(input: TProjectSearch): Promise<{ projects: Project[]; totalCount: number }> {
+  searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }> {
     return this.projectStore.search(input);
   }
 

@@ -905,7 +905,6 @@ export const registerRoutes = async (
 
   const projectAccessRevokeService = projectAccessRevokeServiceFactory({
     membershipService: domains.accessControl.membershipService,
-    projectDAL,
     projectKeyDAL,
     applicationMembershipCleanupService,
     alertChannelRecipientDAL,

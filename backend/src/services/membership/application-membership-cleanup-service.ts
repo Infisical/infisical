@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
+  clearPersonalValuesInOrgs,
   clearPersonalValuesInProjects,
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
@@ -15,7 +16,10 @@ type TApplicationMembershipCleanupServiceFactoryDep = TClearPersonalValuesInProj
   membershipService: Pick<TMembershipService, "within">;
   approvalPolicyDAL: Pick<
     TApprovalPolicyDALFactory,
-    "deleteStepApproversBySubject" | "deleteUserStepApproversInProjects" | "deleteUserBypassersInProjects"
+    | "deleteStepApproversBySubject"
+    | "deleteUserStepApproversInProjects"
+    | "deleteUserStepApproversInOrgs"
+    | "deleteUserBypassersInOrgs"
   >;
 };
 
@@ -101,29 +105,31 @@ export const applicationMembershipCleanupServiceFactory = ({
     await clearAgentVaultPersonalValues({ projectIds: [projectId], userIds }, tx);
   };
 
-  // Returns the removed resource rows so callers can report them.
-  const cleanupActorsApplicationMembershipsInProjects = async (
-    { projectIds, userIds, identityIds }: { projectIds: string[]; userIds: string[]; identityIds: string[] },
+  // Actors leaving orgs: every project of the orgs, pending deletion included, selected by org in each query (a large
+  // org's project ids would pass Postgres's bind limit). Returns the removed resource rows so callers can report them.
+  const cleanupActorsApplicationMembershipsInOrgs = async (
+    { orgIds, userIds, identityIds }: { orgIds: string[]; userIds: string[]; identityIds: string[] },
     tx: Knex
   ) => {
-    if (!projectIds.length) return [];
+    if (!orgIds.length) return [];
 
     if (userIds.length) {
-      await approvalPolicyDAL.deleteUserStepApproversInProjects(
-        { projectIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES },
+      await approvalPolicyDAL.deleteUserStepApproversInOrgs(
+        { orgIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES },
         tx
       );
-      await approvalPolicyDAL.deleteUserBypassersInProjects(
-        { projectIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES },
-        tx
-      );
+      await approvalPolicyDAL.deleteUserBypassersInOrgs({ orgIds, userIds, scopeTypes: ORG_EXIT_APPROVAL_SCOPES }, tx);
     }
 
     const { removed } = await membershipService
       .within(sealKnexTransaction(tx))
-      .removeResourceMembershipsInProjects({ projectIds, userIds, identityIds });
+      .removeResourceMembershipsInOrgs({ orgIds, userIds, identityIds });
 
-    await clearAgentVaultPersonalValues({ projectIds, userIds, identityIds }, tx);
+    await clearPersonalValuesInOrgs(
+      { agentVaultPersonalValueDAL, userGroupMembershipDAL, identityGroupMembershipDAL },
+      { orgIds, userIds, identityIds },
+      tx
+    );
 
     return removed.map((membership) => membership.toJSON());
   };
@@ -131,6 +137,6 @@ export const applicationMembershipCleanupServiceFactory = ({
   return {
     cleanupActorApplicationMemberships,
     cleanupUsersApplicationMemberships,
-    cleanupActorsApplicationMembershipsInProjects
+    cleanupActorsApplicationMembershipsInOrgs
   };
 };

@@ -105,7 +105,13 @@ export type TAccessControlLocks = {
 export type TMembershipStore = {
   findByActors(scope: TMembershipScope, actors: Actor[], options?: TReadOptions): Promise<Membership[]>;
   findById(id: string, options?: TReadOptions): Promise<Membership | null>;
-  findByIds(ids: string[], options?: TReadOptions): Promise<Membership[]>;
+  // The memberships with these ids in the scope, of one actor kind when given; missing ids are left out.
+  findByIds(
+    scope: TMembershipScope,
+    ids: string[],
+    filter?: { actorType?: Actor["type"] },
+    options?: TReadOptions
+  ): Promise<Membership[]>;
   // The actor's own memberships carrying the project, at project or resource scope, active or not; groups not followed.
   findDirectInProject(
     input: { orgId: string; projectId: string; actor: Actor },
@@ -132,9 +138,13 @@ export type TMembershipStore = {
     input: { orgId: string; userIds: string[]; identityIds: string[] },
     options?: TReadOptions
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
-  // Every project the actor holds a project membership in, directly or through one of its groups, whatever the
-  // membership's state: what the project listings have always counted. isDirect when a direct row exists.
-  findReachableProjects(actor: TRoleHolder, options?: TReadOptions): Promise<TReachableProject[]>;
+  // A page of the live projects in these orgs that the actor holds a project membership in, directly or through one of
+  // its groups, whatever the membership's state (what the project listings have always counted), by name then id,
+  // with the total. Without a limit, every such project.
+  pageReachableProjects(
+    input: TReachableProjectsPage,
+    options?: TReadOptions
+  ): Promise<{ projectIds: string[]; totalCount: number }>;
   // The actor's org memberships in these orgs, its own and its groups', whose status is accepted or unset.
   findOrgMembershipsReaching(
     input: { actor: TRoleHolder; orgIds: string[] },
@@ -158,6 +168,8 @@ export type TMembershipStore = {
   deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
   // The actors' resource memberships under any resource of these projects. Returns what it deleted.
   deleteResourceMembershipsInProjects(input: TProjectResourceActors): Promise<Membership[]>;
+  // The actors' resource memberships anywhere in the orgs' projects.
+  deleteResourceMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
   // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
   lockByIds(ids: string[]): Promise<string[]>;
 };
@@ -175,7 +187,13 @@ export type TProjectResourceActors = {
 
 export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
 
-export type TReachableProject = { projectId: string; isDirect: boolean };
+export type TReachableProjectsPage = {
+  actor: TRoleHolder;
+  orgIds: string[];
+  type?: string;
+  limit?: number;
+  offset?: number;
+};
 
 // A user's or identity's additional privileges in one project. Folder grants live in the same table but are the
 // folder-permission service's, so none of these find, change or delete one.
@@ -214,7 +232,8 @@ export type TPrivilegeStore = {
   // the approval grants behind them. Returns how many were deleted.
   deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<number>;
   // The actors' privileges in these projects, folder grants included, revoking their approval grants.
-  deleteForActorsInProjects(input: { projectIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+  // The actors' privileges in every project of the orgs, pending deletion included.
+  deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
 };
 
 export type TGroupMemberStore = {

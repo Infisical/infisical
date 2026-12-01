@@ -1,7 +1,9 @@
+import { AccessScope } from "@app/db/schemas";
 import { ActorContextMemo } from "@app/domains/lib/actor-context";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TProjectRoles } from "../models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "../services/dependencies";
@@ -22,6 +24,25 @@ export const buildProjects = ({
 } = {}) => {
   const accessControl = buildAccessControl();
   const projectStore = new InMemoryProjectStore();
+  accessControl.membershipStore.useProjects(() => [...projectStore.snapshot().values()]);
+  accessControl.privilegeStore.useProjects(() => [...projectStore.snapshot().values()]);
+  projectStore.useMemberships((member) => {
+    const { memberships, userGroupMembers, identityGroupMembers } = accessControl.grantStore.rows;
+    const groupIds = new Set(
+      member.type === ActorType.USER
+        ? [...userGroupMembers.values()].filter((row) => row.userId === member.id).map((row) => row.groupId)
+        : [...identityGroupMembers.values()].filter((row) => row.identityId === member.id).map((row) => row.groupId)
+    );
+    const column = member.type === ActorType.USER ? "actorUserId" : "actorIdentityId";
+    const reached = new Map<string, boolean>();
+    [...memberships.values()].forEach((row) => {
+      if (row.scope !== AccessScope.Project || !row.scopeProjectId) return;
+      const isDirect = row[column] === member.id;
+      if (!isDirect && !(row.actorGroupId && groupIds.has(row.actorGroupId))) return;
+      reached.set(row.scopeProjectId, Boolean(reached.get(row.scopeProjectId)) || isDirect);
+    });
+    return reached;
+  });
   const projectCache = new InMemoryProjectCache();
   const { orgPermissionService } = buildOrganizations(accessControl);
   const projectPermissionService = new ProjectPermissionService(

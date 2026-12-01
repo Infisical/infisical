@@ -1,6 +1,7 @@
-import { ProjectType, TableName, TProjects } from "@app/db/schemas";
-import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { AccessScope, ProjectType, TableName, TProjects } from "@app/db/schemas";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
@@ -11,6 +12,7 @@ import {
   TOrgProjectPage,
   TProjectName,
   TProjectSearch,
+  TProjectSearchHit,
   TProjectStore
 } from "../services/dependencies";
 
@@ -79,9 +81,9 @@ export class ProjectStore implements TProjectStore {
   async findProjectNames(projectIds: string[], options?: TReadOptions): Promise<TProjectName[]> {
     if (!projectIds.length) return [];
     try {
-      return (await this.connection
-        .reader(options)(TableName.Project)
-        .whereIn("id", projectIds)
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Project)
+        .where(inList(knex, "id", projectIds, "text"))
         .whereNull("deleteAfter")
         .select("id", "name", "orgId")) as TProjectName[];
     } catch (error) {
@@ -235,7 +237,7 @@ export class ProjectStore implements TProjectStore {
       const knex = this.connection.reader(options);
       const matching = () => {
         const query = knex(TableName.Project)
-          .whereIn("id", projectIds)
+          .where(inList(knex, "id", projectIds, "text"))
           .whereIn("orgId", orgIds)
           .whereNull("deleteAfter");
         if (type) void query.where("type", type);
@@ -269,16 +271,46 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
+  // Declared read of Access Control's `memberships` and group member tables, for the membership flags: computed in
+  // the query, as an org can hold more projects than one request should load memberships for.
   async search(
-    { orgId, name, type, projectIds, sortBy, sortDir, limit, offset }: TProjectSearch,
+    { orgId, member, name, type, projectIds, sortBy, sortDir, limit, offset }: TProjectSearch,
     options?: TReadOptions
-  ): Promise<{ projects: Project[]; totalCount: number }> {
+  ): Promise<{ projects: TProjectSearchHit[]; totalCount: number }> {
     try {
       const knex = this.connection.reader(options);
+      const isUser = member.type === ActorType.USER;
+      const actorColumn = isUser ? "actorUserId" : "actorIdentityId";
+      const groupTable = isUser ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
+      const groupActorColumn = isUser ? "userId" : "identityId";
+      const projectMemberships = () =>
+        knex(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .whereNotNull(`${TableName.Membership}.scopeProjectId`)
+          .select(`${TableName.Membership}.scopeProjectId`);
+      const anyMembership = projectMemberships().where((qb) => {
+        void qb
+          .where(`${TableName.Membership}.${actorColumn}`, member.id)
+          .orWhereIn(
+            `${TableName.Membership}.actorGroupId`,
+            knex(groupTable).where(`${groupTable}.${groupActorColumn}`, member.id).select(`${groupTable}.groupId`)
+          );
+      });
+      const directMembership = projectMemberships().where(`${TableName.Membership}.${actorColumn}`, member.id);
       const query = knex(TableName.Project)
         .where(`${TableName.Project}.orgId`, orgId)
         .whereNull(`${TableName.Project}.deleteAfter`)
-        .select("*", knex.raw("COUNT(*) OVER() AS count"))
+        .select(`${TableName.Project}.*`, knex.raw("COUNT(*) OVER() AS count"))
+        .select(
+          knex.raw(`CASE WHEN ?? IN (?) THEN TRUE ELSE FALSE END AS "isMember"`, [
+            `${TableName.Project}.id`,
+            anyMembership
+          ]),
+          knex.raw(`CASE WHEN ?? IN (?) THEN TRUE ELSE FALSE END AS "isDirectMember"`, [
+            `${TableName.Project}.id`,
+            directMembership
+          ])
+        )
         .limit(limit)
         .offset(offset);
       void query.orderBy(`${TableName.Project}.${sortBy}`, sortDir, "last");
@@ -286,10 +318,14 @@ export class ProjectStore implements TProjectStore {
       void query.orderBy(`${TableName.Project}.id`, "asc");
       if (type) void query.where(`${TableName.Project}.type`, type);
       if (name) void query.whereILike(`${TableName.Project}.name`, `%${sanitizeSqlLikeString(name)}%`);
-      if (projectIds?.length) void query.whereIn(`${TableName.Project}.id`, projectIds);
-      const rows = (await query) as (TProjects & { count: string })[];
+      if (projectIds?.length) void query.where(inList(knex, `${TableName.Project}.id`, projectIds, "text"));
+      const rows = (await query) as (TProjects & { count: string; isMember: boolean; isDirectMember: boolean })[];
       return {
-        projects: rows.map(({ count: _count, ...project }) => Project.restore(project)),
+        projects: rows.map(({ count: _count, isMember, isDirectMember, ...project }) => ({
+          project: Project.restore(project),
+          isMember: Boolean(isMember),
+          isDirectMember: Boolean(isDirectMember)
+        })),
         totalCount: toCount(rows[0]?.count)
       };
     } catch (error) {

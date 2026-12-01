@@ -572,26 +572,53 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteUserBypassersInProjects = async (
-    args: { projectIds: string[]; userIds: string[]; scopeTypes: string[] },
+  // Every project of the orgs (pending deletion included), selected in the query: org exit can't bind a large org's
+  // project ids.
+  const orgProjectIds = (conn: Knex, orgIds: string[]) =>
+    conn(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id");
+
+  const deleteUserStepApproversInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
     tx?: Knex
   ): Promise<void> => {
     try {
-      if (!args.projectIds.length || !args.userIds.length || !args.scopeTypes.length) return;
-
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
       const conn = tx || db;
+      const stepIds = conn(TableName.ApprovalPolicies)
+        .whereIn(`${TableName.ApprovalPolicies}.projectId`, orgProjectIds(conn, args.orgIds))
+        .whereIn(`${TableName.ApprovalPolicies}.scopeType`, args.scopeTypes)
+        .innerJoin(
+          TableName.ApprovalPolicySteps,
+          `${TableName.ApprovalPolicySteps}.policyId`,
+          `${TableName.ApprovalPolicies}.id`
+        )
+        .select(`${TableName.ApprovalPolicySteps}.id`);
+      await conn(TableName.ApprovalPolicyStepApprovers)
+        .whereIn("policyStepId", stepIds)
+        .whereIn("userId", args.userIds)
+        .delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user step approvers in orgs" });
+    }
+  };
 
+  const deleteUserBypassersInOrgs = async (
+    args: { orgIds: string[]; userIds: string[]; scopeTypes: string[] },
+    tx?: Knex
+  ): Promise<void> => {
+    try {
+      if (!args.orgIds.length || !args.userIds.length || !args.scopeTypes.length) return;
+      const conn = tx || db;
       const policyIds = conn(TableName.ApprovalPolicies)
-        .whereIn("projectId", args.projectIds)
+        .whereIn("projectId", orgProjectIds(conn, args.orgIds))
         .whereIn("scopeType", args.scopeTypes)
         .select("id");
-
       await conn(TableName.ApprovalPolicyBypassers)
         .whereIn("policyId", policyIds)
         .whereIn("userId", args.userIds)
         .delete();
     } catch (error) {
-      throw new DatabaseError({ error, name: "Delete user bypassers in projects" });
+      throw new DatabaseError({ error, name: "Delete user bypassers in orgs" });
     }
   };
 
@@ -611,7 +638,8 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     deleteStepApproversBySubject,
     deleteBypassersBySubject,
     deleteUserStepApproversInProjects,
-    deleteUserBypassersInProjects
+    deleteUserStepApproversInOrgs,
+    deleteUserBypassersInOrgs
   };
 };
 

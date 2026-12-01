@@ -55,11 +55,14 @@ permission from what Access Control returns.
   (`parentAccess`), and a role the owner names in `mustRetainRole` stays held. What a role means, who may change a
   membership and the plan (passed in as `plan` flags, never read here) belong to the scope owner, which calls in after
   its own checks. Messages are the legacy ones callers already see.
-- **Reads for project listings:** `membershipService.findReachableProjects(actor)` (every project the actor holds a
-  project membership in, directly or through one of its groups, whatever the row's state, with `isDirect`) and
-  `findOrgsWithActiveMembership({ actor, orgIds })` (an actor's direct org row decides on its own; without one, any
-  active group row does; status accepted or unset: `Membership.activeOrgIds`). Both read the replica through
-  `MembershipStore`.
+- **Reads for project listings:** `membershipService.pageReachableProjects({ actor, orgIds, type, limit, offset })` (a
+  page of the live projects in the orgs the actor holds a project membership in, directly or through one of its groups,
+  whatever the row's state, by lower(name) then id, with the total) and `findOrgsWithActiveMembership({ actor, orgIds })`
+  (an actor's direct org row decides on its own; without one, any active group row does; status accepted or unset:
+  `Membership.activeOrgIds`). Both read the replica through `MembershipStore`.
+- **Declared exception: `projects` (id, orgId, type, deleteAfter, name).** `MembershipStore.pageReachableProjects`
+  joins it to filter and order the page, and `PrivilegeStore.deleteForActorsInOrgs` selects an org's projects (pending
+  deletion included) in its delete, so org exit never binds every project id of a large org. Nothing here writes it.
 - **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
   `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.
   Last-admin: the guard lock, then the count, then the write. Org access: the tenant lock (shared, or exclusive above

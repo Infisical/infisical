@@ -49,11 +49,11 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
   take the service from their mount site.
 - **Project reads (`projectReadsService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
-  `GET /accessible-with-sub-orgs`. Which projects an actor reaches comes from Access Control
-  (`membershipService.findReachableProjects`, direct or through a group, and `findOrgsWithActiveMembership` for
-  sub-orgs); the projects from Projects Core (`listProjectsByIds`, `findProject`, `findProjectBySlug`,
-  `searchProjects`); environments and deleted environments from Secrets (`secretsEnvironmentService`, a constructor
-  dependency). Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
+  `GET /accessible-with-sub-orgs`. The page of projects an actor reaches comes from Access Control
+  (`membershipService.pageReachableProjects`, which cuts the page in SQL, and `findOrgsWithActiveMembership` for
+  sub-orgs); the page's rows from Projects Core (`listProjectsByIds`, `findProject`, `findProjectBySlug`,
+  `searchProjects`, whose membership flags are computed in its query); environments and deleted environments from Secrets
+  (`secretsEnvironmentService`, a constructor dependency), and roles, read only for the page's projects. Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
   whose access is its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
   `list-projects` tool reach it through `server.services.projectReads`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;

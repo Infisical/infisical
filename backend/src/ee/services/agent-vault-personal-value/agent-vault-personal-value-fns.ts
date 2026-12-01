@@ -69,7 +69,10 @@ export const clearPersonalValuesAfterRevoke = async (
 export type TClearPersonalValuesInProjectsDeps = Omit<TClearPersonalValuesDeps, "agentVaultPersonalValueDAL"> & {
   agentVaultPersonalValueDAL: Pick<
     TAgentVaultPersonalValueDALFactory,
-    "deleteForActorsWithoutGrant" | "findProjectIdsWithValues" | "findProjectIdsWithAnyValues"
+    | "deleteForActorsWithoutGrant"
+    | "findProjectIdsWithValues"
+    | "findProjectIdsWithAnyValues"
+    | "findProjectIdsWithValuesInOrgs"
   >;
 };
 
@@ -116,6 +119,23 @@ export const clearPersonalValuesInProjects = async (
       { projectId, userIds: actorUserIds, identityIds: actorIdentityIds, groupIds: [] },
       tx
     );
+  }
+};
+
+// `clearPersonalValuesInProjects` for actors leaving orgs: every project of the orgs, found in the query, since org exit
+// can't pass a large org's project ids.
+export const clearPersonalValuesInOrgs = async (
+  deps: TClearPersonalValuesInProjectsDeps,
+  { orgIds, userIds = [], identityIds = [] }: { orgIds: string[]; userIds?: string[]; identityIds?: string[] },
+  tx: Knex
+) => {
+  const valueProjectIds = await deps.agentVaultPersonalValueDAL.findProjectIdsWithValuesInOrgs(
+    { orgIds, userIds, identityIds },
+    tx
+  );
+  for (const projectId of valueProjectIds) {
+    // eslint-disable-next-line no-await-in-loop
+    await clearPersonalValuesAfterRevoke(deps, { projectId, userIds, identityIds, groupIds: [] }, tx);
   }
 };
 

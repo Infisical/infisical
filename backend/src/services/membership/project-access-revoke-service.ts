@@ -10,16 +10,14 @@ import { groupBy } from "@app/lib/fn";
 
 import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
 import { TProjectKeyDALFactory } from "../project-key/project-key-dal";
-import { TProjectDALFactory } from "../project/project-dal";
 import { TApplicationMembershipCleanupServiceFactory } from "./application-membership-cleanup-service";
 
 type TProjectAccessRevokeServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within">;
-  projectDAL: Pick<TProjectDALFactory, "findIncludingExpired">;
-  projectKeyDAL: Pick<TProjectKeyDALFactory, "delete">;
+  projectKeyDAL: Pick<TProjectKeyDALFactory, "deleteForReceiversInOrgs">;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
-    "cleanupActorsApplicationMembershipsInProjects"
+    "cleanupActorsApplicationMembershipsInOrgs"
   >;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
@@ -65,7 +63,6 @@ const toRevoked = (rows: TRevokedRow[]) => ({
 // privileges in the caller's transaction; the rest is legacy cleanup that stays in it.
 export const projectAccessRevokeServiceFactory = ({
   membershipService,
-  projectDAL,
   projectKeyDAL,
   applicationMembershipCleanupService,
   alertChannelRecipientDAL,
@@ -81,23 +78,19 @@ export const projectAccessRevokeServiceFactory = ({
       return { revoked: [], sendPamCancellations: () => {} };
     }
 
-    // Includes projects pending deletion, so restoring one can't bring back an offboarded actor's privileges.
-    const projectIds = (await projectDAL.findIncludingExpired({ $in: { orgId: orgIds } }, { tx })).map(
-      (project) => project.id
-    );
+    // Every project of the orgs, pending deletion included (so restoring one can't bring back an offboarded actor's
+    // access), selected by org in each query: a large org's project ids would pass Postgres's bind limit.
     const { removed } = await membershipService
       .within(sealKnexTransaction(tx))
-      .revokeProjectAccessInOrgs({ orgIds, projectIds, userIds, identityIds });
+      .revokeProjectAccessInOrgs({ orgIds, userIds, identityIds });
     const projectRows: TRevokedRow[] = removed.map((membership) => membership.toJSON());
-    const resourceRows = projectIds.length
-      ? await applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInProjects(
-          { projectIds, userIds, identityIds },
-          tx
-        )
-      : [];
+    const resourceRows = await applicationMembershipCleanupService.cleanupActorsApplicationMembershipsInOrgs(
+      { orgIds, userIds, identityIds },
+      tx
+    );
 
-    if (projectIds.length && userIds.length) {
-      await projectKeyDAL.delete({ $in: { receiverId: userIds, projectId: projectIds } }, tx);
+    if (userIds.length) {
+      await projectKeyDAL.deleteForReceiversInOrgs({ receiverIds: userIds, orgIds }, tx);
     }
 
     if (userIds.length) {

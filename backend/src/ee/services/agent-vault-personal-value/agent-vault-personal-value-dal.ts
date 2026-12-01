@@ -422,13 +422,14 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     }
   };
 
-  // The projects among `projectIds` where anyone saved a value, sorted like `findProjectIdsWithValues`.
+  // The projects among `projectIds` where anyone saved a value, sorted like `findProjectIdsWithValues`. The list binds as
+  // one parameter (Postgres caps a query at 65,535 binds).
   const findProjectIdsWithAnyValues = async (projectIds: string[], tx: Knex): Promise<string[]> => {
     if (!projectIds.length) return [];
     try {
       const rows = (await tx(table)
         .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
-        .whereIn(`${TableName.AgentVaultService}.projectId`, projectIds)
+        .whereRaw(`?? = ANY(?)`, [`${TableName.AgentVaultService}.projectId`, projectIds])
         .distinct(`${TableName.AgentVaultService}.projectId`)) as { projectId: string }[];
       return rows.map((row) => row.projectId).sort();
     } catch (error) {
@@ -446,7 +447,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     try {
       const rows = (await tx(table)
         .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
-        .whereIn(`${TableName.AgentVaultService}.projectId`, projectIds)
+        .whereRaw(`?? = ANY(?)`, [`${TableName.AgentVaultService}.projectId`, projectIds])
         .where((actor) => {
           if (userIds.length) void actor.whereIn(`${table}.userId`, userIds);
           if (identityIds.length) void actor.orWhereIn(`${table}.identityId`, identityIds);
@@ -455,6 +456,31 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
       return rows.map((row) => row.projectId).sort();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find agent vault projects with personal values" });
+    }
+  };
+
+  // Like findProjectIdsWithValues, over every project of the orgs (pending deletion included), selected in the query so
+  // org exit never binds a large org's project ids.
+  const findProjectIdsWithValuesInOrgs = async (
+    { orgIds, userIds, identityIds }: { orgIds: string[]; userIds: string[]; identityIds: string[] },
+    tx: Knex
+  ): Promise<string[]> => {
+    if (!orgIds.length || (!userIds.length && !identityIds.length)) return [];
+    try {
+      const rows = (await tx(table)
+        .join(TableName.AgentVaultService, `${table}.serviceId`, `${TableName.AgentVaultService}.id`)
+        .whereIn(
+          `${TableName.AgentVaultService}.projectId`,
+          tx(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id")
+        )
+        .where((actor) => {
+          if (userIds.length) void actor.whereIn(`${table}.userId`, userIds);
+          if (identityIds.length) void actor.orWhereIn(`${table}.identityId`, identityIds);
+        })
+        .distinct(`${TableName.AgentVaultService}.projectId`)) as { projectId: string }[];
+      return rows.map((row) => row.projectId).sort();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find agent vault projects with personal values in orgs" });
     }
   };
 
@@ -574,6 +600,7 @@ export const agentVaultPersonalValueDALFactory = (db: TDbClient) => {
     lockForOwnerAndService,
     findForResolve,
     findProjectIdsWithValues,
+    findProjectIdsWithValuesInOrgs,
     findProjectIdsWithAnyValues,
     deleteForActorsWithoutGrant,
     lockGrantsForOwner,

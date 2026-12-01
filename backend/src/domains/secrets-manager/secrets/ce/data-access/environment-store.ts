@@ -1,5 +1,5 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import {
@@ -48,9 +48,9 @@ export class EnvironmentStore implements TEnvironmentStore {
   async findLive(projectIds: string[], options?: TReadOptions): Promise<TLiveEnvironment[]> {
     if (!projectIds.length) return [];
     try {
-      return (await this.connection
-        .reader(options)(TableName.Environment)
-        .whereIn("projectId", projectIds)
+      const knex = this.connection.reader(options);
+      return (await knex(TableName.Environment)
+        .where(inList(knex, "projectId", projectIds, "text"))
         .whereNull("deleteAfter")
         .orderBy([
           { column: "projectId", order: "asc" },

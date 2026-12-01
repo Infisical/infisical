@@ -2,7 +2,7 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TRoleHolder } from "../services/dependencies";
+import { TReachableProjectsPage, TRoleHolder } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -37,7 +37,10 @@ export class FakeMembershipService implements TMembershipService {
   listMembers = (scope: TMembershipScope, filter?: { actorType?: Actor["type"] }) =>
     this.access.membershipService.listMembers(scope, filter);
 
-  findReachableProjects = (actor: TRoleHolder) => this.access.membershipService.findReachableProjects(actor);
+  getMembersByIds = (scope: TMembershipScope, ids: string[], filter?: { actorType?: Actor["type"] }) =>
+    this.access.membershipService.getMembersByIds(scope, ids, filter);
+
+  pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
   findOrgsWithActiveMembership = (input: { actor: TRoleHolder; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);

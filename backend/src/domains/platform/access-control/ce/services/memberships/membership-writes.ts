@@ -49,10 +49,8 @@ export type TRemoveMembersInput = {
   emitRemovalEvent?: boolean;
 } & ({ actors: Actor[]; membershipIds?: never } | { membershipIds: string[]; actors?: never });
 
-export type TRevokeProjectAccessInput = TOrgActors & {
-  // Every project of the orgs, those pending deletion included, so restoring one can't bring an actor's grants back.
-  projectIds: string[];
-};
+// Every project of the orgs, those pending deletion included, so restoring one can't bring an actor's grants back.
+export type TRevokeProjectAccessInput = TOrgActors;
 
 export type TRemoveMembersResult = { removed: Membership[] };
 
@@ -206,7 +204,7 @@ export const removeMembers = async (
   { scope, actors, membershipIds, mustRetainRole, emitRemovalEvent = true }: TRemoveMembersInput
 ): Promise<TRemoveMembersResult> => {
   const memberships = membershipIds
-    ? (await stores.membershipStore.findByIds(membershipIds)).filter((membership) => membership.isInScope(scope))
+    ? await stores.membershipStore.findByIds(scope, membershipIds)
     : await stores.membershipStore.findByActors(scope, actors);
   if (!memberships.length) return { removed: [] };
   const ids = memberships.map((membership) => membership.id);
@@ -231,10 +229,10 @@ export const removeMembers = async (
 // those projects. Resource memberships and the rows other domains hang off them stay with the caller.
 export const revokeProjectAccessInOrgs = async (
   stores: TAccessControlStores,
-  { orgIds, projectIds, userIds, identityIds }: TRevokeProjectAccessInput
+  { orgIds, userIds, identityIds }: TRevokeProjectAccessInput
 ): Promise<TRemoveMembersResult> => {
   const removed = await stores.membershipStore.deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds });
-  await stores.privilegeStore.deleteForActorsInProjects({ projectIds, userIds, identityIds });
+  await stores.privilegeStore.deleteForActorsInOrgs({ orgIds, userIds, identityIds });
   return { removed };
 };
 

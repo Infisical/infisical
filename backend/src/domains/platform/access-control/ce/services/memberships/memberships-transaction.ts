@@ -38,6 +38,8 @@ export type TMembershipsTransaction = {
   // Resource memberships (applications, signers, PAM folders) under these projects, for actors leaving them. No event:
   // the project-level removal the caller makes is the one consumers hear about.
   removeResourceMembershipsInProjects(input: TProjectResourceActors): Promise<TRemoveMembersResult>;
+  // The actors' resource memberships anywhere in the orgs' projects, emitting nothing (like the projects variant).
+  removeResourceMembershipsInOrgs(input: TOrgActors): Promise<TRemoveMembersResult>;
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
   replaceAttributes(input: {
     orgId: string;
@@ -104,6 +106,12 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   removeResourceMembershipsInProjects(input: TProjectResourceActors) {
     return this.transactionRunner.run(async ({ stores }) => ({
       removed: await stores.membershipStore.deleteResourceMembershipsInProjects(input)
+    }));
+  }
+
+  removeResourceMembershipsInOrgs(input: TOrgActors) {
+    return this.transactionRunner.run(async ({ stores }) => ({
+      removed: await stores.membershipStore.deleteResourceMembershipsInOrgs(input)
     }));
   }
 

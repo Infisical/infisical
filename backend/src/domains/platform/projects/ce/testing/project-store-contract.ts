@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
+
 import { ProjectType } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Project } from "../models/project";
 import { TProjectStore } from "../services/dependencies";
@@ -86,6 +89,7 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       const listed = await store.listByIds({ projectIds: [beta.id, alpha.id], orgIds: [orgId] });
       const searched = await store.search({
         orgId,
+        member: { type: ActorType.USER, id: randomUUID() },
         name: "bet",
         sortBy: "name",
         sortDir: "asc",
@@ -97,7 +101,7 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       expect(listed.totalCount).toBe(2);
       expect(listed.projects.map((p) => p.id)).toEqual([alpha.id, beta.id]);
       expect(searched.totalCount).toBe(1);
-      expect(searched.projects.map((p) => p.id)).toEqual([beta.id]);
+      expect(searched.projects.map((p) => p.project.id)).toEqual([beta.id]);
     });
 
     test("should hard-delete a project by id and return null on a second delete", async () => {

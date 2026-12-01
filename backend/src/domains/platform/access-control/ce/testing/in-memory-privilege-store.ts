@@ -19,6 +19,8 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
   // Approval grants a delete revoked, standing in for approval_request_grants.
   readonly revokedGrantIds: string[] = [];
 
+  private projectLookup: (() => { id: string; orgId: string }[]) | null = null;
+
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 
   private get rows() {
@@ -107,18 +109,23 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     return deleted.length;
   }
 
-  async deleteForActorsInProjects({
-    projectIds,
+  async deleteForActorsInOrgs({
+    orgIds,
     userIds,
     identityIds
   }: {
-    projectIds: string[];
+    orgIds: string[];
     userIds: string[];
     identityIds: string[];
   }): Promise<number> {
+    const orgProjectIds = new Set(
+      this.projectRows()
+        .filter((project) => orgIds.includes(project.orgId))
+        .map((project) => project.id)
+    );
     const deleted = [...this.rows.values()].filter(
       (privilege) =>
-        Boolean(privilege.projectId && projectIds.includes(privilege.projectId)) &&
+        Boolean(privilege.projectId && orgProjectIds.has(privilege.projectId)) &&
         ((privilege.actorUserId && userIds.includes(privilege.actorUserId)) ||
           (privilege.actorIdentityId && identityIds.includes(privilege.actorIdentityId)))
     );
@@ -127,5 +134,14 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
       if (privilege.grantId) this.revokedGrantIds.push(privilege.grantId);
     });
     return deleted.length;
+  }
+
+  // Projects live in Projects Core's store; tests and builders hand them in, as Postgres joins them.
+  useProjects(rows: () => { id: string; orgId: string }[]): void {
+    this.projectLookup = rows;
+  }
+
+  private projectRows(): { id: string; orgId: string }[] {
+    return this.projectLookup?.() ?? [];
   }
 }

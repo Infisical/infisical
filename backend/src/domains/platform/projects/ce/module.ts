@@ -47,6 +47,7 @@ export type {
   TProjectAccessListener,
   TProjectName,
   TProjectSearch,
+  TProjectSearchHit,
   TProjectSearchSort
 } from "./services/dependencies";
 

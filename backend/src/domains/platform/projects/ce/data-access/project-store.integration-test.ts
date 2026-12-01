@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ProjectType, TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Project } from "../models/project";
 import { describeProjectStoreContract } from "../testing/project-store-contract";
@@ -284,8 +285,10 @@ describe("ProjectStore listings", () => {
     await h.factories.project({ orgId: org.id, name: "web gone", deleteAfter: new Date() });
 
     // Action
+    const member = { type: ActorType.USER as const, id: randomUUID() };
     const byNewest = await store().search({
       orgId: org.id,
+      member,
       name: "web",
       sortBy: "createdAt",
       sortDir: "desc",
@@ -294,6 +297,7 @@ describe("ProjectStore listings", () => {
     });
     const firstOnly = await store().search({
       orgId: org.id,
+      member,
       sortBy: "name",
       sortDir: "asc",
       limit: 1,
@@ -302,9 +306,9 @@ describe("ProjectStore listings", () => {
     });
 
     // Assert
-    expect(byNewest.projects.map((p) => p.id)).toEqual([two.id, one.id]);
+    expect(byNewest.projects.map((p) => p.project.id)).toEqual([two.id, one.id]);
     expect(byNewest.totalCount).toBe(2);
-    expect(firstOnly.projects.map((p) => p.id)).toEqual([one.id]);
+    expect(firstOnly.projects.map((p) => p.project.id)).toEqual([one.id]);
     expect(firstOnly.totalCount).toBe(2);
   });
 });
