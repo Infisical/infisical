@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { OrgMembershipRole, OrgRolesSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { OrgPermissionSchema } from "@app/domains/platform/organizations/ce/module";
 import { ApiDocsTags, ORG_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -9,14 +10,15 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedOrgRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { OrganizationsEeAuditEvent, OrganizationsEeTelemetryEvent } from "./audit";
+import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
 import { TOrgRoleRouterDeps } from "./types";
 
 // Mounted at /api/v1/organization.
 export const registerOrgRoleRouter = async (
   server: FastifyZodProvider,
-  { orgRoleService, auditLog, telemetry }: TOrgRoleRouterDeps
+  { orgRoleService, auditLogRecorderService, telemetry }: TOrgRoleRouterDeps
 ) => {
+  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/roles",
@@ -61,7 +63,7 @@ export const registerOrgRoleRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.CreateOrgRole,
+        type: EventType.CREATE_ORG_ROLE,
         metadata: {
           roleId: role.id,
           slug: req.body.slug,
@@ -169,7 +171,7 @@ export const registerOrgRoleRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.UpdateOrgRole,
+        type: EventType.UPDATE_ORG_ROLE,
         metadata: {
           roleId: role.id,
           slug: req.body.slug,
@@ -225,7 +227,7 @@ export const registerOrgRoleRouter = async (
       const role = await orgRoleService.deleteRole({ actor: req.actor, roleId: req.params.roleId });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.DeleteOrgRole,
+        type: EventType.DELETE_ORG_ROLE,
         metadata: { roleId: role.id, slug: role.slug, name: role.name }
       });
 

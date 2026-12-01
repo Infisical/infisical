@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import { EmailDomainsSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, EMAIL_DOMAINS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsEeAuditEvent, OrganizationsEeTelemetryEvent } from "./audit";
+import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
 import { TEmailDomainRouterDeps } from "./types";
 
 const EmailDomainResponseSchema = EmailDomainsSchema.omit({
@@ -24,8 +25,9 @@ const EmailDomainResponseSchema = EmailDomainsSchema.omit({
 // Mounted at /api/v1/email-domains.
 export const registerEmailDomainRouter = async (
   server: FastifyZodProvider,
-  { emailDomainService, auditLog, telemetry }: TEmailDomainRouterDeps
+  { emailDomainService, auditLogRecorderService, telemetry }: TEmailDomainRouterDeps
 ) => {
+  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/",
@@ -56,7 +58,7 @@ export const registerEmailDomainRouter = async (
       const emailDomain = await emailDomainService.createEmailDomain({ domain: req.body.domain, actor: req.actor });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.CreateEmailDomain,
+        type: EventType.CREATE_EMAIL_DOMAIN,
         metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
 
@@ -103,7 +105,7 @@ export const registerEmailDomainRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.VerifyEmailDomain,
+        type: EventType.VERIFY_EMAIL_DOMAIN,
         metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
 
@@ -180,7 +182,7 @@ export const registerEmailDomainRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.DeleteEmailDomain,
+        type: EventType.DELETE_EMAIL_DOMAIN,
         metadata: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
 

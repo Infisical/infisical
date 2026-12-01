@@ -137,7 +137,6 @@ export const startStandaloneKmsCore = async ({
 
 // Organizations' EE routers, reached here since code outside a domain never imports ee/.
 export {
-  OrganizationsEeAuditEvent,
   OrganizationsEeTelemetryEvent,
   registerEmailDomainRouter,
   registerOrgGroupRouter,
@@ -145,15 +144,10 @@ export {
   registerSubOrgRouter,
   SubOrgOrderBy
 } from "./platform/organizations/ee/module";
-export type {
-  TOrganizationsEeAuditLog,
-  TOrganizationsEeTelemetry,
-  TSubOrgService
-} from "./platform/organizations/ee/module";
+export type { TOrganizationsEeTelemetry, TSubOrgService } from "./platform/organizations/ee/module";
 
 // Project Management's EE routers, for the same reason.
 export {
-  ProjectsEeAuditEvent,
   ProjectsEeTelemetryEvent,
   registerDeprecatedProjectRoleRouter,
   registerDeprecatedProjectRoleV2Router,
@@ -166,7 +160,6 @@ export {
 } from "./platform/project-management/ee/module";
 export type {
   TProjectPrivilegeService,
-  TProjectsEeAuditLog,
   TProjectsEeTelemetry,
   TProjectTemplateService
 } from "./platform/project-management/ee/module";

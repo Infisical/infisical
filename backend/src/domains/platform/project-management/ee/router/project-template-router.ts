@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectTemplatesSchema, ProjectType } from "@app/db/schemas";
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, ProjectTemplates } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -11,11 +12,11 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { isInfisicalProjectTemplate } from "../models/project-template";
 import { TProjectTemplateService } from "../services/project-templates/service";
-import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent, TProjectsEeAuditLog, TProjectsEeTelemetry } from "./audit";
+import { ProjectsEeTelemetryEvent, TProjectsEeTelemetry, projectsEeAuditLog } from "./audit";
 
 export type TProjectTemplateRouterDeps = {
   projectTemplateService: TProjectTemplateService;
-  auditLog: TProjectsEeAuditLog;
+  auditLogRecorderService: TAuditLogRecorderService;
   telemetry: TProjectsEeTelemetry;
 };
 
@@ -214,8 +215,9 @@ const validateUserRoles = (
 // Mounted at /api/v1/project-templates.
 export const registerProjectTemplateRouter = async (
   server: FastifyZodProvider,
-  { projectTemplateService, auditLog, telemetry }: TProjectTemplateRouterDeps
+  { projectTemplateService, auditLogRecorderService, telemetry }: TProjectTemplateRouterDeps
 ) => {
+  const auditLog = projectsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/",
@@ -243,7 +245,7 @@ export const registerProjectTemplateRouter = async (
       const auditTemplates = projectTemplates.filter((template) => !isInfisicalProjectTemplate(template.name));
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.GetProjectTemplates,
+        type: EventType.GET_PROJECT_TEMPLATES,
         metadata: {
           count: auditTemplates.length,
           templateIds: auditTemplates.map((template) => template.id)
@@ -282,7 +284,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.GetProjectTemplate,
+        type: EventType.GET_PROJECT_TEMPLATE,
         metadata: {
           templateId: req.params.templateId
         }
@@ -335,7 +337,7 @@ export const registerProjectTemplateRouter = async (
       const projectTemplate = await projectTemplateService.createTemplate({ actor: req.actor, template: req.body });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.CreateProjectTemplate,
+        type: EventType.CREATE_PROJECT_TEMPLATE,
         metadata: req.body
       });
 
@@ -401,7 +403,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.UpdateProjectTemplate,
+        type: EventType.UPDATE_PROJECT_TEMPLATE,
         metadata: {
           templateId: req.params.templateId,
           ...req.body
@@ -447,7 +449,7 @@ export const registerProjectTemplateRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.DeleteProjectTemplate,
+        type: EventType.DELETE_PROJECT_TEMPLATE,
         metadata: {
           templateId: req.params.templateId
         }

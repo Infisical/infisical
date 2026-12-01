@@ -1,16 +1,13 @@
 import type { TDomains } from "@app/domains/domains";
 import {
-  OrganizationsAuditEvent,
   registerOrganizationRouter,
   registerOrgGroupMembershipRouter
 } from "@app/domains/platform/organizations/ce/module";
 import {
-  ProjectsAuditEvent,
   registerOrgAdminProjectRouter,
   registerProjectRouter as registerProjectManagementRouter,
   TProjectsRouterDeps
 } from "@app/domains/platform/project-management/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
@@ -122,29 +119,11 @@ import { registerUserRouter } from "./user-router";
 import { registerWebhookRouter } from "./webhook-router";
 import { registerWorkflowIntegrationRouter } from "./workflow-integration-router";
 
-// Every Organizations audit event on the audit catalog's type; a new event fails to compile until it is listed.
-const ORGANIZATIONS_AUDIT_EVENTS: Record<OrganizationsAuditEvent, EventType> = {
-  [OrganizationsAuditEvent.LinkGroupToSubOrg]: EventType.LINK_GROUP_TO_SUB_ORG,
-  [OrganizationsAuditEvent.UpdateGroupOrgMembership]: EventType.UPDATE_GROUP_ORG_MEMBERSHIP
-};
-
-// Every Projects audit event on the audit catalog's type; a new event fails to compile until it is listed.
-const PROJECTS_AUDIT_EVENTS: Record<ProjectsAuditEvent, EventType> = {
-  [ProjectsAuditEvent.OrgAdminAccessProject]: EventType.ORG_ADMIN_ACCESS_PROJECT
-};
-
 const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TProjectsRouterDeps => ({
   projectMembershipService: domains.projectManagement.projectMembershipService,
   projectLifecycleService: domains.projectManagement.projectLifecycleService,
   projectAccessNotifier: server.services.projectAccessNotifier,
-  auditLog: {
-    record: (req, { type, projectId, metadata }) =>
-      server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        projectId,
-        event: { type: PROJECTS_AUDIT_EVENTS[type], metadata }
-      } as Parameters<typeof server.services.auditLog.createAuditLog>[0])
-  }
+  auditLogRecorderService: domains.auditLog.auditLogRecorderService
 });
 
 export const registerV1Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
@@ -193,14 +172,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (orgServer) => {
       await orgServer.register(registerOrgGroupMembershipRouter, {
         orgMembershipService: domains.organizations.orgMembershipService,
-        auditLog: {
-          record: (req, { type, metadata }) =>
-            server.services.auditLog.createAuditLog({
-              ...req.auditLogInfo,
-              orgId: req.actor.orgId,
-              event: { type: ORGANIZATIONS_AUDIT_EVENTS[type], metadata }
-            } as Parameters<typeof server.services.auditLog.createAuditLog>[0])
-        }
+        auditLogRecorderService: domains.auditLog.auditLogRecorderService
       });
     },
     { prefix: "/organizations" }

@@ -1,18 +1,20 @@
 import type { FastifyRequest } from "fastify";
 
-// The audit events Projects' routes record. The values are the audit catalog's event types, which customer SIEMs key
-// on, so they never change; the mount site maps each one onto the catalog and fails to compile when one is missing.
-export enum ProjectsAuditEvent {
-  OrgAdminAccessProject = "org-admin-accessed-project"
-}
+import type { EventType, TAuditLogEvent, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
 export type TProjectsAuditEntry = {
-  type: ProjectsAuditEvent;
-  projectId: string;
+  type: EventType;
+  projectId?: string;
   metadata: Record<string, unknown>;
 };
 
 export type TProjectsAuditLog = {
-  // Records the event for the request's actor, on the project.
+  // Records the event for the request's actor, on the project when given. A failure is logged, never thrown.
   record(req: FastifyRequest, entry: TProjectsAuditEntry): Promise<void>;
 };
+
+// The routes record through the Audit Log domain's recorder, on the request's actor context.
+export const projectsAuditLog = (auditLogRecorderService: TAuditLogRecorderService): TProjectsAuditLog => ({
+  record: (req, { type, metadata, projectId }) =>
+    auditLogRecorderService.record(req.actor, { event: { type, metadata } as TAuditLogEvent, projectId })
+});

@@ -1,18 +1,19 @@
 import type { FastifyRequest } from "fastify";
 
-// The audit events Organizations' routes record. The values are the audit catalog's event types, which customer SIEMs
-// key on, so they never change; the mount site maps each one onto the catalog and fails to compile when one is missing.
-export enum OrganizationsAuditEvent {
-  LinkGroupToSubOrg = "link-group-to-sub-org",
-  UpdateGroupOrgMembership = "update-group-org-membership"
-}
+import type { EventType, TAuditLogEvent, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 
 export type TOrganizationsAuditEntry = {
-  type: OrganizationsAuditEvent;
+  type: EventType;
   metadata: Record<string, unknown>;
 };
 
 export type TOrganizationsAuditLog = {
-  // Records the event for the request's actor, in the request's org.
+  // Records the event for the request's actor, in the request's org. A failure is logged, never thrown.
   record(req: FastifyRequest, entry: TOrganizationsAuditEntry): Promise<void>;
 };
+
+// The routes record through the Audit Log domain's recorder, on the request's actor context.
+export const organizationsAuditLog = (auditLogRecorderService: TAuditLogRecorderService): TOrganizationsAuditLog => ({
+  record: (req, { type, metadata }) =>
+    auditLogRecorderService.record(req.actor, { event: { type, metadata } as TAuditLogEvent })
+});

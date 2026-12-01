@@ -63,8 +63,8 @@ What every request and every domain needs about orgs.
   recipients, PAM sessions); it removes the group's org and project rows through
   `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
-  takes an invite status and address. Audit events go through the `auditLog` router dep
-  (`OrganizationsAuditEvent`), mapped onto the catalog in `server/routes/v1/index.ts`.
+  takes an invite status and address. Audit logs go through the Audit Log domain's
+  `auditLogRecorderService` on `req.actor` (`router/audit.ts`), with the catalog's `EventType`.
 - **Org roles:** `orgRoleService` (ce) decides an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
   root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and lists the
   built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
@@ -80,8 +80,8 @@ What every request and every domain needs about orgs.
     legacy `sub-org-service`, which keeps create (product bootstraps in its transaction) and delete (org deletion).
     Sub-orgs are checked against the root org, so a request made inside a sub-org builds a root-org actor first.
 - **EE routers** (`ee/router/`): email domains, org roles and permissions, groups (POST, GET, GET /:id, PATCH) and
-  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which maps
-  `OrganizationsEeAuditEvent` and `OrganizationsEeTelemetryEvent` onto the catalogs. Group delete, group members and
+  sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which passes the
+  audit log recorder and maps `OrganizationsEeTelemetryEvent` onto the telemetry catalog. Group delete, group members and
   sub-org create and delete stay in the legacy routers.
 - **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
   counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to

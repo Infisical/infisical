@@ -2,6 +2,7 @@ import { packRules } from "@casl/ability/extra";
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import {
   backfillPermissionV1SchemaToV2Schema,
   ProjectPermissionV1Schema
@@ -13,13 +14,14 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchemaV1 } from "@app/server/routes/sanitizedSchemas";
 
-import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent } from "./audit";
+import { ProjectsEeTelemetryEvent, projectsEeAuditLog } from "./audit";
 import { TProjectRoleRouterDeps } from "./project-role-router";
 
 export const registerDeprecatedProjectRoleRouter = async (
   server: FastifyZodProvider,
-  { projectRoleService, projectsService, auditLog, telemetry }: TProjectRoleRouterDeps
+  { projectRoleService, projectsService, auditLogRecorderService, telemetry }: TProjectRoleRouterDeps
 ) => {
+  const auditLog = projectsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "POST",
     url: "/:projectSlug/roles",
@@ -73,8 +75,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.CreateProjectRole,
-        orgId: req.actor.orgId,
+        type: EventType.CREATE_PROJECT_ROLE,
         projectId,
         metadata: {
           roleId: role.id,
@@ -159,8 +160,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.UpdateProjectRole,
-        orgId: req.actor.orgId,
+        type: EventType.UPDATE_PROJECT_ROLE,
         projectId: role.projectId as string,
         metadata: {
           roleId: role.id,
@@ -224,8 +224,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.DeleteProjectRole,
-        orgId: req.actor.orgId,
+        type: EventType.DELETE_PROJECT_ROLE,
         projectId: role.projectId as string,
         metadata: {
           roleId: role.id,

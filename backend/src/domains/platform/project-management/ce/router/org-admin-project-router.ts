@@ -1,21 +1,23 @@
 import { z } from "zod";
 
 import { ProjectMembershipsSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedProjectSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { ProjectsAuditEvent } from "./audit";
+import { projectsAuditLog } from "./audit";
 import { TProjectsRouterDeps } from "./types";
 
 // An org admin's view of every project of the org, and taking admin access to one. Mounted at
 // /api/v1/organization-admin.
 export const registerOrgAdminProjectRouter = async (
   server: FastifyZodProvider,
-  { projectMembershipService, projectAccessNotifier, auditLog }: TProjectsRouterDeps
+  { projectMembershipService, projectAccessNotifier, auditLogRecorderService }: TProjectsRouterDeps
 ) => {
+  const auditLog = projectsAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/projects",
@@ -76,7 +78,7 @@ export const registerOrgAdminProjectRouter = async (
       }
       if (isUserSessionAuth(req.auth)) {
         await auditLog.record(req, {
-          type: ProjectsAuditEvent.OrgAdminAccessProject,
+          type: EventType.ORG_ADMIN_ACCESS_PROJECT,
           projectId: req.params.projectId,
           metadata: {
             projectId: req.params.projectId,

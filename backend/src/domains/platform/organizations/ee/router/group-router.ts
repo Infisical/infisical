@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 import { GroupsSchema, OrgMembershipRole } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, GROUPS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsEeAuditEvent, OrganizationsEeTelemetryEvent } from "./audit";
+import { OrganizationsEeTelemetryEvent, organizationsEeAuditLog } from "./audit";
 import { TGroupRouterDeps } from "./types";
 
 const GroupWithRoleSchema = GroupsSchema.extend({
@@ -19,8 +20,9 @@ const GroupWithRoleSchema = GroupsSchema.extend({
 // legacy cleanup and the SCIM/LDAP member writers.
 export const registerOrgGroupRouter = async (
   server: FastifyZodProvider,
-  { orgGroupService, auditLog, telemetry }: TGroupRouterDeps
+  { orgGroupService, auditLogRecorderService, telemetry }: TGroupRouterDeps
 ) => {
+  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     url: "/",
     method: "POST",
@@ -50,7 +52,7 @@ export const registerOrgGroupRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.CreateGroup,
+        type: EventType.CREATE_GROUP,
         metadata: {
           groupId: group.id,
           name: group.name,
@@ -148,7 +150,7 @@ export const registerOrgGroupRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.UpdateGroup,
+        type: EventType.UPDATE_GROUP,
         metadata: {
           groupId: group.id,
           name: req.body.name,

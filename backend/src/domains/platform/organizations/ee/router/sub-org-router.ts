@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { OrganizationsSchema } from "@app/db/schemas";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, SUB_ORGANIZATIONS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
@@ -9,7 +10,7 @@ import { GenericResourceNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { SubOrgOrderBy } from "../services/sub-orgs/service";
-import { OrganizationsEeAuditEvent } from "./audit";
+import { organizationsEeAuditLog } from "./audit";
 import { TSubOrgRouterDeps } from "./types";
 
 const sanitizedSubOrganizationSchema = OrganizationsSchema.pick({
@@ -25,8 +26,9 @@ const sanitizedSubOrganizationSchema = OrganizationsSchema.pick({
 // and tear down other domains' rows.
 export const registerSubOrgRouter = async (
   server: FastifyZodProvider,
-  { subOrgService, auditLog }: TSubOrgRouterDeps
+  { subOrgService, auditLogRecorderService }: TSubOrgRouterDeps
 ) => {
+  const auditLog = organizationsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/",
@@ -123,7 +125,7 @@ export const registerSubOrgRouter = async (
       });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.UpdateSubOrganization,
+        type: EventType.UPDATE_SUB_ORGANIZATION,
         metadata: { name: organization.name, slug: organization.slug, organizationId: organization.id }
       });
 
@@ -161,7 +163,7 @@ export const registerSubOrgRouter = async (
       const organization = await subOrgService.joinSubOrg({ actor: req.actor, subOrgId: req.params.subOrgId });
 
       await auditLog.record(req, {
-        type: OrganizationsEeAuditEvent.JoinSubOrganization,
+        type: EventType.JOIN_SUB_ORGANIZATION,
         metadata: { name: organization.name, slug: organization.slug, organizationId: organization.id }
       });
 

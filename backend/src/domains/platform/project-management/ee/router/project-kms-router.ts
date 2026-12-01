@@ -1,16 +1,17 @@
 import { z } from "zod";
 
+import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { KmsType } from "@app/domains/platform/kms-core/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TProjectEncryptionService } from "../services/encryption/service";
-import { ProjectsEeAuditEvent, TProjectsEeAuditLog } from "./audit";
+import { projectsEeAuditLog } from "./audit";
 
 export type TProjectKmsRouterDeps = {
   projectEncryptionService: TProjectEncryptionService;
-  auditLog: TProjectsEeAuditLog;
+  auditLogRecorderService: TAuditLogRecorderService;
 };
 
 const KmsKeyResponseSchema = z.object({
@@ -24,8 +25,9 @@ const KmsKeyResponseSchema = z.object({
 // Mounted at /api/v1/projects.
 export const registerProjectKmsRouter = async (
   server: FastifyZodProvider,
-  { projectEncryptionService, auditLog }: TProjectKmsRouterDeps
+  { projectEncryptionService, auditLogRecorderService }: TProjectKmsRouterDeps
 ) => {
+  const auditLog = projectsEeAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/:projectId/kms",
@@ -75,7 +77,7 @@ export const registerProjectKmsRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.UpdateProjectKms,
+        type: EventType.UPDATE_PROJECT_KMS,
         projectId: req.params.projectId,
         metadata: { secretManagerKmsKey: { id: secretManagerKmsKey.id, name: secretManagerKmsKey.name } }
       });
@@ -109,7 +111,7 @@ export const registerProjectKmsRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.GetProjectKmsBackup,
+        type: EventType.GET_PROJECT_KMS_BACKUP,
         projectId: req.params.projectId,
         metadata: {}
       });
@@ -145,7 +147,7 @@ export const registerProjectKmsRouter = async (
       });
 
       await auditLog.record(req, {
-        type: ProjectsEeAuditEvent.LoadProjectKmsBackup,
+        type: EventType.LOAD_PROJECT_KMS_BACKUP,
         projectId: req.params.projectId,
         metadata: {}
       });

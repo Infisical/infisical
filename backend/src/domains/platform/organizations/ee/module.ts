@@ -25,7 +25,7 @@ export type { TOrgGroupService, TOrgGroupView } from "./services/org-groups/serv
 export { SubOrgOrderBy } from "./services/sub-orgs/service";
 export type { TSubOrgService, TSubOrgTransaction } from "./services/sub-orgs/service";
 export type { TNewSubOrganization, TSubOrganizationRecord } from "./models/sub-organization";
-export { OrganizationsEeAuditEvent, OrganizationsEeTelemetryEvent } from "./router/audit";
+export { OrganizationsEeTelemetryEvent } from "./router/audit";
 export type { TOrganizationsEeAuditLog, TOrganizationsEeTelemetry } from "./router/audit";
 export { registerEmailDomainRouter } from "./router/email-domain-router";
 export { registerOrgGroupRouter } from "./router/group-router";

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { GroupsSchema, TemporaryPermissionMode } from "@app/db/schemas";
 import { GroupMembershipOrderBy } from "@app/domains/platform/access-control/ce/module";
+import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
@@ -9,7 +10,7 @@ import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsAuditEvent } from "./audit";
+import { organizationsAuditLog } from "./audit";
 import { TOrganizationsRouterDeps } from "./types";
 
 // Organization group memberships: a sub-org links its root org's groups. Mounted at /api/v1/organizations, beside the
@@ -42,8 +43,9 @@ const orgGroupMembershipSchema = z.object({
 
 export const registerOrgGroupMembershipRouter = async (
   server: FastifyZodProvider,
-  { orgMembershipService, auditLog }: TOrganizationsRouterDeps
+  { orgMembershipService, auditLogRecorderService }: TOrganizationsRouterDeps
 ) => {
+  const auditLog = organizationsAuditLog(auditLogRecorderService);
   server.route({
     method: "GET",
     url: "/memberships/groups",
@@ -145,7 +147,7 @@ export const registerOrgGroupMembershipRouter = async (
 
       // Only a sub-org can link a group.
       await auditLog.record(req, {
-        type: OrganizationsAuditEvent.LinkGroupToSubOrg,
+        type: EventType.LINK_GROUP_TO_SUB_ORG,
         metadata: {
           groupId: req.params.groupId,
           groupName: group.name,
@@ -244,7 +246,7 @@ export const registerOrgGroupMembershipRouter = async (
       const full = await orgMembershipService.getGroup({ actor: req.actor, groupId: req.params.groupId });
 
       await auditLog.record(req, {
-        type: OrganizationsAuditEvent.UpdateGroupOrgMembership,
+        type: EventType.UPDATE_GROUP_ORG_MEMBERSHIP,
         metadata: {
           groupId: req.params.groupId,
           groupName: group.name,
