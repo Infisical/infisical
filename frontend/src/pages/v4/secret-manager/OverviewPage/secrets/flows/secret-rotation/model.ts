@@ -22,6 +22,7 @@ export const APP_CONNECTION_NAME: Partial<Record<AppConnection, string>> = {
   [AppConnection.Okta]: "Okta",
   [AppConnection.Redis]: "Redis",
   [AppConnection.MongoDB]: "MongoDB",
+  [AppConnection.ClickHouse]: "ClickHouse",
   [AppConnection.Databricks]: "Databricks",
   [AppConnection.SSH]: "SSH",
   [AppConnection.Dbt]: "DBT",
@@ -125,6 +126,17 @@ export const ROTATION_TEMPLATES: Record<SecretRotation, RotationTemplate> = {
       "})"
     ].join("\n"),
     secretsMapping: { username: "MONGODB_DB_USERNAME", password: "MONGODB_DB_PASSWORD" }
+  },
+  [SecretRotation.ClickHouseCredentials]: {
+    createUserStatement: [
+      "-- create users",
+      "CREATE USER infisical_user_1 IDENTIFIED WITH sha256_password BY 'temporary_password';",
+      "CREATE USER infisical_user_2 IDENTIFIED WITH sha256_password BY 'temporary_password';",
+      "",
+      "-- grant both users the same permissions",
+      "GRANT SELECT ON my_database.* TO infisical_user_1, infisical_user_2;"
+    ].join("\n"),
+    secretsMapping: { username: "CLICKHOUSE_DB_USERNAME", password: "CLICKHOUSE_DB_PASSWORD" }
   },
   [SecretRotation.Auth0ClientSecret]: {
     secretsMapping: { clientId: "AUTH0_CLIENT_ID", clientSecret: "AUTH0_CLIENT_SECRET" }

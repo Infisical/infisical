@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { type FieldValues, FormProvider, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { FieldMapping, FieldMappingRow } from "@infisical/cipher/patterns/field-mapping";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
@@ -26,6 +28,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { isInfisicalCloud } from "@app/helpers/platform";
+import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import {
   AwsHoneyTokenDeploymentUnavailableReason,
   HoneyTokenManagedBy,
@@ -33,10 +36,18 @@ import {
 } from "@app/hooks/api/honeyTokens/enums";
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
-import { useOrgId, useOrgPermission } from "../../../../access/permissions";
+import { useOrgId, useOrgPermission, useProjectPermission } from "../../../../access/permissions";
 import { useV4Adapter } from "../../../../data/adapters";
 import { environmentOptions } from "../environment-picker";
 import { useCreateBlock } from "../row-actions/permissions";
+import {
+  buildProjectAdminsChannel,
+  canManageFailureAlert,
+  failureAlertSchema,
+  HONEY_TOKEN_TRIGGER_ALERT,
+  type TSavedFailureAlert
+} from "../secret-sync/failure-alert";
+import { FailureAlertFields } from "../secret-sync/failure-alert-fields";
 import { ProviderLogo } from "./provider-logo";
 import { InfoTip } from "./secret-rotation/fields";
 import { secretsAt } from "./shared";
@@ -65,6 +76,11 @@ export const HONEY_TOKEN_STEPS = [
     key: "details",
     name: "Details",
     title: "Add honey token details"
+  },
+  {
+    key: "alerts",
+    name: "Alerts",
+    title: "Set up trigger alerts"
   }
 ] as const;
 const MAPPING_ITEMS = [
@@ -85,7 +101,8 @@ export const honeyTokenSchema = z.object({
 export const HONEY_TOKEN_STEP_FIELDS = [
   ["environment", "managedBy"],
   ["secretsMapping"],
-  ["name", "description"]
+  ["name", "description"],
+  []
 ];
 
 export function HoneyTokenMappingFields({
@@ -184,6 +201,73 @@ export function HoneyTokenDetailsFields({
   );
 }
 
+export function useHoneyTokenAlert({
+  projectId,
+  environment,
+  secretPath,
+  saved,
+  unavailable,
+  enabledByDefault
+}: {
+  projectId: string;
+  environment?: string;
+  secretPath: string;
+  saved?: TSavedFailureAlert;
+  unavailable?: boolean;
+  enabledByDefault: boolean;
+}) {
+  const { permission } = useProjectPermission(projectId);
+  const form = useForm<FieldValues>({
+    resolver: zodResolver(failureAlertSchema(saved)),
+    defaultValues: {
+      isFailureAlertEnabled: saved?.enabled ?? enabledByDefault,
+      channels: saved?.channels ?? [buildProjectAdminsChannel(projectId)]
+    }
+  });
+  const canManage =
+    !unavailable &&
+    canManageFailureAlert(permission, { environment, secretPath }, HONEY_TOKEN_TRIGGER_ALERT);
+  return {
+    form,
+    canManage,
+    validate: async () => !canManage || form.trigger(),
+    values: () => {
+      const values = form.getValues();
+      return {
+        enabled: Boolean(values.isFailureAlertEnabled),
+        channels: (values.channels ?? []) as TChannelForm[]
+      };
+    }
+  };
+}
+
+export function HoneyTokenAlertFields({
+  alert,
+  projectId,
+  resourceId,
+  saved,
+  unavailable
+}: {
+  alert: ReturnType<typeof useHoneyTokenAlert>;
+  projectId: string;
+  resourceId?: string;
+  saved?: TSavedFailureAlert;
+  unavailable?: boolean;
+}) {
+  return (
+    <FormProvider {...alert.form}>
+      <FailureAlertFields
+        projectId={projectId}
+        resourceId={resourceId}
+        alertId={saved?.id}
+        canManage={alert.canManage}
+        unavailable={unavailable}
+        target={HONEY_TOKEN_TRIGGER_ALERT}
+      />
+    </FormProvider>
+  );
+}
+
 export function CreateHoneyTokenFlow({
   open,
   onOpenChange,
@@ -223,6 +307,12 @@ export function CreateHoneyTokenFlow({
     OrgPermissionHoneyTokenActions.Setup,
     OrgPermissionSubjects.HoneyTokens
   );
+  const alert = useHoneyTokenAlert({
+    projectId: scope.project,
+    environment: draft.environment || undefined,
+    secretPath: scope.path,
+    enabledByDefault: true
+  });
   const deployment = useV4Adapter("secrets").useHoneyTokenDeploymentOptions({
     refetchOnWindowFocus: "always"
   });
@@ -289,7 +379,7 @@ export function CreateHoneyTokenFlow({
     setDirty(true);
   };
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: dirty,
+    isDirty: dirty || alert.form.formState.isDirty,
     onDiscard: () => onOpenChange(false)
   });
   const suggestedName = draft.environment
@@ -338,6 +428,7 @@ export function CreateHoneyTokenFlow({
       draft.secretsMapping.secretAccessKey.trim()
     ];
     const at = { project: scope.project, environment: draft.environment, path: scope.path };
+    const triggerAlert = alert.values();
     onCreate(
       [
         {
@@ -349,7 +440,9 @@ export function CreateHoneyTokenFlow({
           managedBy: draft.managedBy,
           status: "active",
           description: draft.description.trim(),
-          mappedKeys: mapped
+          mappedKeys: mapped,
+          triggerAlertChannels:
+            alert.canManage && triggerAlert.enabled ? triggerAlert.channels : undefined
         },
         ...mapped.map((key) => ({
           ...at,
@@ -502,7 +595,6 @@ export function CreateHoneyTokenFlow({
             title: HONEY_TOKEN_STEPS[2].name,
             heading: HONEY_TOKEN_STEPS[2].title,
             validate: () => validateStep(2),
-            disabledReason: createBlock,
             content: (
               <HoneyTokenDetailsFields
                 name={draft.name}
@@ -515,6 +607,13 @@ export function CreateHoneyTokenFlow({
                 }}
               />
             )
+          },
+          {
+            title: HONEY_TOKEN_STEPS[3].name,
+            heading: HONEY_TOKEN_STEPS[3].title,
+            validate: alert.validate,
+            disabledReason: createBlock,
+            content: <HoneyTokenAlertFields alert={alert} projectId={scope.project} />
           }
         ]}
       />

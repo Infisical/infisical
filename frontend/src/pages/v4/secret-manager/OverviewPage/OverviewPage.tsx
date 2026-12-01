@@ -188,6 +188,7 @@ import { type ReferenceSource, ReferenceSourceProvider } from "./secrets/secret-
 import { SecretRow, type SecretRowHandlers } from "./secrets/secret-row";
 import { CreateSecretSyncSheet } from "./secrets/secret-sync/create-secret-sync-sheet";
 import {
+  useAddHoneyTokenTriggerAlert,
   useAddRotationFailureAlert,
   useAddSyncFailureAlert
 } from "./secrets/secret-sync/failure-alert";
@@ -565,6 +566,7 @@ export const OverviewPage = () => {
   const updateHoneyToken = adapter.useUpdateHoneyToken();
   const resetHoneyToken = adapter.useResetHoneyToken();
   const revokeHoneyToken = adapter.useRevokeHoneyToken();
+  const addHoneyTokenTriggerAlert = useAddHoneyTokenTriggerAlert();
   const updateProxiedService = adapter.useUpdateProxiedService();
   const deleteProxiedService = adapter.useDeleteProxiedService();
   const honeyMapping = (keys: string[]) => ({ accessKeyId: keys[0], secretAccessKey: keys[1] });
@@ -642,8 +644,8 @@ export const OverviewPage = () => {
           } as TUpdateSecretRotationV2DTO)
       },
       honey: {
-        create: (entry) =>
-          createHoneyToken.mutateAsync({
+        create: async (entry) => {
+          const created = await createHoneyToken.mutateAsync({
             projectId,
             type: HoneyTokenType.AWS,
             config: { managedBy: entry.managedBy ?? HoneyTokenManagedBy.Organization },
@@ -652,7 +654,10 @@ export const OverviewPage = () => {
             secretsMapping: honeyMapping(entry.mappedKeys),
             environment: entry.environment,
             secretPath: entry.path
-          }),
+          });
+          await addHoneyTokenTriggerAlert(created.honeyToken, entry.triggerAlertChannels);
+          return created;
+        },
         update: async (before, after) => {
           const token = { honeyTokenId: before.id, projectId };
           if (before.status !== after.status && after.status === "revoked")

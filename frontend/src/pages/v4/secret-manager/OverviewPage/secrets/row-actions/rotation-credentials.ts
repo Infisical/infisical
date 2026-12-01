@@ -27,6 +27,7 @@ export const CREDENTIAL_FIELDS: Record<SecretRotation, CredentialField[]> = {
   [SecretRotation.MySqlCredentials]: USERNAME_PASSWORD,
   [SecretRotation.OracleDBCredentials]: USERNAME_PASSWORD,
   [SecretRotation.MongoDBCredentials]: USERNAME_PASSWORD,
+  [SecretRotation.ClickHouseCredentials]: USERNAME_PASSWORD,
   [SecretRotation.RedisCredentials]: USERNAME_PASSWORD,
   [SecretRotation.UnixLinuxLocalAccount]: USERNAME_PASSWORD,
   [SecretRotation.WindowsLocalAccount]: USERNAME_PASSWORD,

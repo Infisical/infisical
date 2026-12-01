@@ -47,7 +47,9 @@ import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { AlertResourceType } from "@app/hooks/api/alerts/types";
 
+import { failed } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
 import {
@@ -55,12 +57,20 @@ import {
   HONEY_TOKEN_DOCS_URL,
   HONEY_TOKEN_STEP_FIELDS,
   HONEY_TOKEN_STEPS,
+  HoneyTokenAlertFields,
   HoneyTokenDetailsFields,
   HoneyTokenMappingFields,
-  honeyTokenSchema
+  honeyTokenSchema,
+  useHoneyTokenAlert
 } from "../flows/create-honey-token-flow";
 import { ProviderLogo } from "../flows/provider-logo";
 import { environmentLabel, Gate } from "../flows/shared";
+import {
+  HONEY_TOKEN_TRIGGER_ALERT,
+  type TSavedFailureAlert,
+  toSavedFailureAlert,
+  useSaveFailureAlert
+} from "../secret-sync/failure-alert";
 import { useManagedBlock } from "./permissions";
 import type { RowActionHostProps } from "./types";
 
@@ -90,19 +100,36 @@ const isDecoyOf = (token: HoneyToken) => (resource: Resource) =>
   resource.path === token.path &&
   token.mappedKeys.includes(resource.name);
 
-function EditHoneyTokenSheet({
-  token,
-  open,
-  onOpenChange,
-  onSave,
-  block
-}: {
+type EditHoneyTokenProps = {
   token: HoneyToken;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (value: { name: string; description: string; mappedKeys: string[] }) => void;
   block?: string;
+};
+
+function EditHoneyTokenSheet({
+  token,
+  open,
+  onOpenChange,
+  onSave,
+  block,
+  triggerAlert,
+  triggerAlertUnavailable
+}: EditHoneyTokenProps & {
+  triggerAlert?: TSavedFailureAlert;
+  triggerAlertUnavailable: boolean;
 }) {
+  const [savedAlert] = useState(triggerAlert);
+  const saveTriggerAlert = useSaveFailureAlert();
+  const alert = useHoneyTokenAlert({
+    projectId: token.project,
+    environment: token.environment,
+    secretPath: token.path,
+    saved: savedAlert,
+    unavailable: triggerAlertUnavailable,
+    enabledByDefault: false
+  });
   const [draft, setDraft] = useState({
     name: token.name,
     description: token.description,
@@ -121,7 +148,8 @@ function EditHoneyTokenSheet({
       draft.description !== token.description ||
       draft.secretsMapping.accessKeyId !== (token.mappedKeys[0] ?? DEFAULT_MAPPING.accessKeyId) ||
       draft.secretsMapping.secretAccessKey !==
-        (token.mappedKeys[1] ?? DEFAULT_MAPPING.secretAccessKey),
+        (token.mappedKeys[1] ?? DEFAULT_MAPPING.secretAccessKey) ||
+      alert.form.formState.isDirty,
     onDiscard: () => onOpenChange(false)
   });
   const validate = (index: number) => {
@@ -136,8 +164,18 @@ function EditHoneyTokenSheet({
     setErrors(issues);
     return Object.keys(issues).length === 0;
   };
-  const fields = (key: (typeof EDIT_STEPS)[number]["key"]) =>
-    key === "mapping" ? (
+  const fields = (key: (typeof EDIT_STEPS)[number]["key"]) => {
+    if (key === "alerts")
+      return (
+        <HoneyTokenAlertFields
+          alert={alert}
+          projectId={token.project}
+          resourceId={token.id}
+          saved={savedAlert}
+          unavailable={triggerAlertUnavailable}
+        />
+      );
+    return key === "mapping" ? (
       <HoneyTokenMappingFields
         mapping={draft.secretsMapping}
         errors={errors}
@@ -157,6 +195,7 @@ function EditHoneyTokenSheet({
         }}
       />
     );
+  };
   return (
     <>
       <MultiStep
@@ -185,25 +224,52 @@ function EditHoneyTokenSheet({
         completeLabel="Update honey token"
         onComplete={() => {
           saved.current = true;
+          const name = draft.name.trim();
           onSave({
-            name: draft.name.trim(),
+            name,
             description: draft.description.trim(),
             mappedKeys: [
               draft.secretsMapping.accessKeyId.trim(),
               draft.secretsMapping.secretAccessKey.trim()
             ]
           });
+          if (!alert.canManage) return;
+          saveTriggerAlert({
+            resourceId: token.id,
+            projectId: token.project,
+            saved: savedAlert,
+            ...alert.values(),
+            target: HONEY_TOKEN_TRIGGER_ALERT
+          }).catch((error: unknown) =>
+            failed(`Couldn't update the trigger alert for ${name}`, error)
+          );
         }}
         steps={EDIT_STEPS.map((entry, index) => ({
           title: entry.name,
           heading: entry.title,
-          validate: () => validate(index),
+          validate: entry.key === "alerts" ? alert.validate : () => validate(index),
           disabledReason: index === EDIT_STEPS.length - 1 ? block : undefined,
           content: fields(entry.key)
         }))}
       />
       <DiscardChangesAlertDialog {...discardDialogProps} />
     </>
+  );
+}
+
+function EditHoneyTokenFlow(props: EditHoneyTokenProps) {
+  const alerts = useV4Adapter("certManagerSettings").useAlerts({
+    resourceType: AlertResourceType.HoneyToken,
+    resourceId: props.token.id,
+    projectId: props.token.project
+  });
+  if (alerts.isPending) return null;
+  return (
+    <EditHoneyTokenSheet
+      {...props}
+      triggerAlert={toSavedFailureAlert(alerts.data, HONEY_TOKEN_TRIGGER_ALERT)}
+      triggerAlertUnavailable={Boolean(alerts.error)}
+    />
   );
 }
 
@@ -555,7 +621,7 @@ export function HoneyTokenActions({
 
   if (shown.action === "edit")
     return (
-      <EditHoneyTokenSheet
+      <EditHoneyTokenFlow
         key={session}
         token={token}
         open={open}

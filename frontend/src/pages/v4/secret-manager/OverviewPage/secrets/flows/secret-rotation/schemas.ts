@@ -75,7 +75,8 @@ export enum SecretRotation {
   CloudflareApiToken = "cloudflare-api-token",
   CloudflareR2AccessKey = "cloudflare-r2-access-key",
   StripeApiKey = "stripe-api-key",
-  GcpServiceAccountKey = "gcp-service-account-key"
+  GcpServiceAccountKey = "gcp-service-account-key",
+  ClickHouseCredentials = "clickhouse-credentials"
 }
 export enum AppConnection {
   AWS = "aws",
@@ -125,6 +126,7 @@ export enum AppConnection {
   Okta = "okta",
   Redis = "redis",
   MongoDB = "mongodb",
+  ClickHouse = "clickhouse",
   LaravelForge = "laravel-forge",
   Chef = "chef",
   OctopusDeploy = "octopus-deploy",
@@ -352,6 +354,12 @@ export const LdapPasswordRotationSchema = z
 export const MongoDBCredentialsRotationSchema = z
   .object({
     type: z.literal(SecretRotation.MongoDBCredentials)
+  })
+  .merge(SqlCredentialsRotationSchema)
+  .merge(BaseSecretRotationSchema);
+export const ClickHouseCredentialsRotationSchema = z
+  .object({
+    type: z.literal(SecretRotation.ClickHouseCredentials)
   })
   .merge(SqlCredentialsRotationSchema)
   .merge(BaseSecretRotationSchema);
@@ -1066,7 +1074,8 @@ export const SecretRotationV2FormSchema = (isUpdate: boolean) =>
         CloudflareApiTokenRotationSchema,
         CloudflareR2AccessKeyRotationSchema,
         StripeApiKeyRotationSchema,
-        GcpServiceAccountKeyRotationSchema
+        GcpServiceAccountKeyRotationSchema,
+        ClickHouseCredentialsRotationSchema
       ]),
       z.object({ id: z.string().optional() })
     )
@@ -1279,6 +1288,11 @@ export const SECRET_ROTATION_MAP: Record<
     name: "GCP Service Account Key",
     image: "Google Cloud Platform.png",
     size: 50
+  },
+  [SecretRotation.ClickHouseCredentials]: {
+    name: "ClickHouse Credentials",
+    image: "ClickHouse.png",
+    size: 50
   }
 };
 export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnection> = {
@@ -1311,7 +1325,8 @@ export const SECRET_ROTATION_CONNECTION_MAP: Record<SecretRotation, AppConnectio
   [SecretRotation.CloudflareApiToken]: AppConnection.Cloudflare,
   [SecretRotation.CloudflareR2AccessKey]: AppConnection.Cloudflare,
   [SecretRotation.StripeApiKey]: AppConnection.Stripe,
-  [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP
+  [SecretRotation.GcpServiceAccountKey]: AppConnection.GCP,
+  [SecretRotation.ClickHouseCredentials]: AppConnection.ClickHouse
 };
 const SECRET_ROTATION_ADDITIONAL_CONNECTION_MAP: Partial<Record<SecretRotation, AppConnection[]>> =
   {
@@ -1351,5 +1366,6 @@ export const IS_ROTATION_DUAL_CREDENTIALS: Record<SecretRotation, boolean> = {
   [SecretRotation.CloudflareApiToken]: true,
   [SecretRotation.CloudflareR2AccessKey]: true,
   [SecretRotation.StripeApiKey]: true,
-  [SecretRotation.GcpServiceAccountKey]: true
+  [SecretRotation.GcpServiceAccountKey]: true,
+  [SecretRotation.ClickHouseCredentials]: true
 };

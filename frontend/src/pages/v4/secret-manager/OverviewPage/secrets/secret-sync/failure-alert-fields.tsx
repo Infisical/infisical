@@ -70,7 +70,7 @@ export function FailureAlertFields({
 
   if (unavailable)
     return (
-      <Alert tone="bad" title={`Couldn't load this ${noun}'s failure alert`}>
+      <Alert tone="bad" title={`Couldn't load this ${noun}'s ${target.alertNoun}`}>
         {`Saving leaves it unchanged. Close and reopen the ${noun} to try again.`}
       </Alert>
     );
@@ -88,7 +88,7 @@ export function FailureAlertFields({
     <Stack gap={16}>
       <Switch
         layout="row"
-        label={`Alert on ${noun} failure`}
+        label={target.switchLabel}
         description={target.description}
         checked={canManage && enabled}
         disabled={!canManage}
@@ -97,11 +97,7 @@ export function FailureAlertFields({
           if (!checked) clearErrors("channels");
         }}
       />
-      {!canManage && (
-        <SmallText muted>
-          {`You can't set up a failure alert for this ${noun}. That needs permission to edit secret ${noun}s in this environment and path.`}
-        </SmallText>
-      )}
+      {!canManage && <SmallText muted>{target.deniedText}</SmallText>}
       {canManage && enabled && (
         <>
           {emptied.length > 0 && <Alert tone="warn">{emptiedWarning(emptied)}</Alert>}
@@ -127,11 +123,7 @@ export function FailureAlertFields({
           />
         </>
       )}
-      {canManage && !enabled && (
-        <SmallText muted>
-          {`No alert for this ${noun}. Admins still get an in-app notification when the ${noun} fails.`}
-        </SmallText>
-      )}
+      {canManage && !enabled && <SmallText muted>{target.offText}</SmallText>}
     </Stack>
   );
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { serializeFailureAlertChannels } from "@app/components/secret-syncs/forms/schemas";
 import {
+  ProjectPermissionHoneyTokenActions,
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
@@ -38,7 +39,11 @@ export type FailureAlertTarget = {
   noun: string;
   reviewLabel: string;
   alertName: string;
+  alertNoun: string;
+  switchLabel: string;
   description: string;
+  offText: string;
+  deniedText: string;
   subject: ProjectPermissionSub;
   editAction: string;
   scopeRequired: boolean;
@@ -50,7 +55,12 @@ export const SYNC_FAILURE_ALERT: FailureAlertTarget = {
   noun: "sync",
   reviewLabel: "Sync failure",
   alertName: "Sync failure alert",
+  alertNoun: "failure alert",
+  switchLabel: "Alert on sync failure",
   description: "Sends a notice when a sync, import or remove fails after all of its retries.",
+  offText: "No alert for this sync. Admins still get an in-app notification when the sync fails.",
+  deniedText:
+    "You can't set up a failure alert for this sync. That needs permission to edit secret syncs in this environment and path.",
   subject: ProjectPermissionSub.SecretSyncs,
   editAction: ProjectPermissionSecretSyncActions.Edit,
   scopeRequired: false
@@ -62,9 +72,33 @@ export const ROTATION_FAILURE_ALERT: FailureAlertTarget = {
   noun: "rotation",
   reviewLabel: "Rotation failure",
   alertName: "Rotation failure alert",
+  alertNoun: "failure alert",
+  switchLabel: "Alert on rotation failure",
   description: "Sends a notice when a scheduled rotation fails after all of its retries.",
+  offText:
+    "No alert for this rotation. Admins still get an in-app notification when the rotation fails.",
+  deniedText:
+    "You can't set up a failure alert for this rotation. That needs permission to edit secret rotations in this environment and path.",
   subject: ProjectPermissionSub.SecretRotation,
   editAction: ProjectPermissionSecretRotationActions.Edit,
+  scopeRequired: true
+};
+
+export const HONEY_TOKEN_TRIGGER_ALERT: FailureAlertTarget = {
+  resourceType: AlertResourceType.HoneyToken,
+  eventType: AlertEventType.HoneyTokenTriggered,
+  noun: "honey token",
+  reviewLabel: "Trigger alert",
+  alertName: "Honey token trigger alert",
+  alertNoun: "trigger alert",
+  switchLabel: "Alert when triggered",
+  description: "Sends a notice when someone uses the decoy credentials.",
+  offText:
+    "No alert for this honey token. Infisical still records each trigger and marks the token as triggered.",
+  deniedText:
+    "You can't set up an alert for this honey token. That needs permission to edit honey tokens in this environment and path. Ask a project admin to add one.",
+  subject: ProjectPermissionSub.HoneyTokens,
+  editAction: ProjectPermissionHoneyTokenActions.Edit,
   scopeRequired: true
 };
 
@@ -260,4 +294,17 @@ export const useAddRotationFailureAlert = () => {
       channels,
       target: ROTATION_FAILURE_ALERT
     }).catch((error: unknown) => failed("Rotation created without its failure alert", error));
+};
+
+export const useAddHoneyTokenTriggerAlert = () => {
+  const save = useSaveFailureAlert();
+  return (honeyToken: { id: string; projectId: string }, channels?: TChannelForm[]) =>
+    channels &&
+    save({
+      resourceId: honeyToken.id,
+      projectId: honeyToken.projectId,
+      enabled: true,
+      channels,
+      target: HONEY_TOKEN_TRIGGER_ALERT
+    }).catch((error: unknown) => failed("Honey token created without its trigger alert", error));
 };
