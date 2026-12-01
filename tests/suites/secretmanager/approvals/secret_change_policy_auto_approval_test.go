@@ -196,12 +196,18 @@ func jiraTicketRule(jira *fixture.AppConnection) autoApprovalRule {
 	}}
 }
 
+// The server only treats a 26-character ULID as a schedule ID; anything else is matched as a schedule name.
+const (
+	primaryScheduleID   = "01HSCHEDULEPRIMARY00000000"
+	secondaryScheduleID = "01HSCHEDULESECONDARY000000"
+)
+
 func onCallRule(incidentIo *fixture.AppConnection) autoApprovalRule {
 	return autoApprovalRule{Name: "on call", Conditions: []autoApprovalCondition{{
 		ConnectionID: &incidentIo.ID,
 		Subject:      "requester",
 		Constraint:   "on-call",
-		Values:       []string{"01HSCHEDULEPRIMARY", "01HSCHEDULESECONDARY"},
+		Values:       []string{primaryScheduleID, secondaryScheduleID},
 	}}}
 }
 

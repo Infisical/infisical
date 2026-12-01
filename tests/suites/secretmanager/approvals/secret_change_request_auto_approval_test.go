@@ -162,9 +162,9 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 		conn := fixture.NewAppConnection(t, tn, fixture.IncidentIoAPIKeyAppConnection)
 		incidentIo := incidentio.Open(t, conn.FakenetAdmin(t), conn.Nonce())
 		incidentIo.Seed(t,
-			incidentio.Schedules(incidentio.Schedule{ID: "01HSCHEDULEPRIMARY", Name: "Primary"}),
+			incidentio.Schedules(incidentio.Schedule{ID: primaryScheduleID, Name: "Primary"}),
 			incidentio.Shifts(incidentio.Shift{
-				ScheduleID: "01HSCHEDULEPRIMARY",
+				ScheduleID: primaryScheduleID,
 				UserEmail:  committer.Email,
 				StartAt:    time.Now().Add(-time.Hour),
 				EndAt:      time.Now().Add(time.Hour),
