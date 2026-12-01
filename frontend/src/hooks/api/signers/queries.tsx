@@ -88,7 +88,10 @@ export const fetchUserSignerPermissions = async ({ signerId }: TGetUserSignerPer
   return data.data;
 };
 
-export const useListSigners = (dto: TListSignersDTO) => {
+export const useListSigners = (
+  dto: TListSignersDTO,
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const getPollInterval = useBackoffPollInterval(SIGNER_LIST_POLL_MS);
   return useQuery({
     queryKey: signerKeys.listWithOpts(dto),
@@ -107,7 +110,7 @@ export const useListSigners = (dto: TListSignersDTO) => {
       );
       return data;
     },
-    enabled: Boolean(dto.projectId),
+    enabled: Boolean(dto.projectId) && enabled,
     placeholderData: (previousData) => previousData,
     refetchInterval: (query) =>
       getPollInterval(

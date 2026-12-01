@@ -87,13 +87,16 @@ export const SigningActivitySignerPicker = ({
   };
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
-  const { data, isFetching } = useListSigners({
-    projectId,
-    limit: PICKER_PAGE_SIZE,
-    orderBy: SignerOrderBy.Name,
-    orderDirection: OrderByDirection.ASC,
-    ...(debouncedSearch ? { search: debouncedSearch } : {})
-  });
+  const { data, isFetching } = useListSigners(
+    {
+      projectId,
+      limit: PICKER_PAGE_SIZE,
+      orderBy: SignerOrderBy.Name,
+      orderDirection: OrderByDirection.ASC,
+      ...(debouncedSearch ? { search: debouncedSearch } : {})
+    },
+    { enabled: isOpen }
+  );
 
   const anchorRef = useRef<HTMLDivElement>(null);
   const chipAreaRef = useRef<HTMLDivElement>(null);

@@ -174,6 +174,7 @@ const buildService = ({
     findByIdForUpdate: vi.fn(async () => currentSigner),
     findByIdWithCertificate: vi.fn(async () => currentSigner),
     find: vi.fn().mockResolvedValue([]),
+    findNamesByProjectId: vi.fn().mockResolvedValue([]),
     updateById: vi.fn(async (_id: string, data: Partial<TSignerWithCertificate>) => writeSigner(data)),
     updateUnlessRevoked: vi.fn(async (_id: string, data: Partial<TSignerWithCertificate>) =>
       isRevokedOrRevoking() ? undefined : writeSigner(data)
@@ -1315,7 +1316,7 @@ describe("signerService.getActivityBySigner", () => {
 
   it("charts the six busiest signers and folds the rest into other, ordered by total then name", async () => {
     const { service, deps } = buildActivityService({ isProjectAdmin: true });
-    deps.signerDAL.find.mockResolvedValue(
+    deps.signerDAL.findNamesByProjectId.mockResolvedValue(
       signersNamed({
         "s-a": "zeta",
         "s-b": "yankee",
@@ -1372,7 +1373,7 @@ describe("signerService.getActivityBySigner", () => {
   it("charts every signer with no other when there are seven or fewer", async () => {
     const { service, deps } = buildActivityService({ isProjectAdmin: true });
     const ids = ["s-a", "s-b", "s-c", "s-d", "s-e", "s-f", "s-g"];
-    deps.signerDAL.find.mockResolvedValue(signersNamed(Object.fromEntries(ids.map((id) => [id, id]))));
+    deps.signerDAL.findNamesByProjectId.mockResolvedValue(signersNamed(Object.fromEntries(ids.map((id) => [id, id]))));
     deps.signingOperationDAL.getActivityBySigner.mockResolvedValue({
       window,
       rows: ids.map((id, i) => row(id, id, PERIOD_ONE, 7 - i))
@@ -1402,13 +1403,14 @@ describe("signerService.getActivityBySigner", () => {
     expect(deps.signingOperationDAL.getActivityBySigner).toHaveBeenCalledWith(
       expect.objectContaining({ signerIds: ["s-readable"] })
     );
+    expect(deps.signerDAL.findNamesByProjectId).toHaveBeenCalledWith(PROJECT_ID, ["s-readable"]);
     expect(deps.keyStore.getItem).not.toHaveBeenCalled();
     expect(deps.keyStore.setItemWithExpiry).not.toHaveBeenCalled();
   });
 
   it("charts the signers first in the requested order, idle signers included", async () => {
     const { service, deps } = buildActivityService({ isProjectAdmin: true });
-    deps.signerDAL.find.mockResolvedValue(
+    deps.signerDAL.findNamesByProjectId.mockResolvedValue(
       signersNamed(Object.fromEntries(["s-a", "s-b", "s-c", "s-d", "s-e", "s-f", "s-g", "s-h"].map((id) => [id, id])))
     );
     deps.signingOperationDAL.getActivityBySigner.mockResolvedValue({

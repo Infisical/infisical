@@ -3069,12 +3069,9 @@ export const signerServiceFactory = ({
       const sumCounts = (items: { success: number; failed: number }[]) =>
         items.reduce((sum, item) => sum + countOf(item), 0);
 
-      let signers = requestedSigners;
-      if (!signers) {
-        signers =
-          signerIds && !signerIds.length
-            ? []
-            : await signerDAL.find({ projectId: dto.projectId, ...(signerIds ? { $in: { id: signerIds } } : {}) });
+      let signers: { id: string; name: string }[] = requestedSigners ?? [];
+      if (!requestedSigners && (!signerIds || signerIds.length)) {
+        signers = await signerDAL.findNamesByProjectId(dto.projectId, signerIds);
       }
       const sortValue = (item: { success: number; failed: number }) =>
         dto.orderBy === SigningActivityOrderBy.Failed ? item.failed : countOf(item);
