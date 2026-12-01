@@ -59,6 +59,7 @@ import {
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
+import { assertStepsCanComplete } from "./approval-policy-fns";
 import {
   ApprovalAccessStatus,
   BreakGlassBypassMetadata,
@@ -151,6 +152,9 @@ export const toApprovalActorContext = (actor: TActorContext): TApprovalActorCont
   authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
   orgId: actor.org.id
 });
+
+const isCertificatePolicyType = (policyType: ApprovalPolicyType) =>
+  policyType === ApprovalPolicyType.CertRequest || policyType === ApprovalPolicyType.CertRevocation;
 
 export const approvalPolicyServiceFactory = ({
   approvalPolicyDAL,
@@ -753,7 +757,7 @@ export const approvalPolicyServiceFactory = ({
 
     // Certificate issuance and revocation only: code signing follows pkiCodeSigning and PAM has its own
     // product entitlement.
-    if (policyType === ApprovalPolicyType.CertRequest || policyType === ApprovalPolicyType.CertRevocation) {
+    if (isCertificatePolicyType(policyType)) {
       const plan = await licenseService.getPlan(actor.orgId);
       if (!plan.has(PlanFeature.PkiApprovals)) {
         throw new BadRequestError({
@@ -785,6 +789,10 @@ export const approvalPolicyServiceFactory = ({
           message: `An approval policy named '${existing.name}' already governs this scope. Update it instead of creating another.`
         });
       }
+    }
+
+    if (isCertificatePolicyType(policyType)) {
+      assertStepsCanComplete(steps);
     }
 
     await $verifyPolicyActors({
@@ -987,6 +995,10 @@ export const approvalPolicyServiceFactory = ({
       throw new BadRequestError({
         message: `Bypassing approval is not supported for ${policy.type} policies`
       });
+    }
+
+    if (steps && isCertificatePolicyType(policyType)) {
+      assertStepsCanComplete(steps);
     }
 
     await $verifyPolicyActors({

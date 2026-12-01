@@ -46,6 +46,15 @@ func NewApprovalPolicy(tt *testing.T, app Application, profile Profile, approver
 // step is approved in turn, and returns the policy's id.
 func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, steps ...ApprovalStep) uuid.UUID {
 	tt.Helper()
+	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), ApprovalPolicyBody(app, profile, steps...))
+	require.NoError(tt, err)
+	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return res.JSON200.Policy.Id
+}
+
+// ApprovalPolicyBody is the request that creates a policy holding every request on the
+// application's profile until each step is approved in turn.
+func ApprovalPolicyBody(app Application, profile Profile, steps ...ApprovalStep) api.CreateCertRequestApprovalPolicyJSONRequestBody {
 	body := api.CreateCertRequestApprovalPolicyJSONRequestBody{
 		Name:    "policy-" + id.Short(),
 		Scope:   api.CreateCertRequestApprovalPolicyJSONBodyScopePkiApplication,
@@ -72,10 +81,7 @@ func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, ste
 			}{Id: a.ID, Type: a.Type})
 		}
 	}
-	res, err := app.project.tn.Admin.API.CreateCertRequestApprovalPolicyWithResponse(tt.Context(), body)
-	require.NoError(tt, err)
-	require.NotNilf(tt, res.JSON200, "creating the approval policy returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return res.JSON200.Policy.Id
+	return body
 }
 
 // ApprovalFor is the approval request holding a certificate request made through the

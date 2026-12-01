@@ -24,12 +24,11 @@ import {
   ApprovalPolicyType,
   ApproverType
 } from "../approval-policy-enums";
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import { TApprovalResource } from "../approval-policy-types";
 import {
-  approverKey,
   findPeopleWhoCanApprove,
   isRevocationRequestUndecidable,
-  TApproverEntry,
   TApprovingPeople
 } from "./cert-revocation-policy-fns";
 import {

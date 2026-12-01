@@ -1,33 +1,4 @@
-import { ApproverType } from "../approval-policy-enums";
-
-export type TApproverEntry = { type: ApproverType; id: string };
-
-export enum RevocationStepShortfallKind {
-  NoApprovers = "no-approvers",
-  TooFewApprovers = "too-few-approvers"
-}
-
-export type TRevocationStepShortfall =
-  | { kind: RevocationStepShortfallKind.NoApprovers }
-  | { kind: RevocationStepShortfallKind.TooFewApprovers; requiredApprovals: number; approverCount: number };
-
-export const getRevocationStepShortfall = ({
-  requiredApprovals,
-  approverCount
-}: {
-  requiredApprovals: number;
-  approverCount: number;
-}): TRevocationStepShortfall | null => {
-  if (approverCount === 0) return { kind: RevocationStepShortfallKind.NoApprovers };
-  if (requiredApprovals > approverCount) {
-    return { kind: RevocationStepShortfallKind.TooFewApprovers, requiredApprovals, approverCount };
-  }
-  return null;
-};
-
-export const formatApproverCount = (count: number) => `${count} approver${count === 1 ? "" : "s"}`;
-
-export const approverKey = (approver: TApproverEntry) => `${approver.type}:${approver.id}`;
+import { approverKey, TApproverEntry } from "../approval-policy-fns";
 
 // The users who can approve through each approver entry, keyed by approverKey.
 export type TApprovingPeople = Map<string, Set<string>>;

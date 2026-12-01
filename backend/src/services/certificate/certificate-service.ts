@@ -31,17 +31,17 @@ import { ms } from "@app/lib/ms";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import {
+  formatApproverCount,
+  getStepShortfall,
+  StepShortfallKind
+} from "@app/services/approval-policy/approval-policy-fns";
+import {
   isApprovalRequestExpired,
   TApprovalPolicyServiceFactory
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { getApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-request-fns";
-import {
-  formatApproverCount,
-  getRevocationStepShortfall,
-  RevocationStepShortfallKind
-} from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-fns";
 import {
   TCertRevocationRequestData,
   TMatchedCertRevocationPolicy
@@ -1233,13 +1233,13 @@ export const certificateServiceFactory = ({
     if (approval && cert.applicationId) {
       const { policy, profile } = approval;
       policy.steps.forEach((step, index) => {
-        const shortfall = getRevocationStepShortfall(step);
-        if (shortfall?.kind === RevocationStepShortfallKind.NoApprovers) {
+        const shortfall = getStepShortfall(step);
+        if (shortfall?.kind === StepShortfallKind.NoApprovers) {
           throw new BadRequestError({
             message: `Revocation approval policy '${policy.name}' has no approvers who can approve on step ${index + 1}, so nobody could approve this request. Ask an Application Admin to add approvers with an Admin or Operator role to the policy.`
           });
         }
-        if (shortfall?.kind === RevocationStepShortfallKind.TooFewApprovers) {
+        if (shortfall?.kind === StepShortfallKind.TooFewApprovers) {
           throw new BadRequestError({
             message: `Revocation approval policy '${policy.name}' requires ${shortfall.requiredApprovals} approvals on step ${index + 1} but has only ${formatApproverCount(shortfall.approverCount)} who can approve, so this request could never be approved. Ask an Application Admin to add approvers or lower the step's required approvals.`
           });

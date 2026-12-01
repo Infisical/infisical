@@ -5,6 +5,7 @@ import { groupBy } from "@app/lib/fn";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalRequestGrantStatus, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { approverKey, assertStepsCanComplete } from "@app/services/approval-policy/approval-policy-fns";
 import { TApprovalRequestGrantsDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -97,13 +98,13 @@ export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id:
 ) => {
   const approvalsRequiredByStepNumber = groupBy(approvalsRequired || [], (i) => i.stepNumber);
   const approversBySequence = groupBy(approvers, (el) => el.sequence);
-  return Object.keys(approversBySequence)
+  const steps = Object.keys(approversBySequence)
     .map(Number)
     .sort((a, b) => a - b)
     .map((sequence, index) => {
       const seen = new Set<string>();
       const stepApprovers = approversBySequence[sequence].filter((approver) => {
-        const key = `${approver.type}:${approver.id}`;
+        const key = approverKey(approver);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -111,15 +112,10 @@ export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id:
       const requiredApprovals =
         approvalsRequiredByStepNumber[sequence]?.[0]?.numberOfApprovals || (index === 0 ? approvals : undefined) || 1;
 
-      const hasGroupApprover = stepApprovers.some((approver) => approver.type === ApproverType.Group);
-      if (!hasGroupApprover && requiredApprovals > stepApprovers.length) {
-        throw new BadRequestError({
-          message: `Step ${index + 1} requires ${requiredApprovals} approvals but only has ${stepApprovers.length} approver${stepApprovers.length === 1 ? "" : "s"}. Add approvers to the step or lower its required approvals.`
-        });
-      }
-
       return { requiredApprovals, approvers: stepApprovers };
     });
+  assertStepsCanComplete(steps);
+  return steps;
 };
 
 type TRevokeActiveSecretAccessGrantsDep = {
