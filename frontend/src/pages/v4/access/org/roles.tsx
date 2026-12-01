@@ -321,6 +321,7 @@ export const OrgRolesTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Organization role filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

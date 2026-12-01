@@ -103,6 +103,7 @@ export const ProjectGroupsTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "group")} filters`}
         fields={[]}
         value={[]}

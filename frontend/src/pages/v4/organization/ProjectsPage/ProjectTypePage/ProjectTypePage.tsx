@@ -189,6 +189,7 @@ const Toolbar = ({
 }) => (
   <FilterBar
     label="Project filters"
+    editor="batched"
     fields={[]}
     value={[]}
     onChange={() => undefined}

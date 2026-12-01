@@ -252,6 +252,7 @@ export const RelaysPanel = ({
     <Stack gap={24}>
       <FilterBar
         label="Relay filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

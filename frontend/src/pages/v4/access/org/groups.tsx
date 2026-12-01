@@ -285,6 +285,7 @@ export const OrgGroupsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Organization group filters"
+        editor="batched"
         fields={[
           {
             key: "role",

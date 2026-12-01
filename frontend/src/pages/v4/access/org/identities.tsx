@@ -468,6 +468,7 @@ export const OrgIdentitiesTab = () => {
       <Stack gap="toolbar">
         <FilterBar
           label="Machine identity filters"
+          editor="batched"
           fields={[]}
           value={[]}
           onChange={() => undefined}

@@ -198,6 +198,7 @@ export const ProjectMembersTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "user")} filters`}
         fields={[
           {
