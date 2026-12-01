@@ -979,7 +979,10 @@ export const agentVaultProxyServiceFactory = ({
           ...agentVaultSessionSubject(actor.id)
         })
       ) {
-        throw new UnauthorizedError({ message: "The role this session's actor held has expired" });
+        throw new UnauthorizedError({
+          message:
+            "Whoever started this session can no longer view their own sessions, and a session only works while they can."
+        });
       }
       ownerPermission = permission;
       canUseInlineServices = permission.can({

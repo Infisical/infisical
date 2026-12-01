@@ -1060,15 +1060,20 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     }
   };
 
-  // A bundle the caller cannot see is a 404, never a 403, which would confirm the id exists.
-  const resolveReachableBundle = async ({ projectId, ctx, accessBundleId }: TGetAccessBundleDTO) => {
+  // A bundle the caller cannot see is a 404, never a 403, which would confirm the id exists. A caller who can take
+  // `action` on it finds it for that request, as a service is found by whoever can act on it.
+  const resolveReachableBundle = async (
+    { projectId, ctx, accessBundleId }: TGetAccessBundleDTO,
+    action?: ProjectPermissionAgentVaultAccessBundleActions
+  ) => {
     const reachability = await getAgentVaultReachability(
       { agentVaultPermissionService, agentVaultReachDAL },
       { projectId, ctx }
     );
 
     const bundle = await agentVaultAccessBundleDAL.findByIdInProject({ id: accessBundleId, projectId });
-    if (!bundle || !canSeeBundle(reachability.permission, bundle.id)) {
+    const canAct = Boolean(bundle && action && reachability.permission.can({ action, ...bundleSubject(bundle.id) }));
+    if (!bundle || !(canAct || canSeeBundle(reachability.permission, bundle.id))) {
       throw new NotFoundError({ message: `Access bundle with ID '${accessBundleId}' not found` });
     }
 
@@ -1304,7 +1309,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   };
 
   const updateAccessBundle = async ({ accessBundleId, name, description, ...rest }: TUpdateAccessBundleDTO) => {
-    const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, permission } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Edit
+    );
     permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
 
     if (name && name !== bundle.name) {
@@ -1337,7 +1345,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   };
 
   const deleteAccessBundle = async ({ accessBundleId, ...rest }: TDeleteAccessBundleDTO) => {
-    const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, permission } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Delete
+    );
     permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Delete, ...bundleSubject(bundle.id) });
 
     // Locks in the order every path takes them: the project's role-change lock as a grant takes it, then the bundle row,
@@ -3234,7 +3245,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // All or nothing: one service that's missing or conflicts stops the rest. Services already in the bundle are skipped.
   const addServicesToBundle = async ({ accessBundleId, serviceIds, ...rest }: TAddBundleServicesDTO) => {
-    const { bundle, ...reachability } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, ...reachability } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Edit
+    );
     const { permission } = reachability;
     permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
     const requestedIds = [...new Set(serviceIds.map((id) => id.toLowerCase()))];
@@ -3321,7 +3335,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
   // The service stays in the project, and so do the personal values saved for it.
   const removeServiceFromBundle = async ({ accessBundleId, serviceId, ...rest }: TBundleServiceDTO) => {
-    const { bundle, ...reachability } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, ...reachability } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Edit
+    );
     const { permission } = reachability;
     permission.assert({ action: ProjectPermissionAgentVaultAccessBundleActions.Edit, ...bundleSubject(bundle.id) });
 
@@ -3638,7 +3655,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
   // Gives the bundle's role, made now if the bundle has none. The bundle row lock serializes this with a revoke and a
   // bundle delete.
   const addMembers = async ({ accessBundleId, userIds, groupIds, machineIdentityIds, ...rest }: TAddMembersDTO) => {
-    const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, permission } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Edit
+    );
     requireGrantChange(permission, bundle.id, {
       users: userIds.length > 0,
       groups: groupIds.length > 0,
@@ -3720,7 +3740,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     machineIdentityIds,
     ...rest
   }: TRevokeMembersDTO) => {
-    const { bundle, permission } = await resolveReachableBundle({ ...rest, accessBundleId });
+    const { bundle, permission } = await resolveReachableBundle(
+      { ...rest, accessBundleId },
+      ProjectPermissionAgentVaultAccessBundleActions.Edit
+    );
     requireGrantChange(permission, bundle.id, {
       users: userIds.length > 0,
       groups: groupIds.length > 0,

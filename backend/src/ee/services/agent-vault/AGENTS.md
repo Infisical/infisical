@@ -161,7 +161,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   only way to give anyone less than admin.
 - **Giving, changing or removing a member's role is bounded like Secrets Management's membership routes**
   (`assertRoleBoundary` in the membership service): `assign-role` on that kind of member, and on the legacy privilege
-  system every permission of each role involved. The change actions alone would let a role that only manages
+  system every permission of each role involved. Removing a member takes that on each role they hold, on the generic
+  removal routes too (`assertAgentVaultRemovalBoundary`), since removal takes their roles away. The change actions alone would let a role that only manages
   identities add or promote an admin. On top of that, only an admin can give the admin role or change or remove an
   admin (`assertAdminOnlyChange`), so a custom role that manages members can't make or unmake one. Nothing else can act as an admin either: Agent Vault has
   no Assume Privileges (the Admin rule set leaves it out and `assumeProjectPrivileges` refuses an Agent Vault project),
@@ -213,8 +214,10 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
   even for a role with nothing on that subject (`getService`, the skill reads), since a 403 there would confirm the id
   exists; only a list answers 403 for a role that can see none of it. Skills do the same: `$authorizeSkill` and
   `$authorizeBundleLink` answer 404 for a skill or bundle the caller can't see.
-  Sessions, their logs and proxies do the same by id: `requireSessionAction` and `$authorizeProxy` answer 404 unless the
-  caller can see the item, and 403 only then.
+  Sessions, their logs and proxies do the same by id: `findSessionFor` and `$authorizeProxy` answer 404 unless the
+  caller can see the item, and 403 only then. A caller who can take the action itself finds the item even without
+  read, as `requireOnFoundService` and `resolveReachableBundle` (given the action) do, so an action never needs read
+  beside it unless the docs say so.
 
 ## Access bundles, roles and reach
 

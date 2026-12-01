@@ -185,7 +185,7 @@ export const agentVaultHookServiceFactory = ({
   // Changes reach every session whose services use the hook on the proxy's next resolve.
   const updateHook = async ({ hookId, name, description, url, secret, ...scoped }: TUpdateHookDTO) => {
     await $authorizeById(scoped, hookId, ProjectPermissionAgentVaultHookActions.Edit);
-    const visibleServiceIds = await $authorizeRead(scoped);
+    const visibleServiceIds = await $visibleServiceIds(scoped);
 
     const current = await agentVaultHookDAL.findByIdInProject({ id: hookId, projectId: scoped.projectId });
     if (!current) throw hookNotFound(hookId);

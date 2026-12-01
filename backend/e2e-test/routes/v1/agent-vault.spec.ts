@@ -15055,6 +15055,50 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
+    test("an action on a bundle or hook needs no read beside it, as on services", async () => {
+      const projectId = await getProjectId();
+      const bundle = await createAccessBundle(`act-only-${unique()}`);
+      const other = await createAccessBundle(`act-only-other-${unique()}`);
+      const serviceId = await createHttpService(`act-only-svc-${unique()}`);
+      const hook = await inject("POST", "/api/v1/agent-vault/hooks", {
+        name: `act-only-${unique()}`,
+        url: `https://hooks.example.com/act-only-${unique()}`,
+        secret: `whsec_${"c".repeat(40)}`
+      });
+      expect(hook.statusCode, hook.payload).toBe(200);
+      const hookId = hook.json().hook.id as string;
+      const actor = await createMemberIdentity(`act-only-${unique()}`);
+      try {
+        const role = await createAgentVaultRole(projectId, `act-only-${unique()}`, [
+          {
+            subject: "agent-vault-access-bundles",
+            action: ["edit", "delete"],
+            conditions: { accessBundleId: { $eq: bundle.id } }
+          },
+          { subject: "agent-vault-services", action: ["use"], conditions: { serviceId: { $eq: serviceId } } },
+          { subject: "agent-vault-hooks", action: ["edit"] }
+        ]);
+        await setMemberRoles({ machineIdentityIds: [actor.id] }, [role.slug]);
+        const bundleUrl = `/api/v1/agent-vault/access-bundles/${bundle.id}`;
+
+        expect((await actor.as("PATCH", bundleUrl, { description: "edited" })).statusCode).toBe(200);
+        const linked = await actor.as("POST", `${bundleUrl}/services`, { serviceIds: [serviceId] });
+        expect(linked.statusCode, linked.payload).toBe(200);
+        const unlinked = await actor.as("DELETE", `${bundleUrl}/services/${serviceId}`);
+        expect(unlinked.statusCode, unlinked.payload).toBe(200);
+        const hookEdit = await actor.as("PATCH", `/api/v1/agent-vault/hooks/${hookId}`, { description: "edited" });
+        expect(hookEdit.statusCode, hookEdit.payload).toBe(200);
+        // A bundle the role can't act on still reads as missing.
+        const otherEdit = await actor.as("PATCH", `/api/v1/agent-vault/access-bundles/${other.id}`, {
+          description: "edited"
+        });
+        expect(otherEdit.statusCode).toBe(404);
+        expect((await actor.as("DELETE", bundleUrl)).statusCode).toBe(200);
+      } finally {
+        await actor.cleanup();
+      }
+    });
+
     test("lists the roles that can use a service or skill, directly or through a bundle that holds it", async () => {
       const projectId = await getProjectId();
       const bundle = await createAccessBundle(`who-${unique()}`);
