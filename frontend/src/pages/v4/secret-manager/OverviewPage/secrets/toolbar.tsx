@@ -122,24 +122,114 @@ export function ResourceFilterMenu({
   );
 }
 
+type HeaderEnvironment = { value: string; label: string };
+
+const environmentChoice = (
+  environments: HeaderEnvironment[],
+  disabledReason?: string,
+  blockOf?: (environment: string) => string | undefined
+) => {
+  const blocks = environments.map((environment) => blockOf?.(environment.value));
+  return {
+    blocks,
+    reason:
+      disabledReason ??
+      (environments.length && blocks.every(Boolean) ? blocks[0] : undefined) ??
+      (environments.length ? undefined : "No environment to choose")
+  };
+};
+
+export function EnvironmentMenuItem({
+  label,
+  icon,
+  environments,
+  disabledReason,
+  blockOf,
+  onSelect
+}: {
+  label: string;
+  icon: ReactNode;
+  environments: HeaderEnvironment[];
+  disabledReason?: string;
+  blockOf?: (environment: string) => string | undefined;
+  onSelect: (environment: HeaderEnvironment) => void;
+}) {
+  const { blocks, reason } = environmentChoice(environments, disabledReason, blockOf);
+  if (reason || environments.length === 1)
+    return (
+      <DropdownMenuItem
+        disabled={Boolean(reason)}
+        description={reason}
+        onSelect={() => onSelect(environments[0])}
+      >
+        {icon}
+        {label}
+      </DropdownMenuItem>
+    );
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {icon}
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuLabel>Environment</DropdownMenuLabel>
+        {environments.map((environment, index) => (
+          <DropdownMenuItem
+            key={environment.value}
+            disabled={Boolean(blocks[index])}
+            description={blocks[index]}
+            onSelect={() => onSelect(environment)}
+          >
+            {environment.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+const secretCount = (count: number) => `${count} ${count === 1 ? "secret" : "secrets"}`;
+
 export function ExportMenu({
   disabledReason,
-  secretCount,
+  environments,
+  secretCountOf,
   onExport
 }: {
   disabledReason?: string;
-  secretCount: number;
-  onExport: (action: "clipboard" | "download") => void;
+  environments: HeaderEnvironment[];
+  secretCountOf: (environment: string) => number;
+  onExport: (environment: string, action: "clipboard" | "download") => void;
 }) {
+  const exportItems = (environment: string) => (
+    <>
+      <DropdownMenuItem onSelect={() => onExport(environment, "clipboard")}>
+        <Icon name="copy" />
+        Copy to clipboard
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onExport(environment, "download")}>
+        <Icon name="download" />
+        Download as .env
+      </DropdownMenuItem>
+    </>
+  );
+  const counted = environments.map((environment) => ({
+    ...environment,
+    count: secretCountOf(environment.value)
+  }));
+  const reason =
+    disabledReason ??
+    (counted.every((environment) => !environment.count) ? "No secrets in this folder" : undefined);
   return (
     <DropdownMenu>
-      {disabledReason ? (
+      {reason ? (
         <Button
           variant="outline"
           icon="download"
           iconOnly
           aria-label="Export secrets"
-          disabledReason={disabledReason}
+          disabledReason={reason}
         >
           Export secrets
         </Button>
@@ -155,17 +245,35 @@ export function ExportMenu({
         </Tooltip>
       )}
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>
-          {secretCount} {secretCount === 1 ? "secret" : "secrets"}
-        </DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => onExport("clipboard")}>
-          <Icon name="copy" />
-          Copy to clipboard
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onExport("download")}>
-          <Icon name="download" />
-          Download as .env
-        </DropdownMenuItem>
+        {counted.length === 1 ? (
+          <>
+            <DropdownMenuLabel>{secretCount(counted[0].count)}</DropdownMenuLabel>
+            {exportItems(counted[0].value)}
+          </>
+        ) : (
+          <>
+            <DropdownMenuLabel>Environment</DropdownMenuLabel>
+            {counted.map((environment) =>
+              environment.count ? (
+                <DropdownMenuSub key={environment.value}>
+                  <DropdownMenuSubTrigger>{environment.label}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuLabel>{secretCount(environment.count)}</DropdownMenuLabel>
+                    {exportItems(environment.value)}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ) : (
+                <DropdownMenuItem
+                  key={environment.value}
+                  disabled
+                  description="No secrets in this folder"
+                >
+                  {environment.label}
+                </DropdownMenuItem>
+              )
+            )}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -176,7 +284,8 @@ export type AddNewBlocks = Partial<Record<ResourceKind | "upload" | "copy" | "sy
 export function AddNewMenu({
   writeBlock,
   accessBlocks = {},
-  single,
+  environments,
+  environmentBlockOf,
   copyBlock,
   onAdd,
   onUpload,
@@ -189,24 +298,20 @@ export function AddNewMenu({
 }: {
   writeBlock?: string;
   accessBlocks?: AddNewBlocks;
-  single: boolean;
+  environments: HeaderEnvironment[];
+  environmentBlockOf: (kind: "import" | "secret", environment: string) => string | undefined;
   copyBlock?: string;
-  onAdd: (kind: ResourceKind) => void;
+  onAdd: (kind: ResourceKind, environment?: string) => void;
   onUpload: () => void;
   onCopySecrets: () => void;
   onAddSync: () => void;
   onAddProxiedService: () => void;
   trigger?: ReactNode;
   importSources?: ExternalImportSource[];
-  onImportFrom?: (source: ExternalImportSource) => void;
+  onImportFrom?: (source: ExternalImportSource, environment: HeaderEnvironment) => void;
 }) {
-  const blockOf = (kind: ResourceKind, singleReason?: string) => {
-    if (writeBlock) return writeBlock;
-    if (accessBlocks[kind]) return accessBlocks[kind];
-    return singleReason && !single ? singleReason : undefined;
-  };
-  const item = (kind: ResourceKind, label: string, icon: ReactNode, singleReason?: string) => {
-    const reason = blockOf(kind, singleReason);
+  const item = (kind: ResourceKind, label: string, icon: ReactNode) => {
+    const reason = writeBlock ?? accessBlocks[kind];
     return (
       <DropdownMenuItem
         disabled={Boolean(reason)}
@@ -241,12 +346,14 @@ export function AddNewMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Advanced</DropdownMenuLabel>
-        {item(
-          "import",
-          "Import secrets",
-          <ResourceKindIcon kind="import" />,
-          "Select a single environment to import secrets"
-        )}
+        <EnvironmentMenuItem
+          label="Import secrets"
+          icon={<ResourceKindIcon kind="import" />}
+          environments={environments}
+          disabledReason={writeBlock ?? accessBlocks.import}
+          blockOf={(environment) => environmentBlockOf("import", environment)}
+          onSelect={(environment) => onAdd("import", environment.value)}
+        />
         {item("dynamic", "Add dynamic secret", <ResourceKindIcon kind="dynamic" />)}
         {item("rotation", "Add secret rotation", <ResourceKindIcon kind="rotation" />)}
         <DropdownMenuItem onSelect={onAddProxiedService}>
@@ -269,12 +376,8 @@ export function AddNewMenu({
               Copy secrets
             </DropdownMenuItem>
             <DropdownMenuItem
-              disabled={Boolean(writeBlock ?? accessBlocks.sync) || !single}
-              description={
-                writeBlock ??
-                accessBlocks.sync ??
-                (single ? undefined : "Select a single environment to add a secret sync")
-              }
+              disabled={Boolean(writeBlock ?? accessBlocks.sync)}
+              description={writeBlock ?? accessBlocks.sync}
               onSelect={onAddSync}
             >
               <Icon name="sync" />
@@ -282,21 +385,17 @@ export function AddNewMenu({
             </DropdownMenuItem>
             {importSources.length > 0 && <DropdownMenuSeparator />}
             {importSources.map((source) => {
-              const { label, name, icon } = externalImportSources[source];
-              const reason =
-                writeBlock ??
-                accessBlocks.secret ??
-                (single ? undefined : `Select a single environment to import from ${name}`);
+              const { label, icon } = externalImportSources[source];
               return (
-                <DropdownMenuItem
+                <EnvironmentMenuItem
                   key={source}
-                  disabled={Boolean(reason)}
-                  description={reason}
-                  onSelect={() => onImportFrom?.(source)}
-                >
-                  <ProviderIcon icon={icon} alt="" data-menu-icon="" />
-                  {label}
-                </DropdownMenuItem>
+                  label={label}
+                  icon={<ProviderIcon icon={icon} alt="" data-menu-icon="" />}
+                  environments={environments}
+                  disabledReason={writeBlock ?? accessBlocks.secret}
+                  blockOf={(environment) => environmentBlockOf("secret", environment)}
+                  onSelect={(environment) => onImportFrom?.(source, environment)}
+                />
               );
             })}
           </DropdownMenuSubContent>
@@ -313,14 +412,18 @@ const OVERVIEW_ROUTE = v4Path(
 export function FolderBreadcrumbBar({
   path,
   actions,
+  environments,
   manageAccessBlock,
+  accessBlockOf,
   onManageAccess,
   report
 }: {
   path: string;
   actions?: ReactNode;
+  environments: HeaderEnvironment[];
   manageAccessBlock?: string;
-  onManageAccess: () => void;
+  accessBlockOf: (environment: string) => string | undefined;
+  onManageAccess: (environment: string) => void;
   report: (message: string, tone: "ok" | "bad") => void;
 }) {
   const segments = path.split("/").filter(Boolean);
@@ -345,14 +448,14 @@ export function FolderBreadcrumbBar({
         <Icon name="copy" />
         Copy path
       </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={Boolean(manageAccessBlock)}
-        description={manageAccessBlock}
-        onSelect={onManageAccess}
-      >
-        <Icon name="users" />
-        Manage access
-      </DropdownMenuItem>
+      <EnvironmentMenuItem
+        label="Manage access"
+        icon={<Icon name="users" />}
+        environments={environments}
+        disabledReason={manageAccessBlock}
+        blockOf={accessBlockOf}
+        onSelect={(environment) => onManageAccess(environment.value)}
+      />
     </>
   );
   return (
@@ -382,14 +485,13 @@ export function FolderBreadcrumbBar({
   );
 }
 
-type HeaderEnvironment = { value: string; label: string };
-
 export function EnvironmentAction({
   label,
   icon,
   environments,
   disabledReason,
   blockOf,
+  labelled = false,
   onSelect
 }: {
   label: string;
@@ -397,50 +499,50 @@ export function EnvironmentAction({
   environments: HeaderEnvironment[];
   disabledReason?: string;
   blockOf?: (environment: string) => string | undefined;
+  labelled?: boolean;
   onSelect: (environment: HeaderEnvironment) => void;
 }) {
-  const reason =
-    disabledReason ?? (environments.length === 1 ? blockOf?.(environments[0].value) : undefined);
+  const { blocks, reason } = environmentChoice(environments, disabledReason, blockOf);
+  const variant = labelled ? "outline" : "ghost";
   if (reason)
     return (
-      <Button variant="ghost" icon={icon} iconOnly disabledReason={reason}>
+      <Button variant={variant} icon={icon} iconOnly={!labelled} disabledReason={reason}>
         {label}
       </Button>
     );
-  if (environments.length === 1)
-    return (
-      <Tooltip content={label}>
-        <Button variant="ghost" icon={icon} iconOnly onClick={() => onSelect(environments[0])}>
-          {label}
-        </Button>
-      </Tooltip>
-    );
+  const button = (
+    <Button
+      layout={labelled && environments.length > 1 ? "trigger" : undefined}
+      variant={variant}
+      icon={icon}
+      iconOnly={!labelled}
+      onClick={environments.length === 1 ? () => onSelect(environments[0]) : undefined}
+    >
+      {label}
+    </Button>
+  );
+  const tooltip = (node: ReactNode) =>
+    labelled ? node : <Tooltip content={label}>{node}</Tooltip>;
+  if (environments.length === 1) return tooltip(button);
   return (
     <DropdownMenu>
-      <Tooltip content={label}>
+      {tooltip(
         <span className={styles.actionSlot}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" icon={icon} iconOnly>
-              {label}
-            </Button>
-          </DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
         </span>
-      </Tooltip>
+      )}
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>Environment</DropdownMenuLabel>
-        {environments.map((environment) => {
-          const block = blockOf?.(environment.value);
-          return (
-            <DropdownMenuItem
-              key={environment.value}
-              disabled={Boolean(block)}
-              description={block}
-              onSelect={() => onSelect(environment)}
-            >
-              {environment.label}
-            </DropdownMenuItem>
-          );
-        })}
+        {environments.map((environment, index) => (
+          <DropdownMenuItem
+            key={environment.value}
+            disabled={Boolean(blocks[index])}
+            description={blocks[index]}
+            onSelect={() => onSelect(environment)}
+          >
+            {environment.label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

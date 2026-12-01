@@ -363,10 +363,13 @@ export const OverviewPage = () => {
   const [tagging, setTagging] = useState<Secret[]>();
   const [moving, setMoving] = useState<Resource[]>();
   const [commitEnvironment, setCommitEnvironment] = useState<{ value: string; label: string }>();
-  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncEnvironment, setSyncEnvironment] = useState<string>();
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
-  const [externalImport, setExternalImport] = useState<ExternalImportSource>();
+  const [externalImport, setExternalImport] = useState<{
+    source: ExternalImportSource;
+    environment: { value: string; label: string };
+  }>();
   const [pending, setPending] = useState<PendingChange[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [discardingPending, setDiscardingPending] = useState(false);
@@ -425,13 +428,9 @@ export const OverviewPage = () => {
       { environment, secretPath: "/" },
       "manage access to this folder"
     );
-  const rootAccessEnvironment =
-    visibleEnvironments.find((environment) => !rootAccessBlockAt(environment.value)) ??
-    visibleEnvironments[0];
-  const folderAccessEnvironment =
-    pathEnvironments.find((environment) => !folderAccessBlockAt(environment.value)) ??
-    pathEnvironments[0] ??
-    visibleEnvironments[0];
+  const accessEnvironments = pathEnvironments.length ? pathEnvironments : visibleEnvironments;
+  const openRootAccess = (environment: string) =>
+    startRowAction({ kind: "folder", action: "access", environment, secretPath: "/" });
   const externalImports = useExternalImports(
     projectId,
     visibleEnvironments.map((environment) => environment.value),
@@ -479,7 +478,7 @@ export const OverviewPage = () => {
     moving ||
     flowOpen ||
     rowAction ||
-    syncOpen ||
+    syncEnvironment !== undefined ||
     breadthHolders > 0
   );
   const overviewHolds = (scope: { environment: string; path: string }) =>
@@ -1671,11 +1670,6 @@ export const OverviewPage = () => {
       toast({ tone: "bad", title: "Failed to export secrets. Please try again later" });
     }
   };
-  const exportBlock = (() => {
-    if (!single) return "Select a single environment to export secrets";
-    if (!envSecrets(activeEnvironment).length) return "No secrets in this folder";
-    return undefined;
-  })();
   const colSpan = columns.length + 3;
   const createDenied = (environment: string) =>
     Boolean(
@@ -1957,12 +1951,28 @@ export const OverviewPage = () => {
     <AddNewMenu
       writeBlock={writeBlock}
       accessBlocks={addBlocks}
-      single={single}
+      environments={visibleEnvironments}
+      environmentBlockOf={(kind, environment) => {
+        const scope = { environment, secretPath: path };
+        if (kind === "import")
+          return blockFor(
+            ProjectPermissionSub.SecretImports,
+            ProjectPermissionActions.Create,
+            scope,
+            "add secret imports here"
+          );
+        return blockFor(
+          ProjectPermissionSub.Secrets,
+          ProjectPermissionSecretActions.Create,
+          { ...scope, ...anySecret },
+          "create secrets here"
+        );
+      }}
       copyBlock={pendingHere.length ? "Commit or discard pending changes first" : undefined}
-      onAdd={(kind) =>
+      onAdd={(kind, environment) =>
         kind === "dynamic" || kind === "rotation" || kind === "honey"
           ? planGates.guard(kind, () => openFlow(kind))
-          : openFlow(kind)
+          : openFlow(kind, environment ? { environments: [environment] } : undefined)
       }
       onUpload={() => setImportRequest({ step: "upload" })}
       onCopySecrets={() =>
@@ -1972,10 +1982,10 @@ export const OverviewPage = () => {
           sourceEnvironmentSlug: single ? activeEnvironment : ""
         })
       }
-      onAddSync={() => setSyncOpen(true)}
+      onAddSync={() => setSyncEnvironment(activeEnvironment)}
       onAddProxiedService={() => setProxyMovedOpen(true)}
       importSources={externalImports.sources}
-      onImportFrom={setExternalImport}
+      onImportFrom={(source, environment) => setExternalImport({ source, environment })}
       trigger={trigger}
     />
   );
@@ -2263,23 +2273,31 @@ export const OverviewPage = () => {
                   className={styles.header}
                   title={nameLabel(projectName, "project")}
                   description={projectQuery.data?.description || undefined}
-                  moreActions={[
-                    {
-                      label: "Access",
-                      icon: "users",
-                      disabledReason: writeBlock ?? rootAccessBlockAt(rootAccessEnvironment?.value),
-                      onSelect: () =>
-                        rootAccessEnvironment &&
-                        startRowAction({
-                          kind: "folder",
-                          action: "access",
-                          environment: rootAccessEnvironment.value,
-                          secretPath: "/"
-                        })
-                    }
-                  ]}
+                  moreActions={
+                    single
+                      ? [
+                          {
+                            label: "Access",
+                            icon: "users",
+                            disabledReason: writeBlock ?? rootAccessBlockAt(activeEnvironment),
+                            onSelect: () => openRootAccess(activeEnvironment)
+                          }
+                        ]
+                      : undefined
+                  }
                   actions={
                     <>
+                      {!single && (
+                        <EnvironmentAction
+                          labelled
+                          label="Access"
+                          icon="users"
+                          environments={visibleEnvironments}
+                          disabledReason={writeBlock}
+                          blockOf={rootAccessBlockAt}
+                          onSelect={(environment) => openRootAccess(environment.value)}
+                        />
+                      )}
                       <EnvironmentAction
                         label="Commit history"
                         icon="history"
@@ -2346,9 +2364,10 @@ export const OverviewPage = () => {
                       }}
                     />
                     <ExportMenu
-                      disabledReason={unavailable ? writeBlock : exportBlock}
-                      secretCount={single ? envSecrets(activeEnvironment).length : 0}
-                      onExport={(action) => exportEnv(activeEnvironment, action)}
+                      disabledReason={unavailable ? writeBlock : undefined}
+                      environments={visibleEnvironments}
+                      secretCountOf={(environment) => envSecrets(environment).length}
+                      onExport={exportEnv}
                     />
                   </div>
                 </div>
@@ -2369,14 +2388,14 @@ export const OverviewPage = () => {
                   <div className={styles.tableFrame}>
                     <FolderBreadcrumbBar
                       path={path}
-                      manageAccessBlock={
-                        writeBlock ?? folderAccessBlockAt(folderAccessEnvironment?.value ?? "")
-                      }
-                      onManageAccess={() =>
+                      environments={accessEnvironments}
+                      manageAccessBlock={writeBlock}
+                      accessBlockOf={folderAccessBlockAt}
+                      onManageAccess={(environment) =>
                         startRowAction({
                           kind: "folder",
                           action: "access",
-                          environment: folderAccessEnvironment?.value ?? "",
+                          environment,
                           secretPath: path
                         })
                       }
@@ -2974,21 +2993,23 @@ export const OverviewPage = () => {
               </>
             );
           })()}
-          {single && (
+          {externalImport && (
             <ExternalImportOverlay
-              source={externalImport}
+              source={externalImport.source}
               connections={externalImports.connections}
               projectId={projectId}
-              environment={visibleEnvironments[0]}
+              environment={externalImport.environment}
               path={path}
               onClose={() => setExternalImport(undefined)}
             />
           )}
           <CreateSecretSyncSheet
-            open={syncOpen}
-            onOpenChange={setSyncOpen}
+            open={syncEnvironment !== undefined}
+            onOpenChange={(open) => {
+              if (!open) setSyncEnvironment(undefined);
+            }}
             scope={{ project, path, environments: projectEnvironments, visibleEnvironments }}
-            initial={single ? { environment: activeEnvironment, path } : undefined}
+            initial={syncEnvironment ? { environment: syncEnvironment, path } : undefined}
             syncs={syncs}
             onCreate={(sync, feedback, failureAlertChannels) =>
               createSecretSync
@@ -3007,7 +3028,7 @@ export const OverviewPage = () => {
                 .then(
                   async (created) => {
                     await addSyncFailureAlert(created, failureAlertChannels);
-                    setSyncOpen(false);
+                    setSyncEnvironment(undefined);
                     toast({ tone: "ok", ...feedback });
                   },
                   (error: unknown) =>
