@@ -317,29 +317,68 @@ describe("Vercel team sync", () => {
     createdAt
   });
 
-  it("re-reads the boundary millisecond so variables created together are not skipped", async () => {
+  it("reads every variable sharing a page's last millisecond, even across several pages", async () => {
     get
       .mockResolvedValueOnce({ data: { data: [shared("A", 3), shared("B", 2)], pagination: { next: 2 } } })
-      .mockResolvedValueOnce({ data: { data: [shared("B", 2), shared("C", 2)], pagination: { next: 2 } } })
-      .mockResolvedValueOnce({ data: { data: [shared("B", 2), shared("C", 2)], pagination: { next: 2 } } })
-      .mockResolvedValueOnce({ data: { data: [shared("D", 1)], pagination: { next: null } } });
+      .mockResolvedValueOnce({ data: { data: [shared("C", 2), shared("D", 2)], pagination: { next: 2 } } })
+      .mockResolvedValueOnce({ data: { data: [shared("E", 2), shared("F", 1)], pagination: { next: 1 } } })
+      .mockResolvedValueOnce({ data: { data: [shared("G", 1)], pagination: { next: null } } });
     patch.mockResolvedValue({ data: { failed: [] } });
 
-    await VercelSyncFns.syncSecrets(teamSync, payloadOf(["A", "B", "C", "D"]));
+    await VercelSyncFns.syncSecrets(teamSync, payloadOf(["A", "B", "C", "D", "E", "F", "G"]));
 
-    expect(get.mock.calls.map(([, config]) => (config as { params: { until?: number } }).params.until)).toEqual([
-      undefined,
-      3,
-      3,
-      2
+    expect(get.mock.calls.map(([, config]) => (config as { params: object }).params)).toEqual([
+      { limit: 50 },
+      { limit: 50, until: 3, exclude_ids: "id-B" },
+      { limit: 50, until: 3, exclude_ids: "id-B,id-C,id-D" },
+      { limit: 50, until: 2, exclude_ids: "id-F" }
     ]);
     expect(post).not.toHaveBeenCalled();
     expect(Object.keys((patch.mock.calls[0][1] as { updates: object }).updates)).toEqual([
       "id-A",
       "id-B",
       "id-C",
-      "id-D"
+      "id-D",
+      "id-E",
+      "id-F",
+      "id-G"
     ]);
+  });
+
+  it("turns sensitive on with an update, without deleting anything", async () => {
+    get.mockResolvedValue({ data: { data: [shared("A", 1)], pagination: { next: null } } });
+    patch.mockResolvedValue({ data: { failed: [] } });
+    const sensitiveSync = {
+      ...teamSync,
+      destinationConfig: { ...teamSync.destinationConfig, sensitive: true }
+    } as TVercelSyncWithCredentials;
+
+    await VercelSyncFns.syncSecrets(sensitiveSync, payloadOf(["A"]));
+
+    expect(del).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+    expect((patch.mock.calls[0][1] as { updates: Record<string, unknown> }).updates["id-A"]).toMatchObject({
+      type: "sensitive",
+      value: "A-value"
+    });
+  });
+
+  it("turns sensitive off by deleting each batch's records just before recreating that batch", async () => {
+    const owned = Array.from({ length: 150 }, (_, i) => ({ ...shared(`KEY_${i}`, 1), type: "sensitive" }));
+    get.mockResolvedValue({ data: { data: owned, pagination: { next: null } } });
+    const order: string[] = [];
+    del.mockImplementation(async (_url: string, config: { data: { ids: string[] } }) => {
+      order.push(`delete ${config.data.ids.length}`);
+      return { data: { failed: [] } };
+    });
+    post.mockImplementation(async (_url: string, body: { evs: unknown[] }) => {
+      order.push(`create ${body.evs.length}`);
+      return { data: { failed: [] } };
+    });
+
+    await VercelSyncFns.syncSecrets(teamSync, payloadOf(owned.map((v) => v.key)));
+
+    expect(order).toEqual(["delete 100", "create 100", "delete 50", "create 50"]);
   });
 
   it("updates in batches of 50 and creates in batches of 100", async () => {

@@ -458,10 +458,16 @@ const listTeamSharedEnvVarsWithRetries = async (
   }
 
   const envVarsById = new Map<string, VercelSharedEnvVar>();
-  let until: number | undefined;
+  let boundary: { createdAt: number; ids: string[] } | undefined;
 
   for (let page = 0; page < SHARED_ENV_MAX_PAGES; page += 1) {
-    const params = { limit: SHARED_ENV_PAGE_SIZE, ...(until ? { until } : {}) };
+    // Pages are ordered by creation time and `until` excludes its own millisecond, while a batch create gives
+    // many variables the same one. So each page asks up to and including the previous page's last millisecond
+    // and excludes the variables already read there, which stays exact however many share it.
+    const params = {
+      limit: SHARED_ENV_PAGE_SIZE,
+      ...(boundary ? { until: boundary.createdAt + 1, exclude_ids: boundary.ids.join(",") } : {})
+    };
     let listResponse: { data: VercelSharedEnvVar[]; pagination?: { next: number | null } };
     try {
       // eslint-disable-next-line no-await-in-loop
@@ -476,16 +482,17 @@ const listTeamSharedEnvVarsWithRetries = async (
       throw syncError.shouldRetry ? error : syncError;
     }
 
-    const countBefore = envVarsById.size;
-    for (const envVar of listResponse.data) envVarsById.set(envVar.id, envVar);
+    const { data } = listResponse;
+    for (const envVar of data) envVarsById.set(envVar.id, envVar);
 
-    const next = listResponse.pagination?.next;
-    if (!next || !listResponse.data.length) return [...envVarsById.values()];
+    if (!listResponse.pagination?.next || !data.length) return [...envVarsById.values()];
 
-    // Pages end at a creation time and `until` excludes it, so variables created in the same millisecond as
-    // the last one on a page (common after a batch create) would be skipped. Reading up to and including that
-    // millisecond again picks them up; once a page brings nothing new, they have all been read and we move on.
-    until = envVarsById.size > countBefore ? next + 1 : next;
+    const lastCreatedAt = data[data.length - 1].createdAt ?? 0;
+    const idsAtLastCreatedAt = data.filter((envVar) => envVar.createdAt === lastCreatedAt).map((envVar) => envVar.id);
+    boundary = {
+      createdAt: lastCreatedAt,
+      ids: boundary?.createdAt === lastCreatedAt ? [...boundary.ids, ...idsAtLastCreatedAt] : idsAtLastCreatedAt
+    };
   }
 
   logger.warn(
@@ -695,8 +702,9 @@ export const VercelSyncFns = {
       }
 
       const detachUpdates: { envVar: VercelSharedEnvVar; body: Record<string, unknown> }[] = [];
-      const deletesBeforeCreate: VercelSharedEnvVar[] = [];
-      const creates: { key: string; value: string }[] = [];
+      // Each create carries the records it replaces, which can only be deleted right before it is written.
+      const creates: { key: string; value: string; replaced: VercelSharedEnvVar[] }[] = [];
+      const deletesBeforeUpdate: VercelSharedEnvVar[] = [];
       const valueUpdates: { envVar: VercelSharedEnvVar; body: Record<string, unknown> }[] = [];
       const effectiveTargetEnvironments = getEffectiveTargetEnvironments(teamDestinationConfig);
 
@@ -710,27 +718,29 @@ export const VercelSyncFns = {
         // Detach our scope from any sibling that overlaps ours before any create/recreate —
         // including ahead of the sensitivity-flip delete+create branch, whose CREATE would
         // otherwise collide with the sibling.
+        const replaced: VercelSharedEnvVar[] = [];
         for (const conflict of conflictingRecords) {
           const detachUpdate = getTeamDetachUpdate(conflict, teamDestinationConfig);
           if (detachUpdate) detachUpdates.push({ envVar: conflict, body: detachUpdate });
-          else deletesBeforeCreate.push(conflict);
+          else replaced.push(conflict);
         }
 
         assertSensitiveTeamSyncHasTarget(teamDestinationConfig, key);
 
-        // Vercel does not allow changing a secret's `type` between encrypted and sensitive
-        // via PATCH, so we delete and recreate when the desired sensitivity differs.
-        const sensitivityChanged =
-          ownedRecord && (ownedRecord.type === "sensitive") !== Boolean(teamDestinationConfig.sensitive);
+        // Vercel refuses to change the type of a sensitive variable, so turning sensitive off deletes and
+        // recreates it. Turning it on is a plain update.
+        const turningSensitiveOff = ownedRecord?.type === "sensitive" && !teamDestinationConfig.sensitive;
+        const turningSensitiveOn = ownedRecord && ownedRecord.type !== "sensitive" && teamDestinationConfig.sensitive;
 
-        if (!ownedRecord || sensitivityChanged) {
-          if (ownedRecord) deletesBeforeCreate.push(ownedRecord);
-          creates.push({ key, value });
+        if (!ownedRecord || turningSensitiveOff) {
+          creates.push({ key, value, replaced: ownedRecord ? [...replaced, ownedRecord] : replaced });
         } else {
+          deletesBeforeUpdate.push(...replaced);
           valueUpdates.push({
             envVar: ownedRecord,
             body: {
               value,
+              ...(turningSensitiveOn ? { type: "sensitive" } : {}),
               ...(effectiveTargetEnvironments !== undefined ? { target: effectiveTargetEnvironments } : {}),
               ...(teamDestinationConfig.targetProjects !== undefined
                 ? { projectId: teamDestinationConfig.targetProjects }
@@ -742,8 +752,21 @@ export const VercelSyncFns = {
       }
 
       await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, detachUpdates, "detach scope from shared env var");
-      await deleteTeamSharedEnvVars(apiToken, teamDestinationConfig, deletesBeforeCreate);
-      await createTeamSharedEnvVars(apiToken, teamDestinationConfig, creates);
+      // Deleting only the records each batch replaces, just before writing it, means a failed batch can't
+      // take the variables of later batches with it.
+      for await (const batch of chunkArray(creates, WRITE_BATCH_SIZE)) {
+        await deleteTeamSharedEnvVars(
+          apiToken,
+          teamDestinationConfig,
+          batch.flatMap(({ replaced }) => replaced)
+        );
+        await createTeamSharedEnvVars(
+          apiToken,
+          teamDestinationConfig,
+          batch.map(({ key, value }) => ({ key, value }))
+        );
+      }
+      await deleteTeamSharedEnvVars(apiToken, teamDestinationConfig, deletesBeforeUpdate);
       await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, valueUpdates, "update shared env var");
 
       if (secretSync.syncOptions.disableSecretDeletion) return;
