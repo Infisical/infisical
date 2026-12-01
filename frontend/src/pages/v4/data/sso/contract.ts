@@ -166,7 +166,8 @@ export type SsoAdapter = {
   useOauthAuthorizeInfo: (
     clientId: string,
     redirectUri: string,
-    scope?: string
+    scope?: string,
+    resource?: string
   ) => V4QueryResult<TOauthAuthorizeInfo>;
   useOauthConsent: V4Mutation<TOauthConsentDTO, { callbackUrl: string }>;
 };

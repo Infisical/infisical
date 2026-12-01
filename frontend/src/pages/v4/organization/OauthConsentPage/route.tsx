@@ -14,6 +14,7 @@ const SearchSchema = z.object({
   code_challenge: z.string().optional(),
   code_challenge_method: z.string().optional(),
   scope: z.string().optional(),
+  resource: z.string().optional(),
   org: z.string().optional().catch(undefined)
 });
 
@@ -26,7 +27,10 @@ export const Route = createFileRoute("/v4/organization/oauth-consent")({
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }
     if (!(await isV4AppEnabled())) {
-      throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
+      throw redirect({
+        href: location.href.replace(/^\/v4/, ""),
+        replace: true
+      });
     }
     const { toV3Location, withV4Redirects } = await import("../../auth/paths");
     await withV4Redirects(() => authenticateSession({ context, location: toV3Location(location) }));
