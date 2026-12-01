@@ -25,6 +25,7 @@
     "scripts/generate-ui.ts",
     "scripts/ui-info.ts",
     "scripts/check-v4.ts",
+    "scripts/check-v4-design.ts",
     "scripts/v4-bundle-fence.ts"
   ]
 }

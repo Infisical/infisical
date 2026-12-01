@@ -13,7 +13,6 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "oxlint --type-aware --report-unused-disable-directives-severity=error --max-warnings 0 src && oxfmt --check 'src/**/*.{ts,tsx}'",
-    "lint:v4": "oxlint --config .oxlintrc.v4.json --max-warnings 0 src/pages/v4",
     "lint:fix": "oxlint --type-aware --report-unused-disable-directives-severity=error --fix --max-warnings 0 src && oxfmt 'src/**/*.{ts,tsx}'",
     "test": "vitest run -c vitest.config.mts",
     "type:check": "tsc --noEmit --project ./tsconfig.app.json",
@@ -24,7 +23,8 @@
     "react:doctor:diff": "react-doctor . --no-telemetry --scope changed",
     "react:doctor:trace": "react-doctor scan",
     "v4:boot": "node --import tsx scripts/v4-boot.ts",
-    "v4:lint": "node --import tsx scripts/check-v4.ts"
+    "v4:lint": "node --import tsx scripts/check-v4.ts",
+    "v4:design-lint": "node --import tsx scripts/check-v4-design.ts"
   },
   "overrides": {
     "sha.js": "2.4.12",
@@ -161,7 +161,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "@shadcn/lint": "^0.2.0",
+    "@shadcn/lint": "^0.2.5",
     "@storybook/addon-a11y": "~10.6.3",
     "@storybook/addon-docs": "~10.6.3",
     "@storybook/react-vite": "~10.6.3",

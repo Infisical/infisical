@@ -8,12 +8,147 @@
   "settings": {
     "shadcn": {
       "ui": "@infisical/cipher/ui",
-      "componentImports": ["^@infisical/cipher/ui(/|$)"],
-      "note": "Tokens live in @infisical/cipher/tokens.json. Corners are square everywhere."
+      "componentImports": ["^@infisical/cipher/(ui|patterns)(/|$)"],
+      "themeImports": ["^@infisical/cipher/"],
+      "note": "Pages place Cipher components; Cipher owns their size, shape, colour and type. If no variant, size or token fits, change the component in infisical/cipher and bump the pin. Tokens: @infisical/cipher/tokens.json."
     }
   },
   "rules": {
-    "shadcn/no-raw-colors": "error",
-    "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+    "shadcn/no-raw-colors": [
+      "error",
+      {
+        "message": "\"{{className}}\" is not a Cipher colour. Use a declared token ({{suggestions|see @infisical/cipher/tokens.json}}); page CSS takes var(--cipher-*)."
+      }
+    ],
+    "shadcn/no-arbitrary-values": [
+      "error",
+      {
+        "message": "\"{{className}}\" hardcodes a value off Cipher's scales. Use a scale value or token ({{suggestions|see @infisical/cipher/tokens.json}}), or a Cipher layout primitive (Grid, Stack, Inline, Measure) for grid tracks and widths."
+      }
+    ],
+    "shadcn/no-unknown-classes": [
+      "error",
+      {
+        "allow": ["cipher-*"]
+      }
+    ],
+    "shadcn/no-inline-styles": [
+      "error",
+      {
+        "allow": [
+          "display",
+          "position",
+          "inset",
+          "top",
+          "right",
+          "bottom",
+          "left",
+          "zIndex",
+          "flex",
+          "flexGrow",
+          "flexShrink",
+          "flexBasis",
+          "flexDirection",
+          "flexWrap",
+          "order",
+          "gap",
+          "rowGap",
+          "columnGap",
+          "alignItems",
+          "alignSelf",
+          "alignContent",
+          "justifyContent",
+          "justifyItems",
+          "justifySelf",
+          "placeItems",
+          "placeSelf",
+          "gridColumn",
+          "gridRow",
+          "gridArea",
+          "gridTemplateColumns",
+          "gridTemplateRows",
+          "gridAutoFlow",
+          "margin",
+          "marginTop",
+          "marginBottom",
+          "marginLeft",
+          "marginRight",
+          "marginInline",
+          "marginInlineStart",
+          "marginInlineEnd",
+          "marginBlock",
+          "marginBlockStart",
+          "marginBlockEnd",
+          "width",
+          "minWidth",
+          "maxWidth",
+          "inlineSize",
+          "minInlineSize",
+          "maxInlineSize",
+          "overflow",
+          "overflowX",
+          "overflowY",
+          "whiteSpace",
+          "textOverflow",
+          "overflowWrap",
+          "wordBreak",
+          "verticalAlign",
+          "aspectRatio",
+          "visibility"
+        ],
+        "message": "Inline style sets {{property}}, which Cipher owns. Inline styles may only place an element (margin, width, flex and grid placement, overflow). Use a Cipher variant or size, or a CSS custom property for a dynamic value."
+      }
+    ],
+    "shadcn/no-restyle": [
+      "error",
+      {
+        "allow": ["layout"],
+        "message": {
+          "spacing": "<{{component}}> owns its padding. Use a size ({{sizes|none defined}}), or {{around}} for space around it.",
+          "default": "<{{component}}> owns its {{category}}. Use a variant ({{variants|none defined}}); if none fits, add one to {{component}} in infisical/cipher."
+        },
+        "contracts": [
+          {
+            "pattern": "^(Button|Badge|Input|Textarea|SelectTrigger|ComboboxTrigger|ComboboxInput)$",
+            "allow": ["layout"],
+            "deny": ["h-*", "min-h-*", "max-h-*", "size-*"],
+            "message": {
+              "layout": "<{{component}}> owns its height. Pick a size ({{sizes|none defined}}); set width or margin here and alignment on the parent.",
+              "spacing": "<{{component}}> owns its padding. Pick a size ({{sizes|none defined}}), or {{around}} for space around it.",
+              "default": "<{{component}}> owns its {{category}}. Pick a variant ({{variants|none defined}}); if none fits, add one to {{component}} in infisical/cipher."
+            }
+          },
+          {
+            "pattern": "^(Card|CardHeader|CardContent|CardFooter|CardTitle|CardDescription|CardAction|CardBadges|SettingsCard)$",
+            "allow": ["layout"],
+            "message": {
+              "spacing": "<{{component}}> owns its padding and frame. Use Card's size ({{sizes|none defined}}) or variant, or {{around}} for space around it.",
+              "default": "<{{component}}> owns its {{category}}. Use Card's props and variants ({{variants|none defined}}); a page never redraws a card's frame, padding or title type."
+            }
+          },
+          {
+            "pattern": "^DataTable$",
+            "allow": ["layout"],
+            "message": "<DataTable> owns its rows, cells and frame. Configure it through its columns and props; place it with margin, width or grid placement."
+          },
+          {
+            "pattern": "^(Sheet|Dialog|AlertDialog)(Header|Body|Footer|Title|Description|Subheader|Aside|Sections|Action|Cancel|Media)$",
+            "allow": ["layout"],
+            "message": "<{{component}}> owns its {{category}}. Compose the overlay from its header, body and footer parts as Cipher's stories do, and leave their spacing and type to Cipher."
+          },
+          {
+            "pattern": "^(Sheet|Dialog|AlertDialog)Content$",
+            "allow": ["layout"],
+            "deny": ["w-*", "min-w-*", "max-w-*", "h-*", "min-h-*", "max-h-*", "size-*"],
+            "message": "<{{component}}> owns its width, height and {{category}}. Pick its size prop (sm, md, lg and so on) instead."
+          },
+          {
+            "pattern": "^PageHeader$",
+            "allow": ["layout"],
+            "message": "<PageHeader> owns its title type and spacing. Use its size ({{sizes|none defined}}) and its breadcrumb, actions and description props."
+          }
+        ]
+      }
+    ]
   }
 }
