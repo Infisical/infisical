@@ -712,6 +712,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const renewalIneligibleCodes = [
       "order_not_eligible_for_renewal",
+      "order_renewed_already",
       "order_not_renewable",
       "renewal_window_closed",
       "cannot_renew_expired_order",

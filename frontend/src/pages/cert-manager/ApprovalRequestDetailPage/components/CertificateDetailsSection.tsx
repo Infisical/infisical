@@ -20,7 +20,12 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
-import { CertRequestRequestData, TApprovalRequest } from "@app/hooks/api/approvalRequests";
+import {
+  CertRequestRequestData,
+  getRenewedCertificateName,
+  isCertRenewalRequest,
+  TApprovalRequest
+} from "@app/hooks/api/approvalRequests";
 import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles";
 import {
   certKeyAlgorithmToNameMap,
@@ -110,7 +115,11 @@ export const CertificateDetailsSection = ({ request }: Props) => {
       <Card>
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
-            Request for {certRequest?.altNames?.[0]?.value || certRequest?.commonName || "-"}
+            {isCertRenewalRequest(requestData) ? "Renewal Request" : "Request"} for{" "}
+            {getRenewedCertificateName(requestData) ||
+              certRequest?.altNames?.[0]?.value ||
+              certRequest?.commonName ||
+              "-"}
           </CardTitle>
         </CardHeader>
         <CardContent>

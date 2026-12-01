@@ -50,7 +50,8 @@ describe("ProjectStore.findById", () => {
     const { project } = await h.factories.project({
       orgId: org.id,
       type: ProjectType.KMS,
-      enforceEncryptedSecretManagerSecretMetadata: true
+      enforceEncryptedSecretManagerSecretMetadata: true,
+      auditLogsRetentionDays: 7
     });
 
     // Action
@@ -63,7 +64,8 @@ describe("ProjectStore.findById", () => {
       slug: project.slug,
       orgId: org.id,
       type: ProjectType.KMS,
-      enforceEncryptedSecretManagerSecretMetadata: true
+      enforceEncryptedSecretManagerSecretMetadata: true,
+      auditLogsRetentionDays: 7
     });
   });
 

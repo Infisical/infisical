@@ -51,7 +51,7 @@ Configure the following options to get custom guidance and best practices tailor
     </Note>
   </AgentVaultSetupBranch>
 
-  <AgentVaultSetupBranch building="platform" runs="none,server,kubernetes,e2b,cursor">
+  <AgentVaultSetupBranch building="platform" runs="none,server,kubernetes,nitro,e2b,cursor">
     <Note>
     One proxy stays running and handles the requests from every agent in its Agent Vault project, so you don't need a separate proxy for each task.
     </Note>
@@ -99,7 +99,7 @@ Configure the following options to get custom guidance and best practices tailor
 <AgentVaultSetupStep step="start">
   The agent gets the session token instead of real API keys.
 
-  <AgentVaultSetupBranch runs="none,server,container,kubernetes,modal,daytona,ci">
+  <AgentVaultSetupBranch runs="none,server,container,kubernetes,nitro,modal,daytona,ci">
     [`infisical agent-vault run`](/cli/reference#agent-vault-run) starts the agent with its requests set to go through the proxy.
   </AgentVaultSetupBranch>
 
@@ -127,7 +127,7 @@ Configure the following options to get custom guidance and best practices tailor
     The orchestrator creates a new container for the task, starts the agent in it, and passes it only the session token.
   </AgentVaultSetupBranch>
 
-  <AgentVaultSetupBranch building="platform" runs="kubernetes">
+  <AgentVaultSetupBranch building="platform" runs="kubernetes,nitro">
     The orchestrator creates a new pod for the task, starts the agent in it, and passes it only the session token.
   </AgentVaultSetupBranch>
 
@@ -190,7 +190,7 @@ Configure the following options to get custom guidance and best practices tailor
     </Note>
   </AgentVaultSetupBranch>
 
-  <AgentVaultSetupBranch building="platform" runs="container,kubernetes,modal,daytona">
+  <AgentVaultSetupBranch building="platform" runs="container,kubernetes,nitro,modal,daytona">
     <Note>
       The proxy runs outside the agent's environment, and the agent's network only reaches the proxy. The agent can't read the proxy token or connect to an API without going through the proxy.
     </Note>
@@ -232,7 +232,7 @@ Configure the following options to get custom guidance and best practices tailor
     The orchestrator revokes the session through the [Infisical API](/api-reference/endpoints/agent-vault-sessions/revoke).
   </AgentVaultSetupBranch>
 
-  <AgentVaultSetupBranch building="platform" runs="container,kubernetes,modal,daytona,e2b">
+  <AgentVaultSetupBranch building="platform" runs="container,kubernetes,nitro,modal,daytona,e2b">
     The orchestrator also deletes the agent's environment, so nothing from one task carries over to the next.
   </AgentVaultSetupBranch>
 </AgentVaultSetupStep>
@@ -286,6 +286,9 @@ Follow these pages in order:
   <AgentVaultSetupBranch building="platform" runs="kubernetes">
     <li>[Run agents on Kubernetes with Agent Vault](/documentation/platform/agent-vault/guides/kubernetes): choose an isolation level for agent pods</li>
     <li>[Set up Agent Vault on Kubernetes](/documentation/platform/agent-vault/guides/kubernetes-setup): deploy the proxy in its own namespace, limit agent pods to it, and start each agent with its own session</li>
+  </AgentVaultSetupBranch>
+  <AgentVaultSetupBranch building="platform" runs="nitro">
+    <li>[Run agents in AWS Nitro Sandboxes on Amazon EKS with Agent Vault](/documentation/platform/agent-vault/guides/aws-nitro-sandboxes): create an EKS Auto Mode cluster, deploy the proxy in its own namespace, and start each agent in its own Nitro Sandbox with its own session</li>
   </AgentVaultSetupBranch>
   <AgentVaultSetupBranch building="platform" runs="modal">
     <li>[Run agents in Modal sandboxes with Agent Vault](/documentation/platform/agent-vault/guides/modal): create a session for each task, then start the agent in its own sandbox with a proxy beside it</li>
