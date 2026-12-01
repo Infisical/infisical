@@ -1953,6 +1953,12 @@ export const OverviewPage = () => {
       accessBlocks={addBlocks}
       environments={visibleEnvironments}
       environmentBlockOf={(kind, environment) => {
+        if (
+          path !== "/" &&
+          folderTree &&
+          !pathEnvironments.some((entry) => entry.value === environment)
+        )
+          return "This folder doesn't exist in this environment";
         const scope = { environment, secretPath: path };
         if (kind === "import")
           return blockFor(
