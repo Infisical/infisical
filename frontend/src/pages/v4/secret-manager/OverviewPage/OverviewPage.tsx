@@ -1753,16 +1753,18 @@ export const OverviewPage = () => {
       node
     );
   const secretEvents = useStableHandlers<
-    Omit<
-      SecretRowHandlers,
-      | "copySecretBlock"
-      | "resources"
-      | "tagOptions"
-      | "autoCapitalize"
-      | "secretNames"
-      | "secretNameTaken"
-    >
+    Omit<SecretRowHandlers, "copySecretBlock" | "tagOptions" | "autoCapitalize" | "secretNames">
   >({
+    secretNameTaken: (name) =>
+      checkSecretKey({
+        projectId,
+        environments: [activeEnvironment],
+        secretPath: path,
+        secretKey: name
+      }).then(
+        (environments) => environments.length > 0,
+        () => false
+      ),
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }),
     onDelete: (secret) => setDeleting([secret]),
@@ -1839,19 +1841,8 @@ export const OverviewPage = () => {
   const handlers: SecretRowHandlers = {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
-    resources,
     tagOptions,
     autoCapitalize: Boolean(projectQuery.data?.autoCapitalization),
-    secretNameTaken: (name) =>
-      checkSecretKey({
-        projectId,
-        environments: [activeEnvironment],
-        secretPath: path,
-        secretKey: name
-      }).then(
-        (environments) => environments.length > 0,
-        () => false
-      ),
     secretNames: shown.flatMap((resource) =>
       resource.kind === "secret" &&
       resource.project === project &&
