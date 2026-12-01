@@ -90,6 +90,7 @@ import { TOrgDeletionServiceFactory } from "./org-deletion-service";
 import { deleteOrgMembershipsFn } from "./org-fns";
 import { TOrgInviteQuota } from "./org-invite-quota";
 import {
+  isScimCapableOrgAuthMethod,
   TDeleteOrgMembershipDTO,
   TDeleteOrgMembershipsDTO,
   TFindAllOrgMembersDTO,
@@ -563,7 +564,7 @@ export const orgServiceFactory = ({
             "Failed to enable/disable SCIM provisioning due to plan restriction. Upgrade plan to enable/disable SCIM provisioning."
         });
       permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Scim });
-      if (scimEnabled && !currentOrg.orgAuthMethod) {
+      if (scimEnabled && !isScimCapableOrgAuthMethod(currentOrg.orgAuthMethod)) {
         throw new BadRequestError({
           message: "Cannot enable SCIM when neither SAML or OIDC is configured."
         });
@@ -1106,9 +1107,10 @@ export const orgServiceFactory = ({
   const $getEnforcedSsoLoginUrl = async (orgId: string, orgSlug: string) => {
     const appCfg = getConfig();
 
-    const [oidcConfig, samlConfig] = await Promise.all([
+    const [oidcConfig, samlConfig, ldapConfig] = await Promise.all([
       oidcConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
-      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
+      samlConfigDAL.findOne({ orgId, isActive: true }).catch(() => null),
+      ldapConfigDAL.findOne({ orgId, isActive: true }).catch(() => null)
     ]);
 
     if (oidcConfig) {
@@ -1117,8 +1119,9 @@ export const orgServiceFactory = ({
     if (samlConfig) {
       return `${appCfg.SITE_URL}/api/v1/sso/redirect/saml2/organizations/${encodeURIComponent(orgSlug)}`;
     }
-    // LDAP is credential-based with no SSO redirect endpoint (and a safe fallback for any other
-    // enforced method) — send invitees to the login page to sign in with their org credentials.
+    if (ldapConfig) {
+      return `${appCfg.SITE_URL}/login/ldap?organizationSlug=${encodeURIComponent(orgSlug)}`;
+    }
     return `${appCfg.SITE_URL}/login`;
   };
 

@@ -42,6 +42,7 @@ import { getConfig } from "@app/lib/config/env";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { isPatchValueChanged } from "@app/lib/fn/undefined";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -426,6 +427,47 @@ export const ldapConfigServiceFactory = ({
       await blockLocalAndPrivateIpAddresses(url);
     }
 
+    const currentCfg = await getLdapCfg({ orgId });
+    const resultingCfg = {
+      ...currentCfg,
+      url: url ?? currentCfg.url,
+      bindDN: bindDN ?? currentCfg.bindDN,
+      bindPass: bindPass ?? currentCfg.bindPass,
+      caCert: caCert ?? currentCfg.caCert,
+      clientCertificate: clientCertificate ?? currentCfg.clientCertificate,
+      clientKeyCertificate: clientKeyCertificate ?? currentCfg.clientKeyCertificate
+    };
+
+    if (Boolean(resultingCfg.clientCertificate) !== Boolean(resultingCfg.clientKeyCertificate)) {
+      throw new BadRequestError({
+        message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
+      });
+    }
+
+    const isConnected = await testLDAPConfig(resultingCfg);
+    if (!isConnected) {
+      throw new BadRequestError({
+        message: "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
+      });
+    }
+
+    // Group search fields are left out: they change which groups sync, not whether a user can log in.
+    const ldapConnectionConfigs: [unknown, unknown][] = [
+      [isActive, currentCfg.isActive],
+      [url, currentCfg.url],
+      [bindDN, currentCfg.bindDN],
+      [bindPass, currentCfg.bindPass],
+      [searchBase, currentCfg.searchBase],
+      [searchFilter, currentCfg.searchFilter],
+      [uniqueUserAttribute, currentCfg.uniqueUserAttribute],
+      [caCert, currentCfg.caCert],
+      [clientCertificate, currentCfg.clientCertificate],
+      [clientKeyCertificate, currentCfg.clientKeyCertificate]
+    ];
+    const isConnectionChanged = ldapConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
+
+    const shouldDisableEnforcement = isConnectionChanged && currentCfg.isActive && Boolean(org.authEnforced);
+
     const updateQuery: TLdapConfigsUpdate = {
       isActive,
       url,
@@ -433,7 +475,8 @@ export const ldapConfigServiceFactory = ({
       searchFilter,
       groupSearchBase,
       groupSearchFilter,
-      uniqueUserAttribute
+      uniqueUserAttribute,
+      ...(isConnectionChanged && { lastUsed: null })
     };
 
     const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -467,27 +510,16 @@ export const ldapConfigServiceFactory = ({
 
     const config = await ldapConfigDAL.transaction(async (tx) => {
       const [updatedLdapCfg] = await ldapConfigDAL.update({ orgId }, updateQuery, tx);
-      const decryptedLdapCfg = await getLdapCfg({ orgId }, tx);
-
-      if (Boolean(decryptedLdapCfg.clientCertificate) !== Boolean(decryptedLdapCfg.clientKeyCertificate)) {
-        throw new BadRequestError({
-          message: "clientCertificate and clientKeyCertificate must be provided together for mTLS."
-        });
+      // Enforcement requires a working login; leaving it on after the connection changed could lock users out.
+      if (shouldDisableEnforcement) {
+        await orgDAL.updateById(orgId, { authEnforced: false }, tx);
       }
-
-      const isConnected = await testLDAPConfig(decryptedLdapCfg);
-      if (!isConnected) {
-        throw new BadRequestError({
-          message: "Failed to establish connection to LDAP directory. Please verify that your credentials are correct."
-        });
-      }
-
       return updatedLdapCfg;
     });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Ldap, action: SsoConfigAction.Update, orgId });
 
-    return { ...config, organizationName: org.name };
+    return { ...config, organizationName: org.name, ssoEnforcementDisabled: shouldDisableEnforcement };
   };
 
   const deleteLdapCfg = async ({ actor }: TDeleteLdapCfgDTO) => {
@@ -505,7 +537,15 @@ export const ldapConfigServiceFactory = ({
     }
 
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
-    const deletedCfg = await ldapConfigDAL.deleteById(ldapConfig.id);
+
+    const deletedCfg = await ldapConfigDAL.transaction(async (tx) => {
+      const deleted = await ldapConfigDAL.deleteById(ldapConfig.id, tx);
+      // SSO enforcement requires an active SSO config; leaving it on would lock users out.
+      if (ldapConfig.isActive) {
+        await orgDAL.updateById(orgId, { authEnforced: false }, tx);
+      }
+      return deleted;
+    });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Ldap, action: SsoConfigAction.Delete, orgId });
 
@@ -739,6 +779,8 @@ export const ldapConfigServiceFactory = ({
       }
     }
     await usageMeteringService.syncSeats(organization.id);
+
+    await ldapConfigDAL.update({ id: ldapConfigId }, { lastUsed: new Date() });
 
     const pamCancellations: (() => void)[] = [];
     let user = await userDAL.transaction(async (tx) => {

@@ -6299,6 +6299,7 @@ interface UpdateLdapConfigEvent {
     bindPassUpdated: boolean;
     caCertUpdated: boolean;
     clientCertificateUpdated: boolean;
+    ssoEnforcementDisabled: boolean;
   } & Partial<TLdapConfigAuditFields>;
 }
 

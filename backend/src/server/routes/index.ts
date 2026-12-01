@@ -1298,6 +1298,7 @@ export const registerRoutes = async (
     emailDomainDAL,
     oidcConfigDAL,
     samlConfigDAL,
+    ldapConfigDAL,
     keyStore,
     eventEmitter
   });
