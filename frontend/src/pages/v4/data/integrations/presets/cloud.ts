@@ -1,4 +1,5 @@
 import type { FieldValues } from "react-hook-form";
+import { z, type ZodTypeAny } from "zod";
 
 import { APP_CONNECTION_MAP, getS3CompatibleProviderName } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -152,8 +153,23 @@ const okmsFields: readonly AppConnectionFieldPreset[] = [
     mono: true,
     placeholder: "https://eu-west-rbx.okms.ovh.net"
   },
-  { name: "credentials.okmsId", label: "KMS ID", mono: true }
+  {
+    name: "credentials.okmsId",
+    label: "KMS ID",
+    mono: true,
+    description: "Find it in the OVHcloud Control Panel."
+  }
 ];
+
+/** Main turns rotation off when the person picks this method, so a hidden toggle can't send it. */
+const withoutRotationFor = (method: string, schema: ZodTypeAny) =>
+  z.preprocess(
+    (raw) =>
+      typeof raw === "object" && raw !== null && (raw as { method?: unknown }).method === method
+        ? { ...raw, isAutoRotationEnabled: false }
+        : raw,
+    schema
+  );
 
 const listFormat = new Intl.ListFormat("en");
 
@@ -201,14 +217,18 @@ export const s3CompatiblePreset = (allowedStorageHostnames: string[]): AppConnec
           },
           { name: "credentials.accessKeyId", label: "Access key ID", mono: true },
           { name: "credentials.secretAccessKey", label: "Secret access key", kind: "secret" }
-        ]
+        ],
+        toPayload: ({ region, ...credentials }) =>
+          customHost({ credentials }) ? { ...credentials, region } : credentials
       }
     ]
   };
 };
 
-export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> = {
-  [AppConnection.GCP]: {
+/** Main's GCP form names the service account suffix from the organization ID. */
+export const gcpPreset = (orgId?: string): AppConnectionPreset => {
+  const suffix = orgId?.split("-").slice(0, 2).join("-");
+  return {
     app: AppConnection.GCP,
     name: APP_CONNECTION_MAP[AppConnection.GCP].name,
     schema: gcpConnectionFormSchema,
@@ -223,8 +243,9 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
             label: "Service account email",
             mono: true,
             placeholder: "name@my-project.iam.gserviceaccount.com",
-            description:
-              "The service account ID must end with the first two segments of your organization ID."
+            description: suffix
+              ? `The service account ID must end with ${suffix}, for example service-account-${suffix}@my-project.iam.gserviceaccount.com.`
+              : "The service account ID must end with the first two segments of your organization ID."
           }
         ]
       },
@@ -294,11 +315,18 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
         })
       }
     ]
-  },
+  };
+};
+
+export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> = {
+  [AppConnection.GCP]: gcpPreset(),
   [AppConnection.AzureKeyVault]: {
     app: AppConnection.AzureKeyVault,
     name: APP_CONNECTION_MAP[AppConnection.AzureKeyVault].name,
-    schema: withRotation(azureKeyVaultConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureKeyVaultConnectionMethod.ManagedIdentity,
+      withRotation(azureKeyVaultConnectionFormSchema)
+    ),
     values: { gatewayId: null, gatewayPoolId: null, ...ROTATION_VALUES },
     methods: [
       azureOAuthMethod(
@@ -638,13 +666,16 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
             name: "credentials.userOcid",
             label: "User OCID",
             mono: true,
-            placeholder: "ocid1.user.oc1..aaaa"
+            placeholder: "ocid1.user.oc1..aaaa",
+            description:
+              "Find it in the OCI console under Identity > Domains > your domain > Users."
           },
           {
             name: "credentials.tenancyOcid",
             label: "Tenancy OCID",
             mono: true,
-            placeholder: "ocid1.tenancy.oc1..aaaa"
+            placeholder: "ocid1.tenancy.oc1..aaaa",
+            description: "Find it in the OCI console under Administration > Tenancy details."
           },
           { name: "credentials.region", label: "Region", mono: true, placeholder: "us-ashburn-1" },
           {
@@ -688,7 +719,12 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
         label: methodLabel(CloudflareConnectionMethod.ApiToken),
         credentials: { accountId: "", apiToken: "" },
         fields: [
-          { name: "credentials.accountId", label: "Account ID", mono: true },
+          {
+            name: "credentials.accountId",
+            label: "Account ID",
+            mono: true,
+            placeholder: "802fcff12d4340f8e22feb5dd1d6ecac"
+          },
           { name: "credentials.apiToken", label: "API token", kind: "secret" }
         ]
       }
@@ -744,7 +780,12 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
             placeholder: "my-org.my.salesforce.com",
             description: "Your Salesforce My Domain URL."
           },
-          { name: "credentials.consumerKey", label: "Consumer key", mono: true },
+          {
+            name: "credentials.consumerKey",
+            label: "Consumer key",
+            mono: true,
+            placeholder: "3MVG9..."
+          },
           { name: "credentials.consumerSecret", label: "Consumer secret", kind: "secret" }
         ]
       }

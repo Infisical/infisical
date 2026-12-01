@@ -51,9 +51,10 @@ type Gateway = { gatewayId: string | null; gatewayPoolId: string | null };
 /** The GitHub instance the connection form points at, read when the GitHub Apps dialog opens. */
 export const gitHubInstanceOf = (handle: AppConnectionFormHandle | null): GitHubInstance => {
   const credentials = (handle?.getValues("credentials") ?? {}) as GitHubInstance;
-  return credentials.instanceType === "server"
-    ? { instanceType: "server", host: credentials.host || undefined }
-    : { instanceType: "cloud" };
+  return {
+    instanceType: credentials.instanceType === "server" ? "server" : "cloud",
+    host: credentials.host || undefined
+  };
 };
 
 /** Moves the form off a GitHub App that was just deleted, to the instance app or the next one. */
@@ -133,7 +134,7 @@ export const useGitHubAppCreation = ({
       host?: string;
     };
     const instanceType = credentials.instanceType ?? "cloud";
-    const host = instanceType === "server" ? credentials.host || undefined : undefined;
+    const host = credentials.host || undefined;
     const installState = generateCsrfToken();
     localStorage.setItem(CSRF_TOKEN_STORAGE_KEY, installState);
     localStorage.setItem(

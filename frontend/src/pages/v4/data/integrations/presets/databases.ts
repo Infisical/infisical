@@ -101,8 +101,7 @@ export const platformManagedField: AppConnectionFieldPreset = {
   name: "isPlatformManagedCredentials",
   label: "Let Infisical manage credentials",
   kind: "switch",
-  description: "Infisical rotates the password on creation, and you can no longer view it.",
-  createOnly: true
+  description: "Infisical rotates the password when you save, and you can no longer view it."
 };
 
 const isLdaps: Visible = (values) =>
@@ -214,6 +213,8 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
           sslRejectUnauthorized: true,
           sslCertificate: ""
         },
+        toPayload: ({ password, ...credentials }) =>
+          password ? { ...credentials, password } : credentials,
         fields: [
           { name: "credentials.host", label: "Host", mono: true, placeholder: "redis.example.com" },
           { name: "credentials.port", label: "Port", kind: "number" },
@@ -312,7 +313,8 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             name: "credentials.provider",
             label: "Provider",
             kind: "select",
-            options: [{ value: LdapConnectionProvider.ActiveDirectory, label: "Active Directory" }]
+            options: [{ value: LdapConnectionProvider.ActiveDirectory, label: "Active Directory" }],
+            createOnly: true
           },
           {
             name: "credentials.url",
@@ -390,7 +392,13 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             mono: true,
             placeholder: "fileserver.example.com"
           },
-          { name: "credentials.port", label: "Port", kind: "number" },
+          {
+            name: "credentials.port",
+            label: "Port",
+            kind: "number",
+            placeholder: "445",
+            normalize: (value) => value.trim() || "445"
+          },
           {
             name: "credentials.domain",
             label: "Domain",
@@ -473,6 +481,7 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
       {
         value: HCVaultConnectionMethod.AppRole,
         label: methodLabel(HCVaultConnectionMethod.AppRole),
+        description: "Recommended.",
         credentials: { instanceUrl: "", namespace: "", roleId: "", secretId: "" },
         fields: [
           ...hcVaultInstanceFields,
@@ -524,7 +533,7 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             kind: "secret",
             optional: true,
             description:
-              "The contents of encrypted_data_bag_secret, needed for encrypted data bags."
+              "The contents of encrypted_data_bag_secret, needed for encrypted data bags. Enter it again whenever you update these credentials."
           }
         ]
       }
@@ -552,7 +561,18 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             label: "API URL",
             mono: true,
             placeholder: "https://pdns.example.com:8081",
-            description: "The web server address, without the /api/v1 path."
+            description: "The web server address, without the /api/v1 path.",
+            normalize: (value) => {
+              const trimmed = value.trim();
+              if (!trimmed) return trimmed;
+              try {
+                const url = new URL(trimmed);
+                url.pathname = url.pathname.replace(/\/api(\/v\d+)?\/*$/, "");
+                return url.toString().replace(/\/$/, "");
+              } catch {
+                return trimmed;
+              }
+            }
           },
           {
             name: "credentials.apiKey",
@@ -669,7 +689,12 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             mono: true,
             placeholder: "https://dev12345.service-now.com"
           },
-          { name: "credentials.username", label: "Username", mono: true },
+          {
+            name: "credentials.username",
+            label: "Username",
+            mono: true,
+            placeholder: "infisical.integration"
+          },
           { name: "credentials.password", label: "Password", kind: "secret" }
         ]
       }

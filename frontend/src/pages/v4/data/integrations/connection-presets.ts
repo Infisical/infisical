@@ -1,3 +1,5 @@
+import type { FieldValues } from "react-hook-form";
+
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { AppConnectionPreset } from "@app/pages/v4/components/app-connection-form";
 
@@ -17,34 +19,52 @@ export const CONNECTION_PRESETS: Partial<Record<AppConnection, AppConnectionPres
   ...SERVICE_PRESETS
 };
 
-/** Apps whose v3 form offers a gateway, and whether the app can only be reached through one. */
-export const CONNECTION_GATEWAYS: Partial<Record<AppConnection, "optional" | "required">> = {
-  [AppConnection.ADCS]: "required",
-  [AppConnection.AzureKeyVault]: "optional",
-  [AppConnection.Chef]: "optional",
-  [AppConnection.ClickHouse]: "optional",
-  [AppConnection.Coolify]: "optional",
-  [AppConnection.Databricks]: "optional",
-  [AppConnection.F5BigIp]: "optional",
-  [AppConnection.GitHub]: "optional",
-  [AppConnection.HCVault]: "optional",
-  [AppConnection.HpeIloRedFish]: "optional",
-  [AppConnection.Imperva]: "optional",
-  [AppConnection.Jenkins]: "optional",
-  [AppConnection.Jira]: "optional",
-  [AppConnection.KempLoadMaster]: "optional",
-  [AppConnection.LDAP]: "optional",
-  [AppConnection.MsSql]: "optional",
-  [AppConnection.MySql]: "optional",
-  [AppConnection.NetScaler]: "optional",
-  [AppConnection.NutanixPrismCentral]: "optional",
-  [AppConnection.OracleDB]: "optional",
-  [AppConnection.PaloAltoNetworks]: "optional",
-  [AppConnection.Portainer]: "optional",
-  [AppConnection.Postgres]: "optional",
-  [AppConnection.PowerDns]: "optional",
-  [AppConnection.SMB]: "optional",
-  [AppConnection.SSH]: "optional",
-  [AppConnection.VenafiTpp]: "optional",
-  [AppConnection.WinRM]: "required"
+type ConnectionGateway = {
+  required?: boolean;
+  /** Main shows the field only while the plan includes gateways. */
+  planGated?: boolean;
+  description?: string;
+  /** Main shows the field only while this returns true; a hidden gateway is sent as none. */
+  visible?: (values: FieldValues) => boolean;
+};
+
+const unreachable = (target: string) =>
+  `Route requests through a gateway when your ${target} isn't reachable from the internet.`;
+
+/** Apps whose main form offers a gateway. */
+export const CONNECTION_GATEWAYS: Partial<Record<AppConnection, ConnectionGateway>> = {
+  [AppConnection.ADCS]: { required: true },
+  [AppConnection.AzureKeyVault]: { planGated: true },
+  [AppConnection.Chef]: {},
+  [AppConnection.ClickHouse]: { planGated: true },
+  [AppConnection.Coolify]: { description: unreachable("Coolify instance") },
+  [AppConnection.Databricks]: { description: unreachable("Databricks workspace") },
+  [AppConnection.F5BigIp]: {},
+  [AppConnection.GitHub]: {
+    planGated: true,
+    visible: (values) => values.credentials?.instanceType === "server"
+  },
+  [AppConnection.HCVault]: { planGated: true },
+  [AppConnection.HpeIloRedFish]: {},
+  [AppConnection.Imperva]: {
+    description:
+      "Route Imperva API calls through a gateway when outbound traffic must leave from a fixed network."
+  },
+  [AppConnection.Jenkins]: { description: unreachable("Jenkins instance") },
+  [AppConnection.Jira]: { description: unreachable("Jira instance") },
+  [AppConnection.KempLoadMaster]: {},
+  [AppConnection.LDAP]: { planGated: true },
+  [AppConnection.MsSql]: { planGated: true },
+  [AppConnection.MySql]: { planGated: true },
+  [AppConnection.NetScaler]: {},
+  [AppConnection.NutanixPrismCentral]: {},
+  [AppConnection.OracleDB]: { planGated: true },
+  [AppConnection.PaloAltoNetworks]: {},
+  [AppConnection.Portainer]: { description: unreachable("Portainer instance") },
+  [AppConnection.Postgres]: { planGated: true },
+  [AppConnection.PowerDns]: { description: unreachable("PowerDNS server") },
+  [AppConnection.SMB]: { planGated: true },
+  [AppConnection.SSH]: { planGated: true },
+  [AppConnection.VenafiTpp]: { planGated: true },
+  [AppConnection.WinRM]: { required: true }
 };

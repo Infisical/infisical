@@ -132,7 +132,14 @@ export const SERVICE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>
         value: OpenRouterConnectionMethod.ApiKey,
         label: methodLabel(OpenRouterConnectionMethod.ApiKey),
         credentials: { apiKey: "" },
-        fields: [{ name: "credentials.apiKey", label: "Provisioning API key", kind: "secret" }]
+        fields: [
+          {
+            name: "credentials.apiKey",
+            label: "Provisioning API key",
+            kind: "secret",
+            description: "Used to manage OpenRouter API keys."
+          }
+        ]
       }
     ]
   },
@@ -145,7 +152,14 @@ export const SERVICE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>
         value: OpenAIConnectionMethod.ApiKey,
         label: methodLabel(OpenAIConnectionMethod.ApiKey),
         credentials: { apiKey: "" },
-        fields: [{ name: "credentials.apiKey", label: "Admin API key", kind: "secret" }]
+        fields: [
+          {
+            name: "credentials.apiKey",
+            label: "Admin API key",
+            kind: "secret",
+            description: "Used to manage OpenAI API keys."
+          }
+        ]
       }
     ]
   },
@@ -356,7 +370,7 @@ export const SERVICE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>
             label: "API key",
             kind: "secret",
             description:
-              "Needs the manage:secrets permission. Decides which Daytona organization secrets are synced to."
+              "Create one in Daytona under Settings > API keys, with the manage:secrets permission. It decides which Daytona organization secrets are synced to."
           }
         ]
       }

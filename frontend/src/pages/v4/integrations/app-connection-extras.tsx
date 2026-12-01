@@ -19,13 +19,14 @@ import { Snippet } from "@infisical/cipher/ui/snippet";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import { DatabricksConnectionScope } from "@app/hooks/api/appConnections/types/databricks-connection";
+import { ProjectType } from "@app/hooks/api/projects/types";
 import type { AppConnectionPreset } from "@app/pages/v4/components/app-connection-form";
 
 import { useOrgId } from "../access/permissions";
 import { useV4Adapter } from "../data/adapters";
 import { CONNECTION_PRESETS } from "../data/integrations/connection-presets";
-import { s3CompatiblePreset } from "../data/integrations/presets/cloud";
-import { gitHubPreset } from "../data/integrations/presets/core";
+import { gcpPreset, s3CompatiblePreset } from "../data/integrations/presets/cloud";
+import { gitHubPreset, withAwsExternalId } from "../data/integrations/presets/core";
 import {
   editedWorkloadIdentityProvider,
   parseWorkloadIdentityProvider
@@ -37,7 +38,11 @@ import { type FederatedCredential, federatedCredentialOf } from "./app-connectio
  * the S3 Compatible hosts the server allows. Loading stays true until those arrive, because the
  * form reads its defaults and schema once.
  */
-export const useConnectionPreset = (app: AppConnection | undefined, projectId?: string | null) => {
+export const useConnectionPreset = (
+  app: AppConnection | undefined,
+  projectId?: string | null,
+  projectType?: ProjectType
+) => {
   const orgId = useOrgId();
   const gitHub = useV4Adapter("integrations").useGitHubApps(
     app === AppConnection.GitHub ? orgId : undefined,
@@ -49,8 +54,12 @@ export const useConnectionPreset = (app: AppConnection | undefined, projectId?: 
   const preset = useMemo((): AppConnectionPreset | undefined => {
     if (app === AppConnection.S3Compatible) return s3CompatiblePreset(hostnames ?? []);
     if (app === AppConnection.GitHub) return gitHubPreset(gitHubApps ?? []);
-    return app ? CONNECTION_PRESETS[app] : undefined;
-  }, [app, gitHubApps, hostnames]);
+    if (app === AppConnection.GCP) return gcpPreset(orgId);
+    const base = app ? CONNECTION_PRESETS[app] : undefined;
+    if (base && app === AppConnection.AWS && projectType === ProjectType.AgentVault && projectId)
+      return withAwsExternalId(base, projectId);
+    return base;
+  }, [app, gitHubApps, hostnames, orgId, projectId, projectType]);
   const loading =
     (app === AppConnection.GitHub && gitHub.isPending && !gitHub.error) ||
     (app === AppConnection.S3Compatible && config.isPending && !config.error);

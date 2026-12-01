@@ -84,7 +84,7 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
         value: VercelConnectionMethod.ApiToken,
         label: methodLabel(VercelConnectionMethod.ApiToken),
         credentials: { apiToken: "" },
-        fields: [{ name: "credentials.apiToken", label: "Service API token", kind: "secret" }]
+        fields: [{ name: "credentials.apiToken", label: "API token", kind: "secret" }]
       }
     ]
   },
@@ -113,6 +113,7 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
     app: AppConnection.Jenkins,
     name: APP_CONNECTION_MAP[AppConnection.Jenkins].name,
     schema: jenkinsConnectionFormSchema,
+    values: { gatewayId: null, gatewayPoolId: null },
     methods: [
       {
         value: JenkinsConnectionMethod.ApiToken,
@@ -123,9 +124,15 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
             name: "credentials.instanceUrl",
             label: "Instance URL",
             mono: true,
-            placeholder: "https://jenkins.example.com"
+            placeholder: "https://jenkins.example.com",
+            description:
+              "Include the context path if Jenkins is served under one, such as https://example.com/jenkins."
           },
-          { name: "credentials.username", label: "Username" },
+          {
+            name: "credentials.username",
+            label: "Username",
+            description: "The Jenkins user that owns the API token."
+          },
           { name: "credentials.apiToken", label: "API token", kind: "secret" }
         ]
       }
@@ -135,6 +142,7 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
     app: AppConnection.Coolify,
     name: APP_CONNECTION_MAP[AppConnection.Coolify].name,
     schema: coolifyConnectionFormSchema,
+    values: { gatewayId: null, gatewayPoolId: null },
     methods: [
       {
         value: CoolifyConnectionMethod.ApiToken,
@@ -184,6 +192,7 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
     app: AppConnection.Railway,
     name: APP_CONNECTION_MAP[AppConnection.Railway].name,
     schema: railwayConnectionFormSchema,
+    methodLabel: "Token type",
     methods: [
       {
         value: RailwayConnectionMethod.AccountToken,
@@ -296,7 +305,7 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
       {
         value: CircleCIConnectionMethod.ApiToken,
         label: methodLabel(CircleCIConnectionMethod.ApiToken),
-        credentials: { host: "", apiToken: "" },
+        credentials: { apiToken: "" },
         fields: [
           {
             name: "credentials.host",
@@ -306,7 +315,12 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
             placeholder: "circleci.com",
             description: "Leave empty for circleci.com."
           },
-          { name: "credentials.apiToken", label: "API token", kind: "secret" }
+          {
+            name: "credentials.apiToken",
+            label: "API token",
+            kind: "secret",
+            description: "Generate one in CircleCI under User Settings > Personal API Tokens."
+          }
         ]
       }
     ]
@@ -369,7 +383,14 @@ export const DEPLOY_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>>
         value: QoveryConnectionMethod.AccessToken,
         label: methodLabel(QoveryConnectionMethod.AccessToken),
         credentials: { accessToken: "" },
-        fields: [{ name: "credentials.accessToken", label: "Project access token", kind: "secret" }]
+        fields: [
+          {
+            name: "credentials.accessToken",
+            label: "Project access token",
+            kind: "secret",
+            description: "Create one in the Qovery dashboard under your organization settings."
+          }
+        ]
       }
     ]
   },
