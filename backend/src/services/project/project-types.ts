@@ -248,12 +248,6 @@ export type TSearchProjectsDTO = {
   orderDirection?: SortDirection;
 };
 
-export type TListProjectAccessRequestsDTO = {
-  permission: OrgServiceActor;
-  projectId: string;
-  requesterUserId?: string;
-};
-
 export type TProjectAccessRequestDTO = {
   actor: TActorContext;
   projectId: string;
