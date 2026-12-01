@@ -26,9 +26,20 @@ type cloudSyncState struct {
 	LastSyncedAt    *time.Time `json:"lastSyncedAt"`
 }
 
-// cloudSyncGet is a destination's generated get method, the one returning the unread
-// response.
-type cloudSyncGet func(ctx context.Context, pkiSyncId string, reqEditors ...api.RequestEditorFn) (*http.Response, error)
+// cloudSyncGet reads a sync and returns the unread response, so every destination is
+// decoded into cloudSyncState rather than its own generated type. Build one with rawGet.
+type cloudSyncGet func(ctx context.Context, pkiSyncId string) (*http.Response, error)
+
+// rawGet adapts a destination's generated get method to cloudSyncGet.
+func rawGet[R api.Responder](get func(context.Context, string, ...api.RequestEditorFn) (R, error)) cloudSyncGet {
+	return func(ctx context.Context, pkiSyncId string) (*http.Response, error) {
+		res, err := get(api.WithUnreadBody(ctx), pkiSyncId)
+		if err != nil {
+			return nil, err
+		}
+		return res.Base().HTTPResponse, nil
+	}
+}
 
 // cloudSyncRead reads a sync once, decoding it only when the read succeeded.
 func cloudSyncRead(get cloudSyncGet, syncID string) func(ctx context.Context) (cloudSyncState, int, []byte, error) {
