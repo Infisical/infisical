@@ -445,7 +445,7 @@ export const GitLabSecretScanningFactory = ({
       if (!isScanMergeCommitsEnabled) {
         // A push payload doesn't list a commit's parents.
         // eslint-disable-next-line no-await-in-loop
-        const { parent_ids: parentIds } = await client.Commits.show(project.id, commit.id);
+        const { parentIds } = await client.Commits.show(project.id, commit.id);
         // eslint-disable-next-line no-continue
         if ((parentIds?.length ?? 0) > 1) continue;
       }

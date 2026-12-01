@@ -17,8 +17,8 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
-- GitHub push scans skip commits the webhook marks `distinct: false`: they were pushed to another branch before
-  and scanned then, and merging the default branch into a feature branch pushes every commit it brings in again.
+- Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
+  scanned: scanning new commits may have been off then, or the repository not yet in the data source.
 - Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in
   `SecretScanningSharedConfigSchema`, which each type's config schema extends, and every key needs a default. Read
   them only through `getSecretScanningSharedConfig`: rows saved before a key existed don't have it, and the typed

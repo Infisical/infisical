@@ -720,7 +720,7 @@ export const getPullRequestScanCheckRunResult = ({
     : "";
   const truncationNote = [
     listedCommitCount < totalCommitCount
-      ? `This pull request has ${totalCommitCount} commits. Infisical scanned the first ${listedCommitCount}; later commits were not scanned.`
+      ? `This pull request has ${totalCommitCount} commits, and GitHub lists only the first ${listedCommitCount}, so later commits were not scanned.`
       : "",
     truncatedCommitShas.length
       ? `${truncatedCommitShas.length} commit(s) change more than ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files, more than GitHub lists. Infisical scanned the first ${COMMIT_MAX_LISTED_FILES.toLocaleString("en-US")} files of each: ${truncatedCommitShas.map((sha) => sha.slice(0, 7)).join(", ")}.`

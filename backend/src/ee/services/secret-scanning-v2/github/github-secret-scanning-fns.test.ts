@@ -196,6 +196,19 @@ describe("getPullRequestScanCheckRunResult", () => {
     expect(result.summary).not.toContain("[!WARNING]");
   });
 
+  test("doesn't count skipped merge commits as scanned when GitHub lists only some of the commits", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [],
+      scannedCommitCount: 1500,
+      totalCommitCount: 2500,
+      skippedMergeCommitCount: 500
+    });
+
+    expect(result.conclusion).toBe("neutral");
+    expect(result.summary).toContain("GitHub lists only the first 2000, so later commits were not scanned");
+    expect(result.summary).not.toContain("scanned the first");
+  });
+
   test("says the scan is incomplete when only commits were left out", () => {
     const result = getPullRequestScanCheckRunResult({
       findings: [],
