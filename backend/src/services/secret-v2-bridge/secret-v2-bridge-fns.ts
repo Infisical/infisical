@@ -1,32 +1,23 @@
 import path from "node:path";
 
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 import RE2 from "re2";
 
-import {
-  ActionProjectType,
-  SecretType,
-  TableName,
-  TSecretFolders,
-  TSecretImports,
-  TSecretsV2,
-  TSecretVersionsV2
-} from "@app/db/schemas";
+import { SecretType, TableName, TSecretFolders, TSecretImports, TSecretsV2, TSecretVersionsV2 } from "@app/db/schemas";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
-import { throwIfMissingSecretReadValueOrDescribePermission } from "@app/ee/services/permission/permission-fns";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
+import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import {
   InternalMetadataType,
   TInternalMetadata
 } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, throwIfAnySettledClientClosed } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 
-import { ActorType } from "../auth/auth-type";
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TReminderMove } from "../reminder/reminder-types";
@@ -41,7 +32,11 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretBlindIndexer, TSecretValueBlindIndexes } from "./secret-blind-index-fns";
 import { emitSecretsModified, secretModifiedEvents } from "./secret-events";
-import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
+import {
+  expandSecretReferencesFactory,
+  getAllSecretReferences,
+  throwIfAnySettledExpansionTooLarge
+} from "./secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import {
   SecretOperations,
@@ -604,7 +599,8 @@ export type TSecretReferenceExpansionError = { path: string; error: string };
 
 // Expands every secret's value in place and returns one entry per failed expansion, tagged with the
 // secret's path. Throws ClientClosedRequestError instead when any expansion stopped on a client
-// disconnect, since those would otherwise be reported as reference errors.
+// disconnect, since those would otherwise be reported as reference errors, and rethrows a secret
+// too large to expand so the caller does not report it as denied access.
 export const expandSecretReferencesGroupedByPath = async <T extends TExpandableSecret>({
   secrets,
   environment,
@@ -642,9 +638,11 @@ export const expandSecretReferencesGroupedByPath = async <T extends TExpandableS
     )
   );
 
-  throwIfAnySettledClientClosed(
-    settledPromises.flatMap((outerResult) => (outerResult.status === "fulfilled" ? outerResult.value : [outerResult]))
+  const settledResults = settledPromises.flatMap((outerResult) =>
+    outerResult.status === "fulfilled" ? outerResult.value : [outerResult]
   );
+  throwIfAnySettledClientClosed(settledResults);
+  throwIfAnySettledExpansionTooLarge(settledResults);
 
   const errors: TSecretReferenceExpansionError[] = [];
   settledPromises.forEach((outerResult, outerIndex) => {
@@ -1752,27 +1750,20 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
       throw new BadRequestError({ message: `Cannot move honey token secret: ${secret.key}` });
     }
 
+    const secretFields = {
+      environment: sourceEnvironment,
+      secretPath: sourceSecretPath,
+      secretName: secret.key,
+      secretTags: secret.tags.map((el) => el.slug)
+    };
     for (const sourceAction of sourceActions) {
       if (
         sourceAction === ProjectPermissionSecretActions.DescribeSecret ||
         sourceAction === ProjectPermissionSecretActions.ReadValue
       ) {
-        throwIfMissingSecretReadValueOrDescribePermission(permission, sourceAction, {
-          environment: sourceEnvironment,
-          secretPath: sourceSecretPath,
-          secretName: secret.key,
-          secretTags: secret.tags.map((el) => el.slug)
-        });
+        SecretReadAccess.assert(permission, sourceAction, secretFields);
       } else {
-        ForbiddenError.from(permission).throwUnlessCan(
-          sourceAction,
-          subject(ProjectPermissionSub.Secrets, {
-            environment: sourceEnvironment,
-            secretPath: sourceSecretPath,
-            secretName: secret.key,
-            secretTags: secret.tags.map((el) => el.slug)
-          })
-        );
+        permission.assert({ action: sourceAction, subject: ProjectPermissionSub.Secrets, fields: secretFields });
       }
     }
   });
@@ -1875,15 +1866,16 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   for (const secret of secretsToApplyAtDestination) {
     for (const destinationAction of destinationActions) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        destinationAction,
-        subject(ProjectPermissionSub.Secrets, {
+      permission.assert({
+        action: destinationAction,
+        subject: ProjectPermissionSub.Secrets,
+        fields: {
           environment: destinationEnvironment,
           secretPath: destinationFolder.path,
           secretName: secret.key,
           secretTags: secret.tags.map((el) => el.slug)
-        })
-      );
+        }
+      });
     }
   }
 
@@ -1914,10 +1906,11 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     // message is resolved against their permission rather than formatted inside validation.
     throw new BadRequestError({
       message: describeSecretValidationFailures(error.failures, (environment, secretPath) =>
-        permission.can(
-          ProjectPermissionSecretActions.DescribeSecret,
-          subject(ProjectPermissionSub.Secrets, { environment, secretPath })
-        )
+        permission.can({
+          action: ProjectPermissionSecretActions.DescribeSecret,
+          subject: ProjectPermissionSub.Secrets,
+          fields: { environment, secretPath }
+        })
       )
     });
   }
@@ -2200,16 +2193,15 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 // external callers (e.g. folder move) use this to run several moves inside one transaction, then call
 // dispatchSecretMoveSideEffects + invalidateSecretCacheByProjectId afterwards.
 export const fnSecretMoveInTransaction = async (dto: TFnSecretMoveInTransaction): Promise<TFnSecretMoveResult> => {
-  const { actorAuthMethod, permissionService, ...fnSecretMoveDTO } = dto;
+  const { actor, secretsPermissionService, ...fnSecretMoveDTO } = dto;
 
-  const { permission } = await permissionService.getProjectPermission({
-    actor: dto.actor,
-    actorId: dto.actorId,
-    projectId: dto.projectId,
-    actorAuthMethod,
-    actorOrgId: dto.actorOrgId,
-    actionProjectType: ActionProjectType.SecretManager
+  const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: dto.projectId });
+
+  return fnSecretMove({
+    ...fnSecretMoveDTO,
+    actor: actor.principal.type,
+    actorId: actor.principal.id,
+    actorOrgId: actor.org.id,
+    permission
   });
-
-  return fnSecretMove({ ...fnSecretMoveDTO, permission });
 };

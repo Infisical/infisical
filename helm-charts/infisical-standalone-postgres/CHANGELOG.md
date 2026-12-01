@@ -1,3 +1,28 @@
+## 1.12.8
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.
+
+Upgrade notes:
+* Encryption key rollback (`v0.167.18`): Outside FIPS mode, encryption key rotation now generates a base64 256-bit ENCRYPTION_KEY instead of a 32-character key, and older versions cannot start with it. FIPS deployments are unaffected. If you may roll back to an older version, do not rotate ENCRYPTION_KEY after upgrading until you no longer need that option. After a rotation you can roll back only to a version whose Server Console Encryption page has a Generate New Key button, by setting ENCRYPTION_KEY back to the previous 32-character key while it is still kept. It stops being kept when you remove it, when you rotate again, or at the weekly cleanup after KMS_ROOT_KEY_RETENTION_DAYS (7 by default). Otherwise, rolling back needs a database backup taken before the rotation, restored with the key that was active when the backup was taken.
+* Snowflake dynamic secrets reject PUT and GET (`v0.167.18`): Creation, renewal and revocation statements that start with PUT or GET (after any leading comments) are now refused, so every lease create, renew and revoke on such a dynamic secret fails. Before upgrading, move any PUT or GET file transfer out of your Snowflake dynamic secret statements and run it outside Infisical.
+
+## 1.12.7
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.
+
+Upgrade notes:
+* SSO enforcement settings moved (`v0.167.17`): `PATCH /api/v1/organization/:organizationId` no longer applies `authEnforced`, `googleSsoAuthEnforced`, `bypassOrgAuthEnabled`, or `ssoMfaTrust`. It still returns 200, so automation that sets them leaves SSO unenforced without an error. Move it to `PATCH /api/v1/organization/sso-settings` with an organization-scoped token, and check each organization's settings with `GET /api/v1/organization/sso-settings` after upgrading.
+* SSO configs require a verified email domain (`v0.167.17`): creating a SAML, OIDC, or LDAP config returns 400 until the organization has a verified email domain. Verify the domain first in setup automation.
+* Email domain verification record (`v0.167.17`): email domain responses replace `verificationRecordName` and `verificationCode` with `verificationRecord` (`type`, `name`, `value`). `value` already includes the `infisical-domain-verification=` prefix, so publish it as returned.
+
+## 1.12.6
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.15` to `v0.167.16`.
+
+Upgrade notes:
+* Instance setup token renamed (`v0.167.16`): `INITIAL_SETUP_ACTIVATION_TOKEN` is replaced by `INSTANCE_SETUP_TOKEN` and is no longer read, so an instance that hasn't created its first admin and still sets only the old variable accepts the first admin signup without a token. The new token must be 6 to 32 characters. Before upgrading such an instance, set `INSTANCE_SETUP_TOKEN` in the `infisical.kubeSecretRef` secret, remove the old variable, and change bootstrap automation to send `setupToken` instead of `activationToken`.
+* Secret scanning notification recipients (`v0.167.16`): secret scanning notifications move to the shared alerting module and email project admins only. Commit authors who aren't project admins no longer get the secrets detected email, and in-app notifications stop. To keep notifying them, add them as recipients to each data source's alerts after upgrading.
+
 ## 1.12.5
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.14` to `v0.167.15`.

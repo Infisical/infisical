@@ -2,6 +2,7 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { crypto } from "@app/lib/crypto/cryptography";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { initializePqcSupport } from "@app/lib/crypto/pqc";
 import { RunMode } from "@app/lib/types";
 import {
@@ -58,6 +59,20 @@ export const runModesSchema = zpStr(z.string().optional())
       .array()
       .nonempty("INFISICAL_RUN_MODES must name at least one run mode")
   );
+
+// The address MCP clients connect to, when a proxy serves the MCP server somewhere other than SITE_URL/api/mcp and
+// forwards it there. Tokens are bound to it byte for byte (RFC 8707), which rules out a fragment or query.
+export const mcpServerUrlSchema = zpStr(
+  z
+    .string()
+    .refine((val) => {
+      if (!URL.canParse(val)) return false;
+      const { protocol, search, hash } = new URL(val);
+      return (protocol === "https:" || protocol === "http:") && !search && !hash;
+    }, "MCP_SERVER_URL must be an absolute http or https URL without a query or fragment, such as https://mcp.example.com/mcp")
+    .transform(removeTrailingSlash)
+    .optional()
+);
 
 /**
  * Everything a secret scan spends outside the clone and the scan itself: measuring the clone
@@ -345,7 +360,7 @@ const envSchema = z
     NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
     SALT_ROUNDS: z.coerce.number().default(10),
     INITIAL_ORGANIZATION_NAME: zpStr(z.string().optional()),
-    INITIAL_SETUP_ACTIVATION_TOKEN: zpStr(z.string().min(32).max(256).optional()),
+    INSTANCE_SETUP_TOKEN: zpStr(z.string().min(6).max(32).optional()),
     // TODO(akhilmhdh): will be changed to one
     ENCRYPTION_KEY: zpStr(z.string().optional()),
     ROOT_ENCRYPTION_KEY: zpStr(z.string().optional()),
@@ -407,6 +422,7 @@ const envSchema = z
 
     // Ensure that the SITE_URL never ends with a trailing slash
     SITE_URL: zpStr(z.string().transform((val) => (val ? removeTrailingSlash(val) : val))).optional(),
+    MCP_SERVER_URL: mcpServerUrlSchema,
     // Telemetry
     TELEMETRY_ENABLED: zodStrBool.default("true"),
     POSTHOG_HOST: zpStr(z.string().optional().default("https://app.posthog.com")),
@@ -784,7 +800,7 @@ export const initEnvConfig = async (
   }
 
   const config = Object.freeze(parsedEnv.data);
-  envCfg = config;
+  envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled: false }));
 
   if (!originalEnvConfig) {
     originalEnvConfig = config;
@@ -796,14 +812,7 @@ export const initEnvConfig = async (
     await initializePqcSupport();
 
     if (fipsEnabled) {
-      const newEnvCfg = {
-        ...parsedEnv.data,
-        ROOT_ENCRYPTION_KEY: envCfg.ENCRYPTION_KEY
-      };
-
-      delete newEnvCfg.ENCRYPTION_KEY;
-
-      envCfg = Object.freeze(newEnvCfg);
+      envCfg = Object.freeze(relabelEncryptionKeyEnv(parsedEnv.data, { fipsEnabled }));
     }
   }
 

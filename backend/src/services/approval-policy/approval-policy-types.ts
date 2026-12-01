@@ -1,13 +1,14 @@
 import { Knex } from "knex";
 
 import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@app/db/schemas";
+import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Event } from "@app/ee/services/audit-log/audit-log-types";
-import { ResourcePermissionApprovalPolicyActions } from "@app/ee/services/permission/resource-permission";
 import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -17,6 +18,7 @@ import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
+  ApprovalRequestClosure,
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
@@ -69,6 +71,10 @@ import {
 } from "./secret-access/secret-access-policy-types";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
+
+// Also carries the actor context the service's own permission checks need. req.actor is one; without a
+// request, build one with toApprovalActorContext.
+export type TApprovalActorContext = TApprovalActor & TActorContext;
 
 export type TApprovalSubjectActor = Pick<TApprovalActor, "id" | "type">;
 
@@ -305,7 +311,10 @@ export type TApprovalResource<
     failureReason?: string;
   }) => Promise<TApprovalNotification | null>;
   // The domain event a lifecycle event owes; called inside the transaction, so it must not touch the database.
-  buildEvent?: (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }) => TEventInput | null;
+  buildEvent?: (args: {
+    event: ApprovalNotificationEvent | ApprovalRequestClosure;
+    request: TApprovalRequests;
+  }) => TEventInput | null;
   // Narrows the notified approvers to those still eligible, for a type where an approver row can
   // outlive the membership behind it.
   filterActiveApprovers?: (
@@ -324,7 +333,7 @@ export type TApprovalResource<
     projectId: string;
     scopeId: string | null;
     actor: TApprovalActor;
-    action: ResourcePermissionApprovalPolicyActions;
+    action: ApplicationApprovalPolicyPermissionActions;
   }) => Promise<void>;
 
   // Whether the actor may read a scope's requests and grants, for a type whose read authority is the

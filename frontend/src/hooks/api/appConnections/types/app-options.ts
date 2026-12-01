@@ -403,12 +403,20 @@ export type TIncidentIoConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.IncidentIo;
 };
 
+export type TLinearConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Linear;
+};
+
 export type TJenkinsConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Jenkins;
 };
 
 export type TCoolifyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Coolify;
+};
+
+export type TRfc2136ConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Rfc2136;
 };
 
 export type TAppConnectionOption =
@@ -509,8 +517,10 @@ export type TAppConnectionOption =
   | TJiraConnectionOption
   | TClickHouseConnectionOption
   | TIncidentIoConnectionOption
+  | TLinearConnectionOption
   | TJenkinsConnectionOption
-  | TCoolifyConnectionOption;
+  | TCoolifyConnectionOption
+  | TRfc2136ConnectionOption;
 
 export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
@@ -610,6 +620,8 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Jira]: TJiraConnectionOption;
   [AppConnection.ClickHouse]: TClickHouseConnectionOption;
   [AppConnection.IncidentIo]: TIncidentIoConnectionOption;
+  [AppConnection.Linear]: TLinearConnectionOption;
   [AppConnection.Jenkins]: TJenkinsConnectionOption;
   [AppConnection.Coolify]: TCoolifyConnectionOption;
+  [AppConnection.Rfc2136]: TRfc2136ConnectionOption;
 };

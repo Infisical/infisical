@@ -1,12 +1,15 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { TPermissionCheck } from "@app/domains/platform/access-control/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { OrgPermissionSet } from "@app/ee/services/permission/org-permission";
+import { OrgPermissionSet } from "@app/domains/platform/organizations/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { PAGERDUTY_INTEGRATION_KEY_ERROR, pagerDutyIntegrationKeyRegex } from "@app/lib/pagerduty/integration-key";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
+
+import { TAlertSlackMessageDALFactory } from "./alert-slack-message-dal";
 
 export const ALERT_CHANNEL_HTTP_TIMEOUT = 7 * 1000;
 
@@ -56,6 +59,7 @@ export type TAlertPayload = {
   severity: TAlertSeverity;
   summary: string; // one-line human summary
   items: TAlertItem[];
+  resolvableTargetId?: string; // set when a later event may update this message in place
 };
 
 export type TChannelTargetResult = { targetId: string; success: boolean; error?: string };
@@ -75,6 +79,7 @@ export type TAlertChannelScopeDeps = {
 export type TAlertChannelDeps = TAlertChannelScopeDeps & {
   smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  alertSlackMessageDAL?: Pick<TAlertSlackMessageDALFactory, "create">;
 };
 
 export type TAlertChannelSendContext = {
@@ -100,7 +105,7 @@ export type TAlertChannelDefinition = {
     deps: TAlertChannelScopeDeps
   ) => Promise<void>;
   getWorkflowIntegrationId?: (config: Record<string, unknown>) => string;
-  requiredOrgPermission?: { permission: OrgPermissionSet; message: string };
+  requiredOrgPermission?: { permission: TPermissionCheck<OrgPermissionSet>; message: string };
   send: (ctx: TAlertChannelSendContext) => Promise<TChannelResult>;
 };
 

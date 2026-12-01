@@ -1,22 +1,22 @@
 import { Knex } from "knex";
 
-import {
-  AccessScope,
-  OrganizationActionScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  TUsers,
-  UserDeviceSchema
-} from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers, UserDeviceSchema } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import {
   LoginMethod,
   SignUpRefusal,
   TInstanceConfigService
 } from "@app/domains/platform/instance-config-core/ce/module";
+import {
+  FOREIGN_SSO_SESSION_ERROR_NAME,
+  OrgPermissionSsoActions,
+  OrgPermissionSubjects,
+  TActorContextService,
+  TOrgPermissionService,
+  TSsoSessionService
+} from "@app/domains/platform/organizations/ce/module";
 import { EventType, TAuditLogServiceFactory, TMfaSatisfiedBy } from "@app/ee/services/audit-log/audit-log-types";
-import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { FOREIGN_SSO_SESSION_ERROR_NAME } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto, generateSrpServerKey, srpCheckClientProof } from "@app/lib/crypto";
 import { getUserPrivateKey } from "@app/lib/crypto/srp";
@@ -46,8 +46,6 @@ import { TokenType } from "../auth-token/auth-token-types";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { getDefaultOrgMembershipRole } from "../org/org-role-fns";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
@@ -77,15 +75,7 @@ import {
   TProcessProviderCallbackDTO,
   TVerifyMfaTokenDTO
 } from "./auth-login-type";
-import {
-  ActorType,
-  AuthMethod,
-  AuthModeMfaJwtTokenPayload,
-  AuthTokenType,
-  MfaMethod,
-  ProviderAuthResult,
-  TProviderAuthCallback
-} from "./auth-type";
+import { AuthModeMfaJwtTokenPayload, ProviderAuthResult, TProviderAuthCallback } from "./auth-type";
 import { verifyCaptcha } from "./captcha-fns";
 import { TMfaLockoutServiceFactory } from "./mfa-lockout-service";
 
@@ -101,8 +91,10 @@ type TAuthLoginServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
+  actorContextService: TActorContextService;
+  ssoSessionService: TSsoSessionService;
+  orgPermissionService: TOrgPermissionService;
   mfaLockoutService: Pick<
     TMfaLockoutServiceFactory,
     "handleFailedMfaAttempt" | "resetMfaLockStatus" | "recordRecentMfaAuth" | "clearRecentMfaAuth"
@@ -121,10 +113,12 @@ export const authLoginServiceFactory = ({
   totpService,
   mfaRecoveryCodeService,
   auditLogService,
-  notificationService,
+  inAppNotificationService,
   membershipUserDAL,
   membershipRoleDAL,
-  permissionService,
+  actorContextService,
+  ssoSessionService,
+  orgPermissionService,
   mfaLockoutService,
   userService
 }: TAuthLoginServiceFactoryDep) => {
@@ -141,7 +135,7 @@ export const authLoginServiceFactory = ({
       const newDeviceList = devices.concat([{ ip, userAgent }]);
       await userDAL.updateById(user.id, { devices: JSON.stringify(newDeviceList) }, tx);
 
-      await notificationService.createUserNotifications([
+      await inAppNotificationService.createUserNotifications([
         {
           userId: user.id,
           type: NotificationType.LOGIN_FROM_NEW_DEVICE,
@@ -1316,46 +1310,57 @@ export const authLoginServiceFactory = ({
       }
     }
 
-    const { permission } = await permissionService
-      .getOrgPermission({
-        actor: ActorType.USER,
-        actorId: user.id,
-        orgId: rootOrg.id,
-        actorAuthMethod: userAuthMethod,
-        actorOrgId: rootOrg.id,
-        scope: OrganizationActionScope.Any
-      })
-      .catch(async (error: unknown) => {
-        // getOrgPermission enforces SSO, so it is what refuses a session another org's IdP issued.
-        if (error instanceof ForbiddenRequestError && error.name === FOREIGN_SSO_SESSION_ERROR_NAME) {
-          await auditLogService.createAuditLog({
-            orgId: organizationId,
-            ipAddress,
-            userAgent,
-            userAgentType: getUserAgentType(userAgent),
-            actor: {
-              type: ActorType.USER,
-              metadata: {
-                email: user.email,
-                userId: user.id,
-                username: user.username,
-                authMethod: userAuthMethod as string
-              }
-            },
-            event: {
-              type: EventType.SELECT_ORGANIZATION_REFUSED,
-              metadata: {
-                organizationId,
-                organizationName: selectedOrg.name
-              }
+    // No request context for the org being selected yet, so build one for the root org.
+    const rootOrgActor = await actorContextService.forPrincipal({
+      principal: {
+        type: ActorType.USER,
+        id: user.id,
+        username: user.username,
+        email: user.email ?? null,
+        authMethod: userAuthMethod,
+        isSuperAdmin: false,
+        sessionRootOrgId: issuingRootOrgId
+      },
+      orgId: rootOrg.id
+    });
+
+    const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(rootOrgActor);
+    if (ssoRefusal) {
+      const isForeignSession = ssoRefusal.name === FOREIGN_SSO_SESSION_ERROR_NAME;
+      if (isForeignSession) {
+        await auditLogService.createAuditLog({
+          orgId: organizationId,
+          ipAddress,
+          userAgent,
+          userAgentType: getUserAgentType(userAgent),
+          actor: {
+            type: ActorType.USER,
+            metadata: {
+              email: user.email,
+              userId: user.id,
+              username: user.username,
+              authMethod: userAuthMethod as string
             }
-          });
-        }
-        throw error;
+          },
+          event: {
+            type: EventType.SELECT_ORGANIZATION_REFUSED,
+            metadata: {
+              organizationId,
+              organizationName: selectedOrg.name
+            }
+          }
+        });
+      }
+      throw new ForbiddenRequestError({
+        message: ssoRefusal.message,
+        ...(isForeignSession ? { name: FOREIGN_SSO_SESSION_ERROR_NAME } : {})
       });
+    }
+
+    const permission = await orgPermissionService.getOrgPermission({ actor: rootOrgActor });
     const canBypassSso =
       rootOrg.bypassOrgAuthEnabled &&
-      permission.can(OrgPermissionSsoActions.BypassSsoEnforcement, OrgPermissionSubjects.Sso);
+      permission.can({ action: OrgPermissionSsoActions.BypassSsoEnforcement, subject: OrgPermissionSubjects.Sso });
 
     if (rootOrg.googleSsoAuthEnforced && userAuthMethod !== AuthMethod.GOOGLE) {
       if (!canBypassSso) {
@@ -1480,7 +1485,7 @@ export const authLoginServiceFactory = ({
         .filter(Boolean) as string[];
 
       if (adminEmails.length > 0) {
-        await notificationService.createUserNotifications(
+        await inAppNotificationService.createUserNotifications(
           orgAdmins
             .filter((admin) => admin.user.id !== user.id)
             .map((admin) => ({

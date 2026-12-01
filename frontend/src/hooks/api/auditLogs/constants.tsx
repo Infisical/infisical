@@ -303,6 +303,18 @@ export const eventToNameMap: { [K in EventType]: string } = {
 
   [EventType.UPDATE_ORG]: "Update Organization",
   [EventType.UPDATE_ORG_AI_CONFIG]: "Update Organization AI Features",
+  [EventType.UPDATE_ORG_SSO_SETTINGS]: "Update Organization SSO Settings",
+  [EventType.CREATE_OIDC_CONFIG]: "Create OIDC Config",
+  [EventType.UPDATE_OIDC_CONFIG]: "Update OIDC Config",
+  [EventType.DELETE_OIDC_CONFIG]: "Delete OIDC Config",
+  [EventType.CREATE_SAML_CONFIG]: "Create SAML Config",
+  [EventType.UPDATE_SAML_CONFIG]: "Update SAML Config",
+  [EventType.DELETE_SAML_CONFIG]: "Delete SAML Config",
+  [EventType.CREATE_LDAP_CONFIG]: "Create LDAP Config",
+  [EventType.UPDATE_LDAP_CONFIG]: "Update LDAP Config",
+  [EventType.DELETE_LDAP_CONFIG]: "Delete LDAP Config",
+  [EventType.CREATE_LDAP_GROUP_MAP]: "Create LDAP Group Mapping",
+  [EventType.DELETE_LDAP_GROUP_MAP]: "Delete LDAP Group Mapping",
   [EventType.ENABLE_ORG_WIDE_SECRET_VALUE_TRACKING]: "Enable Org-Wide Secret Value Tracking",
   [EventType.CREATE_PROJECT]: "Create Project",
   [EventType.UPDATE_PROJECT]: "Update Project",
@@ -558,6 +570,7 @@ export const userAgentTypeToNameMap: { [K in UserAgentType]: string } = {
   [UserAgentType.TERRAFORM]: "Terraform",
   [UserAgentType.NODE_SDK]: "InfisicalNodeSDK",
   [UserAgentType.PYTHON_SDK]: "InfisicalPythonSDK",
+  [UserAgentType.REMOTE_MCP]: "Remote MCP",
   [UserAgentType.OTHER]: "Other"
 };
 

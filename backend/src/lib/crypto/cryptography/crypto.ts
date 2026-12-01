@@ -13,6 +13,7 @@ import { SecretEncryptionAlgo, SecretKeyEncoding } from "@app/db/schemas";
 import { getConfig, TEnvConfig } from "../../config/env";
 import { CryptographyError } from "../../errors";
 import { logger } from "../../logger";
+import { relabelEncryptionKeyEnv } from "../encryption-key-format";
 import { getLegacyDecryptionCandidates, getLegacyEncryptionSnapshot, TLegacyKeySnapshot } from "../legacy-key";
 import { asymmetricFipsValidated } from "./asymmetric-fips";
 import { hasherFipsValidated } from "./hash-fips";
@@ -305,9 +306,14 @@ const cryptographyFactory = () => {
         if (!candidates.length) {
           const appCfg = getConfig();
           // the or gate is used used in migration
+          // A base64 256-bit ENCRYPTION_KEY only works as ROOT_ENCRYPTION_KEY: read as text it is 44 bytes.
+          const processEnv = relabelEncryptionKeyEnv(
+            { ROOT_ENCRYPTION_KEY: process.env.ROOT_ENCRYPTION_KEY, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY },
+            { fipsEnabled: false }
+          );
           candidates.push({
-            ROOT_ENCRYPTION_KEY: appCfg?.ROOT_ENCRYPTION_KEY || process.env.ROOT_ENCRYPTION_KEY,
-            ENCRYPTION_KEY: appCfg?.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY
+            ROOT_ENCRYPTION_KEY: appCfg?.ROOT_ENCRYPTION_KEY || processEnv.ROOT_ENCRYPTION_KEY,
+            ENCRYPTION_KEY: appCfg?.ENCRYPTION_KEY || processEnv.ENCRYPTION_KEY
           });
         }
 
