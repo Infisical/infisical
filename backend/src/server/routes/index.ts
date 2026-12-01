@@ -4065,96 +4065,6 @@ export const registerRoutes = async (
     caAutoRenewalQueue
   });
 
-  const certificateAuthorityService = certificateAuthorityServiceFactory({
-    projectPermissionService,
-    oidcIssuerService,
-    instanceConfigService,
-    pkiApplicationDAL,
-    certificateAuthorityDAL,
-    appConnectionDAL,
-    appConnectionService,
-    externalCertificateAuthorityDAL,
-    internalCertificateAuthorityService,
-    certificateDAL,
-    certificateBodyDAL,
-    certificateSecretDAL,
-    kmsDataKeyService,
-    kmsKeyService,
-    pkiSubscriberDAL,
-    projectDAL,
-    pkiSyncDAL,
-    pkiSyncQueue,
-    certificateProfileDAL,
-    certificateRequestDAL,
-    resourceMetadataDAL,
-    gatewayV2Service,
-    gatewayPoolService,
-    licenseService,
-    usageMeteringService,
-    caKeySourceService,
-    certificateAuthoritySecretDAL,
-    telemetryService,
-    keyStore,
-    pkiAlertV2Queue,
-    certificateAlertEventEmitter,
-    auditLogService
-  });
-
-  const certificateEstService = certificateEstServiceFactory({
-    internalCertificateAuthorityService,
-    certificateTemplateService,
-    certificateTemplateDAL,
-    certificateAuthorityCertDAL,
-    certificateAuthorityDAL,
-    kmsDataKeyService,
-    kmsKeyService,
-    licenseService
-  });
-
-  const certManagerExportService = certManagerExportServiceFactory({
-    orgPermissionService,
-    certificateAuthorityDAL,
-    internalCertificateAuthorityDAL,
-    certificateAuthorityCertDAL,
-    certificateAuthoritySecretDAL,
-    certificateAuthorityCrlDAL,
-    certificatePolicyDAL,
-    certificateProfileDAL,
-    projectDAL,
-    orgDAL,
-    kmsDataKeyService,
-    kmsKeyService
-  });
-
-  const pkiSubscriberQueue = pkiSubscriberQueueServiceFactory({
-    queueService,
-    cronJob,
-    pkiSubscriberDAL,
-    projectDAL,
-    certificateAuthorityDAL,
-    certificateAuthorityQueue,
-    certificateDAL,
-    auditLogService,
-    internalCaFns,
-    telemetryService
-  });
-
-  const digicertCaFns = DigiCertCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
-    certificateAuthorityDAL,
-    externalCertificateAuthorityDAL,
-    certificateDAL,
-    certificateBodyDAL,
-    certificateSecretDAL,
-    kmsDataKeyService,
-    kmsKeyService,
-    instanceConfigService,
-    oidcIssuerService,
-    gatewayV2Service,
-    gatewayPoolService
-  });
-
   const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
     projectPermissionService,
     pamPermissionService,
@@ -4231,6 +4141,99 @@ export const registerRoutes = async (
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
+  });
+
+  const certificateAuthorityService = certificateAuthorityServiceFactory({
+    projectPermissionService,
+    oidcIssuerService,
+    instanceConfigService,
+    pkiApplicationDAL,
+    certificateAuthorityDAL,
+    appConnectionDAL,
+    appConnectionService,
+    externalCertificateAuthorityDAL,
+    internalCertificateAuthorityService,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    pkiSubscriberDAL,
+    projectDAL,
+    pkiSyncDAL,
+    pkiSyncQueue,
+    certificateProfileDAL,
+    certificateRequestDAL,
+    resourceMetadataDAL,
+    gatewayV2Service,
+    gatewayPoolService,
+    licenseService,
+    usageMeteringService,
+    caKeySourceService,
+    certificateAuthoritySecretDAL,
+    telemetryService,
+    keyStore,
+    pkiAlertV2Queue,
+    certificateAlertEventEmitter,
+    auditLogService,
+    approvalRequestDAL,
+    approvalPolicyDAL,
+    approvalPolicyService
+  });
+
+  const certificateEstService = certificateEstServiceFactory({
+    internalCertificateAuthorityService,
+    certificateTemplateService,
+    certificateTemplateDAL,
+    certificateAuthorityCertDAL,
+    certificateAuthorityDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    licenseService
+  });
+
+  const certManagerExportService = certManagerExportServiceFactory({
+    orgPermissionService,
+    certificateAuthorityDAL,
+    internalCertificateAuthorityDAL,
+    certificateAuthorityCertDAL,
+    certificateAuthoritySecretDAL,
+    certificateAuthorityCrlDAL,
+    certificatePolicyDAL,
+    certificateProfileDAL,
+    projectDAL,
+    orgDAL,
+    kmsDataKeyService,
+    kmsKeyService
+  });
+
+  const pkiSubscriberQueue = pkiSubscriberQueueServiceFactory({
+    queueService,
+    cronJob,
+    pkiSubscriberDAL,
+    projectDAL,
+    certificateAuthorityDAL,
+    certificateAuthorityQueue,
+    certificateDAL,
+    auditLogService,
+    internalCaFns,
+    telemetryService
+  });
+
+  const digicertCaFns = DigiCertCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    kmsKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService
   });
 
   // DAILY
@@ -4329,7 +4332,10 @@ export const registerRoutes = async (
     certificateProfileDAL,
     certificateAuthorityDAL,
     auditLogService,
-    digicertFns: digicertCaFns
+    digicertFns: digicertCaFns,
+    approvalRequestDAL,
+    approvalPolicyDAL,
+    approvalPolicyService
   });
 
   const certificateIssuanceQueue = certificateIssuanceQueueFactory({
@@ -4384,6 +4390,8 @@ export const registerRoutes = async (
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL,
     pkiSyncQueue,
+    pkiSyncDAL,
+    certificateSyncDAL,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     enrollmentPreSignHooks: {
@@ -4632,11 +4640,16 @@ export const registerRoutes = async (
 
   approvalResources[ApprovalPolicyType.CertRequest] = certRequestApprovalResourceFactory({
     approvalPolicyDAL,
+    approvalPolicyService,
+    auditLogService,
     certificateApprovalService,
     certificateRequestDAL,
     certificateRequestService,
     certificateRenewalService: certificateV3Service,
-    telemetryService
+    telemetryService,
+    membershipDAL,
+    membershipRoleDAL,
+    userGroupMembershipDAL
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   approvalResources[ApprovalPolicyType.CertRevocation] = certRevocationApprovalResourceFactory({

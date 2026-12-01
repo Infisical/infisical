@@ -6,7 +6,10 @@ import { logger } from "@app/lib/logger";
 
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
+import { linkRenewedCertificate } from "../certificate/certificate-fns";
 import { TPkiApplicationDALFactory } from "../pki-application/pki-application-dal";
+import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
+import { inheritMetadataFromReplacedCertificate } from "../resource-metadata/resource-metadata-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { PkiSync } from "./pki-sync-enums";
 import { hasAnyPkiSyncFilter } from "./pki-sync-filter-fns";
@@ -61,10 +64,11 @@ export const triggerAutoSyncForCertificate = async (
     certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findPkiSyncIdsByCertificateId">;
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
     pkiSyncQueue: TPkiSyncRunQueue;
-  }
+  },
+  tx?: Knex
 ) => {
   try {
-    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId);
+    const pkiSyncIds = await dependencies.certificateSyncDAL.findPkiSyncIdsByCertificateId(certificateId, tx);
 
     if (pkiSyncIds.length === 0) {
       return;
@@ -98,6 +102,30 @@ export const queueCertificateFilterReconcile = async (
       error,
       `Failed to queue a filter reconcile [certificateId=${certificateId}] [applicationId=${applicationId}]`
     );
+  }
+};
+
+// Runs after the transaction that linked a renewal: delivers the new certificate to the syncs it took over and
+// drops the certificate it replaced from the syncs whose filters it no longer matches.
+export const syncRenewedCertificate = async (
+  {
+    renewedCertificateId,
+    replacedCertificateId,
+    applicationId
+  }: { renewedCertificateId: string; replacedCertificateId: string; applicationId?: string | null },
+  dependencies: Parameters<typeof triggerAutoSyncForCertificate>[1] & {
+    certificateSyncDAL: Pick<TCertificateSyncDALFactory, "primaryNode">;
+    pkiSyncQueue: Pick<TPkiSyncQueueForReconcile, "queuePkiSyncLinkMatchingCertificates">;
+  }
+) => {
+  // The new certificate's sync links were written a moment ago, so a replica may not have them yet.
+  await triggerAutoSyncForCertificate(
+    renewedCertificateId,
+    dependencies,
+    dependencies.certificateSyncDAL.primaryNode()
+  );
+  if (applicationId) {
+    await queueCertificateFilterReconcile(replacedCertificateId, applicationId, dependencies.pkiSyncQueue);
   }
 };
 
@@ -203,6 +231,42 @@ export const addRenewedCertificateToSyncs = async (
     logger.error(error, `Failed to add renewed certificate ${newCertificateId} to syncs:`);
     throw error;
   }
+};
+
+type TLinkRenewedCertificateDeps = {
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
+  certificateSyncDAL: Pick<
+    TCertificateSyncDALFactory,
+    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
+  >;
+  resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
+};
+
+// A renewed certificate drops out of every Certificate Sync and metadata filter, so the certificate that replaces
+// it takes over its place in each sync and its metadata in the same transaction as the link.
+export const linkRenewedCertificateWithSyncsAndMetadata = async (
+  { certificateDAL, certificateSyncDAL, resourceMetadataDAL }: TLinkRenewedCertificateDeps,
+  originalCertificateId: string,
+  renewedCertificateId: string,
+  tx: Knex
+): Promise<string | null> => {
+  const replacedCertificateId = await linkRenewedCertificate(
+    certificateDAL,
+    originalCertificateId,
+    renewedCertificateId,
+    tx
+  );
+  if (!replacedCertificateId) return null;
+
+  await addRenewedCertificateToSyncs(replacedCertificateId, renewedCertificateId, { certificateSyncDAL }, tx);
+
+  await inheritMetadataFromReplacedCertificate(resourceMetadataDAL, {
+    replacedCertificateId,
+    renewedCertificateId,
+    tx
+  });
+
+  return replacedCertificateId;
 };
 
 type TReconcileCertificateAgainstSyncsDeps = {
