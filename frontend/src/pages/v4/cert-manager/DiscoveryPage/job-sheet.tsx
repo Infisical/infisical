@@ -31,6 +31,7 @@ import {
 } from "@app/hooks/api/pkiDiscovery/types";
 
 import { readableFailure } from "../../access/toast";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
@@ -172,6 +173,28 @@ const HostsStep = ({
   const missingSelected = draft.connections.filter(
     (selected) => !connections.some((connection) => connection.id === selected.id)
   );
+  const [createdError, setCreatedError] = useState<string>();
+  const create = useConnectionCreateAction(projectId, {
+    app,
+    onCreated: (connection) => {
+      const reason = unusableReason(connection);
+      if (reason === "No gateway") {
+        setCreatedError(
+          `${connection.name} has no gateway. Add one to the connection to scan this server.`
+        );
+        return;
+      }
+      if (reason) {
+        setCreatedError(
+          `The gateway on ${connection.name} is too old for certificate scanning. Update it to the latest version.`
+        );
+        return;
+      }
+      setCreatedError(undefined);
+      if (draft.connections.some((selected) => selected.id === connection.id)) return;
+      set("connections", [...draft.connections, { id: connection.id, name: connection.name }]);
+    }
+  });
   const media = providerMedia("app-connection", app);
   const options = [
     ...listed.map((connection) => ({
@@ -189,33 +212,38 @@ const HostsStep = ({
   ];
   const names = new Map(options.map((option) => [option.value, option.label]));
   return (
-    <Field
-      label={`${connectionLabel} connections`}
-      description={
-        !isPending && !connections.length
-          ? `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`
-          : "One connection per server. Only connections that use a gateway can be selected."
-      }
-      error={errors.connections}
-      wide
-    >
-      <Combobox
-        multiple
+    <>
+      <Field
         label={`${connectionLabel} connections`}
-        placeholder="Select connections"
-        emptyText={`No ${connectionLabel} connections`}
-        disabled={isPending}
-        invalid={Boolean(errors.connections)}
-        options={options}
-        value={draft.connections.map((connection) => connection.id)}
-        onValueChange={(ids) =>
-          set(
-            "connections",
-            ids.map((id) => ({ id, name: names.get(id) ?? id }))
-          )
+        description={
+          !isPending && !connections.length && !create.footer
+            ? `You don't have access to any ${connectionLabel} connections. Ask an admin to create one.`
+            : "One connection per server. Only connections that use a gateway can be selected."
         }
-      />
-    </Field>
+        error={createdError ?? errors.connections}
+        wide
+      >
+        <Combobox
+          multiple
+          label={`${connectionLabel} connections`}
+          placeholder="Select connections"
+          emptyText={`No ${connectionLabel} connections`}
+          disabled={isPending}
+          invalid={Boolean(createdError ?? errors.connections)}
+          options={options}
+          footer={create.footer}
+          value={draft.connections.map((connection) => connection.id)}
+          onValueChange={(ids) => {
+            setCreatedError(undefined);
+            set(
+              "connections",
+              ids.map((id) => ({ id, name: names.get(id) ?? id }))
+            );
+          }}
+        />
+      </Field>
+      {create.sheet}
+    </>
   );
 };
 

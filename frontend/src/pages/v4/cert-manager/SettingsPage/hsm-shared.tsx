@@ -1,7 +1,7 @@
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { Select } from "@infisical/cipher/ui/select";
 import { Link } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -12,7 +12,7 @@ import { slugSchema } from "@app/lib/schemas";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { orgHref, useGo } from "../../links";
-import { gatewayRouteOptions } from "../../networking/gateway-picker";
+import { gatewayRouteOptions, useGatewaySetUpAction } from "../../networking/gateway-picker";
 
 export const HSM_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/pki/settings/hsm-connectors";
@@ -91,13 +91,18 @@ export const HsmRoutePicker = ({
   id?: string;
 }) => {
   const { gateways, pools, isPending } = useHsmRoutes(plan, value);
+  const setUpAction = useGatewaySetUpAction(plan.requireGatewayPools);
   return (
-    <Select
+    <Combobox
       id={id}
+      label="Gateway"
       value={value}
       disabled={isPending}
       invalid={invalid}
       placeholder="Select a gateway or gateway pool"
+      searchPlaceholder="Search gateways"
+      emptyText={plan.requireGatewayPools ? "No gateway pools yet" : "No gateways yet"}
+      footer={setUpAction}
       options={gatewayRouteOptions({
         pools,
         gateways,
