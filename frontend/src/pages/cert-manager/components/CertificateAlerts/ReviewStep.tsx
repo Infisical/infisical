@@ -125,7 +125,7 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
           <Detail label="Name">{values.name}</Detail>
           {values.description && (
             <Detail label="Description" className="col-span-full whitespace-pre-wrap lg:col-span-3">
-              {values.description}
+              <p className="wrap-anywhere">{values.description}</p>
             </Detail>
           )}
           <Detail label="Alert Type">{CERTIFICATE_ALERT_EVENT_LABELS[values.eventType]}</Detail>

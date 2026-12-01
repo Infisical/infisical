@@ -104,18 +104,15 @@ func expectDelivery(t *testing.T, sink *fixture.WebhookSink) alertDelivery {
 	return d
 }
 
-// testWebhookChannel sends raw JSON because the generated body predates `description`.
 func testWebhookChannel(t *testing.T, actor *harness.Principal, identityID uuid.UUID, url, description string) *api.TestAlertChannelResponse {
 	t.Helper()
-	raw, err := json.Marshal(map[string]any{
-		"resourceType": identityAuthentication,
-		"resourceId":   identityID.String(),
-		"channelType":  "webhook",
-		"config":       map[string]any{"url": url},
-		"description":  description,
+	res, err := actor.API.TestAlertChannelWithResponse(t.Context(), api.TestAlertChannelJSONRequestBody{
+		ResourceType: identityAuthentication,
+		ResourceId:   &identityID,
+		ChannelType:  api.TestAlertChannelJSONBodyChannelTypeWebhook,
+		Config:       &map[string]interface{}{"url": url},
+		Description:  &description,
 	})
-	require.NoError(t, err)
-	res, err := actor.API.TestAlertChannelWithBodyWithResponse(t.Context(), "application/json", bytes.NewReader(raw))
 	require.NoError(t, err)
 	return res
 }
