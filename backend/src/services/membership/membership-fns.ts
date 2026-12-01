@@ -14,14 +14,20 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
-import { isCustomProjectRole, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  isCustomProjectRole,
+  ProjectPermission,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import {
   AGENT_VAULT_BUILT_IN_ROLES,
+  AGENT_VAULT_ROLE_ASSIGNMENT,
   agentVaultNoSuchRoleMessage,
   assertAgentVaultKeptRolesWithinLimit,
   assertAgentVaultRoleSetLimits,
   findAgentVaultMemberRole
 } from "@app/ee/services/agent-vault-member/agent-vault-member-role-fns";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorAuthMethod, ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
@@ -305,6 +311,35 @@ export const assertAgentVaultAdminOnlyChange = ({
     message: givesAdmin
       ? "Only an Agent Vault admin can give the admin role."
       : "Only an Agent Vault admin can change or remove another admin."
+  });
+};
+
+// Removing a member takes their roles away, so Agent Vault's members API takes `assign-role` on each role the member holds
+// (AGENT_VAULT_ROLE_ASSIGNMENT) besides the delete. The generic routes take the same in an Agent Vault project, so
+// neither removes a member the other refuses to.
+export const assertAgentVaultRemovalBoundary = ({
+  project,
+  permission,
+  memberType,
+  fields,
+  targets,
+  message
+}: {
+  project: { type?: string | null } | undefined | null;
+  permission: ProjectPermission;
+  memberType: AgentVaultMemberType;
+  fields: Record<string, unknown>;
+  targets: ReturnType<typeof toBoundsTargets>;
+  message: string;
+}) => {
+  if (project?.type !== ProjectType.AgentVault) return;
+  const assignment = AGENT_VAULT_ROLE_ASSIGNMENT[memberType];
+  permission.assertBounds({
+    actions: [...assignment.actions],
+    subject: assignment.subject,
+    fields,
+    targets: targets.filter(({ roleSlug }) => !roleSlug || roleNeedsPrivilegeBoundary(roleSlug)),
+    message
   });
 };
 

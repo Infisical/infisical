@@ -6,12 +6,14 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
   assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
   assertAgentVaultRoleLimits,
   checkedRoleSlugsOf,
   filterRolesNeedingPrivilegeBoundary,
@@ -242,6 +244,14 @@ export const newProjectMembershipGroupFactory = ({
     permission.assertBounds({
       actions: ProjectPermissionGroupActions.Delete,
       subject: ProjectPermissionSub.Groups,
+      fields: { groupName: groupDetails.name },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged group from the project"
+    });
+    assertAgentVaultRemovalBoundary({
+      project,
+      permission,
+      memberType: AgentVaultMemberType.Group,
       fields: { groupName: groupDetails.name },
       targets: toBoundsTargets(targetPermissions),
       message: "Failed to remove a more privileged group from the project"

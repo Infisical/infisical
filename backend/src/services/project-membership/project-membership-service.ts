@@ -9,6 +9,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -31,6 +32,7 @@ import { TApplicationMembershipCleanupServiceFactory } from "../membership/appli
 import { lockMembershipsById } from "../membership/membership-dal";
 import {
   assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
   assertProductWillRetainAdmin,
   checkedRoleSlugsOf,
   findAgentVaultRoleChange,
@@ -436,6 +438,14 @@ export const projectMembershipServiceFactory = ({
       permission.assertBounds({
         actions: ProjectPermissionMemberActions.Delete,
         subject: ProjectPermissionSub.Member,
+        fields: { userEmail: projectMember.user.email || undefined },
+        targets: toBoundsTargets(targetPermissions),
+        message: "Failed to remove a more privileged member from the project"
+      });
+      assertAgentVaultRemovalBoundary({
+        project,
+        permission,
+        memberType: AgentVaultMemberType.User,
         fields: { userEmail: projectMember.user.email || undefined },
         targets: toBoundsTargets(targetPermissions),
         message: "Failed to remove a more privileged member from the project"

@@ -6,6 +6,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -13,6 +14,7 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import {
   assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
   assertAgentVaultRoleLimits,
   checkedRoleSlugsOf,
   filterRolesNeedingPrivilegeBoundary,
@@ -280,6 +282,14 @@ export const newProjectMembershipIdentityFactory = ({
     permission.assertBounds({
       actions: ProjectPermissionIdentityActions.Delete,
       subject: ProjectPermissionSub.Identity,
+      fields: { identityId: dto.selector.identityId },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged identity from the project"
+    });
+    assertAgentVaultRemovalBoundary({
+      project,
+      permission,
+      memberType: AgentVaultMemberType.MachineIdentity,
       fields: { identityId: dto.selector.identityId },
       targets: toBoundsTargets(targetPermissions),
       message: "Failed to remove a more privileged identity from the project"

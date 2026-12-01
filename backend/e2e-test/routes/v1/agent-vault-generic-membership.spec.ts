@@ -482,6 +482,114 @@ describe("Agent Vault through the generic membership routes", () => {
     });
   });
 
+  describe("removing a member takes assign-role on each role they hold, as on the members API", () => {
+    const LOW_ROLE = "removal-low";
+    let asRemover: ReturnType<typeof requester>;
+
+    beforeAll(async () => {
+      const low = await asAdmin("POST", `/api/v1/projects/${projectId}/roles`, {
+        slug: LOW_ROLE,
+        name: LOW_ROLE,
+        permissions: [{ subject: "agent-vault-proxies", action: ["read"] }]
+      });
+      expect(low.statusCode, low.payload).toBe(200);
+      // Removes any member, but may assign only the low role.
+      const remover = await asAdmin("POST", `/api/v1/projects/${projectId}/roles`, {
+        slug: "member-remover",
+        name: "member-remover",
+        permissions: ["member", "identity", "groups"].flatMap((subject) => [
+          { subject, action: ["read", "delete"] },
+          { subject, action: ["assign-role"], conditions: { assignableRole: { $eq: LOW_ROLE } } }
+        ])
+      });
+      expect(remover.statusCode, remover.payload).toBe(200);
+      const actor = await createIdentityActor({ orgId, authToken: adminToken, name: `av-remover-${Date.now()}` });
+      const added = await asAdmin("POST", identityPath(actor.identityId), { roles: [{ role: "member-remover" }] });
+      expect(added.statusCode, added.payload).toBe(200);
+      asRemover = requester(() => actor.authToken);
+    });
+
+    test("on the machine identity routes", async () => {
+      const privileged = await createOrgIdentity("av-removal-privileged");
+      const low = await createOrgIdentity("av-removal-low");
+      for (const [identityId, role] of [
+        [privileged, "membership-manager"],
+        [low, LOW_ROLE]
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        const added = await asAdmin("POST", identityPath(identityId), { roles: [{ role }] });
+        expect(added.statusCode, added.payload).toBe(200);
+      }
+
+      const refused = await asRemover("DELETE", identityPath(privileged));
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().message).toMatch(/^Failed to remove a more privileged identity from the project/);
+      const membership = await projectMembershipOf({ actorIdentityId: privileged });
+      expect(await roleSlugsOf(membership.id)).toEqual(["membership-manager"]);
+
+      const removed = await asRemover("DELETE", identityPath(low));
+      expect(removed.statusCode, removed.payload).toBe(200);
+    });
+
+    test("on the user routes, the bulk removals included", async () => {
+      const addUser = async (role: string) => {
+        const { userId, username } = await createUser("av-removal");
+        userIds.push(userId);
+        await addUserMembership({ userId, orgId, role: OrgMembershipRole.Member });
+        const membershipId = await addUserMembership({ userId, orgId, projectId, role: ProjectMembershipRole.NoAccess });
+        const set = await asAdmin("PATCH", `/api/v1/projects/${projectId}/memberships/${membershipId}`, {
+          roles: [{ role }]
+        });
+        expect(set.statusCode, set.payload).toBe(200);
+        return { membershipId, username };
+      };
+      const privileged = await addUser("membership-manager");
+
+      const single = await asRemover("DELETE", `/api/v1/projects/${projectId}/memberships/${privileged.membershipId}`);
+      expect(single.statusCode).toBe(403);
+      expect(single.json().message).toMatch(/^Failed to remove a more privileged member from the project/);
+      for (const url of [`/api/v1/projects/${projectId}/memberships`, `/api/v2/workspace/${projectId}/memberships`]) {
+        // eslint-disable-next-line no-await-in-loop
+        const bulk = await asRemover("DELETE", url, { usernames: [privileged.username] });
+        expect(bulk.statusCode).toBe(403);
+        expect(bulk.json().message).toMatch(/^Failed to remove a more privileged member from the project/);
+      }
+      expect(await roleSlugsOf(privileged.membershipId)).toEqual(["membership-manager"]);
+
+      const low = await addUser(LOW_ROLE);
+      const removed = await asRemover("DELETE", `/api/v1/projects/${projectId}/memberships`, {
+        usernames: [low.username]
+      });
+      expect(removed.statusCode, removed.payload).toBe(200);
+    });
+
+    test("on the group routes", async () => {
+      const restoreLicense = overrideLicenseFeatures({ groups: true });
+      try {
+        const addGroup = async (role: string) => {
+          const group = await asAdmin("POST", "/api/v1/groups", {
+            name: `av-removal-${role}-${Date.now()}`,
+            role: OrgMembershipRole.NoAccess
+          });
+          expect(group.statusCode, group.payload).toBe(200);
+          const groupPath = `/api/v1/projects/${projectId}/memberships/groups/${group.json().id as string}`;
+          const added = await asAdmin("POST", groupPath, { roles: [{ role }] });
+          expect(added.statusCode, added.payload).toBe(200);
+          return groupPath;
+        };
+
+        const refused = await asRemover("DELETE", await addGroup("membership-manager"));
+        expect(refused.statusCode).toBe(403);
+        expect(refused.json().message).toMatch(/^Failed to remove a more privileged group from the project/);
+
+        const removed = await asRemover("DELETE", await addGroup(LOW_ROLE));
+        expect(removed.statusCode, removed.payload).toBe(200);
+      } finally {
+        restoreLicense();
+      }
+    });
+  });
+
   describe("nobody but an admin acts as an admin", () => {
     const ADMIN_IDENTITY_AUTH =
       "Only an Agent Vault admin can manage the credentials or authentication of a machine identity that has the Admin role.";
