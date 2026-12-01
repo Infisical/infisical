@@ -19,10 +19,12 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
 import { TAlertServiceFactory } from "../alert/alert-service";
+import { TCertManagerCertificateAlertDALFactory } from "../alert/providers/cert-manager-certificate-alert-dal";
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
@@ -68,7 +70,11 @@ type TPkiApplicationServiceFactoryDep = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource" | "deleteAlertsByIds">;
+  certManagerCertificateAlertDAL: Pick<
+    TCertManagerCertificateAlertDALFactory,
+    "findAlertIdsTargetingOnlyApplicationForUpdate"
+  >;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -83,7 +89,8 @@ export const pkiApplicationServiceFactory = ({
   pkiSyncDAL,
   projectPermissionService,
   applicationPermissionService,
-  alertService
+  alertService,
+  certManagerCertificateAlertDAL
 }: TPkiApplicationServiceFactoryDep) => {
   const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
     projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
@@ -300,6 +307,7 @@ export const pkiApplicationServiceFactory = ({
     });
 
     await pkiApplicationDAL.transaction(async (tx) => {
+      await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.DeletePkiApplication(application.projectId)]);
       const orphans = await membershipDAL.find(
         {
           scope: RESOURCE_SCOPE,
@@ -317,6 +325,15 @@ export const pkiApplicationServiceFactory = ({
       await approvalPolicyDAL.delete({ scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId }, tx);
       await alertService.deleteAlertsForDeletedResource(
         { resourceType: CERT_MANAGER_APPLICATION_RESOURCE_TYPE, resourceId: applicationId },
+        tx
+      );
+      // An alert whose last live application was this one is reaped, since an empty list would widen it to every
+      // application in the project. One that names other live applications keeps this ID, which matches nothing.
+      await alertService.deleteAlertsByIds(
+        await certManagerCertificateAlertDAL.findAlertIdsTargetingOnlyApplicationForUpdate(
+          { projectId: application.projectId, applicationId },
+          tx
+        ),
         tx
       );
       await pkiApplicationDAL.deleteById(applicationId, tx);

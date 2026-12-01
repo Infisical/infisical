@@ -52,7 +52,9 @@ export const PgSqlLock = {
   OrgAgentProxyConfigInit: (orgId: string) => pgAdvisoryLockHashText(`org-agent-proxy-config-init:${orgId}`),
   ExternalGroupOrgRoleMappingUpdate: (orgId: string) =>
     pgAdvisoryLockHashText(`external-group-org-role-mapping-update:${orgId}`),
-  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`)
+  AuditLogSettingsUpdate: (scopeId: string) => pgAdvisoryLockHashText(`audit-log-settings-update:${scopeId}`),
+  // Serializes application deletes in a project, so each one's alert reaping sees the deletes committed before it.
+  DeletePkiApplication: (projectId: string) => pgAdvisoryLockHashText(`delete-pki-application:${projectId}`)
 } as const;
 
 // Shared by the secret list cache keys and the pattern the admin cache wipe deletes, so they cannot drift apart.

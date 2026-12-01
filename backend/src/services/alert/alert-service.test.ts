@@ -819,6 +819,21 @@ describe("an alert another org owns", () => {
   });
 });
 
+describe("deleteAlertsByIds", () => {
+  test("deletes the named alerts with their channels and leaves the rest", async () => {
+    const { service, alerts, memberships, channels } = buildService();
+    ["only", "multi"].forEach((id) => alerts.set(id, { id, resourceType: RESOURCE_TYPE, projectId: "project-1" }));
+    channels.set("ch-only", { id: "ch-only" } as never);
+    memberships.set("only", ["ch-only"]);
+
+    const deleted = await service.deleteAlertsByIds(["only"], {} as never);
+
+    expect(deleted).toBe(1);
+    expect([...alerts.keys()]).toEqual(["multi"]);
+    expect(channels.has("ch-only")).toBe(false);
+  });
+});
+
 describe("copyAlertsToResource", () => {
   test("copies every channel column, including the Slack integration it posts through", async () => {
     const createdChannels: Record<string, unknown>[] = [];

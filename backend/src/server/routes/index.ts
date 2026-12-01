@@ -1993,7 +1993,8 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     approvalRequestDAL,
     pkiSyncDAL,
-    alertService
+    alertService,
+    certManagerCertificateAlertDAL
   });
 
   const pkiApplicationMembershipService = pkiApplicationMembershipServiceFactory({

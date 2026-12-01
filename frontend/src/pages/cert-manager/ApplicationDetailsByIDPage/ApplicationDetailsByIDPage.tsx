@@ -350,7 +350,7 @@ export const ApplicationDetailsByIDPage = () => {
         isOpen={isDeleteOpen}
         onOpenChange={setIsDeleteOpen}
         title={`Delete ${application.name}?`}
-        description="This unattaches all Profiles, app-scoped syncs/alerts, and revokes app-only memberships. Issued certificates remain in Certificate Manager but lose their application tag."
+        description="This unattaches all Profiles, app-scoped syncs/alerts, and revokes app-only memberships. Issued certificates remain in Certificate Manager but lose their application tag. Certificate Manager alerts whose Applications filter lists no other existing application are deleted."
         confirmKey={application.name}
         confirmLabel="Delete Application"
         onConfirm={handleDelete}

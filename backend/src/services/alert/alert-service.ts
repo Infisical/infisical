@@ -900,6 +900,13 @@ export const alertServiceFactory = ({
     return tx ? run(tx) : alertDAL.transaction(run);
   };
 
+  // For alerts that name a deleted resource inside their condition rather than in resourceId; the owning provider's
+  // DAL selects them.
+  const deleteAlertsByIds = async (alertIds: string[], tx: Knex): Promise<number> => {
+    if (alertIds.length === 0) return 0;
+    return $deleteAlertsByFilter({ $in: { id: alertIds } }, tx);
+  };
+
   // For a resource that is recreated under a new id (eg a secret moved between folders), so its alerts
   // and their history follow it instead of being rebuilt.
   const moveAlertsToResource = async (
@@ -1032,6 +1039,7 @@ export const alertServiceFactory = ({
     deleteAlertsForResource,
     deleteAlertsForDeletedResource,
     deleteAlertsForDeletedResources,
+    deleteAlertsByIds,
     moveAlertsToResource,
     copyAlertsToResource,
     findRecipientsForResources,
