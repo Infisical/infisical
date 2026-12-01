@@ -12,7 +12,7 @@ import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-con
 
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
-import { useDemoConnections } from "../integrations/demo";
+import { demoConnectionStore, useDemoConnections } from "../integrations/demo";
 import type { AgentVaultSettingsAdapter, TSessionLogPlan } from "./contract";
 
 const PLATFORM = "agent-platform";
@@ -134,6 +134,9 @@ const readCheckOf = (projectId: string): TAgentVaultSessionLogReadCheck | null =
   };
 };
 
+const storeOf = (connectionId: string) =>
+  connections.get().some((entry) => entry.id === connectionId) ? connections : demoConnectionStore;
+
 const useAwsConnections = () => {
   const own = connections.use();
   const created = useDemoConnections(AppConnection.AWS);
@@ -218,7 +221,8 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
     };
   },
   useUpdateConnection: fixtureMutation(({ connectionId, name, description }) => {
-    connections.update((entries) =>
+    const owner = storeOf(connectionId);
+    owner.update((entries) =>
       entries.map((entry) =>
         entry.id === connectionId
           ? {
@@ -230,11 +234,12 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
           : entry
       )
     );
-    return connections.get().find((entry) => entry.id === connectionId) as TAppConnection;
+    return owner.get().find((entry) => entry.id === connectionId) as TAppConnection;
   }),
   useDeleteConnection: fixtureMutation(({ connectionId }) => {
-    const removed = connections.get().find((entry) => entry.id === connectionId) as TAppConnection;
-    connections.update((entries) => entries.filter((entry) => entry.id !== connectionId));
+    const owner = storeOf(connectionId);
+    const removed = owner.get().find((entry) => entry.id === connectionId) as TAppConnection;
+    owner.update((entries) => entries.filter((entry) => entry.id !== connectionId));
     return removed;
   })
 };

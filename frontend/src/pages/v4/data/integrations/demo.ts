@@ -525,6 +525,8 @@ const migrationGateways = [
 
 export const demoConnections = () => store.get();
 
+export const demoConnectionStore = store;
+
 export const useDemoConnections = (app: AppConnection) =>
   store.use().filter((entry) => entry.app === app);
 
