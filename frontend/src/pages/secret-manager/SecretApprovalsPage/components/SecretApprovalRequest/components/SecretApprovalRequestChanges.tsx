@@ -726,34 +726,34 @@ export const SecretApprovalRequestChanges = ({
                 {!canSubmitAutoApproval &&
                   !canRetryAutoApproval &&
                   (isAutoApproved || isAutoApprovalExhausted) && (
-                  <Detail>
-                    <DetailLabel>Auto-approval</DetailLabel>
-                    <DetailValue>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span>
-                            {isAutoApproved ? (
-                              <Badge variant="success">
-                                <ZapIcon />
-                                Approved
-                              </Badge>
-                            ) : (
-                              <Badge variant="danger">
-                                <BanIcon />
-                                Failed
-                              </Badge>
-                            )}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs break-words">
-                          {isAutoApproved
-                            ? "An auto-approval rule approved this request."
-                            : "No auto-approval rule approved this request."}
-                        </TooltipContent>
-                      </Tooltip>
-                    </DetailValue>
-                  </Detail>
-                )}
+                    <Detail>
+                      <DetailLabel>Auto-approval</DetailLabel>
+                      <DetailValue>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span>
+                              {isAutoApproved ? (
+                                <Badge variant="success">
+                                  <ZapIcon />
+                                  Approved
+                                </Badge>
+                              ) : (
+                                <Badge variant="danger">
+                                  <BanIcon />
+                                  Failed
+                                </Badge>
+                              )}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs break-words">
+                            {isAutoApproved
+                              ? "An auto-approval rule approved this request."
+                              : "No auto-approval rule approved this request."}
+                          </TooltipContent>
+                        </Tooltip>
+                      </DetailValue>
+                    </Detail>
+                  )}
               </DetailGroup>
 
               {canSubmitAutoApproval && (
