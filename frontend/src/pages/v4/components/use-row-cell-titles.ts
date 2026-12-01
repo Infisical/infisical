@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const fullValueIn = (cell: HTMLTableCellElement) => {
+const fullValueIn = (cell: HTMLTableCellElement, link: HTMLAnchorElement) => {
   const middle = Array.from(cell.querySelectorAll<HTMLElement>("[data-slot=middle-truncate]")).find(
     (element) => element.lastElementChild?.textContent !== element.firstElementChild?.textContent
   );
@@ -11,7 +11,8 @@ const fullValueIn = (cell: HTMLTableCellElement) => {
       getComputedStyle(element).textOverflow === "ellipsis"
   );
   if (!clipped) return "";
-  return clipped.closest("[title]")?.getAttribute("title") ?? clipped.textContent ?? "";
+  const titled = (link.contains(clipped) ? link.parentElement : clipped)?.closest("[title]");
+  return titled?.getAttribute("title") ?? clipped.textContent ?? "";
 };
 
 // A RowLink's stretched overlay covers every cell, so the browser only ever sees the link and the
@@ -28,7 +29,7 @@ export const useRowCellTitles = () => {
         const { left, right } = candidate.getBoundingClientRect();
         return event.clientX >= left && event.clientX < right;
       });
-      const title = cell ? fullValueIn(cell) : "";
+      const title = cell ? fullValueIn(cell, link) : "";
       if (link.getAttribute("title") !== title) link.setAttribute("title", title);
     };
     document.addEventListener("pointermove", onPointerMove, { passive: true });
