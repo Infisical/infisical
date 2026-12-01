@@ -210,9 +210,17 @@ up. Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-app
 request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
 PAM); any other opener, and the submit response, get only `autoApprovedAt` and the attempt counts. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
-merges it. Because these requests never reach
+merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
+
+The requester check (`Requester is one of`, `auto-approval-requester-checks.ts`) names users as `user:<id>`, groups as
+`group:<id>` and machine identities as `identity:<id>`. A kind is offered to every policy type unless
+`REQUESTER_CHECK_VALUE_TYPE_POLICY_TYPES` limits it: identities are limited to secret change policies, the only type
+that evaluates rules for a machine identity requester. `autoApprovalService.evaluate` takes the requester with its
+type, never a bare ID, because a user ID and an identity ID are not interchangeable; a group value passes for a user or
+an identity in that group.
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls

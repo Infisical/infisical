@@ -58,8 +58,7 @@ import { AlertChannelType, AlertResourceType } from "@app/hooks/api/alerts";
 import {
   approvalPolicyQuery,
   ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApproverType
+  ApprovalPolicyType
 } from "@app/hooks/api/approvalPolicies";
 import { useGetOrganizationGroups } from "@app/hooks/api/organization/queries";
 import {
@@ -84,6 +83,7 @@ import { AutoApprovalCard } from "../../components/auto-approval/AutoApprovalCar
 import {
   EMPTY_AUTO_APPROVAL_DRAFT,
   isRuleComplete,
+  RequesterCheckKind,
   serializeAutoApprovalDraft,
   TAutoApprovalDraft,
   toAutoApprovalConfig,
@@ -325,16 +325,16 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const requesterOptions = useMemo<TRequesterCheckOptions>(
     () => [
       ...(productGroups ?? []).map(({ group }) => ({
-        value: toRequesterCheckValue(ApproverType.Group, group.id),
+        value: toRequesterCheckValue(RequesterCheckKind.Group, group.id),
         label: group.name,
         subtitle: "Group",
-        kind: ApproverType.Group
+        kind: RequesterCheckKind.Group
       })),
       ...productUsers.map((u) => ({
-        value: toRequesterCheckValue(ApproverType.User, u.id),
+        value: toRequesterCheckValue(RequesterCheckKind.User, u.id),
         label: u.name,
         subtitle: u.email,
-        kind: ApproverType.User
+        kind: RequesterCheckKind.User
       }))
     ],
     [productUsers, productGroups]

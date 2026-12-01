@@ -1,5 +1,4 @@
 import {
-  ApproverType,
   AUTO_APPROVAL_AI_SUBJECT,
   AUTO_APPROVAL_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
@@ -57,14 +56,25 @@ export const REQUESTER_CHECKS: TAutoApprovalCatalogConstraint[] = [
   }
 ];
 
-// The engine reads the check's values as `user:<id>` and `group:<id>`
-export const toRequesterCheckValue = (kind: ApproverType, id: string) => `${kind}:${id}`;
+export enum RequesterCheckKind {
+  User = "user",
+  Group = "group",
+  Identity = "identity"
+}
+
+// The engine reads the check's values as `user:<id>`, `group:<id>` and `identity:<id>`
+export const toRequesterCheckValue = (kind: RequesterCheckKind, id: string) => `${kind}:${id}`;
+
+export const getRequesterCheckKind = (value: string) =>
+  Object.values(RequesterCheckKind).find((kind) =>
+    value.startsWith(toRequesterCheckValue(kind, ""))
+  ) ?? RequesterCheckKind.User;
 
 export type TRequesterCheckOption = {
   value: string;
   label: string;
   subtitle?: string;
-  kind: ApproverType;
+  kind: RequesterCheckKind;
 };
 
 export type TRequesterCheckOptions = TRequesterCheckOption[];

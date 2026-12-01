@@ -68,6 +68,32 @@ export const identityGroupMembershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findIdentityGroupMembershipsInProjectByIdentityIds = async (
+    identityIds: string[],
+    projectId: string,
+    tx?: Knex
+  ) => {
+    try {
+      if (!identityIds.length) return [];
+
+      const identityIdsWithGroupAccess: string[] = await (tx || db.replicaNode())(TableName.IdentityGroupMembership)
+        .join(
+          TableName.Membership,
+          `${TableName.IdentityGroupMembership}.groupId`,
+          `${TableName.Membership}.actorGroupId`
+        )
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .where(`${TableName.Membership}.scopeProjectId`, projectId)
+        .whereIn(`${TableName.IdentityGroupMembership}.identityId`, identityIds)
+        .distinct(`${TableName.IdentityGroupMembership}.identityId`)
+        .pluck(`${TableName.IdentityGroupMembership}.identityId`);
+
+      return identityIdsWithGroupAccess;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find identity group memberships in project by identity ids" });
+    }
+  };
+
   const deleteByIdentityIdsInGroupsOwnedByOrgs = async (
     { identityIds, orgIds }: { identityIds: string[]; orgIds: string[] },
     tx: Knex
@@ -85,6 +111,7 @@ export const identityGroupMembershipDALFactory = (db: TDbClient) => {
   return {
     ...identityGroupMembershipOrm,
     filterProjectsByIdentityMembership,
+    findIdentityGroupMembershipsInProjectByIdentityIds,
     deleteByIdentityIdsInGroupsOwnedByOrgs
   };
 };

@@ -1,5 +1,6 @@
 import { Fragment, ReactNode, useId } from "react";
 import {
+  Bot as BotIcon,
   Pencil,
   Plus,
   ShieldAlert,
@@ -26,7 +27,6 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
-  ApproverType,
   AUTO_APPROVAL_AI_CONSTRAINT,
   AUTO_APPROVAL_AI_SUBJECT,
   AUTO_APPROVAL_REQUESTER_SUBJECT,
@@ -42,6 +42,7 @@ import {
   findSubject,
   getConditionError,
   getRecordKind,
+  getRequesterCheckKind,
   getRuleError,
   getSubjectDisplayLabel,
   getSubjectsMissingCheck,
@@ -49,10 +50,10 @@ import {
   isRequesterCheck,
   newKey,
   REQUESTER_CHECKS,
+  RequesterCheckKind,
   TAutoApprovalDraft,
   TDraftCondition,
   TDraftRule,
-  toRequesterCheckValue,
   TRequesterCheckOption,
   TRequesterCheckOptions,
   UNUSED_CONSTRAINT
@@ -116,8 +117,13 @@ const getSubjectChoices = (
   return [...fromInputs, ...fromRequester];
 };
 
-const getRequesterIcon = (option: TRequesterCheckOption) =>
-  option.kind === ApproverType.Group ? UsersIcon : UserIcon;
+const REQUESTER_KIND_ICON: Record<RequesterCheckKind, typeof UserIcon> = {
+  [RequesterCheckKind.User]: UserIcon,
+  [RequesterCheckKind.Group]: UsersIcon,
+  [RequesterCheckKind.Identity]: BotIcon
+};
+
+const getRequesterIcon = (option: TRequesterCheckOption) => REQUESTER_KIND_ICON[option.kind];
 
 const renderRequesterOption = (option: TRequesterCheckOption) => {
   const Icon = getRequesterIcon(option);
@@ -223,6 +229,7 @@ const ConditionRow = ({
     const label =
       REQUESTER_CHECKS.find((candidate) => candidate.id === condition.constraint)?.label ??
       condition.constraint;
+    const canNameIdentities = source.kind === "secret-change";
 
     return renderRow(
       <>
@@ -245,9 +252,7 @@ const ConditionRow = ({
               requesterOptions.find((option) => option.value === value) ?? {
                 value,
                 label: value,
-                kind: value.startsWith(toRequesterCheckValue(ApproverType.Group, ""))
-                  ? ApproverType.Group
-                  : ApproverType.User
+                kind: getRequesterCheckKind(value)
               }
           )}
           onValueChange={(next) =>
@@ -261,8 +266,16 @@ const ConditionRow = ({
           includeMissingSelectedOptions
           isError={Boolean(error)}
           size="sm"
-          placeholder="Choose users or groups..."
-          emptyMessage="No users or groups match. Add them under Access Control first."
+          placeholder={
+            canNameIdentities
+              ? "Choose users, groups or machine identities..."
+              : "Choose users or groups..."
+          }
+          emptyMessage={
+            canNameIdentities
+              ? "No users, groups or machine identities match. Add them under Access Control first."
+              : "No users or groups match. Add them under Access Control first."
+          }
         />
       </div>
     );

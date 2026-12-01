@@ -117,6 +117,12 @@ const REQUEST_STEP = {
   ],
   approvals: [] as { id: string; stepId: string; approverUserId: string; decision: ApprovalRequestApprovalDecision }[]
 };
+const REJECTED_REVIEW = {
+  id: "approval-2",
+  stepId: "step-1",
+  approverUserId: "approver-1",
+  decision: ApprovalRequestApprovalDecision.Rejected
+};
 const PROJECT = { id: "project-1", name: "Project", orgId: "org-1" };
 const REQUESTER = {
   requesterUserId: "user-1",
@@ -707,6 +713,31 @@ describe("secretChangeRequest reviewApproval", () => {
       OWN_TX
     );
     expect(result).toMatchObject({ id: "approval-9", status: ApprovalStatus.REJECTED, comment: null });
+  });
+
+  test("a rejection takes back the request's auto-approval under the request lock", async () => {
+    const { service, deps } = buildService();
+    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+
+    await review(service, { status: ApprovalStatus.REJECTED });
+
+    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith("request-1", { autoApprovedAt: null }, OWN_TX);
+  });
+
+  test("an approval, or a rejection of a request nothing auto-approved, leaves the request as it is", async () => {
+    const approvedOnAutoApproved = buildService();
+    approvedOnAutoApproved.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovedAt: new Date()
+    });
+    await review(approvedOnAutoApproved.service);
+
+    const rejectedOnReviewed = buildService();
+    await review(rejectedOnReviewed.service, { status: ApprovalStatus.REJECTED });
+
+    [approvedOnAutoApproved, rejectedOnReviewed].forEach(({ deps }) => {
+      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    });
   });
 
   test("lets a project admin, the committer and a group member review", async () => {
@@ -1435,7 +1466,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
         parsedInputs: [PARSED_TICKET],
         orgId: "org-1",
         projectId: "project-1",
-        requesterId: "user-1",
+        requester: { type: "user", id: "user-1" },
         ctx: {
           requester: { email: null },
           request: {
@@ -1551,7 +1582,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
       isApproved: true
     });
     expect(deps.autoApprovalService.evaluate).toHaveBeenCalledWith(
-      expect.objectContaining({ requesterId: "identity-1" })
+      expect.objectContaining({ requester: { type: "identity", id: "identity-1" } })
     );
   });
 
@@ -1575,6 +1606,29 @@ describe("secretChangeRequest submitAutoApproval", () => {
       expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
       expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
     });
+  });
+
+  test("refuses a request an approver rejected before calling anything", async () => {
+    const { service, deps } = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [{ ...REQUEST_STEP, approvals: [REJECTED_REVIEW] }]
+    });
+
+    await expect(submit(service)).rejects.toThrow("An approver rejected this secret approval request");
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when an approver rejected the request between the checks and the lock", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.findStepsByRequestId
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([{ ...REQUEST_STEP, approvals: [REJECTED_REVIEW] }]);
+
+    await expect(submit(service)).rejects.toThrow("An approver rejected this secret approval request");
+    expect(deps.approvalRequestDAL.findStepsByRequestId).toHaveBeenNthCalledWith(2, "request-1", OWN_TX);
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
   });
 
   test("refuses a request whose policy is gone or has no auto-approval rules", async () => {
@@ -1709,7 +1763,7 @@ describe("secretChangeRequest evaluateAutoApprovalInBackground", () => {
     });
   });
 
-  test("does nothing for a request that is gone, closed, merged, already approved or without rules", async () => {
+  test("does nothing for a request that is gone, closed, merged, already approved, rejected or without rules", async () => {
     const gone = buildAutoApprovalService();
     gone.deps.approvalRequestDAL.findById.mockResolvedValue(undefined);
 
@@ -1725,9 +1779,14 @@ describe("secretChangeRequest evaluateAutoApprovalInBackground", () => {
     const approved = buildAutoApprovalService();
     approved.deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
 
+    const rejected = buildService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [{ ...REQUEST_STEP, approvals: [REJECTED_REVIEW] }]
+    });
+
     const noRules = buildService();
 
-    for await (const { service, deps } of [gone, closed, merged, approved, noRules]) {
+    for await (const { service, deps } of [gone, closed, merged, approved, rejected, noRules]) {
       await expect(service.evaluateAutoApprovalInBackground({ approvalRequestId: "request-1" })).resolves.toBeNull();
       expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
       expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();

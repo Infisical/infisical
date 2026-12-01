@@ -5,8 +5,9 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
+import { RequesterCheckValueType, TRequesterCheckRequester } from "./auto-approval-requester-checks";
 import { autoApprovalServiceFactory } from "./auto-approval-service";
 import {
   AUTO_APPROVAL_AI_CONSTRAINT,
@@ -112,7 +113,9 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
     membershipDAL: {} as never,
     userDAL: {} as never,
     groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
+    userGroupMembershipDAL: {} as never,
+    identityDAL: {} as never,
+    identityGroupMembershipDAL: {} as never
   });
 
   const evaluate = (rules: TStoredAutoApproval["rules"]) =>
@@ -122,7 +125,7 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
       isRecordUsed: async () => false,
       orgId: "org-1",
       projectId: "project-1",
-      requesterId: "user-1",
+      requester: { type: RequesterCheckValueType.User, id: "user-1" },
       ctx: { requester: { email: "dev@acme.com" } }
     });
 
@@ -209,8 +212,12 @@ describe("autoApprovalService requester checks", () => {
   const carol = "6f2f0c1e-6a0e-4c1e-9a43-3f1b6d1f2a03";
   const engineering = "0b7d3f6e-1c2a-4e5b-8d9f-1a2b3c4d5e01";
   const operations = "0b7d3f6e-1c2a-4e5b-8d9f-1a2b3c4d5e02";
-  const user = (id: string) => `${ApproverType.User}:${id}`;
-  const group = (id: string) => `${ApproverType.Group}:${id}`;
+  const deployer = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e01";
+  const scanner = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e02";
+  const outsider = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e03";
+  const user = (id: string) => `${RequesterCheckValueType.User}:${id}`;
+  const group = (id: string) => `${RequesterCheckValueType.Group}:${id}`;
+  const identity = (id: string) => `${RequesterCheckValueType.Identity}:${id}`;
 
   const requesterCheck = (id: string, values: string[]): TCondition => ({
     id,
@@ -228,7 +235,11 @@ describe("autoApprovalService requester checks", () => {
     projectGroupIds = [engineering, operations],
     // alice is a direct project member and bob is one through a group
     directProjectUserIds = [alice],
-    groupProjectUserIds = [bob]
+    groupProjectUserIds = [bob],
+    // deployer is a direct project member and scanner is one through a group
+    directProjectIdentityIds = [deployer],
+    groupProjectIdentityIds = [scanner],
+    policyType = ApprovalPolicyType.PamAccess
   } = {}) => {
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
@@ -239,10 +250,17 @@ describe("autoApprovalService requester checks", () => {
       gatewayV2Service: {} as never,
       gatewayPoolService: {} as never,
       membershipDAL: {
-        find: async ({ $in }: { $in: { actorUserId?: string[]; actorGroupId?: string[] } }) => [
+        find: async ({
+          $in
+        }: {
+          $in: { actorUserId?: string[]; actorGroupId?: string[]; actorIdentityId?: string[] };
+        }) => [
           ...($in.actorUserId ?? [])
             .filter((id) => directProjectUserIds.includes(id))
             .map((actorUserId) => ({ actorUserId })),
+          ...($in.actorIdentityId ?? [])
+            .filter((id) => directProjectIdentityIds.includes(id))
+            .map((actorIdentityId) => ({ actorIdentityId })),
           ...($in.actorGroupId ?? [])
             .filter((id) => projectGroupIds.includes(id))
             .map((actorGroupId) => ({ actorGroupId }))
@@ -261,29 +279,45 @@ describe("autoApprovalService requester checks", () => {
         ]
       } as never,
       userGroupMembershipDAL: {
-        find: async ({ $in }: { $in: { groupId: string[] } }) =>
-          $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId })),
+        find: async ({ userId, $in }: { userId?: string; $in: { groupId: string[] } }) =>
+          userId ? $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId })) : [],
         findUserGroupMembershipsInProjectByUserIds: async (userIds: string[]) =>
           userIds.filter((id) => groupProjectUserIds.includes(id))
+      } as never,
+      identityDAL: {
+        find: async () => [
+          { id: deployer, name: "ci-deployer" },
+          { id: scanner, name: "scanner" }
+        ]
+      } as never,
+      identityGroupMembershipDAL: {
+        find: async ({ identityId, $in }: { identityId?: string; $in: { groupId: string[] } }) =>
+          identityId ? $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId })) : [],
+        findIdentityGroupMembershipsInProjectByIdentityIds: async (identityIds: string[]) =>
+          identityIds.filter((id) => groupProjectIdentityIds.includes(id))
       } as never
     });
 
-    const evaluate = (requesterId: string, conditions: TCondition[]) =>
+    const evaluateAs = (requester: TRequesterCheckRequester, conditions: TCondition[]) =>
       service.evaluate({
         stored: { inputs: [], rules: [{ id: "rule-1", name: "Direct access", conditions }] },
         parsedInputs: [],
         isRecordUsed: async () => false,
         orgId: "org-1",
         projectId: "project-1",
-        requesterId,
+        requester,
         ctx: { requester: { email: "dev@acme.com" } }
       });
+    const evaluate = (requesterId: string, conditions: TCondition[]) =>
+      evaluateAs({ type: RequesterCheckValueType.User, id: requesterId }, conditions);
+    const evaluateAsIdentity = (identityId: string, conditions: TCondition[]) =>
+      evaluateAs({ type: RequesterCheckValueType.Identity, id: identityId }, conditions);
 
     const validate = (conditions: { constraint: string; values: string[] }[]) =>
       service.validateConfig({
         projectId: "project-1",
         actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
-        policyType: ApprovalPolicyType.PamAccess,
+        policyType,
         config: {
           inputs: [],
           rules: [
@@ -298,7 +332,7 @@ describe("autoApprovalService requester checks", () => {
         }
       });
 
-    return { evaluate, validate };
+    return { evaluate, evaluateAsIdentity, validate };
   };
 
   test("approves a user the check names or a member of a group it names, and describes them by name", async () => {
@@ -374,6 +408,73 @@ describe("autoApprovalService requester checks", () => {
       "which is not a check on the requester's Infisical user or groups"
     );
   });
+
+  test("approves a machine identity the check names, and never a user with the same ID", async () => {
+    const check = requesterCheck("c-1", [user(alice), identity(deployer)]);
+
+    const asIdentity = await setupRequesterChecks().evaluateAsIdentity(deployer, [check]);
+    expect(asIdentity.approvedByRuleId).toBe("rule-1");
+    expect(conditionResult(asIdentity, "c-1")).toMatchObject({
+      passed: true,
+      description: "Requester is Alice Smith or ci-deployer"
+    });
+
+    const otherIdentity = await setupRequesterChecks().evaluateAsIdentity(scanner, [check]);
+    expect(otherIdentity.approvedByRuleId).toBeNull();
+    expect(conditionResult(otherIdentity, "c-1")).toMatchObject({
+      passed: false,
+      reason: "The requester isn't Alice Smith or ci-deployer"
+    });
+
+    const userWithIdentityId = await setupRequesterChecks().evaluate(deployer, [check]);
+    expect(userWithIdentityId.approvedByRuleId).toBeNull();
+    const identityWithUserId = await setupRequesterChecks().evaluateAsIdentity(alice, [check]);
+    expect(identityWithUserId.approvedByRuleId).toBeNull();
+  });
+
+  test("approves a machine identity in a group the rule names while the group is a member of the project", async () => {
+    const check = requesterCheck("c-1", [group(operations)]);
+
+    const approved = await setupRequesterChecks({ requesterGroupIds: [operations] }).evaluateAsIdentity(deployer, [
+      check
+    ]);
+    expect(approved.approvedByRuleId).toBe("rule-1");
+
+    const notInGroup = await setupRequesterChecks().evaluateAsIdentity(deployer, [check]);
+    expect(notInGroup.approvedByRuleId).toBeNull();
+
+    const removed = await setupRequesterChecks({
+      requesterGroupIds: [operations],
+      projectGroupIds: [engineering]
+    }).evaluateAsIdentity(deployer, [check]);
+    expect(removed.approvedByRuleId).toBeNull();
+  });
+
+  test("saves machine identities of the project on a secret change policy only", async () => {
+    const secretChange = setupRequesterChecks({ policyType: ApprovalPolicyType.SecretChange });
+
+    const config = await secretChange.validate([
+      { constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT, values: [user(alice), identity(deployer), identity(scanner)] }
+    ]);
+    expect(config.rules[0].conditions).toMatchObject([
+      { connectionId: null, values: [user(alice), identity(deployer), identity(scanner)] }
+    ]);
+
+    await expect(
+      secretChange.validate([{ constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT, values: [identity(outsider)] }])
+    ).rejects.toThrow(`checks for machine identity '${outsider}', which isn't a member of the policy's project`);
+    await expect(
+      secretChange.validate([{ constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT, values: [deployer] }])
+    ).rejects.toThrow(
+      `takes users as 'user:<id>', groups as 'group:<id>' and machine identities as 'identity:<id>', and '${deployer}' is none of them`
+    );
+
+    await expect(
+      setupRequesterChecks().validate([
+        { constraint: AUTO_APPROVAL_REQUESTER_CONSTRAINT, values: [identity(deployer)] }
+      ])
+    ).rejects.toThrow("'Requester is' can't name machine identities on this type of policy");
+  });
 });
 
 describe("autoApprovalService.validateConfig availability", () => {
@@ -410,7 +511,9 @@ describe("autoApprovalService.validateConfig availability", () => {
       membershipDAL: {} as never,
       userDAL: {} as never,
       groupDAL: {} as never,
-      userGroupMembershipDAL: {} as never
+      userGroupMembershipDAL: {} as never,
+      identityDAL: {} as never,
+      identityGroupMembershipDAL: {} as never
     });
 
     const validate = (
@@ -569,7 +672,9 @@ describe("autoApprovalService catalog availability", () => {
       membershipDAL: {} as never,
       userDAL: {} as never,
       groupDAL: {} as never,
-      userGroupMembershipDAL: {} as never
+      userGroupMembershipDAL: {} as never,
+      identityDAL: {} as never,
+      identityGroupMembershipDAL: {} as never
     });
     return service;
   };
@@ -672,7 +777,9 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
     membershipDAL: {} as never,
     userDAL: {} as never,
     groupDAL: {} as never,
-    userGroupMembershipDAL: {} as never
+    userGroupMembershipDAL: {} as never,
+    identityDAL: {} as never,
+    identityGroupMembershipDAL: {} as never
   });
   const ticketCondition: TCondition = { ...statusCondition("ticket", "Approved"), inputId: "input-1" };
   const rule = (conditions: TCondition[]) => ({ id: "rule-1", name: "Rule", conditions });

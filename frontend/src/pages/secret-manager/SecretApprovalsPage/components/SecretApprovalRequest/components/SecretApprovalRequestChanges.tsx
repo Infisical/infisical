@@ -355,11 +355,17 @@ export const SecretApprovalRequestChanges = ({
   const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
   const autoApprovalAttemptsRemaining =
     secretApprovalRequestDetails?.autoApprovalAttemptsRemaining ?? 0;
+  const isRejected = Boolean(
+    secretApprovalRequestDetails?.reviewers?.some(
+      ({ status }) => status === ApprovalStatus.REJECTED
+    )
+  );
   const canSubmitAutoApproval = Boolean(
     isCommitter &&
     secretApprovalRequestDetails?.status === "open" &&
     !hasMerged &&
     !isAutoApproved &&
+    !isRejected &&
     autoApprovalInputs.length > 0 &&
     autoApprovalAttemptsRemaining > 0
   );

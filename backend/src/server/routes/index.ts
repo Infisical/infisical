@@ -2385,7 +2385,9 @@ export const registerRoutes = async (
     membershipDAL,
     userDAL,
     groupDAL,
-    userGroupMembershipDAL
+    userGroupMembershipDAL,
+    identityDAL,
+    identityGroupMembershipDAL
   });
 
   const secretChangePolicyService = secretChangePolicyServiceFactory({

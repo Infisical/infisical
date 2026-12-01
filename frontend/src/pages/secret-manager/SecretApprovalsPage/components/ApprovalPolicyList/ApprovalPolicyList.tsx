@@ -55,6 +55,7 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
+  ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSub,
   TProjectPermission,
@@ -72,6 +73,7 @@ import { usePagination, usePopUp, useResetPageHelper } from "@app/hooks";
 import {
   useGetSecretApprovalPolicies,
   useGetWorkspaceUsers,
+  useListProjectIdentityMemberships,
   useListWorkspaceGroups
 } from "@app/hooks/api";
 import { useGetAccessApprovalPolicies } from "@app/hooks/api/accessApproval/queries";
@@ -101,6 +103,8 @@ type PolicyFilters = {
   type: null | PolicyType;
   environmentIds: string[];
 };
+
+const REQUESTER_IDENTITY_OPTIONS_LIMIT = 1000;
 
 const useApprovalPolicies = (permission: TProjectPermission, currentProject?: Project) => {
   const canReadPolicies = permission.can(
@@ -216,6 +220,14 @@ export const ApprovalPolicyList = ({ projectId, openAddPolicy, onAddPolicyOpened
   } = useListWorkspaceGroups(currentProject?.id || "", undefined, {
     enabled: canReadGroups && Boolean(currentProject?.id)
   });
+  const canReadIdentities = permission.can(
+    ProjectPermissionIdentityActions.Read,
+    ProjectPermissionSub.Identity
+  );
+  const { data: identityMemberships } = useListProjectIdentityMemberships(
+    { projectId, limit: REQUESTER_IDENTITY_OPTIONS_LIMIT },
+    { enabled: canReadIdentities && Boolean(projectId) && popUp.policyForm.isOpen }
+  );
 
   const {
     policies,
@@ -628,6 +640,7 @@ export const ApprovalPolicyList = ({ projectId, openAddPolicy, onAddPolicyOpened
         onToggle={(isOpen) => handlePopUpToggle("policyForm", isOpen)}
         members={members}
         groups={groups}
+        identities={identityMemberships?.identityMemberships}
         hasApproverOptionsError={isApproverOptionsError}
         isRetryingApproverOptions={isApproverOptionsRetrying}
         onRetryApproverOptions={() => {

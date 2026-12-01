@@ -90,6 +90,7 @@ import {
 } from "./approval-request-dal";
 import { claimUnusedAutoApprovalRecords, createApprovalRequestWithSteps } from "./approval-request-fns";
 import { getClosestFailedRule, toAutoApprovalOutcome } from "./auto-approval/auto-approval-fns";
+import { RequesterCheckValueType } from "./auto-approval/auto-approval-requester-checks";
 import { TAutoApprovalServiceFactory } from "./auto-approval/auto-approval-service";
 import { TAutoApprovalConfig, TAutoApprovalEvidence } from "./auto-approval/auto-approval-types";
 
@@ -1416,7 +1417,7 @@ export const approvalPolicyServiceFactory = ({
             approvalRequestDAL.hasApprovedRequestLinkingRecord({ policyId: evaluatedPolicyId, ...record }),
           orgId: actor.orgId,
           projectId,
-          requesterId: actor.id,
+          requester: { type: RequesterCheckValueType.User, id: actor.id },
           ctx: {
             requester: { email: requesterEmail || null },
             request: {

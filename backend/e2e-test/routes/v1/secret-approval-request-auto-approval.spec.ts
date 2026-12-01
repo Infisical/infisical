@@ -1,6 +1,6 @@
 import { Knex } from "knex";
 
-import { SecretType, TableName } from "@app/db/schemas";
+import { ProjectMembershipRole, SecretType, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { ApproverType } from "@app/ee/services/access-approval-policy/access-approval-policy-types";
 import {
@@ -10,6 +10,7 @@ import {
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { createFolder, deleteFolder } from "e2e-test/testUtils/folders";
+import { addIdentityToProject, createIdentityActor } from "e2e-test/testUtils/identities";
 import { pollUntil } from "e2e-test/testUtils/poll";
 import { createSecretChangePolicy, updateSecretChangePolicy } from "e2e-test/testUtils/secret-approval-policies";
 
@@ -44,11 +45,11 @@ const REQUESTER_RULE = {
   ]
 };
 
-const createSecret = (secretPath: string, key: string) =>
+const createSecret = (secretPath: string, key: string, authToken = jwtAuthToken) =>
   testServer.inject({
     method: "POST",
     url: `/api/v4/secrets/${key}`,
-    headers: authHeaders(),
+    headers: { authorization: `Bearer ${authToken}` },
     body: {
       projectId,
       environment: envSlug,
@@ -105,6 +106,7 @@ describe("Secret change request auto-approval", () => {
   const ASYNC_FOLDER = "sar-auto-approval-async";
   const SUBMIT_FOLDER = "sar-auto-approval-submit";
   const EXHAUSTED_FOLDER = "sar-auto-approval-exhausted";
+  const IDENTITY_FOLDER = "sar-auto-approval-identity";
   const folderIds: string[] = [];
   const policyIds: string[] = [];
   const requestIds: string[] = [];
@@ -120,7 +122,7 @@ describe("Secret change request auto-approval", () => {
   };
 
   beforeAll(async () => {
-    for await (const name of [ASYNC_FOLDER, SUBMIT_FOLDER, EXHAUSTED_FOLDER]) {
+    for await (const name of [ASYNC_FOLDER, SUBMIT_FOLDER, EXHAUSTED_FOLDER, IDENTITY_FOLDER]) {
       const folder = await createFolder({
         workspaceId: projectId,
         environmentSlug: envSlug,
@@ -302,4 +304,66 @@ describe("Secret change request auto-approval", () => {
     );
     expect((await getRequest(requestId)).autoApprovalAttemptsRemaining).toBe(0);
   });
+
+  test(
+    "a rule names a machine identity of the project and approves the request that identity opens",
+    async () => {
+      const identity = await createIdentityActor({ orgId: seedData1.organization.id, authToken: jwtAuthToken });
+      const policyBody = {
+        projectId,
+        environment: envSlug,
+        secretPath: `/${IDENTITY_FOLDER}`,
+        approvers,
+        approvals: 1,
+        name: "auto-approval-identity-policy",
+        bypassForMachineIdentities: false,
+        autoApproval: {
+          inputs: [],
+          rules: [
+            {
+              name: "Requester is the deploy identity",
+              conditions: [
+                { subject: "requester", constraint: "is-one-of", values: [`identity:${identity.identityId}`] }
+              ]
+            }
+          ]
+        }
+      };
+
+      const outsideProject = await testServer.inject({
+        method: "POST",
+        url: "/api/v2/secret-approvals",
+        headers: authHeaders(),
+        body: policyBody
+      });
+      expect(outsideProject.statusCode).toBe(400);
+      expect(outsideProject.json<{ message: string }>().message).toContain(
+        `checks for machine identity '${identity.identityId}', which isn't a member of the policy's project`
+      );
+
+      await addIdentityToProject({
+        projectId,
+        identityId: identity.identityId,
+        role: ProjectMembershipRole.Admin,
+        authToken: jwtAuthToken
+      });
+      const policy = await createSecretChangePolicy({ body: policyBody, authToken: jwtAuthToken });
+      policyIds.push(policy.id);
+
+      const res = await createSecret(`/${IDENTITY_FOLDER}`, "AUTO_IDENTITY", identity.authToken);
+      expect(res.statusCode, res.payload).toBe(200);
+      const { approval } = res.json<{ approval: { id: string; status: string } }>();
+      requestIds.push(approval.id);
+      expect(approval.status).toBe(RequestState.Open);
+
+      const request = await waitForAutoApproval(approval.id);
+
+      expect(request.autoApproval?.rules).toMatchObject([{ name: "Requester is the deploy identity", passed: true }]);
+      expect(await getDb()(TableName.ApprovalRequests).where({ id: approval.id }).first()).toMatchObject({
+        requesterId: null,
+        machineIdentityId: identity.identityId
+      });
+    },
+    OUTBOX_DELIVERY_TIMEOUT_MS
+  );
 });
