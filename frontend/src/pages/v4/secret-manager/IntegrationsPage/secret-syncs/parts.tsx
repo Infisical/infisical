@@ -11,10 +11,10 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Detail, DetailGroup, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -24,7 +24,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
-import { StatusText } from "@infisical/cipher/ui/text";
+import { SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { BanIcon, EraserIcon } from "lucide-react";
 
@@ -40,7 +40,7 @@ import { failed, saved, toast } from "../../../access/toast";
 import { RESTRICTED } from "../../../access/ui";
 import { copyText } from "../../../clipboard";
 import { useV4Adapter } from "../../../data/adapters";
-import { destinationNameOf, messageOf, SYNC_STATE, syncStateOf } from "./model";
+import { destinationNameOf, importSourceOf, messageOf, SYNC_STATE, syncStateOf } from "./model";
 
 export const useSyncBlock = (projectId: string) => {
   const { permission, isPending } = useProjectPermission(projectId);
@@ -300,6 +300,7 @@ const ImportDialog = ({
   const [behavior, setBehavior] = useState<SecretSyncImportBehavior>();
   const [pending, setPending] = useState(false);
   const name = destinationNameOf(sync.destination);
+  const source = importSourceOf(sync);
   const submit = async () => {
     if (!behavior) return;
     setPending(true);
@@ -323,10 +324,27 @@ const ImportDialog = ({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{`Import secrets from ${name}?`}</DialogTitle>
-          <DialogDescription>
-            Secrets in this destination are copied into the sync&apos;s source folder.
-          </DialogDescription>
         </DialogHeader>
+        <DetailGroup>
+          <Detail>
+            <DetailLabel>{`From ${name}`}</DetailLabel>
+            <DetailValue>
+              <Stack gap={2}>
+                <span>{source.primaryText}</span>
+                {source.secondaryText && <SmallText muted>{source.secondaryText}</SmallText>}
+              </Stack>
+            </DetailValue>
+          </Detail>
+          <Detail>
+            <DetailLabel>Into Infisical</DetailLabel>
+            <DetailValue>
+              <Stack gap={2}>
+                <span>{sync.folder?.path ?? "Source folder deleted"}</span>
+                {sync.environment && <SmallText muted>{sync.environment.name}</SmallText>}
+              </Stack>
+            </DetailValue>
+          </Detail>
+        </DetailGroup>
         <Select
           label="Import behavior"
           aria-label="Import behavior"
