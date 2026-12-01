@@ -5,6 +5,8 @@ import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { BadRequestError } from "@app/lib/errors";
 import {
+  AdcsErrorCode,
+  AdcsRpcAuthMethod,
   AdcsRpcEndpoint,
   AdcsRpcFailure,
   AdcsRpcRequestBody,
@@ -36,10 +38,11 @@ export const getADCSConnectionListItem = () => ({
 });
 
 /**
- * A Kerberos sign-in failure or a gateway too old for Kerberos. Its message already tells the user what to fix,
- * so callers that add their own guidance pass it through instead.
+ * A sign-in the AD CS side refused (a Kerberos failure, NTLM refused by a domain that restricts it) or a gateway too
+ * old for Kerberos. Its message already tells the user what to fix, so callers that add their own guidance pass it
+ * through instead.
  */
-export class AdcsKerberosError extends BadRequestError {}
+export class AdcsSignInError extends BadRequestError {}
 
 const hasAdcsKerberosCapability = (capabilities: unknown) =>
   (capabilities as Record<string, unknown> | null)?.adcsKerberos === true;
@@ -66,37 +69,37 @@ const describeAdcsKerberosFailure = (
   const { username, realm } = credentials;
 
   switch (failure.errorCode) {
-    case "kerberos_user_unknown":
+    case AdcsErrorCode.KerberosUserUnknown:
       return `User '${username}' not found in '${realm}'. Use the pre-Windows 2000 logon name.`;
-    case "kerberos_spn_unknown": {
+    case AdcsErrorCode.KerberosSpnUnknown: {
       const spn =
         typeof details.spn === "string" && details.spn ? details.spn : (credentials.spn ?? `host/${credentials.host}`);
       return `The domain controller doesn't recognize SPN '${spn}'. Set SPN to the CA server's name.`;
     }
-    case "kerberos_bad_password":
+    case AdcsErrorCode.KerberosBadPassword:
       return `Incorrect password for '${username}'.`;
-    case "kerberos_account_revoked":
+    case AdcsErrorCode.KerberosAccountRevoked:
       return `Account '${username}' is disabled, locked out, or outside its logon hours.`;
-    case "kerberos_password_expired":
+    case AdcsErrorCode.KerberosPasswordExpired:
       return `The password for '${username}' has expired or must be changed.`;
-    case "kerberos_no_aes_keys":
+    case AdcsErrorCode.KerberosNoAesKeys:
       return `Account '${username}' has no AES Kerberos keys. Change its password in Active Directory to create them.`;
-    case "kerberos_spn_no_aes": {
+    case AdcsErrorCode.KerberosSpnNoAes: {
       const spn =
         typeof details.spn === "string" && details.spn ? details.spn : (credentials.spn ?? `host/${credentials.host}`);
       return `The CA server's account for SPN '${spn}' doesn't allow AES. Enable AES for that account in Active Directory.`;
     }
-    case "kerberos_clock_skew":
+    case AdcsErrorCode.KerberosClockSkew:
       return "The Gateway's clock is more than 5 minutes off the domain controller's.";
-    case "kerberos_wrong_realm":
+    case AdcsErrorCode.KerberosWrongRealm:
       return `Realm '${realm}' is wrong. Use the domain's DNS name, such as CORP.EXAMPLE.COM.`;
-    case "kerberos_kdc_not_found":
+    case AdcsErrorCode.KerberosKdcNotFound:
       return `No domain controller found in DNS for '${realm}'. Check Realm or set KDC Address.`;
-    case "kerberos_kdc_unreachable":
+    case AdcsErrorCode.KerberosKdcUnreachable:
       return typeof details.kdcAddress === "string" && details.kdcAddress
         ? `Couldn't reach the domain controller at '${details.kdcAddress}'.`
         : "Couldn't reach the domain controller on TCP port 88.";
-    case "kerberos_failed": {
+    case AdcsErrorCode.KerberosFailed: {
       const krbCode = Number.isInteger(details.krbCode) ? (details.krbCode as number) : undefined;
       const krbName =
         typeof details.krbName === "string" && KRB_ERROR_NAME_REGEX.test(details.krbName) ? details.krbName : undefined;
@@ -114,13 +117,13 @@ const buildAdcsRequestAuth = (
   switch (auth.method) {
     case ADCSConnectionMethod.UsernamePassword:
       return {
-        authMethod: "username-password",
+        authMethod: AdcsRpcAuthMethod.UsernamePassword,
         username: auth.credentials.username,
         password: auth.credentials.password
       };
     case ADCSConnectionMethod.Kerberos:
       return {
-        authMethod: "kerberos",
+        authMethod: AdcsRpcAuthMethod.Kerberos,
         username: auth.credentials.username,
         password: auth.credentials.password,
         realm: auth.credentials.realm,
@@ -165,7 +168,7 @@ export const executeAdcsGatewayOperation = async <T>(
     } catch (error) {
       // The pool reports a missing Kerberos-capable member through our unavailableMessage as a plain BadRequestError.
       if (isKerberos && error instanceof BadRequestError) {
-        throw new AdcsKerberosError({ message: error.message });
+        throw new AdcsSignInError({ message: error.message });
       }
       throw error;
     }
@@ -180,7 +183,7 @@ export const executeAdcsGatewayOperation = async <T>(
   if (isKerberos && args.gatewayId) {
     const gateway = await gatewayV2Service.getGatewayById({ gatewayId });
     if (!hasAdcsKerberosCapability(gateway.capabilities)) {
-      throw new AdcsKerberosError({ message: getAdcsKerberosGatewayTooOldMessage(gateway.name) });
+      throw new AdcsSignInError({ message: getAdcsKerberosGatewayTooOldMessage(gateway.name) });
     }
   }
 
@@ -212,10 +215,10 @@ export const executeAdcsGatewayOperation = async <T>(
 
   if (!response.ok) {
     if (args.method === ADCSConnectionMethod.Kerberos && response.errorCode) {
-      throw new AdcsKerberosError({ message: describeAdcsKerberosFailure(response, args.credentials) });
+      throw new AdcsSignInError({ message: describeAdcsKerberosFailure(response, args.credentials) });
     }
-    if (args.method === ADCSConnectionMethod.UsernamePassword && response.errorCode === "ntlm_refused") {
-      throw new BadRequestError({
+    if (args.method === ADCSConnectionMethod.UsernamePassword && response.errorCode === AdcsErrorCode.NtlmRefused) {
+      throw new AdcsSignInError({
         message: "The AD CS server refused NTLM sign-in. If your domain restricts NTLM, use the Kerberos method."
       });
     }
@@ -249,7 +252,7 @@ const assertAdcsCaIsReachable = async (
   try {
     await executeAdcsGatewayOperation<AdcsTemplatesResult>({ ...target, endpoint: "/v1/templates", caName }, deps);
   } catch (error) {
-    if (error instanceof AdcsKerberosError) throw error;
+    if (error instanceof AdcsSignInError) throw error;
     // A wrong name surfaces as E_INVALIDARG, whose message repeats the same guidance, so only append
     // the underlying detail when it adds something (e.g. a transport failure like an SMB/DCOM timeout).
     const detail = (error as Error)?.message ?? "";

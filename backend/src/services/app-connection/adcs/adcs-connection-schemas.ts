@@ -30,9 +30,12 @@ export const ADCSUsernamePasswordCredentialsSchema = z.object({
 const KDC_ADDRESS_FORMAT_MESSAGE =
   "KDC Address must be a host name or IP address, optionally followed by a port from 1 to 65535";
 
+const BRACKETED_KDC_ADDRESS = new RE2(/^\[[^\]]+\](?::(.*))?$/);
+const PORT_DIGITS = new RE2(/^\d{1,5}$/);
+
 // A bare IPv6 address has several colons and no port; anything else ending in ":<n>" is host:port.
 const hasValidKdcPort = (value: string) => {
-  const bracketed = value.match(/^\[[^\]]+\](?::(.*))?$/);
+  const bracketed = BRACKETED_KDC_ADDRESS.exec(value);
   let port: string | undefined;
   if (bracketed) {
     [, port] = bracketed;
@@ -40,7 +43,7 @@ const hasValidKdcPort = (value: string) => {
     port = value.slice(value.indexOf(":") + 1);
   }
   if (port === undefined) return true;
-  return /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+  return PORT_DIGITS.test(port) && Number(port) >= 1 && Number(port) <= 65535;
 };
 
 export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSchema.extend({
@@ -145,7 +148,21 @@ export const UpdateADCSConnectionSchema = z
   .object({
     // One schema for both methods: a union falls back to NTLM when a Kerberos field is invalid, which strips realm,
     // KDC and SPN and hides that field's message. The stored method's schema trims an NTLM body afterwards.
-    credentials: ADCSKerberosCredentialsSchema.partial({ realm: true }).optional()
+    credentials: ADCSKerberosCredentialsSchema.extend({
+      host: ADCSUsernamePasswordCredentialsSchema.shape.host,
+      username: ADCSUsernamePasswordCredentialsSchema.shape.username.describe(
+        "For NTLM, DOMAIN\\user or user@domain. For Kerberos, the pre-Windows 2000 logon name, for example svc-pki."
+      ),
+      realm: ADCSKerberosCredentialsSchema.shape.realm
+        .optional()
+        .describe("Kerberos only. Your Active Directory domain's DNS name, for example CORP.EXAMPLE.COM."),
+      kdcAddress: ADCSKerberosCredentialsSchema.shape.kdcAddress.describe(
+        "Kerberos only. A domain controller to sign in through, as a host name or IP address with an optional port (default 88)."
+      ),
+      spn: ADCSKerberosCredentialsSchema.shape.spn.describe(
+        "Kerberos only. The CA server's service principal name, for example host/ca01.corp.example.com."
+      )
+    }).optional()
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnection.ADCS, { supportsGateways: true }));
 

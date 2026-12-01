@@ -6,7 +6,7 @@ import { AppConnection } from "../app-connection-enums";
 import { ADCSConnectionMethod } from "./adcs-connection-enums";
 import {
   ADCS_KERBEROS_GATEWAY_POOL_FILTER,
-  AdcsKerberosError,
+  AdcsSignInError,
   executeAdcsGatewayOperation,
   resolveAdcsCaName,
   TADCSGatewayDeps,
@@ -89,7 +89,7 @@ describe("Kerberos gateway capability gate", () => {
       deps
     );
 
-    await expect(result).rejects.toBeInstanceOf(AdcsKerberosError);
+    await expect(result).rejects.toBeInstanceOf(AdcsSignInError);
     await expect(result).rejects.toThrow("Gateway 'gw-east' is too old for Kerberos. Update it to the latest version.");
     expect(state.requests).toHaveLength(0);
   });
@@ -193,7 +193,7 @@ describe("Kerberos gateway capability gate", () => {
       deps
     );
 
-    await expect(result).rejects.toBeInstanceOf(AdcsKerberosError);
+    await expect(result).rejects.toBeInstanceOf(AdcsSignInError);
     await expect(result).rejects.toThrow(ADCS_KERBEROS_GATEWAY_POOL_FILTER.unavailableMessage);
   });
 });
@@ -329,7 +329,7 @@ describe("gateway Kerberos error codes", () => {
 
     const result = runKerberos();
 
-    await expect(result).rejects.toBeInstanceOf(AdcsKerberosError);
+    await expect(result).rejects.toBeInstanceOf(AdcsSignInError);
     await expect(result).rejects.toThrow(expected);
   });
 
@@ -346,7 +346,7 @@ describe("gateway Kerberos error codes", () => {
 
     const result = runKerberos();
 
-    await expect(result).rejects.not.toBeInstanceOf(AdcsKerberosError);
+    await expect(result).rejects.not.toBeInstanceOf(AdcsSignInError);
     await expect(result).rejects.toThrow("ADCS gateway operation failed: Failed to connect to the ADCS host");
   });
 
@@ -390,7 +390,30 @@ describe("gateway Kerberos error codes", () => {
         deps,
         { ensureReachable: true }
       )
-    ).rejects.toThrow(new AdcsKerberosError({ message: "Incorrect password for 'svc-pki'." }));
+    ).rejects.toThrow(new AdcsSignInError({ message: "Incorrect password for 'svc-pki'." }));
+  });
+
+  // An NTLM connection saved before the domain blocked NTLM: the hint must not sit behind "verify the CA name".
+  test("the CA reachability check passes an NTLM refusal through unchanged", async () => {
+    respondWithError({ message: "Failed to connect to the ADCS host", code: "ntlm_refused" });
+    const { deps } = buildDeps();
+
+    await expect(
+      resolveAdcsCaName(
+        "corp-CA01-CA",
+        async () => ({
+          gatewayId: GATEWAY_ID,
+          method: ADCSConnectionMethod.UsernamePassword,
+          credentials: NTLM_CREDENTIALS
+        }),
+        deps,
+        { ensureReachable: true }
+      )
+    ).rejects.toThrow(
+      new AdcsSignInError({
+        message: "The AD CS server refused NTLM sign-in. If your domain restricts NTLM, use the Kerberos method."
+      })
+    );
   });
 
   test("the CA reachability check still wraps other errors", async () => {

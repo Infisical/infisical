@@ -43,6 +43,28 @@ type Props = {
   onSubmit: (formData: FormData) => Promise<void>;
 };
 
+// Same rules and messages as the backend's ADCS Kerberos schema, so a bad value shows under its field.
+const REALM_PATTERN = /^[A-Za-z0-9._-]+$/;
+const REALM_RULE = "Realm must be a DNS domain name, such as CORP.EXAMPLE.COM";
+const KDC_ADDRESS_PATTERN = /^[A-Za-z0-9._:[\]-]*$/;
+const KDC_ADDRESS_RULE =
+  "KDC Address must be a host name or IP address, optionally followed by a port from 1 to 65535";
+const SPN_PATTERN = /^([A-Za-z0-9-]+\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?$/;
+const SPN_RULE = "SPN must look like host/ca01.corp.example.com, without a realm";
+
+// A bare IPv6 address has several colons and no port; anything else ending in ":<n>" is host:port.
+const hasValidKdcPort = (value: string) => {
+  const bracketed = value.match(/^\[[^\]]+\](?::(.*))?$/);
+  let port: string | undefined;
+  if (bracketed) {
+    [, port] = bracketed;
+  } else if ((value.match(/:/g) ?? []).length === 1) {
+    port = value.slice(value.indexOf(":") + 1);
+  }
+  if (port === undefined) return true;
+  return /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
+};
+
 const rootSchema = genericAppConnectionFieldsSchema.extend({
   app: z.literal(AppConnection.ADCS)
 });
@@ -60,19 +82,26 @@ const formSchema = z
     rootSchema.extend({
       method: z.literal(AdcsConnectionMethod.Kerberos),
       credentials: z.object({
-        host: z.string().trim().min(1, "CA Host required"),
+        host: z.string().trim().min(1, "CA Host required").max(255),
         username: z
           .string()
           .trim()
           .min(1, "Username required")
+          .max(255)
           .refine(
             (v) => !v.includes("\\"),
             "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki."
           ),
-        password: z.string().trim().min(1, "Password required"),
-        realm: z.string().trim().min(1, "Realm required"),
-        kdcAddress: z.string().trim().optional(),
-        spn: z.string().trim().optional()
+        password: z.string().trim().min(1, "Password required").max(255),
+        realm: z.string().trim().min(1, "Realm required").max(255).regex(REALM_PATTERN, REALM_RULE),
+        kdcAddress: z
+          .string()
+          .trim()
+          .max(255)
+          .regex(KDC_ADDRESS_PATTERN, KDC_ADDRESS_RULE)
+          .refine(hasValidKdcPort, KDC_ADDRESS_RULE)
+          .optional(),
+        spn: z.string().trim().max(500).regex(SPN_PATTERN, SPN_RULE).optional()
       })
     })
   ])

@@ -2,7 +2,28 @@ import { postGatewayRpc } from "./gateway-rpc";
 
 export type AdcsRpcEndpoint = "/v1/test" | "/v1/discover-ca" | "/v1/templates" | "/v1/enroll" | "/v1/revoke";
 
-export type AdcsRpcAuthMethod = "username-password" | "kerberos";
+export enum AdcsRpcAuthMethod {
+  UsernamePassword = "username-password",
+  Kerberos = "kerberos"
+}
+
+// Codes the gateway sends with a failed operation. errorCode stays a string, so a code from a newer gateway reaches the
+// caller's default branch.
+export enum AdcsErrorCode {
+  KerberosUserUnknown = "kerberos_user_unknown",
+  KerberosSpnUnknown = "kerberos_spn_unknown",
+  KerberosBadPassword = "kerberos_bad_password",
+  KerberosAccountRevoked = "kerberos_account_revoked",
+  KerberosPasswordExpired = "kerberos_password_expired",
+  KerberosNoAesKeys = "kerberos_no_aes_keys",
+  KerberosSpnNoAes = "kerberos_spn_no_aes",
+  KerberosClockSkew = "kerberos_clock_skew",
+  KerberosWrongRealm = "kerberos_wrong_realm",
+  KerberosKdcNotFound = "kerberos_kdc_not_found",
+  KerberosKdcUnreachable = "kerberos_kdc_unreachable",
+  KerberosFailed = "kerberos_failed",
+  NtlmRefused = "ntlm_refused"
+}
 
 export type AdcsRpcRequestBody = {
   authMethod: AdcsRpcAuthMethod;
