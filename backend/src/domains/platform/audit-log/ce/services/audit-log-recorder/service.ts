@@ -52,7 +52,6 @@ export class AuditLogRecorderService implements TAuditLogRecorderService {
   ) {}
 
   async record(actor: TActorContext, input: TRecordAuditLogInput): Promise<void> {
-    if (this.isGenerationDisabled) return;
     try {
       await this.recordOrThrow(actor, input);
     } catch (error) {

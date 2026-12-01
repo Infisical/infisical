@@ -4,6 +4,11 @@ import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
+import type {
+  MicrosoftAutoenrollmentFailureReason,
+  MicrosoftAutoenrollmentIssuanceResult,
+  MicrosoftAutoenrollmentKeytabSource
+} from "@app/ee/services/microsoft-autoenrollment/microsoft-autoenrollment-types";
 import type { AcmeChallengeType, AcmeIdentifierType } from "@app/ee/services/pki-acme/pki-acme-schemas";
 import type { CertificateSource, PkiKeystorePasswordChange } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import type { ScepChallengeType } from "@app/ee/services/pki-scep/challenge";
@@ -132,6 +137,9 @@ describe("audit log catalog", () => {
     expectTypeOf<`${ApprovalStatus}`>().toEqualTypeOf<Catalog.TAuditLogApprovalStatus>();
     expectTypeOf<`${HoneyTokenType}`>().toEqualTypeOf<Catalog.TAuditLogHoneyTokenType>();
     expectTypeOf<`${HoneyTokenManagedBy}`>().toEqualTypeOf<Catalog.TAuditLogHoneyTokenManagedBy>();
+    expectTypeOf<`${MicrosoftAutoenrollmentFailureReason}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentFailureReason>();
+    expectTypeOf<`${MicrosoftAutoenrollmentIssuanceResult}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentIssuanceResult>();
+    expectTypeOf<`${MicrosoftAutoenrollmentKeytabSource}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentKeytabSource>();
   });
 
   test("should accept what each producer type it replaced carries", () => {
