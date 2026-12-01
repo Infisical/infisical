@@ -876,70 +876,17 @@ infisical bootstrap \
 infisical cert-manager
 ```
 
-Issue, find, renew, and revoke certificates in your [Certificate Management applications](/documentation/platform/pki/applications/overview). To have the Infisical Agent issue and renew the certificates on a machine, use [infisical cert-manager agent](#cert-manager-agent).
+Work with [Certificate Management](/documentation/platform/pki/overview) from your terminal. The commands come in three groups:
 
-### Issue a certificate
+- [infisical cert-manager applications](#cert-manager-applications) finds the [applications](/documentation/platform/pki/applications/overview) you can access, and the certificate profiles with API enrollment in each one.
+- [infisical cert-manager certificates](#cert-manager-certificates) issues, lists, downloads, renews, and revokes certificates in an application, and picks up certificates that waited for an approval or the CA. Use it for one-off work and scripts.
+- [infisical cert-manager agent](#cert-manager-agent) runs the Infisical Agent, which keeps the certificates in its configuration issued and renewed on a machine. Use it for certificates a host needs all the time.
 
-Before you start:
-
-- Log in with [infisical login](#login) to the organization that has the application, or have an access token for a machine identity in it (see [Authentication](#authentication))
-- To issue certificates or download their private keys, you need the Admin or Operator [role in the application](/documentation/platform/pki/applications/overview#application-roles) (an Auditor can list certificates and download a certificate and its chain, but not its key)
-- The profile you issue from needs [API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) in the application
-
-Every `certificates` command acts in one application, which you pass with `--application` by name or ID. Find the application and its [certificate profiles](/documentation/platform/pki/settings/profiles) with API enrollment, then issue the certificate in that application:
-
-```bash
-# List your applications
-infisical cert-manager applications get
-
-# List the profiles with API enrollment in payments-api
-infisical cert-manager applications get payments-api
-
-# Issue a certificate, and write it, its private key, and its chain to files
-infisical cert-manager certificates issue --application payments-api --certificate-profile web --common-name app.example.com --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem
-```
+The sections below apply to the `applications` and `certificates` commands. The agent reads how to authenticate and where to write its certificates from its configuration file.
 
 ### Authentication
 
-The commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead.
-
-### Private keys
-
-By default, Infisical generates the private key when it issues or renews a certificate. To keep the key on your machine, pass `--csr` with a certificate signing request (CSR), and Infisical issues the certificate for the key in the CSR.
-
-The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. A symlink in one of these paths must lead to an existing file or directory. On macOS and Windows, two new files whose names differ only in letter case count as the same file. Whether a directory can be written to is checked only when the files are written, after Infisical issues the certificate, and a failed write prints the command that downloads the certificate again. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
-
-### Issuer limits
-
-Some CAs set parts of the certificate themselves or don't support some flags:
-
-- Validity: [Microsoft ADCS](/documentation/platform/pki/ca/adcs) takes the validity from the CA's certificate template and ignores `--ttl`. [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) asks the CA for the `--ttl` you pass, and the CA applies it only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on. AWS Certificate Manager issues every certificate for 198 days: `certificates issue` rejects any other `--ttl`, and `certificates renew` ignores `--ttl`. No external CA receives `--not-before` or `--not-after`.
-- Usages and CA certificates: Microsoft ADCS and Azure ADCS take the key usages and extended key usages from the template, so they ignore `--key-usage` and `--extended-key-usage`. Of the external CAs, only AWS Private CA issues CA certificates: on any other, `certificates issue` with `--is-ca` or `--key-usage key_cert_sign` fails, and a Microsoft ADCS or Azure ADCS renewal ignores `--is-ca` and `--path-length`.
-- Domain components: only Infisical's internal CA and self-signed profiles apply `--domain-component`. No external CA receives the values. On a CA that signs your CSR as sent, such as Microsoft ADCS, pass a CSR whose subject has them instead.
-- Custom extensions: `--custom-extension` and `--critical-extension` work with Infisical's internal CA, self-signed profiles, Microsoft ADCS, and AWS Private CA. On any other CA, including Azure ADCS, `certificates issue` fails at once, and Infisical accepts a renewal but fails it before sending it to the CA. When you renew with `--csr` on Microsoft ADCS, the CSR must already carry each custom extension the request ends up with, with the same value and criticality, or the renewal fails. To change an extension there, pass a CSR that has the new one, or let Infisical generate the key.
-
-### Approvals and pending certificates
-
-If an [approval policy](/documentation/platform/pki/applications/approvals) covers the profile, or the CA takes time to issue the certificate, [certificates issue](#cert-manager-certificates-issue) and [certificates renew](#cert-manager-certificates-renew) wait up to `--timeout` (5 minutes by default) for the certificate, then write the files:
-
-- If the certificate isn't issued by then, the command writes nothing, prints the certificate request's ID, and fails with `certificate_request_pending`
-- With `--no-wait`, the command doesn't wait: it writes the files if Infisical issues the certificate right away, and otherwise writes nothing, prints the certificate request's ID, and returns
-
-A revocation that needs approval also waits up to `--timeout`. See [infisical cert-manager certificates revoke](#cert-manager-certificates-revoke) for what its timeout means.
-
-### Pick up a pending certificate
-
-A request in `pending_validation` is waiting on the CA. Usually the CA wants you to prove that you control the request's domains, such as with a DNS record or an email it sends, though some CAs report a request they're still processing this way. Check the request with the CA and complete any validation it asks for. Infisical keeps checking with the CA, and a user with [product-level](/documentation/platform/pki/concepts/access-control#product-level) permission to edit certificates can check right away with **Trigger Validation** in the application's **Certificate Requests** tab, where the CA supports it.
-
-Once Infisical issues the certificate, pick it up with [infisical cert-manager certificates requests get](#cert-manager-certificates-requests-get). Pass the same file flags as before, and `--remove-roots-from-chain` if you passed it:
-
-```bash
-# A certificate whose private key Infisical generated
-infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem --wait
-
-# A certificate issued from your CSR: Infisical has no key, so use the key you made the CSR with
-infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-chain-file chain.pem --wait
-```
+The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead.
 
 ### Output for scripts
 
@@ -1070,6 +1017,65 @@ infisical cert-manager certificates
 ```
 
 Issue, find, renew, and revoke certificates in an application. Every `certificates` command needs `--application` with the application's name or ID. The commands don't read the application from an environment variable or from `.infisical.yaml`.
+
+### Issue a certificate
+
+Before you start:
+
+- Log in with [infisical login](#login) to the organization that has the application, or have an access token for a machine identity in it (see [Authentication](#authentication))
+- To issue certificates or download their private keys, you need the Admin or Operator [role in the application](/documentation/platform/pki/applications/overview#application-roles) (an Auditor can list certificates and download a certificate and its chain, but not its key)
+- The profile you issue from needs [API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) in the application
+
+Find the application and its [certificate profiles](/documentation/platform/pki/settings/profiles) with API enrollment, then issue the certificate in that application:
+
+```bash
+# List your applications
+infisical cert-manager applications get
+
+# List the profiles with API enrollment in payments-api
+infisical cert-manager applications get payments-api
+
+# Issue a certificate, and write it, its private key, and its chain to files
+infisical cert-manager certificates issue --application payments-api --certificate-profile web --common-name app.example.com --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem
+```
+
+### Private keys
+
+By default, Infisical generates the private key when it issues or renews a certificate. To keep the key on your machine, pass `--csr` with a certificate signing request (CSR), and Infisical issues the certificate for the key in the CSR.
+
+The CLI prints a private key only if you pass `--include-private-key`. To save the key, pass `--output-private-key-file`, and the CLI writes the key with mode `0600`. If a file passed to `--output-certificate-file`, `--output-private-key-file`, or `--output-chain-file` already exists, the command fails before it sends anything, unless you pass `--force`. A symlink in one of these paths must lead to an existing file or directory. On macOS and Windows, two new files whose names differ only in letter case count as the same file. Whether a directory can be written to is checked only when the files are written, after Infisical issues the certificate, and a failed write prints the command that downloads the certificate again. With `--force`, a replaced certificate or chain file keeps its mode and, on Linux and macOS, its owner and group, so run the command as a user allowed to set them, such as root. If it can't set them, it replaces no file and prints the command that downloads the certificate again. A replaced private key belongs to the user running the command, with mode `0600`.
+
+### Issuer limits
+
+Some CAs set parts of the certificate themselves or don't support some flags:
+
+- Validity: [Microsoft ADCS](/documentation/platform/pki/ca/adcs) takes the validity from the CA's certificate template and ignores `--ttl`. [Azure ADCS (web enrollment)](/documentation/platform/pki/ca/azure-adcs) asks the CA for the `--ttl` you pass, and the CA applies it only if it has [custom validity periods](/documentation/platform/pki/ca/azure-adcs#custom-validity-periods) turned on. AWS Certificate Manager issues every certificate for 198 days: `certificates issue` rejects any other `--ttl`, and `certificates renew` ignores `--ttl`. No external CA receives `--not-before` or `--not-after`.
+- Usages and CA certificates: Microsoft ADCS and Azure ADCS take the key usages and extended key usages from the template, so they ignore `--key-usage` and `--extended-key-usage`. Of the external CAs, only AWS Private CA issues CA certificates: on any other, `certificates issue` with `--is-ca` or `--key-usage key_cert_sign` fails, and a Microsoft ADCS or Azure ADCS renewal ignores `--is-ca` and `--path-length`.
+- Domain components: only Infisical's internal CA and self-signed profiles apply `--domain-component`. No external CA receives the values. On a CA that signs your CSR as sent, such as Microsoft ADCS, pass a CSR whose subject has them instead.
+- Custom extensions: `--custom-extension` and `--critical-extension` work with Infisical's internal CA, self-signed profiles, Microsoft ADCS, and AWS Private CA. On any other CA, including Azure ADCS, `certificates issue` fails at once, and Infisical accepts a renewal but fails it before sending it to the CA. When you renew with `--csr` on Microsoft ADCS, the CSR must already carry each custom extension the request ends up with, with the same value and criticality, or the renewal fails. To change an extension there, pass a CSR that has the new one, or let Infisical generate the key.
+
+### Approvals and pending certificates
+
+If an [approval policy](/documentation/platform/pki/applications/approvals) covers the profile, or the CA takes time to issue the certificate, [certificates issue](#cert-manager-certificates-issue) and [certificates renew](#cert-manager-certificates-renew) wait up to `--timeout` (5 minutes by default) for the certificate, then write the files:
+
+- If the certificate isn't issued by then, the command writes nothing, prints the certificate request's ID, and fails with `certificate_request_pending`
+- With `--no-wait`, the command doesn't wait: it writes the files if Infisical issues the certificate right away, and otherwise writes nothing, prints the certificate request's ID, and returns
+
+A revocation that needs approval also waits up to `--timeout`. See [infisical cert-manager certificates revoke](#cert-manager-certificates-revoke) for what its timeout means.
+
+### Pick up a pending certificate
+
+A request in `pending_validation` is waiting on the CA. Usually the CA wants you to prove that you control the request's domains, such as with a DNS record or an email it sends, though some CAs report a request they're still processing this way. Check the request with the CA and complete any validation it asks for. Infisical keeps checking with the CA, and a user with [product-level](/documentation/platform/pki/concepts/access-control#product-level) permission to edit certificates can check right away with **Trigger Validation** in the application's **Certificate Requests** tab, where the CA supports it.
+
+Once Infisical issues the certificate, pick it up with [infisical cert-manager certificates requests get](#cert-manager-certificates-requests-get). Pass the same file flags as before, and `--remove-roots-from-chain` if you passed it:
+
+```bash
+# A certificate whose private key Infisical generated
+infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-private-key-file key.pem --output-chain-file chain.pem --wait
+
+# A certificate issued from your CSR: Infisical has no key, so use the key you made the CSR with
+infisical cert-manager certificates requests get <request-id> --application payments-api --output-certificate-file cert.pem --output-chain-file chain.pem --wait
+```
 
 ## `cert-manager certificates get`
 
