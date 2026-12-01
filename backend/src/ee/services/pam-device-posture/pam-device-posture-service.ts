@@ -98,19 +98,19 @@ const getGrantDeviceSerialNumber = (attributes: unknown) => {
 
 type TBindableGrant = { attributes?: unknown; expiresAt?: Date | null };
 
-const isActiveGrant = (grant: TBindableGrant) => !grant.expiresAt || new Date(grant.expiresAt) > new Date();
+const isActiveGrant = (grant: TBindableGrant, now: Date) => !grant.expiresAt || new Date(grant.expiresAt) > now;
 
 // Access is bound only when every active grant is; one unbound grant, such as a manual approval, allows any device
-export const getBoundGrants = <T extends TBindableGrant>(grants: T[]): T[] | null => {
-  const active = grants.filter(isActiveGrant);
+export const getBoundGrants = <T extends TBindableGrant>(grants: T[], now = new Date()): T[] | null => {
+  const active = grants.filter((grant) => isActiveGrant(grant, now));
   if (!active.length || active.some((grant) => !getGrantDeviceSerialNumber(grant.attributes))) return null;
   return active;
 };
 
 // Without a device binding, only the grants allowing any device authorize access; the longest lasting one caps it
-export const getUnboundGrant = <T extends TBindableGrant>(grants: T[]): T | null =>
+export const getUnboundGrant = <T extends TBindableGrant>(grants: T[], now = new Date()): T | null =>
   grants
-    .filter((grant) => isActiveGrant(grant) && !getGrantDeviceSerialNumber(grant.attributes))
+    .filter((grant) => isActiveGrant(grant, now) && !getGrantDeviceSerialNumber(grant.attributes))
     .sort((a, b) => {
       if (!a.expiresAt) return -1;
       if (!b.expiresAt) return 1;
@@ -555,7 +555,9 @@ export const pamDevicePostureServiceFactory = ({
             accessType
           )
         : [];
-    const boundGrants = getBoundGrants(activeGrants);
+    // One instant for both lookups, or a grant expiring in between could drop the device binding
+    const now = new Date();
+    const boundGrants = getBoundGrants(activeGrants, now);
     const row = await enforceDevicePosture(
       { pamDeviceVerificationDAL },
       {
@@ -572,7 +574,7 @@ export const pamDevicePostureServiceFactory = ({
       ? (boundGrants.find(
           (candidate) => getGrantDeviceSerialNumber(candidate.attributes) === row?.deviceSerialNumber
         ) ?? null)
-      : getUnboundGrant(activeGrants);
+      : getUnboundGrant(activeGrants, now);
     return { grant };
   };
 

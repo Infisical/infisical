@@ -46,6 +46,14 @@ describe("getUnboundGrant", () => {
   test("returns null when every grant is bound", () => {
     expect(getUnboundGrant([bound("A")])).toBeNull();
   });
+
+  test("agrees with getBoundGrants at the same instant, even as a grant expires", () => {
+    const now = new Date();
+    const expiring = { attributes: {}, expiresAt: new Date(now.getTime() + 1) };
+    const grants = [bound("A"), expiring];
+    expect(getBoundGrants(grants, now)).toBeNull();
+    expect(getUnboundGrant(grants, now)).toBe(expiring);
+  });
 });
 
 describe("enforceDevicePosture", () => {

@@ -1,4 +1,4 @@
-import { ReactNode, useId, useState } from "react";
+import { ReactNode, useId } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 
 import {
@@ -284,14 +284,11 @@ export const DevicePosturePolicyEditor = ({
   value,
   onChange
 }: PolicyEditorProps) => {
-  const providers = parseValue(value)?.providers ?? [];
-  const [isPicking, setIsPicking] = useState(false);
-  const isEnabled = providers.length > 0 || isPicking;
+  const policy = parseValue(value);
+  const providers = policy?.providers ?? [];
+  const isEnabled = policy !== null;
 
-  const setProviders = (next: TPamDevicePostureProviderConfig[]) => {
-    setIsPicking(false);
-    onChange(next.length > 0 ? { providers: next } : null);
-  };
+  const setProviders = (next: TPamDevicePostureProviderConfig[]) => onChange({ providers: next });
 
   return (
     <div className="flex flex-col gap-3">
@@ -303,10 +300,7 @@ export const DevicePosturePolicyEditor = ({
         <Toggle
           checked={isEnabled}
           variant="pam"
-          onCheckedChange={(checked) => {
-            setIsPicking(checked);
-            if (!checked) onChange(null);
-          }}
+          onCheckedChange={(checked) => onChange(checked ? { providers: [] } : null)}
         />
       </Field>
       {isEnabled && (
