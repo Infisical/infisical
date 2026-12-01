@@ -1481,10 +1481,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
       orgId: "org-1",
       isApproved: true,
       approval: { id: "request-1", status: ApprovalRequestStatus.Open, hasMerged: false, policyId: "policy-1" },
-      autoApproval: {
-        approvedByRuleId: "rule-2",
-        inputs: [{ label: "Jira ticket", value: "PAY-1", url: "https://jira.example.com/browse/PAY-1" }]
-      },
+      autoApprovedAt: expect.any(Date) as Date,
       auditMetadata: {
         secretApprovalRequestId: "request-1",
         secretApprovalRequestSlug: "slug-1",
@@ -1527,7 +1524,7 @@ describe("secretChangeRequest submitAutoApproval", () => {
     expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       isApproved: false,
-      autoApproval: { approvedAt: null, approvedByRuleId: null },
+      autoApprovedAt: null,
       auditMetadata: {
         isApproved: false,
         ruleId: null,
@@ -1867,7 +1864,7 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect(result.policy.approvers[0]).not.toHaveProperty("isOrgMembershipActive", null);
   });
 
-  test("returns the auto-approval outcome, hiding the raw evidence and, from the requester, the AI's reasons", async () => {
+  test("returns the auto-approval outcome only to approvers and project admins, hiding the AI from the requester", async () => {
     const aiEvidence = {
       ...evidenceFor(null),
       rules: [
@@ -1891,8 +1888,9 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
         }
       ]
     };
-    const { service, deps } = buildDetailsService();
+    const { service, deps, hasRole } = buildDetailsService();
     deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovalEvidence: aiEvidence });
+    deps.secretChangeRequestDAL.findOne.mockResolvedValue({ ...SECRET_CHANGE_REQUEST, autoApprovalAttempts: 2 });
 
     const forApprover = await details(service);
     expect(forApprover).not.toHaveProperty("autoApprovalEvidence");
@@ -1902,10 +1900,39 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     });
 
     const forRequester = await details(service, { actorId: "user-1" });
-    expect(forRequester.autoApproval).toMatchObject({ rules: [{ conditions: [{ reason: null }] }] });
+    expect(forRequester.autoApproval).toBeUndefined();
+    expect(forRequester).toMatchObject({ autoApprovedAt: null, autoApprovalAttemptsUsed: 2 });
+
+    hasRole.mockReturnValue(true);
+    expect((await details(service, { actorId: "admin-1" })).autoApproval).toMatchObject({
+      rules: [{ id: "rule-3", conditions: [{ reason: "The change touches production credentials" }] }]
+    });
+    expect((await details(service, { actorId: "user-1" })).autoApproval).toMatchObject({
+      rules: [{ id: "rule-3", conditions: [{ reason: null }] }]
+    });
+
+    hasRole.mockReturnValue(false);
+    const readerPermission: Record<string, unknown> = { can: vi.fn().mockReturnValue(true), hasRole };
+    readerPermission.toAbility = () => readerPermission;
+    deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
+      permission: readerPermission,
+      folderGrants: FolderGrants.none()
+    });
+    expect((await details(service, { actorId: "reader-1" })).autoApproval).toBeUndefined();
 
     deps.approvalRequestDAL.findById.mockResolvedValue(APPROVAL_REQUEST);
     expect((await details(service)).autoApproval).toBeUndefined();
+
+    const requesterApproves = buildDetailsService({
+      requestSteps: [{ ...REQUEST_STEP, approvers: [{ type: ApproverType.User, id: "user-1" }] }]
+    });
+    requesterApproves.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: aiEvidence
+    });
+    expect((await details(requesterApproves.service, { actorId: "user-1" })).autoApproval).toMatchObject({
+      rules: [{ id: "rule-3", conditions: [{ reason: null }] }]
+    });
   });
 
   test("lists the auto-approval fields and remaining attempts only for the user who opened the request", async () => {

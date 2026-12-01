@@ -203,8 +203,11 @@ form fields (a Jira ticket) with `POST /api/v1/secret-approval-requests/:id/auto
 machine identity that opened the request may call, at most `SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS` times:
 `secret_change_requests.autoApprovalAttempts` counts only evaluations that store a result, incremented in the
 transaction that stores it, so a refused call, a malformed field value or the background evaluation never uses one
-up. An approval sets `autoApprovedAt` and leaves the request `open`:
-`mergeSecretApprovalRequest` then needs no reviews, but a user still merges it. Because these requests never reach
+up. Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
+request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
+PAM); any other opener, and the submit response, get only `autoApprovedAt` and the attempt counts. An approval sets
+`autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
+merges it. Because these requests never reach
 `approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
 `claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 

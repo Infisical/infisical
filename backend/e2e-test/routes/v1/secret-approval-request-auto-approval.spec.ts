@@ -23,6 +23,7 @@ type TRequestDetails = {
   status: string;
   hasMerged: boolean;
   autoApproval?: TAutoApprovalOutcome;
+  autoApprovedAt: string | null;
   autoApprovalInputs: unknown[];
   autoApprovalAttemptsRemaining: number;
 };
@@ -95,7 +96,7 @@ const waitForAutoApproval = (id: string) =>
   pollUntil({
     describe: `secret change request ${id} to be auto-approved`,
     read: () => getRequest(id),
-    done: (request) => Boolean(request.autoApproval?.approvedAt)
+    done: (request) => Boolean(request.autoApprovedAt)
   });
 
 const OUTBOX_DELIVERY_TIMEOUT_MS = 30_000;
@@ -198,7 +199,9 @@ describe("Secret change request auto-approval", () => {
       const row = await getDb()(TableName.ApprovalRequests).where({ id: requestId }).first();
       expect(row?.status).toBe(ApprovalRequestStatus.Open);
       expect(row?.autoApprovedAt).toBeInstanceOf(Date);
-      expect(row?.autoApprovalEvidence).toMatchObject({ approvedByRuleId: request.autoApproval?.approvedByRuleId });
+      expect(row?.autoApprovalEvidence).toMatchObject({
+        rules: [{ name: "Requester is the project admin", passed: true }]
+      });
       const steps = await getDb()(TableName.ApprovalRequestSteps).where({ requestId });
       expect(
         await getDb()(TableName.ApprovalRequestApprovals).whereIn(
@@ -272,13 +275,13 @@ describe("Secret change request auto-approval", () => {
     expect(res.statusCode, res.payload).toBe(200);
     const body = res.json<{
       approval: TRequestDetails;
-      autoApproval: TAutoApprovalOutcome;
+      autoApprovedAt: string | null;
       autoApprovalAttemptsRemaining: number;
     }>();
     expect(body.approval).toMatchObject({ id: requestId, status: RequestState.Open, hasMerged: false });
     expect(body.autoApprovalAttemptsRemaining).toBe(SECRET_CHANGE_REQUEST_AUTO_APPROVAL_MAX_ATTEMPTS - 1);
-    expect(body.autoApproval.approvedAt).toEqual(expect.any(String));
-    expect(body.autoApproval.rules).toMatchObject([{ id: body.autoApproval.approvedByRuleId, passed: true }]);
+    expect(body.autoApprovedAt).toEqual(expect.any(String));
+    expect(body).not.toHaveProperty("autoApproval");
 
     const mergeRes = await mergeRequest(requestId);
     expect(mergeRes.statusCode, mergeRes.payload).toBe(200);

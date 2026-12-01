@@ -248,7 +248,7 @@ export type TSecretChangeRequestAutoApprovalResult = {
   orgId: string;
   isApproved: boolean;
   autoApprovalAttemptsRemaining: number;
-  autoApproval: TAutoApprovalOutcome | null;
+  autoApprovedAt: Date | null;
   auditMetadata: TSecretChangeRequestAutoApprovalAuditMetadata;
 };
 
@@ -295,6 +295,8 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
     })[];
     commits: TFormattedSecretApprovalCommitV2Bridge[];
     autoApproval?: TAutoApprovalOutcome;
+    autoApprovedAt: Date | null;
+    autoApprovalAttemptsUsed: number;
     autoApprovalInputs: Awaited<ReturnType<TAutoApprovalServiceFactory["getInputDetails"]>>;
     autoApprovalAttemptsRemaining: number;
   };

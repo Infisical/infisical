@@ -119,7 +119,9 @@ export type TSecretApprovalRequest = {
     name: string;
   } | null;
   autoApproval?: TAutoApprovalOutcome;
+  autoApprovedAt: string | null;
   autoApprovalInputs: TAutoApprovalInputDetails[];
+  autoApprovalAttemptsUsed: number;
   autoApprovalAttemptsRemaining: number;
   conflicts: Array<{ secretId: string; op: CommitType.UPDATE }>;
   commits: ({
@@ -178,7 +180,7 @@ export type TSubmitSecretApprovalAutoApprovalDTO = {
 };
 
 export type TSubmitSecretApprovalAutoApprovalResponse = {
-  autoApproval: TAutoApprovalOutcome | null;
+  autoApprovedAt: string | null;
   autoApprovalAttemptsRemaining: number;
 };
 

@@ -6090,17 +6090,19 @@ export const SECRET_CHANGE_POLICIES = {
 export const SECRET_CHANGE_REQUESTS = {
   SUBMIT_AUTO_APPROVAL: {
     description:
-      "Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers, and the response lists the conditions that failed.",
+      "Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this, at most 3 times per request; a call refused before the check, such as one with a malformed field value, does not count. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers. The response never says which rules or conditions failed; only the request's approvers and project admins can see that, on the request itself.",
     id: "The ID of the secret change request to check.",
     autoApprovalInputs:
       "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field.",
     approval: "The secret change request after the check.",
-    autoApproval:
-      "The result of the check: the rule that approved the request, if any, and which conditions passed or failed with the reason.",
+    autoApprovedAt: "When a rule approved the request, or null when no rule approved it.",
     autoApprovalAttemptsRemaining: "How many more times the request can be checked against the auto-approval rules."
   },
   autoApproval:
-    "The result of the most recent auto-approval check on this request. Absent when the request was never checked.",
+    "The result of the most recent auto-approval check on this request: which rules and conditions passed or failed, and why. Returned only to the request's approvers and project admins, including one who opened the request, though the AI's reasoning is hidden from whoever opened it. Absent when the request was never checked or the caller can't see it.",
+  autoApprovedAt: "When an auto-approval rule approved this request, or null when none has.",
+  autoApprovalAttemptsUsed:
+    "How many times the user or machine identity that opened the request has submitted it for auto-approval.",
   autoApprovalInputs:
     "The request form fields, such as a Jira ticket, that the policy's auto-approval rules read. Listed only for the user or machine identity that opened the request, since only they can submit it for auto-approval.",
   autoApprovalAttemptsRemaining:

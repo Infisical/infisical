@@ -82,6 +82,7 @@ import {
   getInputKey,
   toAutoApprovalInputValues
 } from "@app/pages/pam/components/auto-approval/AutoApprovalRequestInputs";
+import { AutoApprovalResults } from "@app/pages/pam/components/auto-approval/AutoApprovalResults";
 
 import { SecretApprovalRequestAction } from "./SecretApprovalRequestAction";
 import { SecretApprovalRequestChangeItem } from "./SecretApprovalRequestChangeItem";
@@ -249,9 +250,9 @@ export const SecretApprovalRequestChanges = ({
         )
       },
       {
-        onSuccess: ({ autoApproval, autoApprovalAttemptsRemaining }) => {
+        onSuccess: ({ autoApprovedAt, autoApprovalAttemptsRemaining }) => {
           setAutoApprovalValues({});
-          if (autoApproval?.approvedAt) {
+          if (autoApprovedAt) {
             createNotification({ type: "success", text: "Change request auto-approved." });
             return;
           }
@@ -350,7 +351,7 @@ export const SecretApprovalRequestChanges = ({
   const hasMerged = secretApprovalRequestDetails?.hasMerged;
   const approvalsRequired = secretApprovalRequestDetails?.policy?.approvals ?? 0;
   const autoApproval = secretApprovalRequestDetails?.autoApproval;
-  const isAutoApproved = Boolean(autoApproval?.approvedAt);
+  const isAutoApproved = Boolean(secretApprovalRequestDetails?.autoApprovedAt);
   const autoApprovalInputs = secretApprovalRequestDetails?.autoApprovalInputs ?? [];
   const autoApprovalAttemptsRemaining =
     secretApprovalRequestDetails?.autoApprovalAttemptsRemaining ?? 0;
@@ -363,7 +364,7 @@ export const SecretApprovalRequestChanges = ({
     autoApprovalAttemptsRemaining > 0
   );
   const isAutoApprovalExhausted = Boolean(
-    autoApproval && !isAutoApproved && autoApprovalAttemptsRemaining === 0
+    secretApprovalRequestDetails && !isAutoApproved && autoApprovalAttemptsRemaining === 0
   );
   const isMergable =
     isAutoApproved ||
@@ -700,7 +701,7 @@ export const SecretApprovalRequestChanges = ({
                     </DetailValue>
                   </Detail>
                 )}
-                {autoApproval && !canSubmitAutoApproval && (
+                {!canSubmitAutoApproval && (isAutoApproved || isAutoApprovalExhausted) && (
                   <Detail>
                     <DetailLabel>Auto-approval</DetailLabel>
                     <DetailValue>
@@ -722,11 +723,7 @@ export const SecretApprovalRequestChanges = ({
                         </TooltipTrigger>
                         <TooltipContent className="max-w-xs break-words">
                           {isAutoApproved
-                            ? `Approved by the auto-approval rule "${
-                                autoApproval.rules.find(
-                                  (rule) => rule.id === autoApproval.approvedByRuleId
-                                )?.name ?? "auto-approval"
-                              }".`
+                            ? "An auto-approval rule approved this request."
                             : "No auto-approval rule approved this request."}
                         </TooltipContent>
                       </Tooltip>
@@ -759,7 +756,7 @@ export const SecretApprovalRequestChanges = ({
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3">
-                    {autoApproval?.inputs.length ? (
+                    {secretApprovalRequestDetails.autoApprovalAttemptsUsed > 0 ? (
                       <Alert variant="danger">
                         <BanIcon />
                         <AlertTitle>Not auto-approved</AlertTitle>
@@ -870,6 +867,12 @@ export const SecretApprovalRequestChanges = ({
                   {changesStatusAlert.icon}
                   <AlertTitle>{changesStatusAlert.title}</AlertTitle>
                 </Alert>
+              )}
+              {autoApproval && (
+                <div>
+                  <p className="mb-2 text-sm font-medium text-foreground">Auto-approval status</p>
+                  <AutoApprovalResults outcome={autoApproval} />
+                </div>
               )}
               <div>
                 <div className="mb-3 flex items-center gap-2 border-b border-border pb-2">

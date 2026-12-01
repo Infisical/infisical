@@ -970,7 +970,7 @@ export const secretChangeRequestServiceFactory = ({
       orgId,
       isApproved: Boolean(evidence.approvedByRuleId),
       autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(updated.secretChangeRequest),
-      autoApproval: toAutoApprovalOutcome(updated.approvalRequest, { hideAi: true }),
+      autoApprovedAt: updated.approvalRequest.autoApprovedAt ?? null,
       auditMetadata: buildAutoApprovalAuditMetadata({ ...updated, evidence })
     };
   };
@@ -1157,6 +1157,7 @@ export const secretChangeRequestServiceFactory = ({
     });
 
     const isOpener = $isRequestOpener(approvalRequest, actor);
+    const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
     const autoApprovalInputs =
       policy && isOpener
         ? await autoApprovalService.getInputDetails(
@@ -1219,8 +1220,12 @@ export const secretChangeRequestServiceFactory = ({
           secretPath: folder.path
         })
       }),
-      autoApproval: toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined,
+      autoApproval: canViewAutoApprovalResults
+        ? (toAutoApprovalOutcome(approvalRequest, { hideAi: isOpener }) ?? undefined)
+        : undefined,
+      autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
       autoApprovalInputs,
+      autoApprovalAttemptsUsed: secretChangeRequest.autoApprovalAttempts,
       autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(secretChangeRequest)
     };
   };

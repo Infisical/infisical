@@ -458,9 +458,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       response: {
         200: z.object({
           approval: SecretApprovalRequestsSchema.describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.approval),
-          autoApproval: AutoApprovalOutcomeSchema.nullable().describe(
-            SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApproval
-          ),
+          autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovedAt),
           autoApprovalAttemptsRemaining: z
             .number()
             .describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovalAttemptsRemaining)
@@ -469,7 +467,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { approval, projectId, isApproved, autoApproval, autoApprovalAttemptsRemaining, auditMetadata } =
+      const { approval, projectId, isApproved, autoApprovedAt, autoApprovalAttemptsRemaining, auditMetadata } =
         await server.services.secretChangeRequest.submitAutoApproval({
           actor: req.actor,
           approvalId: req.params.id,
@@ -498,7 +496,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
         })
         .catch(() => {});
 
-      return { approval, autoApproval, autoApprovalAttemptsRemaining };
+      return { approval, autoApprovedAt, autoApprovalAttemptsRemaining };
     }
   });
 
@@ -613,6 +611,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 .array(),
               secretPath: z.string(),
               autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
+              autoApprovedAt: z.date().nullable().describe(SECRET_CHANGE_REQUESTS.autoApprovedAt),
+              autoApprovalAttemptsUsed: z.number().describe(SECRET_CHANGE_REQUESTS.autoApprovalAttemptsUsed),
               autoApprovalInputs: AutoApprovalInputDetailsSchema.array().describe(
                 SECRET_CHANGE_REQUESTS.autoApprovalInputs
               ),
