@@ -5020,6 +5020,13 @@ interface SecretSyncImportSecretsEvent {
     jobId: string;
     jobRanAt: Date;
     importBehavior: SecretSyncImportBehavior;
+    environment: string | null;
+    environmentName: string | null;
+    secretPath: string | null;
+    importedSecretCount?: number;
+    createdSecretKeys?: string[];
+    updatedSecretKeys?: string[];
+    skippedSecretKeys?: string[];
   };
 }
 
@@ -6352,6 +6359,7 @@ interface OrgUpdateEvent {
     kmsProductEnabled?: boolean;
     scannerProductEnabled?: boolean;
     shareSecretsProductEnabled?: boolean;
+    mcpEnabled?: boolean;
   };
 }
 
