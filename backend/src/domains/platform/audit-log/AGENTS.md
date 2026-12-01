@@ -58,8 +58,9 @@ Two services, split by who calls them, like Events:
   (Audit Log Streams, depending on this one, KMS Core, Alerting and Organizations & Projects), it is passed to the
   constructor instead and `registerConsumer` goes away.
 - **The audit configuration comes from legacy code at the top level.** `AuditConfigSource` reads the plan, the
-  project row (cached in Redis under `KeyStorePrefixes.AuditLogProjectConfig`, cleared by `project-service` when the
-  name or retention changes) and `auditLogSettingsService`. No domain takes them; only that file changes when
+  project row (cached in Redis under `KeyStorePrefixes.AuditLogProjectConfig`, stamped with a version that
+  `project-service` bumps when the name or retention changes; bump it, never delete the entry, or a fill racing the
+  update caches the old row) and `auditLogSettingsService`. No domain takes them; only that file changes when
   retention and settings move to their owners.
 - **This domain writes `audit_logs`; legacy code still reads it** (`audit-log-dal.ts`, `audit-log-clickhouse-dal.ts`:
   listing, insights, the daily prune) until the query path moves here.

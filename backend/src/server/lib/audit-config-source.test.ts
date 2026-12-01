@@ -30,6 +30,10 @@ const fakeSettingsService = () => {
   return fake;
 };
 
+// What project-service does on a name or retention change.
+const bumpVersion = (keyStore: InMemoryKeyStore, projectId: string) =>
+  keyStore.setItemWithExpiry(KeyStorePrefixes.AuditLogProjectConfigVersion(projectId), 86_400, String(Date.now()));
+
 const setup = () => {
   const license = new FakeLicenseService();
   const projectDAL = fakeProjectDAL();
@@ -112,7 +116,7 @@ describe("AuditConfigSource.forProject", () => {
     expect(config).toBeNull();
   });
 
-  test("should show a changed retention only after the cache key is deleted", async () => {
+  test("should show a changed retention only after the project's config version is bumped", async () => {
     // Setup
     const { source, addProject, projectDAL, keyStore } = setup();
     const project = addProject({ auditLogsRetentionDays: 30 });
@@ -120,13 +124,36 @@ describe("AuditConfigSource.forProject", () => {
     projectDAL.rows.set(project.id, { ...project, auditLogsRetentionDays: 7 });
 
     // Action
-    const beforeDelete = await source.forProject("org-1", project.id);
-    await keyStore.deleteItem(KeyStorePrefixes.AuditLogProjectConfig(project.id));
-    const afterDelete = await source.forProject("org-1", project.id);
+    const beforeBump = await source.forProject("org-1", project.id);
+    await bumpVersion(keyStore, project.id);
+    const afterBump = await source.forProject("org-1", project.id);
 
     // Assert
-    expect(beforeDelete?.retentionDays).toBe(30);
-    expect(afterDelete?.retentionDays).toBe(7);
+    expect(beforeBump?.retentionDays).toBe(30);
+    expect(afterBump?.retentionDays).toBe(7);
+  });
+
+  test("should never serve a fill that read the project before a retention update finished", async () => {
+    // Setup
+    const { source, addProject, projectDAL, keyStore } = setup();
+    const project = addProject({ auditLogsRetentionDays: 30 });
+    const read = projectDAL.findByIdIncludingExpired;
+    // The update commits and bumps the version after the fill read the old row, before the fill writes it.
+    projectDAL.findByIdIncludingExpired = async (id: string) => {
+      const row = await read(id);
+      projectDAL.rows.set(id, { ...project, auditLogsRetentionDays: 7 });
+      await bumpVersion(keyStore, id);
+      return row;
+    };
+    const racedFill = await source.forProject("org-1", project.id);
+    projectDAL.findByIdIncludingExpired = read;
+
+    // Action
+    const next = await source.forProject("org-1", project.id);
+
+    // Assert
+    expect(racedFill?.retentionDays).toBe(30);
+    expect(next?.retentionDays).toBe(7);
   });
 });
 

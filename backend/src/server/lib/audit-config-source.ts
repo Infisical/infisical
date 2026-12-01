@@ -8,6 +8,8 @@ import type { TProjectDALFactory } from "@app/services/project/project-dal";
 
 export type TProjectAuditConfigWithOrg = TProjectAuditConfig & { orgId: string };
 
+type TCachedProjectConfig = { version: string; config: TProjectAuditConfigWithOrg };
+
 export type TAuditConfigSource = {
   forOrg(orgId: string): Promise<TOrgAuditConfig>;
   forProject(orgId: string, projectId: string): Promise<TProjectAuditConfig | null>;
@@ -23,7 +25,7 @@ export class AuditConfigSource implements TAuditConfigSource {
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly projectDAL: Pick<TProjectDALFactory, "findByIdIncludingExpired">,
     private readonly auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "getEffectiveSettings">,
-    private readonly keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">
+    private readonly keyStore: Pick<TKeyStoreFactory, "getItems" | "setItemWithExpiry">
   ) {}
 
   async forOrg(orgId: string): Promise<TOrgAuditConfig> {
@@ -50,16 +52,23 @@ export class AuditConfigSource implements TAuditConfigSource {
     };
   }
 
-  // Cleared when the project's name or retention changes (project-service). A miss reads the primary, soft-deleted
-  // projects included: the reload right after an update or a create must not cache what a lagging replica says, and
-  // a project being deleted still owns the logs about its deletion.
+  // A miss reads the primary, soft-deleted projects included: the reload right after an update or a create must not
+  // cache what a lagging replica says, and a project being deleted still owns the logs about its deletion. Each entry
+  // carries the project's config version, which project-service bumps on a name or retention change: a fill that read
+  // the row before an update finishes after it with the old version, so no reader ever takes it.
   async findProjectConfig(projectId: string): Promise<TProjectAuditConfigWithOrg | null> {
     const key = KeyStorePrefixes.AuditLogProjectConfig(projectId);
-    const cached = await this.keyStore.getItem(key).catch((error: unknown) => {
-      logger.warn(error, `audit-config-source: failed to read the project cache [projectId=${projectId}]`);
-      return null;
-    });
-    if (cached) return JSON.parse(cached) as TProjectAuditConfigWithOrg;
+    const [version, cached] = await this.keyStore
+      .getItems([KeyStorePrefixes.AuditLogProjectConfigVersion(projectId), key])
+      .catch((error: unknown) => {
+        logger.warn(error, `audit-config-source: failed to read the project cache [projectId=${projectId}]`);
+        return [null, null];
+      });
+    const currentVersion = version ?? "0";
+    if (cached) {
+      const entry = JSON.parse(cached) as Partial<TCachedProjectConfig>;
+      if (entry.version === currentVersion && entry.config) return entry.config;
+    }
 
     const project = await this.projectDAL.findByIdIncludingExpired(projectId);
     if (!project) return null;
@@ -68,8 +77,9 @@ export class AuditConfigSource implements TAuditConfigSource {
       name: project.name,
       retentionDays: project.auditLogsRetentionDays ?? null
     };
+    const entry: TCachedProjectConfig = { version: currentVersion, config };
     await this.keyStore
-      .setItemWithExpiry(key, KeyStoreTtls.AuditLogSettingsInSeconds, JSON.stringify(config))
+      .setItemWithExpiry(key, KeyStoreTtls.AuditLogSettingsInSeconds, JSON.stringify(entry))
       .catch((error: unknown) => {
         logger.warn(error, `audit-config-source: failed to cache the project [projectId=${projectId}]`);
       });

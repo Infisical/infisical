@@ -262,6 +262,7 @@ export const KeyStorePrefixes = {
   AuditLogMigrationAlert: "audit-log-migration-alert-last-row-count",
   AuditLogOrgSettings: (orgId: string) => `audit-log-settings-org-${orgId}` as const,
   AuditLogProjectConfig: (projectId: string) => `audit-log-project-config-${projectId}` as const,
+  AuditLogProjectConfigVersion: (projectId: string) => `audit-log-project-config-version-${projectId}` as const,
   AuditLogProjectSettings: (orgId: string, projectId: string) =>
     `audit-log-settings-project-${orgId}-${projectId}` as const,
   AuditLogCollapseWindow: (key: string) => `audit-log-collapse-window-${key}` as const,
@@ -339,6 +340,8 @@ export const KeyStoreTtls = {
   InvalidatingCacheInSeconds: 1800, // 30 minutes max lock for cache invalidation job
   AuditLogMigrationAlertInSeconds: 604800, // 7 days
   AuditLogSettingsInSeconds: 600, // 10 minutes
+  // Must outlive every cache entry stamped with the version, so an entry never meets a reset counter.
+  AuditLogProjectConfigVersionInSeconds: 86400, // 24 hours
   PamDefaultProjectInSeconds: 300, // 5 minutes
   OrgSecretScanningFindingsCountInSeconds: 300, // 5 minutes
   // Short: the count drifts high as certificates expire and low when an ungated path such as a

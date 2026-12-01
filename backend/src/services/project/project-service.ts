@@ -205,7 +205,10 @@ type TProjectServiceFactoryDep = {
   usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership" | "listOrganizationsWithSubOrgs">;
-  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl" | "deleteItem">;
+  keyStore: Pick<
+    TKeyStoreFactory,
+    "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl" | "deleteItem" | "incrementSeededWithExpiry"
+  >;
   roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -847,11 +850,19 @@ export const projectServiceFactory = ({
     return results;
   };
 
-  // The audit log caches a project's name and retention (server/lib/audit-config-source.ts).
+  // The audit log caches a project's name and retention under a version (server/lib/audit-config-source.ts). Bumping
+  // the version, rather than deleting the entry, also voids a fill that read the row before this update. Seeded so a
+  // counter that expired never restarts at a version an old entry still carries.
   const clearAuditConfigCache = (projectId: string) =>
-    keyStore.deleteItem(KeyStorePrefixes.AuditLogProjectConfig(projectId)).catch((error: unknown) => {
-      logger.warn(error, `Failed to clear the audit log project cache [projectId=${projectId}]`);
-    });
+    keyStore
+      .incrementSeededWithExpiry(
+        KeyStorePrefixes.AuditLogProjectConfigVersion(projectId),
+        Date.now(),
+        KeyStoreTtls.AuditLogProjectConfigVersionInSeconds
+      )
+      .catch((error: unknown) => {
+        logger.warn(error, `Failed to clear the audit log project cache [projectId=${projectId}]`);
+      });
 
   const deleteProject = async ({ actor, filter, hardDelete = false }: TDeleteProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
