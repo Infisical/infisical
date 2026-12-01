@@ -14,6 +14,7 @@ import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { BadRequestError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import {
@@ -70,7 +71,10 @@ import {
   TSyncSecretsResult
 } from "@app/services/secret-sync/secret-sync-types";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
-import { expandSecretReferencesFactory } from "@app/services/secret-v2-bridge/secret-reference-fns";
+import {
+  assertSecretReferencesWithinLimit,
+  expandSecretReferencesFactory
+} from "@app/services/secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
@@ -296,7 +300,8 @@ export const secretSyncQueueFactory = ({
 
   const $getInfisicalSecrets = async (
     secretSync: TSecretSyncRaw | TSecretSyncWithCredentials,
-    includeImports = true
+    includeImports = true,
+    keepUnexpandableSecretsByName = false
   ) => {
     const { projectId, folderId, environment, folder } = secretSync;
 
@@ -337,7 +342,8 @@ export const secretSyncQueueFactory = ({
         sourceFolderId: folderId,
         syncOptions: secretSync.syncOptions as TSecretSync["syncOptions"],
         includeAllSubFolders: secretSync.includeAllSubFolders,
-        includeImports
+        includeImports,
+        keepUnexpandableSecretsByName
       },
       {
         folderDAL,
@@ -528,6 +534,24 @@ export const secretSyncQueueFactory = ({
         importedSecretMap[importKey] = secretData;
       }
     });
+
+    const secretsToWrite =
+      importBehavior === SecretSyncImportBehavior.PrioritizeDestination
+        ? [...secretsToCreate, ...secretsToUpdate]
+        : secretsToCreate;
+    try {
+      assertSecretReferencesWithinLimit(
+        secretsToWrite.map(({ secretName, secretValue }) => ({
+          secretKey: secretName,
+          secretValue
+        }))
+      );
+    } catch (error) {
+      if (error instanceof BadRequestError) {
+        throw new SecretSyncError({ message: `Nothing was imported: ${error.message}`, shouldRetry: false });
+      }
+      throw error;
+    }
 
     if (secretsToCreate.length) {
       await $createManySecretsRawFn({
@@ -936,7 +960,8 @@ export const secretSyncQueueFactory = ({
         projectId
       });
 
-      const payload = await $getInfisicalSecrets(secretSync, true);
+      // Removal only needs names, so a secret that can't be expanded is still removed rather than blocking cleanup.
+      const payload = await $getInfisicalSecrets(secretSync, true, true);
 
       await SecretSyncFns.removeSecrets(
         {
