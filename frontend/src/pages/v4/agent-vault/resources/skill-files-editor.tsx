@@ -119,7 +119,7 @@ const SkillNewEntryDialog = ({
   });
 
   return (
-    <div onSubmit={(event) => event.stopPropagation()}>
+    <>
       <MultiStep
         variant="dialog"
         completeVariant="accent"
@@ -164,7 +164,7 @@ const SkillNewEntryDialog = ({
         ]}
       />
       <DiscardChangesAlertDialog {...discardDialogProps} />
-    </div>
+    </>
   );
 };
 

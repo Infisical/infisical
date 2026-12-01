@@ -108,7 +108,7 @@ export const CreateIdentityDialog = ({
   };
 
   return (
-    <div onSubmit={(event) => event.stopPropagation()}>
+    <>
       <MultiStep
         variant="dialog"
         completeVariant="accent"
@@ -195,7 +195,7 @@ export const CreateIdentityDialog = ({
         ]}
       />
       <DiscardChangesAlertDialog {...discardDialogProps} title="Discard this machine identity?" />
-    </div>
+    </>
   );
 };
 

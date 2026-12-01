@@ -719,7 +719,7 @@ export const OAuthVariableSheet = ({
   );
 
   return (
-    <div className="contents" onSubmit={(event) => event.stopPropagation()}>
+    <>
       <MultiStep
         variant="sheet"
         completeVariant={isDone ? "primary" : "accent"}
@@ -736,7 +736,6 @@ export const OAuthVariableSheet = ({
         title={variable ? `Edit ${variable.key}` : "Create OAuth variable"}
         description={OAUTH_VARIABLE_DESCRIPTION}
         completeLabel={completeLabel}
-        cancelLabel={isDone ? "Close" : undefined}
         onComplete={async (): Promise<MultiStepResult> => {
           if (isDone) {
             completed.current = true;
@@ -759,11 +758,12 @@ export const OAuthVariableSheet = ({
           {
             title: variable ? "Edit OAuth variable" : "Create OAuth variable",
             content,
-            disabledReason
+            disabledReason,
+            cancel: isDone ? false : undefined
           }
         ]}
       />
       <DiscardChangesAlertDialog {...discardDialogProps} />
-    </div>
+    </>
   );
 };
