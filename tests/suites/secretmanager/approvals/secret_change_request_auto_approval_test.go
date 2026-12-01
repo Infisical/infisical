@@ -173,7 +173,7 @@ func TestSecretApprovalRequest_AutoApproval(t *testing.T) {
 			Inputs: []autoApprovalInput{},
 			Rules:  []autoApprovalRule{onCallRule(conn)},
 		}))
-		incidentIo.Fail(t, http.MethodGet, "/v2/schedule_entries", http.StatusServiceUnavailable, fakenet.Times(1))
+		incidentIo.Fail(t, http.MethodGet, "/v2/schedule_entries", http.StatusServiceUnavailable, fakenet.Times(4))
 		held := heldRequest(t, proj, createSecret(t, committer, proj, "API_KEY", "value").Body)
 		outage := waitForAutoApprovalOutcome(t, reviewer, held.ID)
 		require.Nil(t, outage.AutoApprovedAt)

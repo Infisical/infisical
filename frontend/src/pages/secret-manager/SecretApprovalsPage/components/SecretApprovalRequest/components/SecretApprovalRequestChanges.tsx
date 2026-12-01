@@ -759,7 +759,7 @@ export const SecretApprovalRequestChanges = ({
               {canSubmitAutoApproval && (
                 <Card className="shrink-0">
                   <CardHeader>
-                    <CardTitle className="text-base">
+                    <CardTitle>
                       <ZapIcon className="size-4 text-warning" />
                       Auto-approve
                       <Tooltip>
@@ -817,7 +817,7 @@ export const SecretApprovalRequestChanges = ({
               {canRetryAutoApproval && (
                 <Card className="shrink-0">
                   <CardHeader>
-                    <CardTitle className="text-base">
+                    <CardTitle>
                       <ZapIcon className="size-4 text-warning" />
                       Auto-approve
                     </CardTitle>
