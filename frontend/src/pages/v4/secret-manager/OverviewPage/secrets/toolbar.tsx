@@ -124,7 +124,36 @@ export function ResourceFilterMenu({
 
 type HeaderEnvironment = { value: string; label: string };
 
-const environmentChoice = (
+export function EnvironmentItems({
+  environments,
+  blockOf,
+  onSelect
+}: {
+  environments: HeaderEnvironment[];
+  blockOf?: (environment: string) => string | undefined;
+  onSelect: (environment: HeaderEnvironment) => void;
+}) {
+  return (
+    <>
+      <DropdownMenuLabel>Environment</DropdownMenuLabel>
+      {environments.map((environment) => {
+        const block = blockOf?.(environment.value);
+        return (
+          <DropdownMenuItem
+            key={environment.value}
+            disabled={Boolean(block)}
+            description={block}
+            onSelect={() => onSelect(environment)}
+          >
+            {environment.label}
+          </DropdownMenuItem>
+        );
+      })}
+    </>
+  );
+}
+
+export const environmentChoice = (
   environments: HeaderEnvironment[],
   disabledReason?: string,
   blockOf?: (environment: string) => string | undefined
@@ -154,7 +183,7 @@ export function EnvironmentMenuItem({
   blockOf?: (environment: string) => string | undefined;
   onSelect: (environment: HeaderEnvironment) => void;
 }) {
-  const { blocks, reason } = environmentChoice(environments, disabledReason, blockOf);
+  const { reason } = environmentChoice(environments, disabledReason, blockOf);
   if (reason || environments.length === 1)
     return (
       <DropdownMenuItem
@@ -173,17 +202,7 @@ export function EnvironmentMenuItem({
         {label}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        <DropdownMenuLabel>Environment</DropdownMenuLabel>
-        {environments.map((environment, index) => (
-          <DropdownMenuItem
-            key={environment.value}
-            disabled={Boolean(blocks[index])}
-            description={blocks[index]}
-            onSelect={() => onSelect(environment)}
-          >
-            {environment.label}
-          </DropdownMenuItem>
-        ))}
+        <EnvironmentItems environments={environments} blockOf={blockOf} onSelect={onSelect} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -491,7 +510,6 @@ export function EnvironmentAction({
   environments,
   disabledReason,
   blockOf,
-  labelled = false,
   onSelect
 }: {
   label: string;
@@ -499,50 +517,36 @@ export function EnvironmentAction({
   environments: HeaderEnvironment[];
   disabledReason?: string;
   blockOf?: (environment: string) => string | undefined;
-  labelled?: boolean;
   onSelect: (environment: HeaderEnvironment) => void;
 }) {
-  const { blocks, reason } = environmentChoice(environments, disabledReason, blockOf);
-  const variant = labelled ? "outline" : "ghost";
+  const { reason } = environmentChoice(environments, disabledReason, blockOf);
   if (reason)
     return (
-      <Button variant={variant} icon={icon} iconOnly={!labelled} disabledReason={reason}>
+      <Button variant="ghost" icon={icon} iconOnly disabledReason={reason}>
         {label}
       </Button>
     );
-  const button = (
-    <Button
-      layout={labelled && environments.length > 1 ? "trigger" : undefined}
-      variant={variant}
-      icon={icon}
-      iconOnly={!labelled}
-      onClick={environments.length === 1 ? () => onSelect(environments[0]) : undefined}
-    >
-      {label}
-    </Button>
-  );
-  const tooltip = (node: ReactNode) =>
-    labelled ? node : <Tooltip content={label}>{node}</Tooltip>;
-  if (environments.length === 1) return tooltip(button);
+  if (environments.length === 1)
+    return (
+      <Tooltip content={label}>
+        <Button variant="ghost" icon={icon} iconOnly onClick={() => onSelect(environments[0])}>
+          {label}
+        </Button>
+      </Tooltip>
+    );
   return (
     <DropdownMenu>
-      {tooltip(
+      <Tooltip content={label}>
         <span className={styles.actionSlot}>
-          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" icon={icon} iconOnly>
+              {label}
+            </Button>
+          </DropdownMenuTrigger>
         </span>
-      )}
+      </Tooltip>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>Environment</DropdownMenuLabel>
-        {environments.map((environment, index) => (
-          <DropdownMenuItem
-            key={environment.value}
-            disabled={Boolean(blocks[index])}
-            description={blocks[index]}
-            onSelect={() => onSelect(environment)}
-          >
-            {environment.label}
-          </DropdownMenuItem>
-        ))}
+        <EnvironmentItems environments={environments} blockOf={blockOf} onSelect={onSelect} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

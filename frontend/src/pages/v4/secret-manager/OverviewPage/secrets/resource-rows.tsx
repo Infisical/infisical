@@ -79,7 +79,7 @@ import {
 import type { PermissionScope } from "./row-actions/permissions";
 import { canReconcile } from "./row-actions/rotation-actions";
 import { SecretValue } from "./secret-row";
-import { EnvironmentMenuItem } from "./toolbar";
+import { EnvironmentItems } from "./toolbar";
 
 import styles from "./overview.module.css";
 
@@ -733,41 +733,39 @@ function FolderRowView({
       environment,
       secretPath: childPath(first.path, first.name)
     });
-  const pickEnvironment = accessEnvironments.length > 1;
   const rowActions: RowActionProps = {
     label: first.name,
-    inline: pickEnvironment
-      ? []
-      : [
-          {
+    inline: [
+      accessEnvironments.length > 1
+        ? {
+            label: "Manage access",
+            icon: UsersIcon,
+            disabledReason: accessBlock,
+            menu: (
+              <EnvironmentItems
+                environments={accessEnvironments}
+                blockOf={(environment) =>
+                  gate(
+                    ctx,
+                    ProjectPermissionSub.SecretFolders,
+                    ProjectPermissionSecretFolderActions.ManageAccess,
+                    { environment, secretPath: childPath(first.path, first.name) },
+                    "manage access to this folder"
+                  )
+                }
+                onSelect={(environment) => manageAccess(environment.value)}
+              />
+            )
+          }
+        : {
             label: "Manage access",
             icon: UsersIcon,
             disabledReason: accessBlock,
             onSelect: () => manageAccess((byEnvironment[0] ?? first).environment)
           }
-        ],
+    ],
     menu: (
       <>
-        {pickEnvironment && (
-          <>
-            <EnvironmentMenuItem
-              label="Manage access"
-              icon={<Icon icon={UsersIcon} />}
-              environments={accessEnvironments}
-              blockOf={(environment) =>
-                gate(
-                  ctx,
-                  ProjectPermissionSub.SecretFolders,
-                  ProjectPermissionSecretFolderActions.ManageAccess,
-                  { environment, secretPath: childPath(first.path, first.name) },
-                  "manage access to this folder"
-                )
-              }
-              onSelect={(environment) => manageAccess(environment.value)}
-            />
-            <DropdownMenuSeparator />
-          </>
-        )}
         <PendingMenuItems id={first.id} ctx={ctx} />
         <DropdownMenuItem
           disabled={Boolean(editBlock)}
