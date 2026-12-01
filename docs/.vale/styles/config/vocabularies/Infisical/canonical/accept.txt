@@ -65,6 +65,7 @@ winget
 Node.js
 Python
 Ruby
+Perl
 Java
 Golang
 Rust
