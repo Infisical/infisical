@@ -57,15 +57,10 @@ describe("UserNotification", () => {
     expect(notification.toJSON().isRead).toBe(false);
   });
 
-  test("should expire three months after it was created", () => {
-    // Setup
-    const now = new Date("2026-06-15T12:00:00Z");
-    const createdAt = (iso: string) =>
-      UserNotification.restore({ ...UserNotification.create(input).toJSON(), createdAt: new Date(iso) });
-
+  test("should place the retention cutoff three months back", () => {
     // Assert
-    expect(UserNotification.retentionCutoff(now)).toEqual(new Date("2026-03-15T12:00:00Z"));
-    expect(createdAt("2026-03-15T11:59:59Z").isExpired(now)).toBe(true);
-    expect(createdAt("2026-03-15T12:00:00Z").isExpired(now)).toBe(false);
+    expect(UserNotification.retentionCutoff(new Date("2026-06-15T12:00:00Z"))).toEqual(
+      new Date("2026-03-15T12:00:00Z")
+    );
   });
 });

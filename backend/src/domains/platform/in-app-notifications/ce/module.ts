@@ -12,13 +12,9 @@ import {
 } from "./services/in-app-notification-inbox/service";
 import { InAppNotificationService, TInAppNotificationService } from "./services/in-app-notification/service";
 
-export { NotificationType, UserNotification } from "./models/user-notification";
-export type { TUserNotificationRecord } from "./models/user-notification";
+export { NotificationType } from "./models/user-notification";
 export { registerInAppNotificationsRouter } from "./router/in-app-notifications-router";
-export type { TInAppNotificationsRouterServices } from "./router/in-app-notifications-router";
-export type { TInboxScope } from "./services/dependencies";
 export type { TCreateUserNotificationInput, TInAppNotificationService } from "./services/in-app-notification/service";
-export type { TInAppNotificationInboxService } from "./services/in-app-notification-inbox/service";
 
 export type TInAppNotificationsDeps = {
   db: TDbClient;

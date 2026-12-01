@@ -145,10 +145,6 @@ export class UserNotification {
     return this.orgId === null || this.orgId === orgId;
   }
 
-  isExpired(now: Date): boolean {
-    return this.createdAt < UserNotification.retentionCutoff(now);
-  }
-
   markAsRead(): void {
     this.read = true;
     this.lastChangedAt = new Date();
