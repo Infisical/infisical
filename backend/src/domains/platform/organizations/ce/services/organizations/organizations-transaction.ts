@@ -4,8 +4,8 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ActorRef, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
 import { EventModificationType, TEventEmitterTransaction } from "@app/domains/platform/events/ce/module";
 
-import { NewOrganization } from "../../models/new-organization";
 import { OrgMemberRules } from "../../models/org-member-rules";
+import { Organization } from "../../models/organization";
 import { TNewSubOrganizationRow, TOrganizationRow, TOrganizationsStores } from "../dependencies";
 import { OrganizationModifiedEventV1 } from "../helpers/organization-events";
 
@@ -70,7 +70,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
       }
 
       const organization = await stores.organizationStore.insert(
-        NewOrganization.create({ name, createdByUserId: creatorUserId ?? null })
+        Organization.create({ name, createdByUserId: creatorUserId ?? null })
       );
       if (creatorUserId) {
         await this.memberships.addMembers({

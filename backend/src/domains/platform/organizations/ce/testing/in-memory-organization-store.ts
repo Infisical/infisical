@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { OrganizationsSchema, OrgMembershipStatus } from "@app/db/schemas";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 
-import { NewOrganization } from "../models/new-organization";
+import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TNewSubOrganizationRow,
@@ -177,9 +177,20 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
     ).length;
   }
 
-  async insert(organization: NewOrganization): Promise<TOrganizationRow> {
+  async insert(organization: Organization): Promise<TOrganizationRow> {
     const record = organization.toJSON();
-    const row = OrganizationsSchema.parse({ ...record, rootOrgId: null, parentOrgId: null });
+    const now = new Date();
+    const row = OrganizationsSchema.parse({
+      id: record.id,
+      name: record.name,
+      slug: record.slug,
+      createdByUserId: record.createdByUserId,
+      orgWideSecretValueTrackingEnabled: record.orgWideSecretValueTrackingEnabled,
+      rootOrgId: null,
+      parentOrgId: null,
+      createdAt: now,
+      updatedAt: now
+    });
     this.orgs.set(record.id, {
       id: record.id,
       name: record.name,
@@ -187,7 +198,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
       parentOrgId: record.id,
       shouldUseNewPrivilegeSystem: row.shouldUseNewPrivilegeSystem,
       ssoPolicy: { authEnforced: false, googleSsoAuthEnforced: false, bypassOrgAuthEnabled: false },
-      slug: record.slug,
+      slug: row.slug,
       row
     });
     return { ...row };

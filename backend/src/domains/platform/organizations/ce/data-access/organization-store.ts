@@ -7,7 +7,7 @@ import { DatabaseError } from "@app/lib/errors";
 import { groupBy, sanitizeSqlLikeString, unique } from "@app/lib/fn";
 import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
-import { NewOrganization } from "../models/new-organization";
+import { Organization } from "../models/organization";
 import {
   TListRootOrganizationsQuery,
   TOrganization,
@@ -319,11 +319,13 @@ export class OrganizationStore implements TOrganizationStore {
     }
   }
 
-  async insert(organization: NewOrganization): Promise<TOrganizationRow> {
+  async insert(organization: Organization): Promise<TOrganizationRow> {
+    const { id, name, slug, createdByUserId, orgWideSecretValueTrackingEnabled } = organization.toJSON();
+    const insert = { id, name, slug: slug as string, createdByUserId, orgWideSecretValueTrackingEnabled };
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
-        .insert(organization.toJSON())
+        .insert(insert)
         .returning("*")) as TOrganizationRow[];
       return row;
     } catch (error) {

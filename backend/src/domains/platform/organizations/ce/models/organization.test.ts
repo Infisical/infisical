@@ -66,3 +66,20 @@ describe("Organization.ssoPolicy", () => {
     expect(fromSubOrgId?.name).toBe(FOREIGN_SSO_SESSION_ERROR_NAME);
   });
 });
+
+describe("Organization.create", () => {
+  test("should make a root org with a suffixed slug, its creator and value tracking on from the start", () => {
+    // Action
+    const first = Organization.create({ name: "Acme Corp", createdByUserId: "user-1" }).toJSON();
+    const second = Organization.create({ name: "Acme Corp" }).toJSON();
+
+    // Assert
+    expect(first.slug).toMatch(/^acme-corp-[a-z0-9]{4}$/);
+    expect(second.slug).not.toBe(first.slug);
+    expect(first.rootOrgId).toBe(first.id);
+    expect(first.createdByUserId).toBe("user-1");
+    expect(second.createdByUserId).toBeNull();
+    expect(first.orgWideSecretValueTrackingEnabled).toBe(true);
+    expect(Organization.restore(first).isSubOrg()).toBe(false);
+  });
+});

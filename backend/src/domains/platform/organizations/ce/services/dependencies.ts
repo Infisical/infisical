@@ -4,7 +4,7 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 
 import { IncidentContact } from "../models/incident-contact";
-import { NewOrganization } from "../models/new-organization";
+import { Organization } from "../models/organization";
 
 // projectId is null when the identity is org-owned.
 export type TIdentityOwnership = { orgId: string; projectId: string | null; count: number };
@@ -62,7 +62,7 @@ export type TOrganizationStore = {
   listUserOrganizationsWithSubOrgs(userId: string, options?: TReadOptions): Promise<TOrganizationWithSubOrgs[]>;
   // Root orgs the user created and still holds an accepted, active membership in.
   countJoinedRootOrgsCreatedBy(userId: string, options?: TReadOptions): Promise<number>;
-  insert(organization: NewOrganization): Promise<TOrganizationRow>;
+  insert(organization: Organization): Promise<TOrganizationRow>;
   insertSubOrganization(subOrg: TNewSubOrganizationRow): Promise<TOrganizationRow>;
   // Null when the org doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<TOrganizationRow | null>;

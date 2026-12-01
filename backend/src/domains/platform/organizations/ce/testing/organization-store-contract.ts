@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 
 import { IncidentContact } from "../models/incident-contact";
-import { NewOrganization } from "../models/new-organization";
+import { Organization } from "../models/organization";
 import { TIncidentContactStore, TOrganizationStore } from "../services/dependencies";
 import { actorOrg } from "./actor-context-fixture";
 import { InMemoryIncidentContactStore } from "./in-memory-incident-contact-store";
@@ -67,7 +67,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
 
       // Action
       const inserted = await organizationStore.insert(
-        NewOrganization.create({ name: "Acme", createdByUserId: creatorUserId })
+        Organization.create({ name: "Acme", createdByUserId: creatorUserId })
       );
 
       // Assert
@@ -145,13 +145,13 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const { organizationStore, newUser, addUserMembership } = await setup();
       const creatorUserId = await newUser();
       const kept = await organizationStore.insert(
-        NewOrganization.create({ name: "Kept", createdByUserId: creatorUserId })
+        Organization.create({ name: "Kept", createdByUserId: creatorUserId })
       );
       const left = await organizationStore.insert(
-        NewOrganization.create({ name: "Left", createdByUserId: creatorUserId })
+        Organization.create({ name: "Left", createdByUserId: creatorUserId })
       );
       const invited = await organizationStore.insert(
-        NewOrganization.create({ name: "Invited", createdByUserId: creatorUserId })
+        Organization.create({ name: "Invited", createdByUserId: creatorUserId })
       );
       await addUserMembership({ orgId: kept.id, userId: creatorUserId });
       await addUserMembership({ orgId: left.id, userId: creatorUserId, isActive: false });
