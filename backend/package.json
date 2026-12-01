@@ -16,6 +16,7 @@
     "build:frontend": "npm run build --prefix ../frontend",
     "start": "node --enable-source-maps dist/main.mjs",
     "type:check": "tsc --noEmit",
+    "generate:openapi-spec": "tsx ./scripts/generate-openapi-spec.ts",
     "lint:fix": "oxlint --type-aware --fix --max-warnings 0 src && oxfmt 'src/**/*.ts'",
     "lint": "oxlint --type-aware --max-warnings 0 src && oxfmt --check 'src/**/*.ts'",
     "test:unit": "vitest run -c vitest.unit.config.mts",

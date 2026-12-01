@@ -87,7 +87,7 @@ func TestLinuxServerPkiSync_Sync(t *testing.T) {
 		})
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, nil)
 		files := s.host.State(t).Files
 		certFile, keyFile := files[s.base+".pem"], files[s.base+".key"]
 		require.NotNil(t, certFile, "no certificate file among %v", fileNames(files))
@@ -109,7 +109,7 @@ func TestLinuxServerPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newLinuxSync(t, tn, g, cert, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, nil)
 		mark := s.host.Mark(t)
 
 		// Action
@@ -118,7 +118,7 @@ func TestLinuxServerPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.host.ExpectEvent[linuxserver.FileRenamed](t, func(e linuxserver.FileRenamed) bool { return e.To == s.base+".pem" }, fakenet.Since(mark))
 		files := s.host.State(t).Files
 		require.Len(t, files, 3, "the renewed certificate should replace the certificate, key and chain files, not add more: %v", fileNames(files))
@@ -140,7 +140,7 @@ func TestLinuxServerPkiSync_Sync(t *testing.T) {
 		})
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, `Failed to sync certificate: Destination directory "/etc/ssl/missing" does not exist or is not writable`, failureMessage(t, tn, s.id))
 		require.Empty(t, s.host.State(t).Files)
 	})
@@ -182,7 +182,7 @@ func TestLinuxServerPkiSync_RemoveCertificates(t *testing.T) {
 		g, cert := issued(t, tn)
 		s := newLinuxSync(t, tn, g, cert, nil)
 		s.host.Seed(t, map[string]any{"files": map[string]any{"/etc/ssl/app/unmanaged.pem": map[string]any{"content": "keep", "mode": 0o644}}})
-		cloudSyncSucceeded(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, nil)
 		mark := s.host.Mark(t)
 
 		// Action
@@ -238,7 +238,7 @@ func TestLinuxServerPkiSync_HealthCheck(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newLinuxSync(t, tn, g, cert, nil)
-		cloudSyncSucceeded(t, tn.Admin.API.GetLinuxServerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetLinuxServerPkiSyncWithResponse), s.id, nil)
 		mark := s.host.Mark(t)
 
 		// Action
