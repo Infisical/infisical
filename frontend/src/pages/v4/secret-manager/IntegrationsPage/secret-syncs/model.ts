@@ -5,6 +5,7 @@ import {
   SecretSyncStatus
 } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
+import { AwsSecretsManagerSyncMappingBehavior } from "@app/hooks/api/secretSyncs/types/aws-secrets-manager-sync";
 import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 import { orgHref } from "../../../links";
@@ -34,6 +35,25 @@ export const destinationTextOf = (sync: TSecretSync) => {
   } catch {
     return { primaryText: "-", secondaryText: undefined };
   }
+};
+
+export const importSourceOf = (sync: TSecretSync) => {
+  if (
+    sync.destination !== SecretSync.AWSSecretsManager ||
+    sync.destinationConfig.mappingBehavior !== AwsSecretsManagerSyncMappingBehavior.ManyToOne
+  )
+    return destinationTextOf(sync);
+
+  const { secretName, region } = sync.destinationConfig;
+  const { keySchema } = sync.syncOptions;
+  return {
+    primaryText: keySchema
+      ? keySchema
+          .replace("{{secretKey}}", secretName)
+          .replaceAll("{{environment}}", sync.environment?.slug ?? "")
+      : secretName,
+    secondaryText: region
+  };
 };
 
 export const sourcePathOf = (sync: TSecretSync) => {
