@@ -207,13 +207,6 @@ export const main = async ({ db, auditLogDb, smtp, logger, queue, keyStore, redi
 
     await server.ready();
     server.swagger();
-
-    try {
-      await server.warmSpecCache();
-    } catch (err) {
-      server.log.warn(err, "Failed to pre-build OpenAPI spec payloads, they will be built on first request");
-    }
-
     return server;
   } catch (err) {
     server.log.error(err);
