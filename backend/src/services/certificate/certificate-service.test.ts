@@ -1145,20 +1145,24 @@ describe("certificate deletion behind an approval policy", () => {
     });
 
     it.each([
-      ["was left without one when its Application was deleted", { applicationId: null }],
-      ["was assigned to another Application since", { applicationId: "app-2" }],
-      ["changed profile since", { profileId: "profile-2" }]
-    ])("fails, and says why, once the certificate %s", async (_label, moved) => {
+      [
+        "left its profile, which was detached and deleted while the request waited",
+        { profileId: null },
+        "Certificate 'web' is no longer in profile 'web-servers', which this request was made for, so it wasn't deleted. Delete it again to apply the rules that cover it now."
+      ],
+      [
+        "left its Application, deleted while the approval ran",
+        { applicationId: null },
+        "Certificate 'web' is no longer in this request's Application, so it wasn't deleted. Delete it again to apply the rules that cover it now."
+      ]
+    ])("fails, and says why, once the certificate %s", async (_label, moved, reason) => {
       const ctx = buildDeletionService();
       ctx.certificateDAL.findByIdForUpdate.mockResolvedValue({ ...applicationCertificate, ...moved });
 
       await ctx.service.deleteApprovedCertificate(approvedDeletion);
 
       expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
-      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-        approvedDeletion,
-        "Certificate 'web' is no longer in this request's Application and profile, so it wasn't deleted. Delete it again to apply the rules that cover it now."
-      );
+      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(approvedDeletion, reason);
     });
 
     it("fails, and says why, once a code signing signer uses the certificate", async () => {

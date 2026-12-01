@@ -842,7 +842,7 @@ export const certificateServiceFactory = ({
       }
     | { kind: CertificateSoftDeleteOutcomeKind.AlreadyDeleted; deletedAt?: Date | null }
     | { kind: CertificateSoftDeleteOutcomeKind.UsedBySigner }
-    | { kind: CertificateSoftDeleteOutcomeKind.CoverageChanged };
+    | { kind: CertificateSoftDeleteOutcomeKind.CoverageChanged; applicationChanged: boolean };
 
   // Deleting a certificate directly and deleting it after an approval both run these steps, in this order, under the
   // serial number lock. expectedCoverage refuses the delete when the certificate's Application or profile changed
@@ -868,7 +868,10 @@ export const certificateServiceFactory = ({
         expectedCoverage &&
         (locked.applicationId !== expectedCoverage.applicationId || locked.profileId !== expectedCoverage.profileId)
       ) {
-        return { kind: CertificateSoftDeleteOutcomeKind.CoverageChanged };
+        return {
+          kind: CertificateSoftDeleteOutcomeKind.CoverageChanged,
+          applicationChanged: locked.applicationId !== expectedCoverage.applicationId
+        };
       }
       if (await signerDAL.findOne({ certificateId }, tx))
         return { kind: CertificateSoftDeleteOutcomeKind.UsedBySigner };
@@ -1984,7 +1987,15 @@ export const certificateServiceFactory = ({
 
   const $deleteForApproval = async (
     approvalRequest: TApprovalRequest,
-    { certificateId, commonName, friendlyName, serialNumber, applicationId, profileId }: TCertDeletionRequestData
+    {
+      certificateId,
+      commonName,
+      friendlyName,
+      serialNumber,
+      applicationId,
+      profileId,
+      profileName
+    }: TCertDeletionRequestData
   ): Promise<TApprovedDeletionOutcome> => {
     // The certificate shows as deleted by whoever asked for it. The audit log records that an approval let it happen.
     // The requester check before this refuses a request whose requester was deleted, so one of the IDs is set.
@@ -1992,8 +2003,9 @@ export const certificateServiceFactory = ({
       ? { actorType: ActorType.USER, actorId: approvalRequest.requesterId }
       : { actorType: ActorType.IDENTITY, actorId: approvalRequest.machineIdentityId };
     try {
-      // The request was approved for its Application and profile, so a certificate that has left them since (its
-      // Application deleted, then assigned elsewhere) isn't deleted under that approval.
+      // The request was approved for its Application and profile. The certificate leaves the profile when the profile
+      // is detached and deleted while the request waits, and can leave the Application if it's deleted in the moment
+      // between the approval and this routine; either way it isn't deleted under that approval.
       const outcome = await $softDeleteCertificate({
         certificateId,
         serialNumber,
@@ -2019,7 +2031,9 @@ export const certificateServiceFactory = ({
         case CertificateSoftDeleteOutcomeKind.CoverageChanged:
           return {
             kind: ApprovedDeletionOutcomeKind.Failed,
-            reason: `Certificate '${certificateName}' is no longer in this request's Application and profile, so it wasn't deleted. Delete it again to apply the rules that cover it now.`
+            reason: outcome.applicationChanged
+              ? `Certificate '${certificateName}' is no longer in this request's Application, so it wasn't deleted. Delete it again to apply the rules that cover it now.`
+              : `Certificate '${certificateName}' is no longer in profile '${profileName}', which this request was made for, so it wasn't deleted. Delete it again to apply the rules that cover it now.`
           };
         default: {
           const unhandled: never = outcome;
