@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { DisabledReasonTooltip } from "@app/components/agent-vault/DisabledReasonTooltip";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -217,15 +218,23 @@ export const ProjectOverviewChangeSection = () => {
         <CardFooter className="min-h-8 justify-end border-t border-neutral/15 bg-neutral/5 p-4">
           <ProjectPermissionCan I={ProjectPermissionActions.Edit} a={ProjectPermissionSub.Project}>
             {(isAllowed) => (
-              <Button
-                variant={scopeVariant}
-                size="sm"
-                type="submit"
-                isPending={isPending}
-                isDisabled={!isAllowed || !isDirty}
+              <DisabledReasonTooltip
+                disabledReason={
+                  isAgentVaultReadOnly
+                    ? "You don't have permission to edit this project"
+                    : undefined
+                }
               >
-                Save changes
-              </Button>
+                <Button
+                  variant={scopeVariant}
+                  size="sm"
+                  type="submit"
+                  isPending={isPending}
+                  isDisabled={!isAllowed || !isDirty}
+                >
+                  Save changes
+                </Button>
+              </DisabledReasonTooltip>
             )}
           </ProjectPermissionCan>
         </CardFooter>

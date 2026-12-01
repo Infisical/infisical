@@ -11,6 +11,11 @@ import {
   UserCogIcon
 } from "lucide-react";
 
+import { DisabledReasonMenuItem } from "@app/components/agent-vault/DisabledReasonMenuItem";
+import {
+  deniedReason,
+  DisabledReasonTooltip
+} from "@app/components/agent-vault/DisabledReasonTooltip";
 import {
   CreateAgentVaultRoleDialog,
   DeleteAgentVaultRoleDialog,
@@ -218,24 +223,32 @@ export const RolesTab = () => {
                             Open Role
                           </Link>
                         </DropdownMenuItem>
-                        {canCreateRoles && role.slug !== ProjectMembershipRole.NoAccess && (
-                          <DropdownMenuItem
+                        {role.slug !== ProjectMembershipRole.NoAccess && (
+                          <DisabledReasonMenuItem
+                            disabledReason={deniedReason(
+                              canCreateRoles,
+                              "You don't have permission to create roles"
+                            )}
                             onClick={() => setRoleToCopy({ slug: role.slug, name: role.name })}
                           >
                             <CopyIcon />
                             Duplicate Role
-                          </DropdownMenuItem>
+                          </DisabledReasonMenuItem>
                         )}
-                        {isCustom && canDeleteRoles && (
-                          <DropdownMenuItem
+                        {isCustom && (
+                          <DisabledReasonMenuItem
                             variant="danger"
+                            disabledReason={deniedReason(
+                              canDeleteRoles,
+                              "You don't have permission to delete roles"
+                            )}
                             onClick={() =>
                               setRoleToDelete({ id: role.id, name: role.name, slug: role.slug })
                             }
                           >
                             <TrashIcon />
                             Delete Role
-                          </DropdownMenuItem>
+                          </DisabledReasonMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -262,10 +275,14 @@ export const RolesTab = () => {
             placeholder="Search roles..."
           />
         </InputGroup>
-        <Button variant="av" isDisabled={!canCreateRoles} onClick={() => setIsCreateOpen(true)}>
-          <PlusIcon />
-          Create Role
-        </Button>
+        <DisabledReasonTooltip
+          disabledReason={deniedReason(canCreateRoles, "You don't have permission to create roles")}
+        >
+          <Button variant="av" isDisabled={!canCreateRoles} onClick={() => setIsCreateOpen(true)}>
+            <PlusIcon />
+            Create Role
+          </Button>
+        </DisabledReasonTooltip>
       </CardContent>
 
       {renderBody()}
