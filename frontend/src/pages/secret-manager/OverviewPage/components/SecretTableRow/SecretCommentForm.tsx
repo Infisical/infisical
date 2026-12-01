@@ -11,6 +11,7 @@ import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionCo
 import { useUpdateSecretV3 } from "@app/hooks/api";
 import { SecretType } from "@app/hooks/api/types";
 
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import { AnnotationPopoverHeader } from "./AnnotationPopoverHeader";
 
 const formSchema = z.object({
@@ -46,6 +47,7 @@ export const SecretCommentForm = ({
   isBatchSavePending,
   dragHandleProps
 }: Props) => {
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { projectId } = useProject();
   const { permission } = useProjectPermission();
   const { mutateAsync: updateSecretV3, isPending } = useUpdateSecretV3();
@@ -104,10 +106,7 @@ export const SecretCommentForm = ({
     });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",

@@ -47,6 +47,8 @@ import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { fetchSecretVersionValue } from "@app/hooks/api/secrets/queries";
 import { SecretType, SecretVersions } from "@app/hooks/api/types";
 
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
+
 type Props = {
   secretId: string;
   secretKey: string;
@@ -81,6 +83,7 @@ function VersionItem({
   onRestoreSuccess,
   isLast
 }: VersionItemProps) {
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { currentProject } = useProject();
   const { mutateAsync: updateSecret, isPending: isRestoring } = useUpdateSecretV3();
   const { mutateAsync: redactSecretValue, isPending: isRedacting } = useRedactSecretValue();
@@ -193,10 +196,7 @@ function VersionItem({
     if (!result) return;
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",

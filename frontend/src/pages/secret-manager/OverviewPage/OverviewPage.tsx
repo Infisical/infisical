@@ -325,6 +325,7 @@ import {
   overviewResponsePhase,
   withOverviewTelemetry
 } from "./OverviewTelemetry";
+import { useNotifyChangeRequestSubmitted } from "./useNotifyChangeRequestSubmitted";
 import { useNotifySecretsCreated } from "./useNotifySecretsCreated";
 
 export enum EntryType {
@@ -1730,6 +1731,7 @@ const OverviewPageContent = () => {
       [handlePopUpOpen]
     )
   );
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { openUpgradeGate: openSharedUpgradeGate, upgradeGate } = useUpgradeGate();
   const [commitHistoryEnv, setCommitHistoryEnv] = useState<{ slug: string; name: string } | null>(
     null
@@ -1882,13 +1884,12 @@ const OverviewPageContent = () => {
     if (status === ExternalMigrationImportStatus.ApprovalRequired) {
       const pendingCount = approvalRequiredPaths?.length ?? vaultPaths.length;
 
-      createNotification({
-        type: "info",
-        text:
-          pendingCount > 1
-            ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
-            : "Secret change request created successfully. Awaiting approval."
-      });
+      notifyChangeRequestSubmitted(
+        [singleEnvSlug],
+        pendingCount > 1
+          ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
+          : "Secret change request created successfully. Awaiting approval."
+      );
     } else {
       const folderCount = importedPaths?.length ?? 0;
       const source =
@@ -2410,10 +2411,7 @@ const OverviewPageContent = () => {
     const result = await createSecretInEnvironment(env, key, value, type, comment, source);
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
     } else {
       notifySecretsCreated(1, type === SecretType.Shared ? [{ environment: env, key, value }] : []);
 
@@ -2459,15 +2457,14 @@ const OverviewPageContent = () => {
     const createdEnvs = envsWithOutcome(false);
 
     if (approvalEnvs.length) {
-      createNotification({
-        type: "info",
-        text:
-          environments.length === 1
-            ? "Requested change has been sent for review"
-            : `Change request submitted for ${
-                approvalEnvs.length > 1 ? "environments" : "environment"
-              }: ${approvalEnvs.join(", ")}`
-      });
+      notifyChangeRequestSubmitted(
+        approvalEnvs,
+        environments.length === 1
+          ? "Requested change has been sent for review"
+          : `Change request submitted for ${
+              approvalEnvs.length > 1 ? "environments" : "environment"
+            }: ${approvalEnvs.join(", ")}`
+      );
     }
 
     if (createdEnvs.length) {
@@ -2632,10 +2629,7 @@ const OverviewPageContent = () => {
     );
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",
@@ -2767,10 +2761,10 @@ const OverviewPageContent = () => {
         });
       }
       if (reviewEnvironmentNames.length > 0) {
-        createNotification({
-          type: "info",
-          text: `Change request opened for ${reviewEnvironmentNames.join(", ")}`
-        });
+        notifyChangeRequestSubmitted(
+          reviewEnvironments,
+          `Change request opened for ${reviewEnvironmentNames.join(", ")}`
+        );
       }
       return failedEnvironments.length < commits.length;
     } catch (error) {
@@ -2842,10 +2836,7 @@ const OverviewPageContent = () => {
       });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",
@@ -3288,12 +3279,12 @@ const OverviewPageContent = () => {
         });
 
         if (isApprovalRequested) {
-          createNotification({
-            type: "info",
-            text: isSingleChange
+          notifyChangeRequestSubmitted(
+            [environment],
+            isSingleChange
               ? "Requested change has been sent for review"
               : "Requested changes have been sent for review"
-          });
+          );
           return [];
         }
 
@@ -3353,7 +3344,8 @@ const OverviewPageContent = () => {
       updateFolder,
       deleteFolder,
       checkSecretsActivation,
-      notifySecretsCreated
+      notifySecretsCreated,
+      notifyChangeRequestSubmitted
     ]
   );
 

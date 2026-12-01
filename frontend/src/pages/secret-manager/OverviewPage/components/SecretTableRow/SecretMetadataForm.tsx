@@ -25,6 +25,7 @@ import {
 import { useUpdateSecretV3 } from "@app/hooks/api";
 import { SecretType } from "@app/hooks/api/types";
 
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import { AnnotationPopoverHeader } from "./AnnotationPopoverHeader";
 
 const formSchema = (enforceEncryption?: boolean) =>
@@ -67,6 +68,7 @@ export const SecretMetadataForm = ({
   isBatchSavePending,
   dragHandleProps
 }: Props) => {
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { projectId, currentProject } = useProject();
   const { mutateAsync: updateSecretV3, isPending } = useUpdateSecretV3();
   const { permission } = useProjectPermission();
@@ -146,10 +148,7 @@ export const SecretMetadataForm = ({
     });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",

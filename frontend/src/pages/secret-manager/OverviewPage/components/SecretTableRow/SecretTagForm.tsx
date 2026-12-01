@@ -17,6 +17,7 @@ import { useCreateWsTag, useGetWsTags, useUpdateSecretV3 } from "@app/hooks/api"
 import { SecretType, WsTag } from "@app/hooks/api/types";
 import { slugSchema } from "@app/lib/schemas";
 
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import { AnnotationPopoverHeader } from "./AnnotationPopoverHeader";
 
 const formSchema = z.object({
@@ -52,6 +53,7 @@ export const SecretTagForm = ({
   isBatchSavePending,
   dragHandleProps
 }: Props) => {
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { projectId } = useProject();
   const { mutateAsync: updateSecretV3, isPending } = useUpdateSecretV3();
   const { mutateAsync: createWsTag } = useCreateWsTag();
@@ -131,10 +133,7 @@ export const SecretTagForm = ({
     });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
     } else {
       createNotification({
         type: "success",

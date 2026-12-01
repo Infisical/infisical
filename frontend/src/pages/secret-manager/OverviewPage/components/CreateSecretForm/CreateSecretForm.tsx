@@ -69,6 +69,7 @@ import {
   overviewResponsePhase,
   useOverviewTelemetry
 } from "../../OverviewTelemetry";
+import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
 import {
   notifySecretsCreatedWithoutShare,
   TNotifySecretsCreated
@@ -175,6 +176,7 @@ export const CreateSecretForm = ({
   onUploadSecrets
 }: Props) => {
   const overviewTelemetry = useOverviewTelemetry();
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const formOwner = useRef({ telemetry: overviewTelemetry, invocation: {} });
   if (formOwner.current.telemetry !== overviewTelemetry)
     formOwner.current = { telemetry: overviewTelemetry, invocation: {} };
@@ -456,10 +458,10 @@ export const CreateSecretForm = ({
         phase: result.approval ? "approval-requested" : "response-received"
       });
       if (result.approval) {
-        createNotification({
-          type: "info",
-          text: "Requested changes have been sent for review"
-        });
+        notifyChangeRequestSubmitted(
+          [selectedEnv[0].slug],
+          "Requested changes have been sent for review"
+        );
       } else {
         notifySecretsCreated(
           result.secrets.created.length,
@@ -542,12 +544,12 @@ export const CreateSecretForm = ({
     });
 
     if (forApprovalEnvs.length) {
-      createNotification({
-        type: "info",
-        text: `Change request submitted for ${
+      notifyChangeRequestSubmitted(
+        forApprovalEnvs,
+        `Change request submitted for ${
           forApprovalEnvs.length > 1 ? "environments" : "environment"
         }: ${forApprovalEnvs.join(", ")}`
-      });
+      );
     }
 
     if (updatedEnvs.length) {

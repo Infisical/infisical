@@ -94,7 +94,7 @@ export const fetchSecretApprovalPolicyImports = async ({
   return data.imports;
 };
 
-const fetchApprovalPolicyOfABoard = async (
+export const fetchApprovalPolicyOfABoard = async (
   projectId: string,
   environment: string,
   secretPath: string

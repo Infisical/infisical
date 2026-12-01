@@ -4,8 +4,10 @@ export {
   useUpdateSecretApprovalPolicy
 } from "./mutation";
 export {
+  fetchApprovalPolicyOfABoard,
   fetchSecretApprovalPolicyImports,
   secretApprovalAutoApprovalQuery,
+  secretApprovalKeys,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalPolicyOfABoard
 } from "./queries";
