@@ -25,7 +25,12 @@ import {
   isAzureNetworkError
 } from "@app/services/app-connection/azure-blob-storage/azure-blob-storage-connection-fns";
 
-import { PAM_RECORDING_MAX_CHUNK_BYTES, PAM_RECORDING_PRESIGNED_URL_EXPIRY_SECONDS } from "../pam-recording-constants";
+import { readUpTo } from "../aws-s3/aws-s3-provider-factory";
+import {
+  PAM_RECORDING_MAX_CHUNK_BYTES,
+  PAM_RECORDING_PRESIGNED_URL_EXPIRY_SECONDS,
+  PAM_RECORDING_SERVER_READ_TIMEOUT_MS
+} from "../pam-recording-constants";
 import {
   buildExternalChunkObjectKey,
   normalizeKeyPrefix,
@@ -242,6 +247,23 @@ export const AzureBlobRecordingStorageProvider: TPamRecordingStorageProvider = (
       throw new BadRequestError({
         message: `Uploaded chunk size does not match [declared=${ciphertextBytes}, actual=${contentLength ?? "unknown"}]`
       });
+    }
+  },
+
+  readObject: async ({ config, objectKey, maxBytes }) => {
+    const { serviceClient, container } = getAzureAccess(config);
+    try {
+      const response = await serviceClient
+        .getContainerClient(container)
+        .getBlobClient(objectKey)
+        .download(0, maxBytes, { abortSignal: AbortSignal.timeout(PAM_RECORDING_SERVER_READ_TIMEOUT_MS) });
+      if (!response.readableStreamBody) {
+        throw new BadRequestError({ message: `Recording object '${objectKey}' has no content` });
+      }
+      return await readUpTo(response.readableStreamBody as AsyncIterable<Uint8Array>, maxBytes);
+    } catch (err) {
+      if (err instanceof BadRequestError) throw err;
+      throw toAzureBadRequest(err, config, AzureRecordingAction.ReadChunk);
     }
   },
 

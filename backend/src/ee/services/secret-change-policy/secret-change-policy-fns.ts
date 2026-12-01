@@ -3,9 +3,11 @@ import picomatch from "picomatch";
 import { z } from "zod";
 
 import { TApprovalPolicies, TProjectEnvironments } from "@app/db/schemas";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { canonicalizeSecretPath, canonicalizeSecretPathPattern } from "@app/lib/fn";
 import { containsGlobPatterns } from "@app/lib/picomatch";
+import { TResourceLimits } from "@app/lib/resource-limits";
 import {
   TApprovalPolicyBypassersDALFactory,
   TApprovalPolicyDALFactory,
@@ -13,7 +15,7 @@ import {
   TApprovalPolicyStepApproversDALFactory,
   TApprovalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
-import { ActorType } from "@app/services/auth/auth-type";
+import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -34,7 +36,7 @@ type TSecretChangePolicyFnsFactoryDep = {
   approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
   approvalPolicySecretEnvironmentDAL: Pick<
     TApprovalPolicySecretEnvironmentDALFactory,
-    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete"
+    "findSecretChangePolicyByEnvIdsAndSecretPath" | "insertMany" | "delete" | "countPoliciesByEnvIds"
   >;
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectDAL: Pick<TProjectDALFactory, "findEffectiveProjectSubjectsMembership">;
@@ -43,9 +45,16 @@ type TSecretChangePolicyFnsFactoryDep = {
 
 type TUpdatePolicyInput = Pick<
   TUpdateSapDTO,
-  "name" | "approvals" | "secretPath" | "enforcementLevel" | "allowedSelfApprovals" | "bypassForMachineIdentities"
+  | "name"
+  | "approvals"
+  | "secretPath"
+  | "enforcementLevel"
+  | "allowedSelfApprovals"
+  | "enforceOnSecretImports"
+  | "bypassForMachineIdentities"
 > & {
   policy: Pick<TApprovalPolicies, "id">;
+  resourceLimits: TResourceLimits;
   requestedEnvs?: TSecretChangePolicyEnvironment[];
   approverCount: number;
   userApproverIds: string[];
@@ -54,15 +63,26 @@ type TUpdatePolicyInput = Pick<
   groupBypassers: string[];
 };
 
+type TSecretChangePolicyConstraints = { allowedSelfApprovals?: boolean; enforceOnSecretImports?: boolean };
+
 const SecretChangePolicyConstraintsSchema = z
-  .object({
-    constraints: z.object({ allowedSelfApprovals: z.boolean().optional() }).passthrough().optional()
-  })
+  .object({ constraints: z.record(z.string(), z.unknown()).optional() })
   .passthrough();
 
-export const readSecretChangePolicyConstraints = (constraints: unknown): { allowedSelfApprovals?: boolean } => {
+const readStoredConstraints = (constraints: unknown) => {
   const parsed = SecretChangePolicyConstraintsSchema.safeParse(constraints);
   return parsed.success ? (parsed.data.constraints ?? {}) : {};
+};
+
+// Each field is read on its own, so one malformed key cannot silently reset the others to their defaults.
+export const readSecretChangePolicyConstraints = (constraints: unknown): TSecretChangePolicyConstraints => {
+  const raw = readStoredConstraints(constraints);
+  const result: TSecretChangePolicyConstraints = {};
+  if (typeof raw.allowedSelfApprovals === "boolean") result.allowedSelfApprovals = raw.allowedSelfApprovals;
+  if (typeof raw.enforceOnSecretImports === "boolean") {
+    result.enforceOnSecretImports = raw.enforceOnSecretImports;
+  }
+  return result;
 };
 
 // The global approval system stores what the legacy policy row carried inline: the path per environment row,
@@ -70,6 +90,7 @@ export const readSecretChangePolicyConstraints = (constraints: unknown): { allow
 export const toSecretChangePolicy = (row: TSecretChangePolicyRow): TSecretChangePolicy => {
   const [firstStep] = row.steps;
   const [environment] = row.environments;
+  const constraints = readSecretChangePolicyConstraints(row.constraints);
   return {
     id: row.id,
     name: row.name,
@@ -81,7 +102,8 @@ export const toSecretChangePolicy = (row: TSecretChangePolicyRow): TSecretChange
     deletedAt: null,
     secretPath: row.secretPath,
     approvals: firstStep?.requiredApprovals ?? 1,
-    allowedSelfApprovals: readSecretChangePolicyConstraints(row.constraints).allowedSelfApprovals ?? true,
+    allowedSelfApprovals: constraints.allowedSelfApprovals ?? true,
+    enforceOnSecretImports: constraints.enforceOnSecretImports ?? false,
     envId: environment.id,
     environment,
     environments: row.environments,
@@ -348,11 +370,13 @@ export const secretChangePolicyFnsFactory = ({
 
   const updatePolicy = ({
     policy,
+    resourceLimits,
     name,
     approvals,
     secretPath,
     enforcementLevel,
     allowedSelfApprovals,
+    enforceOnSecretImports,
     bypassForMachineIdentities,
     requestedEnvs,
     approverCount,
@@ -382,11 +406,11 @@ export const secretChangePolicyFnsFactory = ({
       if (name !== undefined) updateDoc.name = name;
       if (enforcementLevel !== undefined) updateDoc.enforcementLevel = enforcementLevel;
       if (bypassForMachineIdentities !== undefined) updateDoc.bypassForMachineIdentities = bypassForMachineIdentities;
-      if (allowedSelfApprovals !== undefined) {
-        updateDoc.constraints = {
-          version: 1,
-          constraints: { ...readSecretChangePolicyConstraints(lockedPolicy.constraints), allowedSelfApprovals }
-        };
+      if (allowedSelfApprovals !== undefined || enforceOnSecretImports !== undefined) {
+        const constraints = readStoredConstraints(lockedPolicy.constraints);
+        if (allowedSelfApprovals !== undefined) constraints.allowedSelfApprovals = allowedSelfApprovals;
+        if (enforceOnSecretImports !== undefined) constraints.enforceOnSecretImports = enforceOnSecretImports;
+        updateDoc.constraints = { version: 1, constraints };
       }
       if (Object.keys(updateDoc).length) await approvalPolicyDAL.updateById(policy.id, updateDoc, tx);
 
@@ -410,6 +434,17 @@ export const secretChangePolicyFnsFactory = ({
       );
 
       if (requestedEnvs || secretPath !== undefined) {
+        await assertApprovalPolicyEnvironmentCapacity(
+          {
+            approvalPolicySecretEnvironmentDAL,
+            resourceLimits,
+            envs,
+            currentEnvIds: current.envs.map((env) => env.id),
+            describe: (envSlug, max) =>
+              `Environment '${envSlug}' already has the maximum of ${max} approval policies. Delete policies you no longer use there before adding this policy to it.`
+          },
+          tx
+        );
         await approvalPolicySecretEnvironmentDAL.delete({ policyId: policy.id }, tx);
         await approvalPolicySecretEnvironmentDAL.insertMany(
           envs.map((env) => ({ policyId: policy.id, envId: env.id, secretPath: nextSecretPath })),

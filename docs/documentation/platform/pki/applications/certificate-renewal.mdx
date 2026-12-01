@@ -9,7 +9,7 @@ Certificates expire, and the details they carry go out of date. A manual renewal
 This is the counterpart to automatic renewal, which renews a certificate on a schedule with the same names and settings. It issues a new key pair, unless Infisical holds only a CSR for the certificate, in which case it reuses that key pair. Reach for a manual renewal when something about the certificate needs to change, or when you want the replacement now rather than at the next renewal window.
 
 <Note>
-  A certificate can be renewed when it was issued from a [certificate profile](/documentation/platform/pki/applications/enrollment-methods/api), is still active, and hasn't already been renewed. Certificates obtained through [ACME](/documentation/platform/pki/applications/enrollment-methods/acme), [EST](/documentation/platform/pki/applications/enrollment-methods/est), or [SCEP](/documentation/platform/pki/applications/enrollment-methods/scep) are renewed by the client that requested them, not from here.
+  A certificate can be renewed when it was issued from a [certificate profile](/documentation/platform/pki/applications/enrollment-methods/api), is still active, and hasn't already been renewed. Certificates obtained through [ACME](/documentation/platform/pki/applications/enrollment-methods/acme), [EST](/documentation/platform/pki/applications/enrollment-methods/est), or [SCEP](/documentation/platform/pki/applications/enrollment-methods/scep) are renewed by the client that requested them, not from here. Windows renews certificates obtained through [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) itself.
 </Note>
 
 ## How a renewal is built
@@ -95,7 +95,7 @@ If a [DigiCert CA](/documentation/platform/pki/ca/digicert-direct) issued the ce
 
 A reissue requests the same validity as the current certificate, capped at 199 days and at the end of the order, so the **Validity (TTL)** field is read-only and the API rejects `ttl`. The profile's policy still applies to it, so a validity the policy doesn't allow is flagged before you submit. If you need a certificate that lasts longer than the order, select **Place a new order** instead.
 
-If you add a name that DigiCert hasn't validated yet, validate it in DigiCert CertCentral within 24 hours. Otherwise the reissue is canceled and the request fails.
+If you add a name that DigiCert hasn't validated yet, and it isn't in one of the CA's [linked DNS zones](/documentation/platform/pki/ca/digicert-direct#domain-validation-with-dns-zones) or the request's status message says its zone couldn't be validated automatically, validate it in DigiCert CertCentral within 24 hours. Otherwise the request fails, and the reissue is canceled. If DigiCert doesn't accept the cancellation, the request's error says so, and you cancel the reissue in CertCentral.
 
 Automatic renewal always places a new order. To reissue on the existing order, renew the certificate manually.
 

@@ -144,7 +144,10 @@ func TestAuditLog_OrgFilter(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		end := time.Now().UTC().Truncate(time.Second)
-		start := end.AddDate(0, -3, -1)
+		// A week over, not a day: this test's AddDate and the server's setMonth both roll a
+		// month-end date forward ("Nov 31" becomes Dec 1), so a range 1 or 2 days over 3 months
+		// is accepted on some dates.
+		start := end.AddDate(0, -3, -7)
 
 		// Action
 		res, err := tn.Admin.API.ListOrganizationAuditLogsWithResponse(t.Context(),

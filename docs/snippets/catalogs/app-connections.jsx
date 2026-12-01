@@ -277,6 +277,13 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
+    name: "DNS Server (RFC 2136)",
+    slug: "rfc2136",
+    path: "/integrations/app-connections/rfc2136",
+    description: "Learn how to connect Infisical to your own DNS server, such as BIND or Knot DNS, for ACME DNS validation.",
+    category: "Networking & DNS",
+  },
+  {
     name: "UltraDNS",
     slug: "ultradns",
     path: "/integrations/app-connections/ultradns",
@@ -737,6 +744,14 @@ export const appConnections = [
     description:
       "Learn how to connect incident.io so Infisical can check who is on call in your schedules.",
     category: "Monitoring",
+  },
+  {
+    name: "Linear",
+    slug: "linear",
+    path: "/integrations/app-connections/linear",
+    description:
+      "Learn how to connect Linear so Infisical can read your Linear issues.",
+    category: "SaaS",
   },
   {
     name: "Jenkins",

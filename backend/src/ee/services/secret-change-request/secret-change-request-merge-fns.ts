@@ -2,18 +2,18 @@ import { MongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 
 import { SecretType } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { Actor, Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
@@ -34,7 +34,6 @@ import { SecretOperations } from "@app/services/secret/secret-types";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ProjectPermissionSet } from "../permission/project-permission";
 import { ProjectEvents, TProjectEventPayload } from "../project-events/project-events-types";
 import { TSecretApprovalRequestCommitFnsFactory } from "./secret-change-request-commit-fns";
 import { TSecretChangeRequestDALFactory } from "./secret-change-request-dal";
@@ -67,7 +66,7 @@ type TSecretApprovalRequestMergeFnsFactoryDep = {
   secretChangeRequestDAL: Pick<TSecretChangeRequestDALFactory, "updateV2ById">;
   validateSecrets: TSecretApprovalRequestCommitFnsFactory["validateSecrets"];
   userDAL: Pick<TUserDALFactory, "find" | "findOne">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
 };
 
@@ -261,7 +260,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
   secretChangeRequestDAL,
   validateSecrets,
   userDAL,
-  notificationService,
+  inAppNotificationService,
   smtpService
 }: TSecretApprovalRequestMergeFnsFactoryDep) => {
   const detectSecretApprovalCommitConflicts = async ({
@@ -665,7 +664,7 @@ export const secretApprovalRequestMergeFnsFactory = ({
     const requestedByUser = await userDAL.findOne({ id: actorId });
     const approverUsers = await userDAL.find({ $in: { id: approverUserIds } });
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approverUsers.map((approver) => ({
         userId: approver.id,
         orgId: project.orgId,

@@ -97,8 +97,10 @@ export enum AppConnection {
   Jira = "jira",
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
+  Linear = "linear",
   Jenkins = "jenkins",
-  Coolify = "coolify"
+  Coolify = "coolify",
+  Rfc2136 = "rfc2136"
 }
 
 export enum AWSRegion {

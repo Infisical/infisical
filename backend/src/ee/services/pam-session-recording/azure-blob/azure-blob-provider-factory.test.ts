@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 import { RestError, StorageSharedKeyCredential } from "@azure/storage-blob";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,9 +9,13 @@ import { AzureBlobRecordingStorageProvider } from "./azure-blob-provider-factory
 
 const ACCOUNT = "testaccount";
 
-const buildConfig = (getProperties: () => Promise<{ contentLength?: number }>): TPamRecordingResolvedConfig => {
+const buildConfig = (
+  getProperties: () => Promise<{ contentLength?: number }>,
+  download: (offset: number, count: number) => Promise<{ readableStreamBody?: Readable }> = async () => ({})
+): TPamRecordingResolvedConfig => {
   const blobClient = {
     getProperties,
+    download,
     url: `https://${ACCOUNT}.blob.core.windows.net/recordings/key`
   };
   const serviceClient = {
@@ -98,5 +104,22 @@ describe("AzureBlobRecordingStorageProvider", () => {
         ciphertextBytes: 42
       })
     ).rejects.toThrow("Chunk object was not uploaded");
+  });
+
+  it("reads at most the requested number of bytes", async () => {
+    let requested: number | undefined;
+    const read = await provider.readObject({
+      config: buildConfig(
+        async () => ({}),
+        async (_offset, count) => {
+          requested = count;
+          return { readableStreamBody: Readable.from([Buffer.alloc(4, 1), Buffer.alloc(4, 2)]) };
+        }
+      ),
+      objectKey: "k",
+      maxBytes: 6
+    });
+    expect(requested).toBe(6);
+    expect(read).toEqual(Buffer.concat([Buffer.alloc(4, 1), Buffer.alloc(2, 2)]));
   });
 });

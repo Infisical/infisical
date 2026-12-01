@@ -83,6 +83,10 @@ export const KeyStorePrefixes = {
     `app-connection-command-mutex-${connectionId}${targetHost ? `-${targetHost.toLowerCase()}` : ""}` as const,
   AcmeDnsRecordLock: (connectionId: string, zoneId: string, recordName: string) =>
     `acme-dns-record-mutex-${connectionId}-${zoneId.toLowerCase()}-${recordName.toLowerCase()}` as const,
+  DigiCertDomainValidationLock: (organizationId: number, domain: string) =>
+    `digicert-domain-validation-mutex-${organizationId}-${domain.toLowerCase()}` as const,
+  DigiCertPersistentTxtRecordLock: (provider: string, zoneId: string) =>
+    `digicert-persistent-txt-record-mutex-${provider}-${zoneId.toLowerCase()}` as const,
   LdapHostLogin: (fingerprint: string) => `ldap-host-login-${fingerprint}` as const,
   LdapDirectoryMachines: (connectionId: string, search: string, limit: number) =>
     `ldap-directory-machines-${connectionId}-${limit}-${search}` as const,
@@ -131,11 +135,6 @@ export const KeyStorePrefixes = {
   AlertChannelTestCooldown: (orgId: string, actorId: string, channelType: string) =>
     `alert-channel-test-cooldown:${orgId}:${actorId}:${channelType}` as const,
 
-  ProjectPermissionMarker: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-marker:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
-  ProjectPermissionData: (projectId: string, actorType: string, actorId: string, actionProjectType: string) =>
-    `project-permission-data:${projectId}:${actorType}:${actorId}:${actionProjectType}` as const,
-
   // Postgres key_value_store key (pgIncrementBy/pgGetIntItem), not a Redis key
   ProjectFolderPermissionVersion: (projectId: string) => `project-folder-permission-version:${projectId}` as const,
 
@@ -151,6 +150,16 @@ export const KeyStorePrefixes = {
   ProjectFolderAccessRosterVersion: (projectId: string) => `project-folder-access-roster-version:${projectId}` as const,
 
   PkiAcmeNonce: (nonce: string) => `pki-acme-nonce:${nonce}` as const,
+  MicrosoftAutoenrollmentReplay: (servicePrincipalName: string, replayKey: string) =>
+    `microsoft-autoenrollment-replay:${servicePrincipalName}:${replayKey}` as const,
+  MicrosoftAutoenrollmentServerChannelBindings: (instanceEndpoint: string) =>
+    `microsoft-autoenrollment-server-channel-bindings:${instanceEndpoint}` as const,
+  MicrosoftAutoenrollmentServerChannelBindingsRefreshLock: (instanceEndpoint: string) =>
+    `microsoft-autoenrollment-server-channel-bindings-refresh-lock:${instanceEndpoint}` as const,
+  MicrosoftAutoenrollmentServerChannelBindingsLearnFailed: (instanceEndpoint: string) =>
+    `microsoft-autoenrollment-server-channel-bindings-learn-failed:${instanceEndpoint}` as const,
+  MicrosoftAutoenrollmentServerChannelBindingsLastFailure: (instanceEndpoint: string) =>
+    `microsoft-autoenrollment-server-channel-bindings-last-failure:${instanceEndpoint}` as const,
   ScepIntuneAccess: (connectionId: string, connectionUpdatedAt: Date) =>
     `scep-intune-access:${connectionId}:${connectionUpdatedAt.getTime()}` as const,
   MfaSession: (mfaSessionId: string) => `mfa-session:${mfaSessionId}` as const,
@@ -223,6 +232,8 @@ export const KeyStorePrefixes = {
   CertPqcTrend: (projectId: string, range: string) => `cert-pqc-trend:${projectId}:${range}` as const,
   SigningActivityTrend: (projectId: string, range: string, signerId?: string) =>
     `signing-activity-trend:${projectId}:${range}:${signerId ?? "all"}` as const,
+  SigningActivityBySigner: (projectId: string, range: string, orderBy: string, orderDirection: string) =>
+    `signing-activity-by-signer:${projectId}:${range}:${orderBy}:${orderDirection}` as const,
   RefreshTokenGrace: (sessionId: string, refreshVersion: number) =>
     `refresh-token-grace:${sessionId}:${refreshVersion}` as const,
   EmailSignupOtpHash: (hash: string) => `email-signup-otp:${hash}:hash` as const,
@@ -297,8 +308,6 @@ export const KeyStoreTtls = {
   IdentityRevocationVerdictJitterInSeconds: 120, // +/- 2 minutes
   IdentityRevocationVersionInSeconds: 604800, // 7 days
   IdentityTrustedIpsInSeconds: 300, // 5 minutes
-  ProjectPermissionMarkerTtlSeconds: 10, // 10 seconds - short-lived marker for fingerprint validation
-  ProjectPermissionDataTtlSeconds: 600, // 10 minutes - longer-lived data payload
   ProjectFolderAccessMarkerTtlSeconds: 20,
   ProjectFolderAccessDataTtlSeconds: 600, // 10 minutes
   ProjectFolderAccessRosterVersionTtlSeconds: 600, // 10 minutes, must outlive the marker
@@ -345,6 +354,11 @@ export const KeyStoreTtls = {
   TelemetryAuditLogsViewedInSeconds: 3600, // 1 hour
   SecretEtagInSeconds: 900, // 15 minutes
   PkiAcmeNonceInSeconds: 300, // 5 minutes
+  MicrosoftAutoenrollmentReplayInSeconds: 600, // 10 minutes
+  MicrosoftAutoenrollmentServerChannelBindingsInSeconds: 86400,
+  MicrosoftAutoenrollmentServerChannelBindingsRefreshLockInSeconds: 300,
+  MicrosoftAutoenrollmentServerChannelBindingsLearnFailedInSeconds: 300,
+  MicrosoftAutoenrollmentServerChannelBindingsLastFailureInSeconds: 86400,
   SecretReplicationSuccessInSeconds: 10,
   NativeIntegrationDeprecationNoticeInSeconds: 3888000, // 45 days - outlives one monthly cycle
   LegacyPkiDeprecationNoticeInSeconds: 3888000, // 45 days - outlives one monthly cycle
@@ -474,7 +488,7 @@ interface TKeyStoreFactoryDTO extends TRedisConfigKeys {
 export const keyStoreFactory = (
   redisConfigKeys: TKeyStoreFactoryDTO,
   keyValueStoreDAL: TKeyValueStoreDALFactory
-): TKeyStoreFactory => {
+): TKeyStoreFactory & { close: () => Promise<void> } => {
   const primaryRedis = buildRedisFromConfig(redisConfigKeys, "keystore");
 
   const redisReadReplicas = redisConfigKeys.REDIS_READ_REPLICAS?.map((el) => {
@@ -977,6 +991,11 @@ export const keyStoreFactory = (
   };
 
   return {
+    // For a caller that builds its own key store and must release it, such as a test. The server's lives as long as
+    // the process.
+    async close() {
+      await Promise.all([primaryRedis, ...(redisReadReplicas ?? [])].map((client) => client.quit()));
+    },
     setItem,
     getItem,
     getItemBuffer,

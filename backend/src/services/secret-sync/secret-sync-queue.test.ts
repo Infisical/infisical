@@ -115,13 +115,13 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
   };
 
   const projectDAL = { findById: vi.fn(async () => undefined) };
-  const notificationService = { createUserNotifications: vi.fn(async () => undefined) };
+  const inAppNotificationService = { createUserNotifications: vi.fn(async () => undefined) };
 
   const queue = secretSyncQueueFactory({
     queueService,
     secretSyncDAL,
     projectDAL,
-    notificationService,
+    inAppNotificationService,
     keyStore: {
       acquireLock: vi.fn(async () => {
         if (lockFails) throw new Error("locked");
@@ -165,7 +165,7 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
     alertService,
     queueService,
     projectDAL,
-    notificationService,
+    inAppNotificationService,
     queue
   };
 };
@@ -478,7 +478,7 @@ describe("secret sync failed notifications", () => {
   });
 
   test("skips without throwing when the project is not found, such as one pending deletion", async () => {
-    const { runJob, state, projectDAL, notificationService } = createHarness(failed);
+    const { runJob, state, projectDAL, inAppNotificationService } = createHarness(failed);
 
     await expect(
       runJob(QueueJobs.SecretSyncSendActionFailedNotifications, {
@@ -488,6 +488,6 @@ describe("secret sync failed notifications", () => {
     ).resolves.toBeUndefined();
 
     expect(projectDAL.findById).toHaveBeenCalledWith("project-1");
-    expect(notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
   });
 });

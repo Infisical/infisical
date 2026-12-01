@@ -62,6 +62,12 @@ export type TPamRecordingVerifyUploadedObject = (input: {
   ciphertextBytes: number;
 }) => Promise<void>;
 
+export type TPamRecordingReadObject = (input: {
+  config: TPamRecordingResolvedConfig;
+  objectKey: string;
+  maxBytes: number;
+}) => Promise<Buffer>;
+
 export type TPamRecordingDeleteSession = (input: {
   config: TPamRecordingResolvedConfig;
   projectId: string;
@@ -73,6 +79,7 @@ export type TPamRecordingStorageProvider = () => {
   mintPresignedPut: TPamRecordingMintPresignedPut;
   mintPresignedGet: TPamRecordingMintPresignedGet;
   verifyUploadedObject?: TPamRecordingVerifyUploadedObject;
+  readObject: TPamRecordingReadObject;
   deleteSession: TPamRecordingDeleteSession;
 };
 

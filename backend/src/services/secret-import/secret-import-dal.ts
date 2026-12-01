@@ -248,6 +248,66 @@ export const secretImportDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Counts the imports the folder's list shows. Users cannot see or directly remove the other rows (reserved replication
+  // rows, imports whose source environment or project is soft-deleted), so counting them would block a folder that looks
+  // empty. They stay bounded: replication adds one reserved row per import, and importEnv cascades on hard delete.
+  // While an environment is soft-deleted, imports reading from it drop out of countByFolderId, so restoring it adds
+  // them back. Folders in a soft-deleted environment or project are left out: they can't be opened or edited, so a refusal naming them would leave nothing to fix.
+  const findFolderPastLimitOnSourceRestore = async (importEnvId: string, maxPerFolder: number, tx?: Knex) => {
+    try {
+      const conn = tx || db.replicaNode();
+      const notReserved = (bd: Knex.QueryBuilder) =>
+        void bd
+          .where(`${TableName.SecretImport}.isReserved`, false)
+          .orWhereNull(`${TableName.SecretImport}.isReserved`);
+      const importingFolders = conn(TableName.SecretImport)
+        .join(TableName.SecretFolder, `${TableName.SecretImport}.folderId`, `${TableName.SecretFolder}.id`)
+        .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
+        .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .where(`${TableName.SecretImport}.importEnv`, importEnvId)
+        .where(notReserved)
+        .distinct(`${TableName.SecretImport}.folderId`);
+      // countByFolderId's filter, plus the rows the restore brings back.
+      const total = `count(*) filter (where "srcEnv"."deleteAfter" is null and "srcProject"."deleteAfter" is null)
+        + count(*) filter (where "${TableName.SecretImport}"."importEnv" = ?)`;
+      const row = (await conn(TableName.SecretImport)
+        .join({ srcEnv: TableName.Environment }, `${TableName.SecretImport}.importEnv`, "srcEnv.id")
+        .leftJoin({ srcProject: TableName.Project }, "srcEnv.projectId", "srcProject.id")
+        .whereIn(`${TableName.SecretImport}.folderId`, importingFolders)
+        .where(notReserved)
+        .groupBy(`${TableName.SecretImport}.folderId`)
+        .select(`${TableName.SecretImport}.folderId`, db.raw(`${total} as total`, [importEnvId]))
+        .havingRaw(`${total} > ?`, [importEnvId, maxPerFolder])
+        .first()) as { folderId: string; total: string | number } | undefined;
+      return row ? { folderId: row.folderId, total: Number(row.total) } : undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find a folder past the import limit on restore" });
+    }
+  };
+
+  const countByFolderId = async (folderId: string, tx?: Knex) => {
+    try {
+      const [doc] = await (tx || db.replicaNode())(TableName.SecretImport)
+        .where(`${TableName.SecretImport}.folderId`, folderId)
+        .where(
+          (bd) =>
+            void bd
+              .where(`${TableName.SecretImport}.isReserved`, false)
+              .orWhereNull(`${TableName.SecretImport}.isReserved`)
+        )
+        .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
+        .leftJoin(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .count({ count: `${TableName.SecretImport}.id` });
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count secret imports by folder" });
+    }
+  };
+
   // Bypasses the soft-deleted source filter of find. Positions are unique per folder across every
   // stored row, so renumbering must see imports whose source environment or project is soft-deleted.
   const findIncludingExpired = (folderId: string, tx?: Knex) => secretImportOrm.find({ folderId }, { tx });
@@ -306,6 +366,32 @@ export const secretImportDALFactory = (db: TDbClient) => {
       return (docs as { folderId: string }[]).map((doc) => doc.folderId);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find folder ids with imports" });
+    }
+  };
+
+  // the source environment is not filtered on deleteAfter: an environment pending deletion can be restored, and its
+  // imports then read the source directly again.
+  const findFolderIdsWithDirectSameProjectImports = async (folderIds: string[], projectId: string, tx?: Knex) => {
+    try {
+      if (!folderIds.length) return [];
+      const docs = await (tx || db.replicaNode())(TableName.SecretImport)
+        .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
+        .whereIn(`${TableName.SecretImport}.folderId`, folderIds)
+        .where(`${TableName.Environment}.projectId`, projectId)
+        .where((bd) => {
+          void bd
+            .where(`${TableName.SecretImport}.isReplication`, false)
+            .orWhereNull(`${TableName.SecretImport}.isReplication`);
+        })
+        .where((bd) => {
+          void bd
+            .where(`${TableName.SecretImport}.isReserved`, false)
+            .orWhereNull(`${TableName.SecretImport}.isReserved`);
+        })
+        .distinct(`${TableName.SecretImport}.folderId`);
+      return (docs as { folderId: string }[]).map((doc) => doc.folderId);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find folder ids with direct same-project imports" });
     }
   };
 
@@ -624,16 +710,83 @@ export const secretImportDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Same-project imports placed in the given environments, optionally only replication or only direct ones.
+  // Reserved replication folders are left out, since nobody creates imports in them.
+  const findSameProjectImportsByEnvIds = async (
+    envIds: string[],
+    { isReplication }: { isReplication?: boolean } = {},
+    tx?: Knex
+  ) => {
+    try {
+      const query = (tx || db.replicaNode())(TableName.SecretImport)
+        .join(TableName.SecretFolder, `${TableName.SecretImport}.folderId`, `${TableName.SecretFolder}.id`)
+        .join(`${TableName.Environment} as destinationEnv`, `${TableName.SecretFolder}.envId`, "destinationEnv.id")
+        .join(`${TableName.Environment} as sourceEnv`, `${TableName.SecretImport}.importEnv`, "sourceEnv.id")
+        .whereIn(`${TableName.SecretFolder}.envId`, envIds)
+        .whereRaw('"sourceEnv"."projectId" = "destinationEnv"."projectId"')
+        .where((qb) => {
+          void qb
+            .where(`${TableName.SecretImport}.isReserved`, false)
+            .orWhereNull(`${TableName.SecretImport}.isReserved`);
+        })
+        .where((qb) => {
+          void qb
+            .where(`${TableName.SecretFolder}.isReserved`, false)
+            .orWhereNull(`${TableName.SecretFolder}.isReserved`);
+        })
+        .whereNull("sourceEnv.deleteAfter")
+        .whereNull("destinationEnv.deleteAfter")
+        .select(
+          db.ref("id").withSchema(TableName.SecretImport),
+          db.ref("folderId").withSchema(TableName.SecretImport),
+          db.ref("importPath").withSchema(TableName.SecretImport),
+          db.ref("isReplication").withSchema(TableName.SecretImport),
+          db.ref("id").withSchema("destinationEnv").as("envId"),
+          db.ref("slug").withSchema("destinationEnv").as("environmentSlug"),
+          db.ref("name").withSchema("destinationEnv").as("environmentName"),
+          db.ref("slug").withSchema("sourceEnv").as("sourceEnvironmentSlug"),
+          db.ref("name").withSchema("sourceEnv").as("sourceEnvironmentName")
+        );
+      if (isReplication) {
+        void query.where(`${TableName.SecretImport}.isReplication`, true);
+      } else if (isReplication === false) {
+        void query.where((qb) => {
+          void qb
+            .where(`${TableName.SecretImport}.isReplication`, false)
+            .orWhereNull(`${TableName.SecretImport}.isReplication`);
+        });
+      }
+      const docs = await query;
+      return docs as {
+        id: string;
+        folderId: string;
+        importPath: string;
+        isReplication: boolean | null;
+        envId: string;
+        environmentSlug: string;
+        environmentName: string;
+        sourceEnvironmentSlug: string;
+        sourceEnvironmentName: string;
+      }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find same-project secret imports by environment IDs" });
+    }
+  };
+
   return {
     ...secretImportOrm,
     find,
+    findSameProjectImportsByEnvIds,
     findById,
     lockWithFolderAgainstDelete,
     findByIds,
     findIncludingExpired,
+    countByFolderId,
+    findFolderPastLimitOnSourceRestore,
     findByFolderIds,
     findImportByFolderIds,
     findFolderIdsWithImports,
+    findFolderIdsWithDirectSameProjectImports,
     findLastImportPosition,
     updateAllPosition,
     bulkUpdatePosition,

@@ -59,7 +59,6 @@ const buildCleanup = async ({
     memory.stores,
     RootKey.generate(),
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
-    () => false,
     rootKeyWrappingsFor(rootKeyTestEnv())
   );
   return { service, isRetained: async () => Boolean(await memory.rootKeyConfigStore.findById(RETAINED_ID)) };
@@ -248,7 +247,6 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
       memory.stores,
       RootKey.generate(),
       rootKeyTestEnv(),
-      () => false,
       rootKeyWrappingsFor(rootKeyTestEnv())
     );
 
@@ -291,7 +289,7 @@ describe("KmsRootKeyService.createRotation", () => {
 
     // Assert
     const status = await service.getRootKey();
-    expect(created.key).toHaveLength(32);
+    expect(created.key).toHaveLength(44);
     expect(status.staged?.label).toBe(created.label);
     expect((await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID))?.toJSON()).toEqual(before?.toJSON());
   });
@@ -310,7 +308,7 @@ describe("KmsRootKeyService.createRotation", () => {
     expect(Buffer.from(created.key, "base64")).toHaveLength(32);
   });
 
-  test("should generate a distinct 32 character hex value each time off FIPS", async () => {
+  test("should generate a distinct base64 256-bit value each time off FIPS", async () => {
     // Setup
     const { service } = await bootRootKeyService();
 
@@ -323,7 +321,8 @@ describe("KmsRootKeyService.createRotation", () => {
 
     // Assert
     expect(new Set(keys).size).toBe(20);
-    expect(keys.every((key) => /^[0-9a-f]{32}$/.test(key))).toBe(true);
+    expect(keys.every((key) => /^[A-Za-z0-9+/]{43}=$/.test(key))).toBe(true);
+    expect(keys.every((key) => Buffer.from(key, "base64").length === 32)).toBe(true);
   });
 
   test("should refuse a second rotation while one is staged, and keep the first", async () => {
