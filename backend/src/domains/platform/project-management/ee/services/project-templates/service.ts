@@ -73,7 +73,9 @@ export class ProjectTemplateService implements TProjectTemplateService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly projectTemplateStore: TProjectTemplateStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>
+    private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>,
+    // Infisical Cloud caps how many Secrets Management templates an org tree holds; self-hosted has no cap.
+    private readonly isCloud: boolean
   ) {}
 
   async listTemplates({ actor, type }: { actor: TActorContext; type?: ProjectType }) {
@@ -118,7 +120,22 @@ export class ProjectTemplateService implements TProjectTemplateService {
     if (projectManagedIdentities?.length) ProjectTemplate.assertProjectManagedIdentityNames(projectManagedIdentities);
 
     const template = ProjectTemplate.create({ ...input, orgId: actor.org.id });
+    const templateCap =
+      this.isCloud && type === ProjectType.SecretManager ? plan.limit(PlanLimit.SecretsProjectTemplatesPerOrg) : null;
     const created = await this.transactionRunner.run(async ({ stores }) => {
+      if (templateCap !== null && templateCap !== undefined) {
+        // The cap spans the root org and its sub-orgs, so sub-orgs cannot multiply it.
+        const used = await stores.projectTemplateStore.countByTypeInOrgTree({
+          rootOrgId: actor.org.rootOrgId,
+          type: ProjectType.SecretManager
+        });
+        if (used + 1 > templateCap) {
+          throw new RuleViolationError({
+            name: "ResourceLimitExceeded",
+            message: `Your organization and its sub-organizations already have the maximum of ${templateCap} Secrets Management project templates. Delete templates you no longer use before creating another.`
+          });
+        }
+      }
       const stored = await stores.projectTemplateStore.insert(template);
       await stores.projectTemplateStore.replaceMembers(stored.id, members);
       return stored;

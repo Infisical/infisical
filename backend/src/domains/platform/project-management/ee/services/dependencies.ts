@@ -14,6 +14,8 @@ export type TProjectTemplateStore = {
   findById(id: string, options?: TReadOptions): Promise<ProjectTemplate | null>;
   findByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<ProjectTemplate | null>;
   listByOrg(input: { orgId: string; type?: ProjectType }, options?: TReadOptions): Promise<ProjectTemplate[]>;
+  // Templates of one type across a root org and all its sub-orgs (a declared read of organizations for the tree).
+  countByTypeInOrgTree(input: { rootOrgId: string; type: ProjectType }, options?: TReadOptions): Promise<number>;
   findMembers(templateId: string, options?: TReadOptions): Promise<TProjectTemplateMembers>;
   // Returns the stored row, with the timestamps Postgres set.
   insert(template: ProjectTemplate): Promise<ProjectTemplate>;

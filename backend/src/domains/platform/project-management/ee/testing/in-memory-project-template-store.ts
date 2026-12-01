@@ -53,6 +53,19 @@ export class InMemoryProjectTemplateStore implements TProjectTemplateStore {
       .map((r) => InMemoryProjectTemplateStore.restore(r));
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // Places an org under a root org; an org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countByTypeInOrgTree({ rootOrgId, type }: { rootOrgId: string; type: ProjectType }) {
+    return [...this.rows.values()].filter(
+      (r) => r.type === type && (this.rootOrgOf.get(r.orgId) ?? r.orgId) === rootOrgId
+    ).length;
+  }
+
   async findMembers(templateId: string): Promise<TProjectTemplateMembers> {
     const allUsers = [...this.orgUsers.values()].flat();
     const allGroups = [...this.orgGroups.values()].flat();

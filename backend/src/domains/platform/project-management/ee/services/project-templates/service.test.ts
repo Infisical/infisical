@@ -25,14 +25,20 @@ const readSecrets = [{ subject: "secrets", action: ["read"] }];
 const arrange = async ({
   role = OrgMembershipRole.Admin,
   projectTemplates = true,
-  environmentLimit = null as number | null
+  environmentLimit = null as number | null,
+  isCloud = false,
+  templatesPerOrgLimit = null as number | null
 } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
   const { organizationStore, orgPermissionService } = buildOrganizations({ ...accessControl, licenseService });
   const org = actorOrg();
   organizationStore.add(org);
-  licenseService.setPlan(org.id, { projectTemplates, environmentLimit });
+  licenseService.setPlan(org.id, {
+    projectTemplates,
+    environmentLimit,
+    secretsProjectTemplatesPerOrgLimit: templatesPerOrgLimit
+  });
   const userId = randomUUID();
   await accessControl.seed.membership({
     scope: AccessScope.Organization,
@@ -48,7 +54,7 @@ const arrange = async ({
     },
     (locks) => ({ projectTemplateStore: store, locks })
   );
-  const service = new ProjectTemplateService(orgPermissionService, licenseService, store, runner);
+  const service = new ProjectTemplateService(orgPermissionService, licenseService, store, runner, isCloud);
   const actor = actorContext({ principal: userPrincipal({ id: userId }), org });
 
   const ada = { membershipId: randomUUID(), username: "ada@example.com" };
@@ -170,6 +176,44 @@ describe("ProjectTemplateService.createTemplate", () => {
     await expect(result).rejects.toThrow(
       "Failed to create project template due to environment count exceeding your current limit of 1. Contact Infisical to increase limit."
     );
+  });
+
+  test("should refuse a Secrets Management template past the org tree's cap on Infisical Cloud, counting sub-orgs", async () => {
+    // Setup
+    const { service, store, actor, org, template } = await arrange({ isCloud: true, templatesPerOrgLimit: 1 });
+    const subOrgId = randomUUID();
+    store.placeOrg(subOrgId, org.id);
+    await service.createTemplate({ actor, template: template({ name: "first" }) });
+
+    // Action
+    const result = service.createTemplate({ actor, template: template({ name: "second" }) });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 1 Secrets Management project templates. Delete templates you no longer use before creating another."
+    );
+    expect(await store.countByTypeInOrgTree({ rootOrgId: org.id, type: ProjectType.SecretManager })).toBe(1);
+  });
+
+  test("should not cap templates on self-hosted, nor templates that aren't Secrets Management", async () => {
+    // Setup
+    const selfHosted = await arrange({ templatesPerOrgLimit: 1 });
+    await selfHosted.service.createTemplate({ actor: selfHosted.actor, template: selfHosted.template({ name: "a" }) });
+    const cloud = await arrange({ isCloud: true, templatesPerOrgLimit: 0 });
+
+    // Action
+    const second = selfHosted.service.createTemplate({
+      actor: selfHosted.actor,
+      template: selfHosted.template({ name: "b" })
+    });
+    const kms = cloud.service.createTemplate({
+      actor: cloud.actor,
+      template: cloud.template({ name: "kms", type: ProjectType.KMS, roles: [] })
+    });
+
+    // Assert
+    await expect(second).resolves.toBeDefined();
+    await expect(kms).resolves.toBeDefined();
   });
 
   test("should refuse a second template with the same name in the org", async () => {

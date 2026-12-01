@@ -340,7 +340,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     actorContextService: organizations.actorContextService,
     membershipService: accessControl.membershipService,
     privilegeService: accessControl.privilegeService,
-    secretsPermissionService: secrets.secretsPermissionService
+    secretsPermissionService: secrets.secretsPermissionService,
+    isCloud: deps.envConfig.isCloud
   });
 
   // The billing portal. It alone calls the License Server's billing endpoints; License never does.

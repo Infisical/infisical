@@ -56,6 +56,26 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     }
   }
 
+  async countByTypeInOrgTree(
+    { rootOrgId, type }: { rootOrgId: string; type: ProjectType },
+    options?: TReadOptions
+  ): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.ProjectTemplates)
+        .where({ type })
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "id" })
+        .first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountProjectTemplatesInOrgTree" });
+    }
+  }
+
   async findMembers(templateId: string, options?: TReadOptions): Promise<TProjectTemplateMembers> {
     try {
       const reader = this.connection.reader(options);

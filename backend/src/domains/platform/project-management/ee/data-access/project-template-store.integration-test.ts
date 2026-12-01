@@ -28,6 +28,26 @@ describe("ProjectTemplateStore on Postgres", () => {
     }
   }));
 
+  test("should count one type of template across a root org and its sub-orgs only", async () => {
+    // Setup
+    const root = await h.factories.organization();
+    const sub = await h.factories.organization({ rootOrgId: root.id, parentOrgId: root.id });
+    const other = await h.factories.organization();
+    const store = new ProjectTemplateStore(poolStoreConnection(h.db, () => h.db));
+    const add = (orgId: string, name: string, type: ProjectType) =>
+      store.insert(ProjectTemplate.create({ orgId, name, type, roles: [] }));
+    await add(root.id, "root-a", ProjectType.SecretManager);
+    await add(sub.id, "sub-a", ProjectType.SecretManager);
+    await add(sub.id, "sub-kms", ProjectType.KMS);
+    await add(other.id, "other-a", ProjectType.SecretManager);
+
+    // Action
+    const count = await store.countByTypeInOrgTree({ rootOrgId: root.id, type: ProjectType.SecretManager });
+
+    // Assert
+    expect(count).toBe(2);
+  });
+
   test("should leave no template and no members when the transaction rolls back", async () => {
     // Setup
     const org = await h.factories.organization();
