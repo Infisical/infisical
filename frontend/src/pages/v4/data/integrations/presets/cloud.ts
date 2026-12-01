@@ -361,7 +361,10 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
   [AppConnection.AzureAppConfiguration]: {
     app: AppConnection.AzureAppConfiguration,
     name: APP_CONNECTION_MAP[AppConnection.AzureAppConfiguration].name,
-    schema: withRotation(azureAppConfigurationConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureAppConfigurationConnectionMethod.ManagedIdentity,
+      withRotation(azureAppConfigurationConnectionFormSchema)
+    ),
     values: ROTATION_VALUES,
     methods: [
       azureOAuthMethod(
@@ -374,13 +377,26 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
         label: methodLabel(AzureAppConfigurationConnectionMethod.ClientSecret),
         credentials: { tenantId: "", clientId: "", clientSecret: "" },
         fields: [tenantIdField, clientIdField, clientSecretField, ...rotationFields(true)]
+      },
+      {
+        value: AzureAppConfigurationConnectionMethod.ManagedIdentity,
+        label: methodLabel(AzureAppConfigurationConnectionMethod.ManagedIdentity),
+        description: "Infisical shows the federated credential to add in Azure once it is created.",
+        credentials: { tenantId: "", clientId: "" },
+        fields: [
+          tenantIdField,
+          { ...clientIdField, description: "The client ID of the user-assigned managed identity." }
+        ]
       }
     ]
   },
   [AppConnection.AzureClientSecrets]: {
     app: AppConnection.AzureClientSecrets,
     name: APP_CONNECTION_MAP[AppConnection.AzureClientSecrets].name,
-    schema: withRotation(azureClientSecretsConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureClientSecretsConnectionMethod.ManagedIdentity,
+      withRotation(azureClientSecretsConnectionFormSchema)
+    ),
     values: ROTATION_VALUES,
     methods: [
       azureOAuthMethod(
@@ -399,6 +415,16 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
         label: methodLabel(AzureClientSecretsConnectionMethod.Certificate),
         credentials: { tenantId: "", clientId: "", certificateBody: "", privateKey: "" },
         fields: azureCertificateFields
+      },
+      {
+        value: AzureClientSecretsConnectionMethod.ManagedIdentity,
+        label: methodLabel(AzureClientSecretsConnectionMethod.ManagedIdentity),
+        description: "Infisical shows the federated credential to add in Azure once it is created.",
+        credentials: { tenantId: "", clientId: "" },
+        fields: [
+          tenantIdField,
+          { ...clientIdField, description: "The client ID of the user-assigned managed identity." }
+        ]
       }
     ]
   },
@@ -426,7 +452,10 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
   [AppConnection.AzureDevOps]: {
     app: AppConnection.AzureDevOps,
     name: APP_CONNECTION_MAP[AppConnection.AzureDevOps].name,
-    schema: withRotation(azureDevOpsConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureDevOpsConnectionMethod.ManagedIdentity,
+      withRotation(azureDevOpsConnectionFormSchema)
+    ),
     values: ROTATION_VALUES,
     methods: [
       azureOAuthMethod(
@@ -464,6 +493,22 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
           clientIdField,
           clientSecretField,
           ...rotationFields(true)
+        ]
+      },
+      {
+        value: AzureDevOpsConnectionMethod.ManagedIdentity,
+        label: methodLabel(AzureDevOpsConnectionMethod.ManagedIdentity),
+        description: "Infisical shows the federated credential to add in Azure once it is created.",
+        credentials: { tenantId: "", clientId: "", orgName: "" },
+        fields: [
+          tenantIdField,
+          { ...clientIdField, description: "The client ID of the user-assigned managed identity." },
+          {
+            name: "credentials.orgName",
+            label: "Organization name",
+            mono: true,
+            placeholder: "myorganization"
+          }
         ]
       }
     ]
@@ -548,7 +593,10 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
   [AppConnection.AzureDNS]: {
     app: AppConnection.AzureDNS,
     name: APP_CONNECTION_MAP[AppConnection.AzureDNS].name,
-    schema: withRotation(azureDnsConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureDNSConnectionMethod.ManagedIdentity,
+      withRotation(azureDnsConnectionFormSchema)
+    ),
     values: ROTATION_VALUES,
     methods: [
       {
@@ -567,13 +615,32 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
           },
           ...rotationFields(true)
         ]
+      },
+      {
+        value: AzureDNSConnectionMethod.ManagedIdentity,
+        label: methodLabel(AzureDNSConnectionMethod.ManagedIdentity),
+        description: "Infisical shows the federated credential to add in Azure once it is created.",
+        credentials: { tenantId: "", clientId: "", subscriptionId: "" },
+        fields: [
+          tenantIdField,
+          { ...clientIdField, description: "The client ID of the user-assigned managed identity." },
+          {
+            name: "credentials.subscriptionId",
+            label: "Subscription ID",
+            mono: true,
+            placeholder: UUID_PLACEHOLDER
+          }
+        ]
       }
     ]
   },
   [AppConnection.AzureEntraId]: {
     app: AppConnection.AzureEntraId,
     name: APP_CONNECTION_MAP[AppConnection.AzureEntraId].name,
-    schema: withRotation(azureEntraIdConnectionFormSchema),
+    schema: withoutRotationFor(
+      AzureEntraIdConnectionMethod.ManagedIdentity,
+      withRotation(azureEntraIdConnectionFormSchema)
+    ),
     values: ROTATION_VALUES,
     methods: [
       {
@@ -581,6 +648,16 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
         label: methodLabel(AzureEntraIdConnectionMethod.ClientSecret),
         credentials: { tenantId: "", clientId: "", clientSecret: "" },
         fields: [tenantIdField, clientIdField, clientSecretField, ...rotationFields(true)]
+      },
+      {
+        value: AzureEntraIdConnectionMethod.ManagedIdentity,
+        label: methodLabel(AzureEntraIdConnectionMethod.ManagedIdentity),
+        description: "Infisical shows the federated credential to add in Azure once it is created.",
+        credentials: { tenantId: "", clientId: "" },
+        fields: [
+          tenantIdField,
+          { ...clientIdField, description: "The client ID of the user-assigned managed identity." }
+        ]
       }
     ]
   },

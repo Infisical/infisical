@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isValidEmail } from "@app/helpers/email";
+import { isIPv4, isIPv6 } from "@app/helpers/ip";
 import {
   SMB_DOMAIN_REGEX,
   SMB_HOSTNAME_REGEX,
@@ -29,6 +30,10 @@ import { MySqlConnectionMethod } from "@app/hooks/api/appConnections/types/mysql
 import { OracleDBConnectionMethod } from "@app/hooks/api/appConnections/types/oracledb-connection";
 import { PowerDnsConnectionMethod } from "@app/hooks/api/appConnections/types/powerdns-connection";
 import { RedisConnectionMethod } from "@app/hooks/api/appConnections/types/redis-connection";
+import {
+  Rfc2136ConnectionMethod,
+  TsigAlgorithm
+} from "@app/hooks/api/appConnections/types/rfc2136-connection";
 import { ServiceNowConnectionMethod } from "@app/hooks/api/appConnections/types/servicenow-connection";
 import { SmbConnectionMethod } from "@app/hooks/api/appConnections/types/smb-connection";
 import { SnowflakeConnectionMethod } from "@app/hooks/api/appConnections/types/snowflake-connection";
@@ -350,6 +355,55 @@ export const chefConnectionFormSchema = z.discriminatedUnion("method", [
 const powerDnsRootSchema = genericAppConnectionFieldsSchema.extend({
   app: z.literal(AppConnection.PowerDns)
 });
+
+const RFC2136_BASE64_REGEX =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
+const RFC2136_HOSTNAME_REGEX =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+const RFC2136_KEY_NAME_REGEX = /^(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?$/;
+
+export const rfc2136ConnectionFormSchema = z.discriminatedUnion("method", [
+  genericAppConnectionFieldsSchema.extend({
+    app: z.literal(AppConnection.Rfc2136),
+    method: z.literal(Rfc2136ConnectionMethod.TsigKey),
+    credentials: z.object({
+      host: z
+        .string()
+        .trim()
+        .min(1, "Host required")
+        .max(253, "Host cannot exceed 253 characters")
+        .refine(
+          (value) =>
+            RFC2136_HOSTNAME_REGEX.test(value) ||
+            isIPv4(value) ||
+            (isIPv6(value) && !value.includes("%")),
+          { message: "Enter a hostname or IP address, without a scheme or port" }
+        ),
+      port: z.coerce
+        .number()
+        .int()
+        .min(1, "Port must be between 1 and 65535")
+        .max(65535, "Port must be between 1 and 65535"),
+      tsigKeyName: z
+        .string()
+        .trim()
+        .min(1, "Key name required")
+        .max(253, "Key name cannot exceed 253 characters")
+        .refine((value) => RFC2136_KEY_NAME_REGEX.test(value), {
+          message: "Key name must be a valid DNS name (e.g. infisical-acme)"
+        }),
+      tsigAlgorithm: z.nativeEnum(TsigAlgorithm),
+      tsigSecret: z
+        .string()
+        .trim()
+        .min(1, "Secret required")
+        .max(1024, "Secret cannot exceed 1024 characters")
+        .refine((value) => RFC2136_BASE64_REGEX.test(value), {
+          message: "Secret must be base64. Copy only the value between the quotes in the key file."
+        })
+    })
+  })
+]);
 
 export const powerDnsConnectionFormSchema = z.discriminatedUnion("method", [
   powerDnsRootSchema.extend({

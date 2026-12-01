@@ -16,6 +16,10 @@ import { MySqlConnectionMethod } from "@app/hooks/api/appConnections/types/mysql
 import { OracleDBConnectionMethod } from "@app/hooks/api/appConnections/types/oracledb-connection";
 import { PowerDnsConnectionMethod } from "@app/hooks/api/appConnections/types/powerdns-connection";
 import { RedisConnectionMethod } from "@app/hooks/api/appConnections/types/redis-connection";
+import {
+  Rfc2136ConnectionMethod,
+  TsigAlgorithm
+} from "@app/hooks/api/appConnections/types/rfc2136-connection";
 import { ServiceNowConnectionMethod } from "@app/hooks/api/appConnections/types/servicenow-connection";
 import { SmbConnectionMethod } from "@app/hooks/api/appConnections/types/smb-connection";
 import { SnowflakeConnectionMethod } from "@app/hooks/api/appConnections/types/snowflake-connection";
@@ -34,6 +38,7 @@ import {
   mySqlConnectionFormSchema,
   oracleDBConnectionFormSchema,
   powerDnsConnectionFormSchema,
+  rfc2136ConnectionFormSchema,
   redisConnectionFormSchema,
   serviceNowConnectionFormSchema,
   smbConnectionFormSchema,
@@ -589,6 +594,66 @@ export const DATABASE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset
             description: "Leave empty unless a proxy fronts several PowerDNS servers."
           },
           ...sslFields()
+        ]
+      }
+    ]
+  },
+  [AppConnection.Rfc2136]: {
+    app: AppConnection.Rfc2136,
+    name: APP_CONNECTION_MAP[AppConnection.Rfc2136].name,
+    schema: rfc2136ConnectionFormSchema,
+    values: gatewayValues,
+    methods: [
+      {
+        value: Rfc2136ConnectionMethod.TsigKey,
+        label: methodLabel(Rfc2136ConnectionMethod.TsigKey),
+        credentials: {
+          host: "",
+          port: 53,
+          tsigKeyName: "",
+          tsigAlgorithm: TsigAlgorithm.HmacSha256,
+          tsigSecret: ""
+        },
+        fields: [
+          {
+            name: "credentials.host",
+            label: "Host",
+            mono: true,
+            placeholder: "ns1.example.com",
+            description: "The primary DNS server for your zone."
+          },
+          {
+            name: "credentials.port",
+            label: "Port",
+            kind: "number",
+            placeholder: "53",
+            description: "Updates are sent over TCP."
+          },
+          {
+            name: "credentials.tsigKeyName",
+            label: "Key name",
+            mono: true,
+            placeholder: "infisical-acme",
+            description: "The name of the TSIG key on your DNS server."
+          },
+          {
+            name: "credentials.tsigAlgorithm",
+            label: "Algorithm",
+            kind: "select",
+            options: [
+              { value: TsigAlgorithm.HmacSha256, label: "HMAC-SHA256 (recommended)" },
+              { value: TsigAlgorithm.HmacSha384, label: "HMAC-SHA384" },
+              { value: TsigAlgorithm.HmacSha512, label: "HMAC-SHA512" },
+              { value: TsigAlgorithm.HmacSha224, label: "HMAC-SHA224" },
+              { value: TsigAlgorithm.HmacSha1, label: "HMAC-SHA1" }
+            ]
+          },
+          {
+            name: "credentials.tsigSecret",
+            label: "Secret",
+            kind: "secret",
+            description: "The base64 secret from the key file."
+          }
         ]
       }
     ]

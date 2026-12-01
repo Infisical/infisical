@@ -63,6 +63,10 @@ export const CONNECTION_GATEWAYS: Partial<Record<AppConnection, ConnectionGatewa
   [AppConnection.Portainer]: { description: unreachable("Portainer instance") },
   [AppConnection.Postgres]: { planGated: true },
   [AppConnection.PowerDns]: { description: unreachable("PowerDNS server") },
+  [AppConnection.Rfc2136]: {
+    description:
+      "Route updates through a gateway when your DNS server isn't reachable from the internet."
+  },
   [AppConnection.SMB]: { planGated: true },
   [AppConnection.SSH]: { planGated: true },
   [AppConnection.VenafiTpp]: { planGated: true },
