@@ -1329,6 +1329,7 @@ tables:
       - isHistoricalScanEnabled
       - isScanNewCommitsEnabled
       - isDiscoveryEnabled
+      - isScanMergeCommitsEnabled
 
   - name: secret_scanning_finding_locations
     source: public.secret_scanning_finding_locations

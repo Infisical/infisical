@@ -183,6 +183,19 @@ describe("getPullRequestScanCheckRunResult", () => {
     expect(result.oversizedFiles).toHaveLength(12);
   });
 
+  test("passes and says merge commits were skipped when the data source skips them", () => {
+    const result = getPullRequestScanCheckRunResult({
+      findings: [],
+      scannedCommitCount: 3,
+      totalCommitCount: 5,
+      skippedMergeCommitCount: 2
+    });
+
+    expect(result.conclusion).toBe("success");
+    expect(result.summary).toContain("Skipped 2 merge commit(s)");
+    expect(result.summary).not.toContain("[!WARNING]");
+  });
+
   test("says the scan is incomplete when only commits were left out", () => {
     const result = getPullRequestScanCheckRunResult({
       findings: [],
@@ -346,6 +359,44 @@ describe("scanGitHubCommitsAndGetFindings", () => {
 
     const scanned = scannedContents().map((content) => content.trim());
     expect(scanned).toEqual(["added", "modified", "renamed", "copied", "changed"]);
+  });
+
+  test("skips a merge commit after its first page when merge commits are skipped, and returns it", async () => {
+    const mergeCommit = { ...commit, sha: "d".repeat(40) };
+    const getCommit = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { parents: [{ sha: "e".repeat(40) }], files: makeFiles(1, 0) } })
+      .mockResolvedValueOnce({
+        data: { parents: [{ sha: "e".repeat(40) }, { sha: "f".repeat(40) }], files: makeFiles(100, 1) }
+      });
+
+    const { skippedMergeCommitShas } = await scanGitHubCommitsAndGetFindings({
+      octokit: asOctokit(getCommit),
+      repositoryFullName: "acme/api",
+      resourceName: "acme/api",
+      commits: [commit, mergeCommit],
+      skipMergeCommits: true
+    });
+
+    expect(getCommit).toHaveBeenCalledTimes(2);
+    expect(scannedContents().map((content) => content.trim())).toEqual(["file-0"]);
+    expect(skippedMergeCommitShas).toEqual([mergeCommit.sha]);
+  });
+
+  test("scans a merge commit when merge commits aren't skipped", async () => {
+    const getCommit = vi.fn().mockResolvedValue({
+      data: { parents: [{ sha: "e".repeat(40) }, { sha: "f".repeat(40) }], files: makeFiles(1, 0) }
+    });
+
+    const { skippedMergeCommitShas } = await scanGitHubCommitsAndGetFindings({
+      octokit: asOctokit(getCommit),
+      repositoryFullName: "acme/api",
+      resourceName: "acme/api",
+      commits: [commit]
+    });
+
+    expect(scannedContents()).toHaveLength(1);
+    expect(skippedMergeCommitShas).toEqual([]);
   });
 
   test("scans every page of a commit's files", async () => {
@@ -551,7 +602,8 @@ describe("scanGitHubCommitsAndGetFindings", () => {
       expect(result).toEqual({
         findings: [],
         oversizedFiles: [{ commitSha: commit.sha, filename: "huge.txt" }],
-        truncatedCommitShas: []
+        truncatedCommitShas: [],
+        skippedMergeCommitShas: []
       });
       expect(scannedContents()).toEqual([]);
     });
@@ -577,7 +629,7 @@ describe("scanGitHubCommitsAndGetFindings", () => {
           resourceName: "acme/api",
           commits: [commit]
         })
-      ).resolves.toEqual({ findings: [], oversizedFiles: [], truncatedCommitShas: [] });
+      ).resolves.toEqual({ findings: [], oversizedFiles: [], truncatedCommitShas: [], skippedMergeCommitShas: [] });
 
       expect(scannedContents()).toEqual([]);
     });

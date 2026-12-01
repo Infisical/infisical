@@ -74,6 +74,10 @@ export const BaseCreateSecretScanningDataSourceSchema = ({
       .optional()
       .describe(SecretScanningDataSources.CREATE(type).isScanNewCommitsEnabled),
     isDiscoveryEnabled: z.boolean().optional().describe(SecretScanningDataSources.CREATE(type).isDiscoveryEnabled),
+    isScanMergeCommitsEnabled: z
+      .boolean()
+      .optional()
+      .describe(SecretScanningDataSources.CREATE(type).isScanMergeCommitsEnabled),
     alerts: z
       .array(
         z.object({
@@ -114,7 +118,11 @@ export const BaseUpdateSecretScanningDataSourceSchema = (type: SecretScanningDat
       .boolean()
       .optional()
       .describe(SecretScanningDataSources.UPDATE(type).isScanNewCommitsEnabled),
-    isDiscoveryEnabled: z.boolean().optional().describe(SecretScanningDataSources.UPDATE(type).isDiscoveryEnabled)
+    isDiscoveryEnabled: z.boolean().optional().describe(SecretScanningDataSources.UPDATE(type).isDiscoveryEnabled),
+    isScanMergeCommitsEnabled: z
+      .boolean()
+      .optional()
+      .describe(SecretScanningDataSources.UPDATE(type).isScanMergeCommitsEnabled)
   });
 
 export const GitRepositoryScanFindingDetailsSchema = z.object({

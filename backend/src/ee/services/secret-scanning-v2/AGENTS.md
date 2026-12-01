@@ -17,6 +17,14 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
+- GitHub push scans skip commits the webhook marks `distinct: false`: they were pushed to another branch before
+  and scanned then, and merging the default branch into a feature branch pushes every commit it brings in again.
+- `isScanMergeCommitsEnabled` off skips commits with more than one parent in every realtime scan. Check parents
+  before fetching a commit's diff (PR scans read them from the compare response; push payloads don't carry them,
+  so GitHub reads the first `getCommit` page and GitLab and Bitbucket look the commit up), since a merge's diff
+  against its first parent is everything the merged branch changed. A PR check reports skipped merges but never
+  goes `neutral` for them, since they are the data source's setting, not an API limit. Full scans already skip
+  merge diffs, because `git log -p` shows none.
 - Fork PRs aren't scanned: they get a `skipped` check under the same name, unless the commit already has one of
   our checks (checks belong to the commit, so it would replace a real result).
 

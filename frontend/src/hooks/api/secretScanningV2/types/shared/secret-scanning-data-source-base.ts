@@ -17,5 +17,6 @@ export type TSecretScanningDataSourceBase = {
   isHistoricalScanEnabled: boolean;
   isScanNewCommitsEnabled: boolean;
   isDiscoveryEnabled: boolean;
+  isScanMergeCommitsEnabled: boolean;
   isDisconnected: boolean;
 };

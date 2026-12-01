@@ -236,6 +236,22 @@ export const BitbucketSecretScanningFactory = () => {
           throw new Error("Invalid commit hash");
         }
 
+        if (!dataSource.isScanMergeCommitsEnabled) {
+          // eslint-disable-next-line no-await-in-loop
+          const { data: commitDetails } = await request.get<{ parents?: { hash: string }[] }>(
+            `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(repository.full_name)}/commit/${commit.hash}`,
+            {
+              headers: {
+                Authorization: authHeader,
+                Accept: "application/json"
+              }
+            }
+          );
+
+          // eslint-disable-next-line no-continue
+          if ((commitDetails.parents?.length ?? 0) > 1) continue;
+        }
+
         // eslint-disable-next-line no-await-in-loop
         const { data: diffstat } = await request.get<{
           values: {

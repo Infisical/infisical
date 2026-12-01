@@ -126,6 +126,7 @@ export type TCreateSecretScanningDataSourceDTO = Pick<
   isHistoricalScanEnabled?: boolean;
   isScanNewCommitsEnabled?: boolean;
   isDiscoveryEnabled?: boolean;
+  isScanMergeCommitsEnabled?: boolean;
   config: Partial<TSecretScanningDataSourceInput["config"]>;
   alerts?: { eventType: SecretScanningAlertEvent; channels: TAlertChannelInput[] }[];
 };

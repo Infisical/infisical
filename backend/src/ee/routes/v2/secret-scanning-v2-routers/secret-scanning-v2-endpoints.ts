@@ -49,6 +49,7 @@ export const registerSecretScanningEndpoints = <
     isHistoricalScanEnabled?: boolean;
     isScanNewCommitsEnabled?: boolean;
     isDiscoveryEnabled?: boolean;
+    isScanMergeCommitsEnabled?: boolean;
     alerts?: TCreateSecretScanningDataSourceDTO["alerts"];
   }>;
   updateSchema: z.ZodType<{
@@ -59,6 +60,7 @@ export const registerSecretScanningEndpoints = <
     isHistoricalScanEnabled?: boolean;
     isScanNewCommitsEnabled?: boolean;
     isDiscoveryEnabled?: boolean;
+    isScanMergeCommitsEnabled?: boolean;
   }>;
   responseSchema: z.ZodTypeAny;
 }) => {

@@ -440,6 +440,14 @@ export const GitLabSecretScanningFactory = ({
     const allFindings: SecretMatch[] = [];
 
     for (const commit of commits) {
+      if (!dataSource.isScanMergeCommitsEnabled) {
+        // A push payload doesn't list a commit's parents.
+        // eslint-disable-next-line no-await-in-loop
+        const { parent_ids: parentIds } = await client.Commits.show(project.id, commit.id);
+        // eslint-disable-next-line no-continue
+        if ((parentIds?.length ?? 0) > 1) continue;
+      }
+
       // eslint-disable-next-line no-await-in-loop
       const commitDiffs = await client.Commits.showDiff(project.id, commit.id);
 

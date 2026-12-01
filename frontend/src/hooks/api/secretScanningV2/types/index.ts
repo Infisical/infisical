@@ -63,6 +63,7 @@ export type TCreateSecretScanningDataSourceDTO = DiscriminativePick<
   | "isHistoricalScanEnabled"
   | "isScanNewCommitsEnabled"
   | "isDiscoveryEnabled"
+  | "isScanMergeCommitsEnabled"
   | "projectId"
 > & {
   // Left out, the data source gets the default alerts.

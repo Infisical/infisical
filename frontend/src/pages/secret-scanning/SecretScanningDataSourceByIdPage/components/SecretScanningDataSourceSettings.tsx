@@ -36,7 +36,11 @@ import { AlertAction } from "@app/views/Alerts";
 import { DataSourceConfigDisplay } from "./DataSourceConfigDisplay";
 import { DataSourceDetailsCard } from "./DataSourceDetailsCard";
 
-type TScanToggleName = "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled";
+type TScanToggleName =
+  | "isHistoricalScanEnabled"
+  | "isScanNewCommitsEnabled"
+  | "isScanMergeCommitsEnabled"
+  | "isDiscoveryEnabled";
 
 type Props = {
   dataSource: TSecretScanningDataSource;
@@ -82,6 +86,12 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
       name: "isScanNewCommitsEnabled",
       label: "Scan New Commits",
       description: `Trigger a diff scan on every new commit, across new and existing ${pluralNoun}.`
+    },
+    {
+      name: "isScanMergeCommitsEnabled",
+      label: "Scan Merge Commits",
+      isDisabled: !dataSource.isScanNewCommitsEnabled,
+      description: `Scan the changes merge commits bring in. Turn this off to make fewer ${platform} API requests. Changes made while resolving a merge conflict won't be scanned.`
     },
     {
       name: "isHistoricalScanEnabled",

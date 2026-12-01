@@ -160,12 +160,16 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     TGitHubDataSourceWithConnection,
     TQueueGitHubResourceDiffScan["payload"]
   > = async ({ dataSource, payload, resourceName, configPath }) => {
+    const skipMergeCommits = !dataSource.isScanMergeCommitsEnabled;
+
     if (isGitHubPullRequestScanPayload(payload)) {
-      return scanGitHubPullRequest({ payload, resourceName, configPath, instanceConfigService });
+      return scanGitHubPullRequest({ payload, resourceName, configPath, skipMergeCommits, instanceConfigService });
     }
 
     const { commits, repository } = payload;
 
+    // A commit that isn't distinct was pushed to the repository before, on another branch, and scanned then. Merging
+    // the default branch into a feature branch pushes every commit it brings in again this way.
     const { findings } = await scanGitHubCommitsAndGetFindings({
       octokit: await getGitHubRadarInstallationOctokit(
         dataSource.connection.credentials.installationId,
@@ -173,14 +177,17 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
       ),
       repositoryFullName: repository.full_name,
       resourceName,
-      commits: commits.map((commit) => ({
-        sha: commit.id,
-        authorName: commit.author.name,
-        authorEmail: commit.author.email ?? "",
-        date: commit.timestamp,
-        message: commit.message
-      })),
-      configPath
+      commits: commits
+        .filter((commit) => commit.distinct)
+        .map((commit) => ({
+          sha: commit.id,
+          authorName: commit.author.name,
+          authorEmail: commit.author.email ?? "",
+          date: commit.timestamp,
+          message: commit.message
+        })),
+      configPath,
+      skipMergeCommits
     });
 
     return { findings };
