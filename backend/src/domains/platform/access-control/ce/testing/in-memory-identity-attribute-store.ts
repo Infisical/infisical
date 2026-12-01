@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ActorRef } from "../models/actor-ref";
 import { TIdentityAttributeStore } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
@@ -15,7 +15,7 @@ export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
     attributes
   }: {
     orgId: string;
-    actor: ActorRef;
+    actor: Actor;
     attributes: { key: string; value: string }[];
   }): Promise<void> {
     await this.deleteForActor({ orgId, actor });
@@ -35,7 +35,7 @@ export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
     });
   }
 
-  async deleteForActor({ orgId, actor }: { orgId: string; actor: ActorRef }): Promise<void> {
+  async deleteForActor({ orgId, actor }: { orgId: string; actor: Actor }): Promise<void> {
     [...this.grantStore.rows.attributes.values()]
       .filter(
         (row) =>

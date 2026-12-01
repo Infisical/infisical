@@ -1,6 +1,6 @@
 import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus, TUsers } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -327,7 +327,7 @@ export const superAdminServiceFactory = ({
       const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
       await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
         orgId: newOrganization.id,
-        actor: ActorRef.identity(newIdentity.id),
+        actor: Actor.identity(newIdentity.id),
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
         customRoleIds: new Map()
       });
@@ -640,7 +640,7 @@ export const superAdminServiceFactory = ({
 
         await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
           orgId: org.id,
-          actor: ActorRef.user(inviteeUser.id),
+          actor: Actor.user(inviteeUser.id),
           roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
           customRoleIds: new Map(),
           status: inviteeUser.isAccepted ? OrgMembershipStatus.Accepted : OrgMembershipStatus.Invited,
@@ -773,7 +773,7 @@ export const superAdminServiceFactory = ({
     const orgMembership = await orgDAL.transaction(async (tx) => {
       const { roles: _roles, ...membership } = await orgMembershipService.within(sealKnexTransaction(tx)).addMember({
         orgId: org.id,
-        actor: ActorRef.user(serverAdmin.id),
+        actor: Actor.user(serverAdmin.id),
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
         customRoleIds: new Map(),
         status: OrgMembershipStatus.Accepted

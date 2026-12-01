@@ -12,7 +12,7 @@ import {
   TSecretVersionsV2
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor as MemberActor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { Actor, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -1274,7 +1274,7 @@ export const secretQueueFactory = ({
         const ghostUser = await orgService.addGhostUser(project.orgId, tx);
         await membershipService.within(sealKnexTransaction(tx)).addMembers({
           scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
-          actors: [ActorRef.user(ghostUser.user.id)],
+          actors: [MemberActor.user(ghostUser.user.id)],
           roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
           customRoleIds: new Map(),
           ifAlreadyMember: "refuse"

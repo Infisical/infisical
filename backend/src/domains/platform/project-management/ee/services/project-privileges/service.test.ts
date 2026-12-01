@@ -3,7 +3,7 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { AccessScope, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorPermission, ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission, Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -161,7 +161,7 @@ describe("ProjectPrivilegeService.createPrivilege", () => {
     expect(privilege.permissions).toEqual([expect.objectContaining(readSecrets[0])]);
     const stored = await accessControl.privilegeService.listPrivileges({
       projectId: PROJECT_ID,
-      actor: ActorRef.user(TARGET_ID)
+      actor: Actor.user(TARGET_ID)
     });
     expect(stored.map((row) => row.id)).toEqual([privilege.id]);
   });
@@ -214,7 +214,7 @@ describe("ProjectPrivilegeService.createPrivilege", () => {
       })
     );
     expect(
-      await accessControl.privilegeService.listPrivileges({ projectId: PROJECT_ID, actor: ActorRef.user(TARGET_ID) })
+      await accessControl.privilegeService.listPrivileges({ projectId: PROJECT_ID, actor: Actor.user(TARGET_ID) })
     ).toEqual([]);
   });
 
@@ -417,7 +417,7 @@ describe("ProjectPrivilegeService grant bounds under the new privilege system", 
     });
     const held = await accessControl.privilegeService.createPrivilege({
       projectId: PROJECT_ID,
-      actor: ActorRef.user(TARGET_ID),
+      actor: Actor.user(TARGET_ID),
       name: "held",
       rules: readSecrets,
       isTemporary: false
@@ -436,7 +436,7 @@ describe("ProjectPrivilegeService grant bounds under the new privilege system", 
     await expectBoundaryRefusal(result);
     const [unchanged] = await accessControl.privilegeService.listPrivileges({
       projectId: PROJECT_ID,
-      actor: ActorRef.user(TARGET_ID)
+      actor: Actor.user(TARGET_ID)
     });
     expect(unchanged.name).toBe("held");
   });

@@ -4,7 +4,7 @@ import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
@@ -43,7 +43,7 @@ const arrange = async ({
   const principal = userPrincipal({ id: actorId });
   const inRoot = () => actorContext({ principal, org: root });
   const inSubOrg = () => actorContext({ principal, org: subOrg });
-  const memberOf = (orgId: string, actor: ActorRef) =>
+  const memberOf = (orgId: string, actor: Actor) =>
     accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, actor);
   const apply = (change: TOrgMemberChange) =>
     accessControl.transactionRunner.run(({ tx }) => orgMembershipService!.within(tx).applyChange(change));
@@ -145,7 +145,7 @@ describe("OrgMembershipService.authorizeUserUpdate", () => {
   test("should refuse demoting the org's last admin and leave the membership as it was", async () => {
     // Setup
     const { service, inRoot, root, actorId, memberOf, apply } = await arrange();
-    const actorMembership = await memberOf(root.id, ActorRef.user(actorId));
+    const actorMembership = await memberOf(root.id, Actor.user(actorId));
     const change = await service.authorizeUserUpdate({
       actor: inRoot(),
       orgId: root.id,
@@ -160,7 +160,7 @@ describe("OrgMembershipService.authorizeUserUpdate", () => {
     await expect(result).rejects.toThrow(
       "This action would leave the organization with no admin. Promote another user to admin first."
     );
-    const after = await memberOf(root.id, ActorRef.user(actorId));
+    const after = await memberOf(root.id, Actor.user(actorId));
     expect(after?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Admin]);
   });
 
@@ -181,7 +181,7 @@ describe("OrgMembershipService.authorizeUserUpdate", () => {
     const { wasActive } = await apply(change);
 
     // Assert
-    const after = await memberOf(root.id, ActorRef.user(target.userId));
+    const after = await memberOf(root.id, Actor.user(target.userId));
     expect([wasActive, after?.isActive, after?.roles.map((role) => role.role)]).toEqual([
       true,
       false,
@@ -282,7 +282,7 @@ describe("OrgMembershipService identities", () => {
 
     // Assert
     await expect(again).rejects.toThrow("Identity is already a member");
-    expect(await memberOf(subOrg.id, ActorRef.identity(identityId))).not.toBeNull();
+    expect(await memberOf(subOrg.id, Actor.identity(identityId))).not.toBeNull();
   });
 
   test("should refuse only temporary roles before saying the identity isn't a member", async () => {

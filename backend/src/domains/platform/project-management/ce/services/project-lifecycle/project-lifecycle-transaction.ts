@@ -1,6 +1,6 @@
 import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, Role, TMembershipService, TRoleInput } from "@app/domains/platform/access-control/ce/module";
+import { Actor, Role, TMembershipService, TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { Project, TNewProjectInput, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
@@ -9,14 +9,14 @@ import { ProjectDeletedEventV1 } from "../helpers/project-events";
 export type TProjectTemplateRole = { slug: string; name: string; permissions: unknown[] };
 
 // Role slugs are built-in project roles or slugs of the template's roles.
-export type TInitialProjectMember = { actor: ActorRef; roles: string[] };
+export type TInitialProjectMember = { actor: Actor; roles: string[] };
 
 export type TCreateProjectInput = {
   project: TNewProjectInput;
   // What a project template copies: its roles as stored (packed) and its members.
   template?: { roles: TProjectTemplateRole[]; members: TInitialProjectMember[] } | null;
   // Made the project's admin. Leave it out when the template already added it with the roles it gives.
-  creator?: ActorRef | null;
+  creator?: Actor | null;
 };
 
 export type TProjectLifecycleTransaction = {

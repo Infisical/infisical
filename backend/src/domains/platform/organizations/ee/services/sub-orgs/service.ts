@@ -2,7 +2,7 @@ import { AccessScope, OrganizationActionScope, OrgMembershipRole, OrgMembershipS
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgRoles,
@@ -60,9 +60,7 @@ export type TSubOrgTransaction = {
 const notFound = () => new RuleViolationError({ message: "Sub-organization not found" });
 
 const actorRefOf = (actor: TActorContext) =>
-  actor.principal.type === ActorType.IDENTITY
-    ? ActorRef.identity(actor.principal.id)
-    : ActorRef.user(actor.principal.id);
+  actor.principal.type === ActorType.IDENTITY ? Actor.identity(actor.principal.id) : Actor.user(actor.principal.id);
 
 const toSubOrgRecord = (row: {
   id: string;

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { TableName } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
-import { ActorRef } from "../models/actor-ref";
 import { Privilege } from "../models/privilege";
 import { accessControlServices } from "../testing/access-control-services";
 import { privilegeStoreContract } from "../testing/privilege-store-contract";
@@ -76,7 +76,7 @@ describe("PrivilegeStore on Postgres", () => {
         const stored = await store().insert(
           Privilege.create({
             projectId,
-            actor: ActorRef.user(userId),
+            actor: Actor.user(userId),
             name: `granted-${index}`,
             rules: readSecrets,
             isTemporary: false
@@ -89,8 +89,8 @@ describe("PrivilegeStore on Postgres", () => {
     const { privilegeService } = accessControlServices(h.db);
 
     // Action
-    await privilegeService.deletePrivilege({ projectId, actor: ActorRef.user(userId), privilegeId: fromActive.id });
-    await privilegeService.deletePrivilege({ projectId, actor: ActorRef.user(userId), privilegeId: fromExpired.id });
+    await privilegeService.deletePrivilege({ projectId, actor: Actor.user(userId), privilegeId: fromActive.id });
+    await privilegeService.deletePrivilege({ projectId, actor: Actor.user(userId), privilegeId: fromExpired.id });
 
     // Assert
     const active = await h.db(TableName.ApprovalRequestGrants).where({ id: activeGrantId }).first();
@@ -144,7 +144,7 @@ describe("PrivilegeStore on Postgres", () => {
       })
       .returning("id");
     const grantId = await insertGrant(projectId, ApprovalRequestGrantStatus.Active, request.id);
-    const user = ActorRef.user(userId);
+    const user = Actor.user(userId);
     const stored = await store().insert(
       Privilege.create({ projectId, actor: user, name: "approved", rules: readSecrets, isTemporary: false })
     );

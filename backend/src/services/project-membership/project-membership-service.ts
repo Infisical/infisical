@@ -4,7 +4,7 @@ import { Knex } from "knex";
 import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectMemberRules,
@@ -299,7 +299,7 @@ export const projectMembershipServiceFactory = ({
     await membershipUserDAL.transaction(async (tx) => {
       await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: orgMembers.map(({ actorUserId }) => ActorRef.user(actorUserId as string)),
+        actors: orgMembers.map(({ actorUserId }) => Actor.user(actorUserId as string)),
         ifAlreadyMember: "refuse"
       });
       const encKeyGroupByOrgMembId = groupBy(members, (i) => i.orgMembershipId);

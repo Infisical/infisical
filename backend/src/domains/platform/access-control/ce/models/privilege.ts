@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { TAdditionalPrivileges, TemporaryPermissionMode } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
@@ -10,7 +11,6 @@ import { asDate } from "@app/lib/fn/dates";
 import { ms } from "@app/lib/ms";
 import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars";
 
-import { ActorRef } from "./actor-ref";
 import { Grant } from "./grant";
 import { TemporaryAccess } from "./temporary-access";
 
@@ -25,7 +25,7 @@ export type TPrivilegeTemporaryInput = {
 
 export type TNewPrivilege = TPrivilegeTemporaryInput & {
   projectId: string;
-  actor: ActorRef;
+  actor: Actor;
   name: string;
   // Unpacked CASL rules; held and stored packed.
   rules: unknown;
@@ -146,9 +146,9 @@ export class Privilege {
     return this.record.grantId ?? null;
   }
 
-  get actorRef(): ActorRef | null {
-    if (this.record.actorUserId) return ActorRef.user(this.record.actorUserId);
-    if (this.record.actorIdentityId) return ActorRef.identity(this.record.actorIdentityId);
+  get actorRef(): Actor | null {
+    if (this.record.actorUserId) return Actor.user(this.record.actorUserId);
+    if (this.record.actorIdentityId) return Actor.identity(this.record.actorIdentityId);
     return null;
   }
 

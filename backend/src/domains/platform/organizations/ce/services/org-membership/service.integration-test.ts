@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TMemberships } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 const ROLLBACK = new Error("rollback");
@@ -84,7 +84,7 @@ describe("OrgMembershipService.within on Postgres", () => {
     const membership = await h.db.transaction((trx) =>
       service.within(sealKnexTransaction(trx)).addMember({
         orgId: org.id,
-        actor: ActorRef.user(user.id),
+        actor: Actor.user(user.id),
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
         customRoleIds: new Map(),
         status: OrgMembershipStatus.Invited,
@@ -118,7 +118,7 @@ describe("OrgMembershipService.within on Postgres", () => {
     const attempt = h.db.transaction(async (trx) => {
       await service.within(sealKnexTransaction(trx)).addMember({
         orgId: org.id,
-        actor: ActorRef.user(user.id),
+        actor: Actor.user(user.id),
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
         customRoleIds: new Map(),
         status: OrgMembershipStatus.Accepted

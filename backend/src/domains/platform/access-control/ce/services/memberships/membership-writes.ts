@@ -1,9 +1,9 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TEventEmitterTransaction, TEventInput } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ActorRef } from "../../models/actor-ref";
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
 import { TAccessControlStores, TAdminCountScope, TOrgActors } from "../dependencies";
@@ -15,7 +15,7 @@ export type TRetainRole = { role: string; scope: TAdminCountScope; refusal: stri
 
 export type TAddMembersInput = {
   scope: TMembershipScope;
-  actors: ActorRef[];
+  actors: Actor[];
   roles: TRoleInput[];
   customRoleIds: TCustomRoleIds;
   // Org memberships only.
@@ -29,7 +29,7 @@ export type TAddMembersInput = {
   parentAccess?: { rootOrgId: string };
 };
 
-export type TAddMembersResult = { added: Membership[]; alreadyMembers: ActorRef[] };
+export type TAddMembersResult = { added: Membership[]; alreadyMembers: Actor[] };
 
 export type TChangeMembershipInput = {
   membershipId: string;
@@ -47,7 +47,7 @@ export type TRemoveMembersInput = {
   // False when the caller emits an event that already covers this removal: an org exit's event covers its sub-orgs,
   // which the reconcile consumer expands.
   emitRemovalEvent?: boolean;
-} & ({ actors: ActorRef[]; membershipIds?: never } | { membershipIds: string[]; actors?: never });
+} & ({ actors: Actor[]; membershipIds?: never } | { membershipIds: string[]; actors?: never });
 
 export type TRevokeProjectAccessInput = TOrgActors & {
   // Every project of the orgs, those pending deletion included, so restoring one can't bring an actor's grants back.
@@ -64,7 +64,7 @@ const lostAccessMessage = (lost: string[]) =>
 export const assertParentAccess = async (
   stores: TAccessControlStores,
   scope: TMembershipScope,
-  actors: ActorRef[],
+  actors: Actor[],
   rootOrgId: string
 ) => {
   const userIds = actors.filter((actor) => actor.type === ActorType.USER).map((actor) => actor.id);

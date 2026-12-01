@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
@@ -39,7 +39,7 @@ describe("OrganizationsTransaction.createOrganization", () => {
     expect(org.slug).toMatch(/^acme-corp-[a-z0-9-]+$/);
     const membership = await membershipService.getMember(
       { scope: AccessScope.Organization, orgId: org.id },
-      ActorRef.user(creatorUserId)
+      Actor.user(creatorUserId)
     );
     expect(membership?.status).toBe(OrgMembershipStatus.Accepted);
     expect(membership?.roles.map((role) => [role.role, role.isPermanent])).toEqual([[OrgMembershipRole.Admin, true]]);

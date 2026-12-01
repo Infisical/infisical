@@ -4,7 +4,7 @@ import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { PERMISSION_BOUNDARY_ERROR_NAME, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorRef, TRoleInput } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 import {
   actorContext,
@@ -55,7 +55,7 @@ const arrange = async ({
   if (actorRoles.length) await setActorRoles(actorRoles);
   const permission = () =>
     projects.projectPermissionService.getProjectPermission({ actor: actor(), projectId: project.id });
-  const rolesOf = async (ref: ActorRef) => {
+  const rolesOf = async (ref: Actor) => {
     const membership = await projects.membershipService.getMember(scope, ref);
     return membership ? membership.roles.map((role) => role.customRoleSlug || role.role) : null;
   };
@@ -98,18 +98,18 @@ describe("ProjectMembershipService adding members", () => {
     // Action
     const first = await authorize();
     const added = await t.inTx((tx) =>
-      t.service.within(tx).addMembers({ addition: first, actors: [ActorRef.user(userId)], ifAlreadyMember: "skip" })
+      t.service.within(tx).addMembers({ addition: first, actors: [Actor.user(userId)], ifAlreadyMember: "skip" })
     );
     const again = await t.inTx(async (tx) =>
       t.service
         .within(tx)
-        .addMembers({ addition: await authorize(), actors: [ActorRef.user(userId)], ifAlreadyMember: "skip" })
+        .addMembers({ addition: await authorize(), actors: [Actor.user(userId)], ifAlreadyMember: "skip" })
     );
 
     // Assert
     expect(added).toHaveLength(1);
     expect(again).toHaveLength(0);
-    expect(await t.rolesOf(ActorRef.user(userId))).toEqual([ProjectMembershipRole.Member]);
+    expect(await t.rolesOf(Actor.user(userId))).toEqual([ProjectMembershipRole.Member]);
   });
 
   test("should refuse a user who no longer holds active org access, and add no one", async () => {
@@ -126,12 +126,12 @@ describe("ProjectMembershipService adding members", () => {
 
     // Action
     const result = t.inTx((tx) =>
-      t.service.within(tx).addMembers({ addition, actors: [ActorRef.user(outsider)], ifAlreadyMember: "skip" })
+      t.service.within(tx).addMembers({ addition, actors: [Actor.user(outsider)], ifAlreadyMember: "skip" })
     );
 
     // Assert
     await expect(result).rejects.toThrow("no longer an active member of this organization");
-    expect(await t.rolesOf(ActorRef.user(outsider))).toBeNull();
+    expect(await t.rolesOf(Actor.user(outsider))).toBeNull();
   });
 
   test.each([ProjectType.PAM, ProjectType.AgentVault])(
@@ -300,14 +300,14 @@ describe("ProjectMembershipService changing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(target),
+      member: Actor.user(target),
       roles: [permanent(ProjectMembershipRole.NoAccess)],
       checkTarget: async () => ({ userEmail: "alice@corp.example" })
     });
 
     // Assert
     await expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
-    expect(await t.rolesOf(ActorRef.user(target))).toEqual([ProjectMembershipRole.Admin]);
+    expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.Admin]);
   });
 
   test("should let the same actor change a member inside its scope", async () => {
@@ -321,14 +321,14 @@ describe("ProjectMembershipService changing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(target),
+      member: Actor.user(target),
       roles: [permanent(ProjectMembershipRole.NoAccess)],
       checkTarget: async () => ({ userEmail: "bob@contractors.example" })
     });
     await t.inTx((tx) => t.service.within(tx).applyChange(change));
 
     // Assert
-    expect(await t.rolesOf(ActorRef.user(target))).toEqual([ProjectMembershipRole.NoAccess]);
+    expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.NoAccess]);
   });
 
   test("should refuse changing an actor that isn't a member, with the kind in the message", async () => {
@@ -340,7 +340,7 @@ describe("ProjectMembershipService changing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
-      member: ActorRef.identity(randomUUID()),
+      member: Actor.identity(randomUUID()),
       roles: [permanent(ProjectMembershipRole.Member)],
       checkTarget: async () => ({})
     });
@@ -371,7 +371,7 @@ describe("ProjectMembershipService changing members", () => {
         actor: t.actor(),
         projectId: t.project.id,
         kind: ProjectMemberKind.Identity,
-        member: ActorRef.identity(identityId),
+        member: Actor.identity(identityId),
         roles: [permanent(ProjectMembershipRole.NoAccess)],
         checkTarget: async () => ({ identityId })
       });
@@ -397,7 +397,7 @@ describe("ProjectMembershipService changing members", () => {
     // The actor's permission as an admin, then its own row gone, so the identity is the project's only admin.
     const permissionWhileAdmin = await t.permission();
     vi.spyOn(t.projectPermissionService, "getProjectPermission").mockResolvedValue(permissionWhileAdmin);
-    const actorMembership = await t.membershipService.getMember(t.scope, ActorRef.user(t.actorUserId));
+    const actorMembership = await t.membershipService.getMember(t.scope, Actor.user(t.actorUserId));
     await t.seed.removeMembership(actorMembership!.id);
 
     // Action
@@ -405,7 +405,7 @@ describe("ProjectMembershipService changing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Identity,
-      member: ActorRef.identity(identityId),
+      member: Actor.identity(identityId),
       roles: [permanent(ProjectMembershipRole.Member)],
       checkTarget: async () => ({ identityId })
     });
@@ -413,7 +413,7 @@ describe("ProjectMembershipService changing members", () => {
 
     // Assert
     await expect(result).rejects.toThrow(message);
-    expect(await t.rolesOf(ActorRef.identity(identityId))).toEqual([ProjectMembershipRole.Admin]);
+    expect(await t.rolesOf(Actor.identity(identityId))).toEqual([ProjectMembershipRole.Admin]);
   });
 });
 
@@ -430,7 +430,7 @@ describe("ProjectMembershipService removing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(target),
+      member: Actor.user(target),
       checkTarget: async () => ({})
     });
     const removed = await t.inTx((tx) =>
@@ -443,7 +443,7 @@ describe("ProjectMembershipService removing members", () => {
 
     // Assert
     expect(removed).toHaveLength(1);
-    expect(await t.rolesOf(ActorRef.user(target))).toBeNull();
+    expect(await t.rolesOf(Actor.user(target))).toBeNull();
     expect([...t.grantStore.rows.privileges.values()].filter((row) => row.actorUserId === target)).toEqual([]);
   });
 
@@ -456,14 +456,14 @@ describe("ProjectMembershipService removing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(t.actorUserId),
+      member: Actor.user(t.actorUserId),
       checkTarget: async () => ({})
     });
     const stranger = t.service.authorizeRemoval({
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.Group,
-      member: ActorRef.group(randomUUID()),
+      member: Actor.group(randomUUID()),
       checkTarget: async () => ({})
     });
 
@@ -487,12 +487,12 @@ describe("ProjectMembershipService removing members", () => {
       actor: t.actor(),
       projectId: t.project.id,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(target),
+      member: Actor.user(target),
       checkTarget: async () => ({ userEmail: "alice@corp.example" })
     });
 
     // Assert
     await expect(result).rejects.toMatchObject({ name: PERMISSION_BOUNDARY_ERROR_NAME });
-    expect(await t.rolesOf(ActorRef.user(target))).toEqual([ProjectMembershipRole.Admin]);
+    expect(await t.rolesOf(Actor.user(target))).toEqual([ProjectMembershipRole.Admin]);
   });
 });

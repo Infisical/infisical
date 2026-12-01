@@ -1,7 +1,7 @@
 import { ProjectType } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
-import type { ActorGrants, TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import type { ActorGrants, TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../models/project";
@@ -93,7 +93,7 @@ export type TProjectCache = {
   // Cached per actor (like the legacy engine did), so an actor's first request always sees current settings.
   getOrLoad(input: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TRoleHolder;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project>;

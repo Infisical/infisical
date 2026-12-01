@@ -7,10 +7,10 @@ import {
   ProjectMembershipRole,
   RESOURCE_SCOPE
 } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
-import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { GroupMembershipOrderBy, TMembershipStore, TPrivilegeStore } from "../services/dependencies";
 import { PAST, TGrantSeeder } from "./grant-fixture";
@@ -52,7 +52,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
     const projectId = await fixture.newProject(orgId);
     const orgScope: TMembershipScope = { scope: AccessScope.Organization, orgId };
     const projectScope: TMembershipScope = { scope: AccessScope.Project, orgId, projectId };
-    const insertMember = async (scope: TMembershipScope, actor: ActorRef, role = "member", customRoleId?: string) => {
+    const insertMember = async (scope: TMembershipScope, actor: Actor, role = "member", customRoleId?: string) => {
       const membership = Membership.create({
         scope,
         actor,
@@ -71,7 +71,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         // Setup
         const { seed, membershipStore, projectScope, projectId, newUser, insertMember } = await arrange();
         const role = await seed.role({ owner: { projectId }, slug: `role-${randomUUID()}` });
-        const actor = ActorRef.user(await newUser());
+        const actor = Actor.user(await newUser());
         await insertMember(projectScope, actor, role.slug, role.id);
 
         // Action
@@ -88,7 +88,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should return only memberships in the given scope", async () => {
         // Setup
         const { membershipStore, projectScope, orgScope, orgId, newProject, newUser, insertMember } = await arrange();
-        const actor = ActorRef.user(await newUser());
+        const actor = Actor.user(await newUser());
         await insertMember(orgScope, actor);
         await insertMember({ scope: AccessScope.Project, orgId, projectId: await newProject(orgId) }, actor);
         const inProject = await insertMember(projectScope, actor);
@@ -106,8 +106,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         // Setup
         const { membershipStore, projectScope, orgScope, orgId, projectId, newProject, newUser, insertMember } =
           await arrange();
-        const actor = ActorRef.user(await newUser());
-        const other = ActorRef.user(await newUser());
+        const actor = Actor.user(await newUser());
+        const other = Actor.user(await newUser());
         await insertMember(orgScope, actor);
         await insertMember({ scope: AccessScope.Project, orgId, projectId: await newProject(orgId) }, actor);
         await insertMember(projectScope, other);
@@ -128,7 +128,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should replace the roles and write the active flag and status", async () => {
         // Setup
         const { membershipStore, orgScope, newUser } = await arrange();
-        const actor = ActorRef.user(await newUser());
+        const actor = Actor.user(await newUser());
         const membership = Membership.create({
           scope: orgScope,
           actor,
@@ -155,8 +155,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should remove the memberships and leave others", async () => {
         // Setup
         const { membershipStore, projectScope, newUser, insertMember } = await arrange();
-        const removed = await insertMember(projectScope, ActorRef.user(await newUser()));
-        const kept = await insertMember(projectScope, ActorRef.user(await newUser()));
+        const removed = await insertMember(projectScope, Actor.user(await newUser()));
+        const kept = await insertMember(projectScope, Actor.user(await newUser()));
 
         // Action
         await membershipStore.deleteByIds([removed.id]);
@@ -171,7 +171,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should return the ids still present", async () => {
         // Setup
         const { membershipStore, projectScope, newUser, insertMember } = await arrange();
-        const present = await insertMember(projectScope, ActorRef.user(await newUser()));
+        const present = await insertMember(projectScope, Actor.user(await newUser()));
 
         // Action
         const locked = await membershipStore.lockByIds([randomUUID(), present.id]);
@@ -185,9 +185,9 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should return the memberships with those ids, in any scope", async () => {
         // Setup
         const { orgScope, projectScope, membershipStore, newUser, insertMember } = await arrange();
-        const inOrg = await insertMember(orgScope, ActorRef.user(await newUser()));
-        const inProject = await insertMember(projectScope, ActorRef.user(await newUser()));
-        await insertMember(orgScope, ActorRef.user(await newUser()));
+        const inOrg = await insertMember(orgScope, Actor.user(await newUser()));
+        const inProject = await insertMember(projectScope, Actor.user(await newUser()));
+        await insertMember(orgScope, Actor.user(await newUser()));
 
         // Action
         const found = await membershipStore.findByIds([inOrg.id, inProject.id, randomUUID()]);
@@ -211,8 +211,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           newIdentity,
           insertMember
         } = await arrange();
-        const [leaver, stayer] = [ActorRef.user(await newUser()), ActorRef.user(await newUser())];
-        const identity = ActorRef.identity(await newIdentity(orgId));
+        const [leaver, stayer] = [Actor.user(await newUser()), Actor.user(await newUser())];
+        const identity = Actor.identity(await newIdentity(orgId));
         const otherOrgId = await newOrg();
         const otherScope: TMembershipScope = {
           scope: AccessScope.Project,
@@ -252,8 +252,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
           resourceType: "pki-application",
           resourceId
         });
-        const [leaver, stayer] = [ActorRef.user(await newUser()), ActorRef.user(await newUser())];
-        const identity = ActorRef.identity(await newIdentity(orgId));
+        const [leaver, stayer] = [Actor.user(await newUser()), Actor.user(await newUser())];
+        const identity = Actor.identity(await newIdentity(orgId));
         const otherProjectId = await newProject(orgId);
         const first = resourceIn(projectId, randomUUID());
         const second = resourceIn(projectId, randomUUID());
@@ -286,8 +286,8 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       test("should list only the given kind of actor when asked", async () => {
         // Setup
         const { membershipStore, projectScope, orgId, newUser, newIdentity, insertMember } = await arrange();
-        const identity = await insertMember(projectScope, ActorRef.identity(await newIdentity(orgId)));
-        await insertMember(projectScope, ActorRef.user(await newUser()));
+        const identity = await insertMember(projectScope, Actor.identity(await newIdentity(orgId)));
+        await insertMember(projectScope, Actor.user(await newUser()));
 
         // Action
         const found = await membershipStore.listByScope(projectScope, { actorType: identity.actorRef.type });
@@ -566,7 +566,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       // Action
       const deleted = await privilegeStore.deleteForActorInScope({
         scope: projectScope,
-        actor: ActorRef.user(userId)
+        actor: Actor.user(userId)
       });
 
       // Assert

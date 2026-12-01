@@ -5,7 +5,7 @@ import {
   Permission,
   RuleIdentity,
   TActorGrantsService,
-  TGrantActor,
+  TRoleHolder,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -40,7 +40,7 @@ export type TOrgPermissionService = {
   }): Promise<TOrgRolePermission[]>;
   // One permission per active org role/privilege the actor holds. The name fills `{{identity.*}}` placeholders.
   getGrantPermissions(input: {
-    actor: TGrantActor & { name: string };
+    actor: TRoleHolder & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]>;
   // Checked against the user's full root org roles.
@@ -112,7 +112,7 @@ export class OrgPermissionService implements TOrgPermissionService {
     actor,
     orgId
   }: {
-    actor: TGrantActor & { name: string };
+    actor: TRoleHolder & { name: string };
     orgId: string;
   }): Promise<Permission<OrgPermissionSet>[]> {
     const grants = await this.actorGrantsService.getActorGrants({

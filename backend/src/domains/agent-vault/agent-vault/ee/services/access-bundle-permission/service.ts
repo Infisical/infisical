@@ -1,5 +1,5 @@
 import { ProjectMembershipRole, ProjectType, ResourceType } from "@app/db/schemas";
-import { Membership, TActorGrantsService, TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { Membership, TActorGrantsService, TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -81,7 +81,7 @@ export class AccessBundlePermissionService implements TAccessBundlePermissionSer
     groupIds
   }: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TRoleHolder;
     groupIds: string[];
   }): Promise<string[]> {
     const memberships = await this.actorGrantsService.listResourceMemberships({

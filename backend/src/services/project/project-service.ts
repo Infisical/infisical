@@ -16,7 +16,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
@@ -423,7 +423,7 @@ export const projectServiceFactory = ({
             for (const user of usersToProcess.filter((u) => orgMemberIds.has(u.id))) {
               if (templateHasAdmin && user.id === actor.principal.id) creatorAddedViaTemplate = true;
               templateMembers.push({
-                actor: ActorRef.user(user.id),
+                actor: Actor.user(user.id),
                 roles: usernameToRoles.get(user.username.toLowerCase()) ?? []
               });
             }
@@ -438,7 +438,7 @@ export const projectServiceFactory = ({
           const groupSlugToRoles = new Map(projectTemplate.groups.map((g) => [g.groupSlug.toLowerCase(), g.roles]));
           for (const group of groups) {
             templateMembers.push({
-              actor: ActorRef.group(group.id),
+              actor: Actor.group(group.id),
               roles: groupSlugToRoles.get(group.slug.toLowerCase()) ?? []
             });
           }
@@ -452,7 +452,7 @@ export const projectServiceFactory = ({
           const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
           for (const identity of orgIdentities) {
             templateMembers.push({
-              actor: ActorRef.identity(identity.id),
+              actor: Actor.identity(identity.id),
               roles: identityIdToRoles.get(identity.id) ?? []
             });
           }
@@ -460,13 +460,13 @@ export const projectServiceFactory = ({
       }
 
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
-      let creator: ActorRef | null = null;
+      let creator: Actor | null = null;
       if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
         const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
         if (!user) {
           throw new Error("User not found");
         }
-        creator = ActorRef.user(user.id);
+        creator = Actor.user(user.id);
       } else if (actor.principal.type === ActorType.IDENTITY) {
         const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
           actorType: ActorType.IDENTITY,
@@ -479,7 +479,7 @@ export const projectServiceFactory = ({
             message: `Failed to find identity with id '${actor.principal.id}'`
           });
         }
-        creator = ActorRef.identity(actor.principal.id);
+        creator = Actor.identity(actor.principal.id);
       }
 
       const project = await projectLifecycleService.within(sealKnexTransaction(tx)).createProject({

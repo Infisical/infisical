@@ -3,7 +3,7 @@ import { readCacheFingerprint, withCacheFingerprint } from "@app/lib/cache/with-
 import { logger } from "@app/lib/logger";
 
 import { ActorGrants, TActorGrantsRecord } from "../models/actor-grants";
-import { TActorGrantsCache, TGrantActor } from "../services/dependencies";
+import { TActorGrantsCache, TRoleHolder } from "../services/dependencies";
 
 // Cached 10 min. Served without a DB read for 10s after the last fingerprint check, then rechecked.
 const MARKER_TTL_SECONDS = 10;
@@ -11,9 +11,9 @@ const DATA_TTL_SECONDS = 600;
 
 // Bump the version when the cached shape changes so a deploy never reads an old one.
 const GrantKeys = {
-  data: (projectId: string, actor: TGrantActor) =>
+  data: (projectId: string, actor: TRoleHolder) =>
     `access-control:actor-grants:v2:data:${projectId}:${actor.type}:${actor.id}`,
-  marker: (projectId: string, actor: TGrantActor) =>
+  marker: (projectId: string, actor: TRoleHolder) =>
     `access-control:actor-grants:v2:marker:${projectId}:${actor.type}:${actor.id}`
 };
 
@@ -30,7 +30,7 @@ export class ActorGrantsCache implements TActorGrantsCache {
     fingerprint,
     load
   }: {
-    actor: TGrantActor;
+    actor: TRoleHolder;
     projectId: string;
     fingerprint: () => Promise<string>;
     load: () => Promise<ActorGrants>;
@@ -63,7 +63,7 @@ export class ActorGrantsCache implements TActorGrantsCache {
     projectId,
     fingerprint
   }: {
-    actor: TGrantActor;
+    actor: TRoleHolder;
     projectId: string;
     fingerprint: () => Promise<string>;
   }): Promise<string> {

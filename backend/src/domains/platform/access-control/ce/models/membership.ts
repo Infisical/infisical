@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
 
-import { ActorRef } from "./actor-ref";
 import { RoleAssignment, TRoleAssignmentRecord, TRoleInput } from "./role-assignment";
 
 export type TMembershipScope =
@@ -18,7 +18,7 @@ export type TCustomRoleIds = ReadonlyMap<string, string>;
 
 export type TNewMembership = {
   scope: TMembershipScope;
-  actor: ActorRef;
+  actor: Actor;
   roles: TRoleInput[];
   customRoleIds: TCustomRoleIds;
   // Org memberships only: invited until the user accepts, or accepted at once.
@@ -42,7 +42,7 @@ export type TMembershipActor =
   | { type: "group"; id: string };
 
 // A group's membership applies to every member of the group.
-const RBAC_REFUSAL: Record<ActorRef["label"], string> = {
+const RBAC_REFUSAL: Record<Actor["label"], string> = {
   User: "Failed to set custom default role due to plan RBAC restriction. Upgrade plan to set custom default org membership role.",
   Identity:
     "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles.",
@@ -58,7 +58,7 @@ export class Membership {
 
   // The rules every new or changed set of roles has to meet, checked before the caller resolves custom roles so the
   // refusals come in the order callers have always seen them.
-  static assertValidRoles(actor: ActorRef, roles: TRoleInput[]): void {
+  static assertValidRoles(actor: Actor, roles: TRoleInput[]): void {
     if (roles.every((role) => role.isTemporary)) {
       throw new RuleViolationError({ message: `${actor.label} must have at least one permanent role` });
     }
@@ -70,7 +70,7 @@ export class Membership {
   // Custom roles need the plan's RBAC. Updates check this before assertValidRoles, creates after it: the order legacy
   // callers have always answered in.
   static assertPlanAllowsRoles(
-    actor: ActorRef,
+    actor: Actor,
     roles: TRoleInput[],
     builtInRoles: readonly string[],
     plan: { customRoles: boolean }
@@ -175,10 +175,10 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
-  get actorRef(): ActorRef {
+  get actorRef(): Actor {
     const { actor } = this;
-    if (actor.type === "group") return ActorRef.group(actor.id);
-    return actor.type === ActorType.USER ? ActorRef.user(actor.id) : ActorRef.identity(actor.id);
+    if (actor.type === "group") return Actor.group(actor.id);
+    return actor.type === ActorType.USER ? Actor.user(actor.id) : Actor.identity(actor.id);
   }
 
   // Of these org memberships of one actor (its own and its groups'), the orgs where it is active: its own row decides

@@ -1,13 +1,14 @@
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
-import { ActorRef } from "../models/actor-ref";
+import { MembershipStore } from "../data-access/membership-store";
 import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TGrantActor,
+  TRoleHolder,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -49,9 +50,12 @@ export const inScope = (row: TMemberships, scope: TMembershipScope) => {
 export class InMemoryMembershipStore implements TMembershipStore {
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 
-  async findByActors(scope: TMembershipScope, actors: ActorRef[]): Promise<Membership[]> {
+  async findByActors(scope: TMembershipScope, actors: Actor[]): Promise<Membership[]> {
     return this.rows()
-      .filter((row) => inScope(row, scope) && actors.some((actor) => row[actor.column] === actor.id))
+      .filter(
+        (row) =>
+          inScope(row, scope) && actors.some((actor) => row[MembershipStore.actorColumn(actor.type)] === actor.id)
+      )
       .map((row) => this.restore(row));
   }
 
@@ -62,10 +66,15 @@ export class InMemoryMembershipStore implements TMembershipStore {
   }: {
     orgId: string;
     projectId: string;
-    actor: ActorRef;
+    actor: Actor;
   }): Promise<Membership[]> {
     return this.rows()
-      .filter((row) => row.scopeOrgId === orgId && row.scopeProjectId === projectId && row[actor.column] === actor.id)
+      .filter(
+        (row) =>
+          row.scopeOrgId === orgId &&
+          row.scopeProjectId === projectId &&
+          row[MembershipStore.actorColumn(actor.type)] === actor.id
+      )
       .map((row) => this.restore(row));
   }
 
@@ -80,9 +89,9 @@ export class InMemoryMembershipStore implements TMembershipStore {
       .map((row) => this.restore(row));
   }
 
-  async listByScope(scope: TMembershipScope, { actorType }: { actorType?: ActorRef["type"] }): Promise<Membership[]> {
+  async listByScope(scope: TMembershipScope, { actorType }: { actorType?: Actor["type"] }): Promise<Membership[]> {
     return this.rows()
-      .filter((row) => inScope(row, scope) && (!actorType || Boolean(row[ActorRef.columnOf(actorType)])))
+      .filter((row) => inScope(row, scope) && (!actorType || Boolean(row[MembershipStore.actorColumn(actorType)])))
       .map((row) => this.restore(row));
   }
 
@@ -250,7 +259,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     };
   }
 
-  async findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]> {
+  async findReachableProjects(actor: TRoleHolder): Promise<TReachableProject[]> {
     const groupIds = this.groupIdsOf(actor);
     const column = InMemoryMembershipStore.directColumn(actor);
     const reachable = new Map<string, boolean>();
@@ -263,7 +272,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
   }
 
-  async findOrgMembershipsReaching({ actor, orgIds }: { actor: TGrantActor; orgIds: string[] }): Promise<Membership[]> {
+  async findOrgMembershipsReaching({ actor, orgIds }: { actor: TRoleHolder; orgIds: string[] }): Promise<Membership[]> {
     const groupIds = this.groupIdsOf(actor);
     const column = InMemoryMembershipStore.directColumn(actor);
     return [...this.grantStore.rows.memberships.values()]
@@ -317,7 +326,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return { memberships: page, totalCount: matching.length };
   }
 
-  private groupIdsOf(actor: TGrantActor): string[] {
+  private groupIdsOf(actor: TRoleHolder): string[] {
     const { userGroupMembers, identityGroupMembers } = this.grantStore.rows;
     return actor.type === ActorType.USER
       ? [...userGroupMembers.values()].filter((member) => member.userId === actor.id).map((member) => member.groupId)
@@ -326,7 +335,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
           .map((member) => member.groupId);
   }
 
-  private static directColumn(actor: TGrantActor): "actorUserId" | "actorIdentityId" {
+  private static directColumn(actor: TRoleHolder): "actorUserId" | "actorIdentityId" {
     return actor.type === ActorType.USER ? "actorUserId" : "actorIdentityId";
   }
 

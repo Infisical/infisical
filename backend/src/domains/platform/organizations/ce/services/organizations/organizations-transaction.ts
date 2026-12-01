@@ -1,7 +1,7 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
 import { EventModificationType, TEventEmitterTransaction } from "@app/domains/platform/events/ce/module";
 
 import { OrgRoles } from "../../models/org-roles";
@@ -25,7 +25,7 @@ export type TOrganizationsTransaction = {
   // The org and its creator's admin membership, committed together with whatever else the caller writes.
   createOrganization(input: TCreateOrganizationInput): Promise<TOrganizationRow>;
   // A sub-org and its creator's admin membership; the caller has checked the slug is free under the parent.
-  createSubOrganization(input: { subOrg: TNewSubOrganizationRow; creator: ActorRef }): Promise<TOrganizationRow>;
+  createSubOrganization(input: { subOrg: TNewSubOrganizationRow; creator: Actor }): Promise<TOrganizationRow>;
   // Cascades the org's rows and emits OrganizationModifiedEventV1 in the same transaction, so License hears about it
   // even if the pod dies right after commit.
   deleteOrganization(orgId: string): Promise<TOrganizationRow>;
@@ -75,7 +75,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
       if (creatorUserId) {
         await this.memberships.addMembers({
           scope: { scope: AccessScope.Organization, orgId: organization.id },
-          actors: [ActorRef.user(creatorUserId)],
+          actors: [Actor.user(creatorUserId)],
           roles: [{ role: OrgRoles.creatorRole, isTemporary: false }],
           customRoleIds: new Map(),
           status: OrgMembershipStatus.Accepted
@@ -85,7 +85,7 @@ export class OrganizationsTransaction implements TOrganizationsTransaction {
     });
   }
 
-  createSubOrganization({ subOrg, creator }: { subOrg: TNewSubOrganizationRow; creator: ActorRef }) {
+  createSubOrganization({ subOrg, creator }: { subOrg: TNewSubOrganizationRow; creator: Actor }) {
     return this.transactionRunner.run(async ({ stores }) => {
       const organization = await stores.organizationStore.insertSubOrganization(subOrg);
       await this.memberships.addMembers({

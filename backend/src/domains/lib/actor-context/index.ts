@@ -10,5 +10,6 @@ export type {
   TProjectAuditConfig
 } from "./actor-context";
 export { ActorContextMemo } from "./actor-context-memo";
-export type { TRoleHolder } from "./role-holder";
+export type { TActorKind, TActorRecord, TRoleHolder } from "./actor";
+export { Actor } from "./actor";
 export { roleHolderOf } from "./role-holder";

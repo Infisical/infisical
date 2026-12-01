@@ -2,8 +2,7 @@ import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { effectiveActorForProject, TPrincipal } from "@app/lib/auth/principal";
 
-// Only users and identities hold roles.
-export type TRoleHolder = { type: ActorType.USER | ActorType.IDENTITY; id: string };
+import { TRoleHolder } from "./actor";
 
 // The principal itself, or the assumed actor when inside the project it assumed. Throws for any other principal type.
 export const roleHolderOf = (principal: TPrincipal, { projectId }: { projectId?: string } = {}): TRoleHolder => {

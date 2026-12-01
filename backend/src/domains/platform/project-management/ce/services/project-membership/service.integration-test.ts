@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { AccessScope, ProjectMembershipRole, TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 
 import { buildProjectManagementModule } from "../../testing/project-management-module";
@@ -47,7 +47,7 @@ describe("ProjectMembershipService on Postgres", () => {
     const adding = h.db.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [ActorRef.user(user.id)],
+        actors: [Actor.user(user.id)],
         ifAlreadyMember: "skip"
       })
     );
@@ -82,7 +82,7 @@ describe("ProjectMembershipService on Postgres", () => {
     const result = h.db.transaction(async (tx) => {
       await projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [ActorRef.user(user.id)],
+        actors: [Actor.user(user.id)],
         ifAlreadyMember: "skip"
       });
       throw new Error("project keys failed");

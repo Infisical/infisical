@@ -3,13 +3,13 @@ import { randomUUID } from "node:crypto";
 import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, TableName, TEventOutbox } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 
 import { ACCESS_CONTROL_LOCK_IDS } from "../../data-access/access-control-locks";
-import { ActorRef } from "../../models/actor-ref";
 import { accessControlServices } from "../../testing/access-control-services";
 import { ORG_MEMBERSHIP_EVENTS, OrgMembershipEventPayloadSchema } from "../helpers/membership-events";
 
@@ -67,7 +67,7 @@ describe("MembershipService on Postgres", () => {
     const remove = (userId: string) =>
       membershipService.removeMembers({
         scope: { scope: AccessScope.Organization, orgId: org.id },
-        actors: [ActorRef.user(userId)],
+        actors: [Actor.user(userId)],
         mustRetainRole: {
           role: OrgMembershipRole.Admin,
           scope: { scope: "org", orgId: org.id },
@@ -97,7 +97,7 @@ describe("MembershipService on Postgres", () => {
     // Action
     const adding = membershipService.addMembers({
       scope: { scope: AccessScope.Project, orgId: org.id, projectId: project.id },
-      actors: [ActorRef.user(user.id)],
+      actors: [Actor.user(user.id)],
       roles: [{ role: ProjectMembershipRole.Viewer, isTemporary: false }],
       builtInRoles: PROJECT_ROLES,
       plan: { customRoles: true, temporaryAccess: true },
@@ -126,7 +126,7 @@ describe("MembershipService on Postgres", () => {
     const result = h.db.transaction(async (trx) => {
       await membershipService.within(sealKnexTransaction(trx)).addMembers({
         scope: { scope: AccessScope.Organization, orgId: org.id },
-        actors: [ActorRef.user(user.id)],
+        actors: [Actor.user(user.id)],
         roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }],
         customRoleIds: new Map()
       });
@@ -219,7 +219,7 @@ describe("Org exit through MembershipsTransaction on Postgres", () => {
       await trx(TableName.UserAliases).where({ userId: leaver.id, orgId: root.id }).delete();
       await memberships.removeMembers({
         scope: { scope: AccessScope.Organization, orgId: subOrg.id },
-        actors: [ActorRef.user(leaver.id)],
+        actors: [Actor.user(leaver.id)],
         emitRemovalEvent: false
       });
       await memberships.removeFromOrgOwnedGroups({

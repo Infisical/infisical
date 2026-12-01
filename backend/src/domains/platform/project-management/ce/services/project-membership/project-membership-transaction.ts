@@ -1,7 +1,7 @@
 import { AccessScope } from "@app/db/schemas";
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
-  ActorRef,
+  Actor,
   Membership,
   TCustomRoleIds,
   TMembershipService,
@@ -39,7 +39,7 @@ export type TProjectMembershipTransaction = {
   // Users and identities must still hold active org access, checked under the org-access locks.
   addMembers(input: {
     addition: TProjectMemberAddition;
-    actors: ActorRef[];
+    actors: Actor[];
     ifAlreadyMember: "skip" | "refuse";
   }): Promise<Membership[]>;
   applyChange(change: TProjectMemberChange): Promise<Membership>;
@@ -66,7 +66,7 @@ export class ProjectMembershipTransaction implements TProjectMembershipTransacti
     ifAlreadyMember
   }: {
     addition: TProjectMemberAddition;
-    actors: ActorRef[];
+    actors: Actor[];
     ifAlreadyMember: "skip" | "refuse";
   }): Promise<Membership[]> {
     const { added } = await this.membershipService.within(this.tx).addMembers({

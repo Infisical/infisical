@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import {
   actorContext,
   actorOrg,
@@ -26,7 +26,7 @@ const arrange = async ({ orgRole = OrgMembershipRole.Admin }: { orgRole?: string
   const projectRoles = async () => {
     const membership = await projects.membershipService.getMember(
       { scope: AccessScope.Project, orgId: org.id, projectId: project.id },
-      ActorRef.user(userId)
+      Actor.user(userId)
     );
     return membership?.roles.map((role) => role.role) ?? null;
   };
@@ -109,7 +109,7 @@ describe("ProjectMembershipService.grantAdminAccessAsOrgAdmin", () => {
     });
     const orgMembership = await membershipService.getMember(
       { scope: AccessScope.Organization, orgId: org.id },
-      ActorRef.user(userId)
+      Actor.user(userId)
     );
     // Permission is read before the transaction; the org access recheck happens under the lock.
     const permissionFirst = actor();

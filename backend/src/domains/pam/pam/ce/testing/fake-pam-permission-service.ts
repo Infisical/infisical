@@ -8,7 +8,7 @@ import {
   Membership,
   TActorGrantsService,
   TActorMembership,
-  TGrantActor,
+  TRoleHolder,
   TMembershipRecord
 } from "@app/domains/platform/access-control/ce/module";
 import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
@@ -91,10 +91,10 @@ export class FakePamPermissionService implements TPamPermissionService {
   private readonly memberships = new PamPermissionService(
     {} as TProjectResourcePermissionService,
     {
-      listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TGrantActor[]; projectId: string }) =>
+      listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TRoleHolder[]; projectId: string }) =>
         this.membershipsOf(actors, projectId),
       within: () => ({
-        listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TGrantActor[]; projectId: string }) =>
+        listResourceMembershipsForActors: async ({ actors, projectId }: { actors: TRoleHolder[]; projectId: string }) =>
           this.membershipsOf(actors, projectId)
       })
     } as unknown as TActorGrantsService
@@ -112,11 +112,11 @@ export class FakePamPermissionService implements TPamPermissionService {
     return this.memberships.getResourceIdsWithActions(input);
   }
 
-  getResourceIdsWithActionsForActors(input: { actors: TGrantActor[]; projectId: string; actions: TPamActionFilter }) {
+  getResourceIdsWithActionsForActors(input: { actors: TRoleHolder[]; projectId: string; actions: TPamActionFilter }) {
     return this.memberships.getResourceIdsWithActionsForActors(input);
   }
 
-  getLaunchAccessRemainingMs(input: { actor: TGrantActor; projectId: string; account: TPamAccountRef }) {
+  getLaunchAccessRemainingMs(input: { actor: TRoleHolder; projectId: string; account: TPamAccountRef }) {
     return this.memberships.getLaunchAccessRemainingMs(input);
   }
 
@@ -128,7 +128,7 @@ export class FakePamPermissionService implements TPamPermissionService {
     return this.memberships.within({} as never);
   }
 
-  private membershipsOf(actors: TGrantActor[], projectId: string): TActorMembership[] {
+  private membershipsOf(actors: TRoleHolder[], projectId: string): TActorMembership[] {
     const now = new Date();
     return actors.flatMap((actor) =>
       [...this.roles.entries()].flatMap(([key, slugs]) => {

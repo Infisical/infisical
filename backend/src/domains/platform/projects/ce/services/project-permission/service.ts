@@ -9,7 +9,7 @@ import {
   Permission,
   RuleIdentity,
   TActorGrantsService,
-  TGrantActor,
+  TRoleHolder,
   TGroupService,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
@@ -66,19 +66,19 @@ export type TProjectPermissionService = {
   }): Promise<TProjectRolePermission[]>;
   // One permission per active role and privilege, with `{{identity.*}}` placeholders filled in.
   getGrantPermissions(input: {
-    actor: TGrantActor & { name: string };
+    actor: TRoleHolder & { name: string };
     orgId: string;
     projectId: string;
   }): Promise<Permission<ProjectPermissionSet>[]>;
   // No folder grants here: those belong to Secrets, which adds them for its projects.
   getPermissionAuditSources(input: {
-    target: TGrantActor;
+    target: TRoleHolder;
     orgId: string;
     projectId: string;
   }): Promise<{ sources: TProjectPermissionAuditSource[]; grants: ActorGrants }>;
 };
 
-type TLoadedAccess = { project: Project; grants: ActorGrants; grantActor: TGrantActor };
+type TLoadedAccess = { project: Project; grants: ActorGrants; grantActor: TRoleHolder };
 
 export class ProjectPermissionService implements TProjectPermissionService {
   private readonly rolesByType: Map<ProjectType, TProjectRoles>;
@@ -188,7 +188,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
     orgId,
     projectId
   }: {
-    actor: TGrantActor & { name: string };
+    actor: TRoleHolder & { name: string };
     orgId: string;
     projectId: string;
   }): Promise<Permission<ProjectPermissionSet>[]> {
@@ -223,7 +223,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
     orgId,
     projectId
   }: {
-    target: TGrantActor;
+    target: TRoleHolder;
     orgId: string;
     projectId: string;
   }): Promise<{ sources: TProjectPermissionAuditSource[]; grants: ActorGrants }> {
@@ -285,7 +285,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
     grants
   }: {
     principal: TPrincipal;
-    grantActor: TGrantActor;
+    grantActor: TRoleHolder;
     grants: ActorGrants;
   }): RuleIdentity {
     const isPrincipal = principal.id === grantActor.id;

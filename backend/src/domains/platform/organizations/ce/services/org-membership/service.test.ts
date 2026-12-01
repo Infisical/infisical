@@ -4,7 +4,7 @@ import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
@@ -33,7 +33,7 @@ const arrange = async () => {
   const inSubOrg = () => actorContext({ principal, org: subOrg });
   const inRoot = () => actorContext({ principal, org: root });
   const membershipOf = (orgId: string, groupId: string) =>
-    accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, ActorRef.group(groupId));
+    accessControl.membershipService.getMember({ scope: AccessScope.Organization, orgId }, Actor.group(groupId));
   return {
     ...accessControl,
     service: orgMembershipService!,

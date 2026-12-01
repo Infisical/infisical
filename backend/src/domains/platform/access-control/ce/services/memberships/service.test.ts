@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 
-import { ActorRef } from "../../models/actor-ref";
 import { TMembershipScope } from "../../models/membership";
 import { buildAccessControl } from "../../testing/build-access-control";
 import { ORG_MEMBERSHIP_REMOVED_EVENT, ScopedMembershipRemovedEvent } from "../helpers/membership-events";
@@ -39,7 +39,7 @@ describe("MembershipService.addMembers", () => {
   test("should add the actor with its roles", async () => {
     // Setup
     const { membershipService, projectScope } = arrange();
-    const actor = ActorRef.identity(randomUUID());
+    const actor = Actor.identity(randomUUID());
 
     // Action
     await membershipService.addMembers({
@@ -58,7 +58,7 @@ describe("MembershipService.addMembers", () => {
   test("should skip an actor that is already a member", async () => {
     // Setup
     const { membershipService, projectScope } = arrange();
-    const actor = ActorRef.user(randomUUID());
+    const actor = Actor.user(randomUUID());
     const input = {
       scope: projectScope,
       actors: [actor],
@@ -81,7 +81,7 @@ describe("MembershipService.addMembers", () => {
   test("should refuse an actor that is already a member when asked to", async () => {
     // Setup
     const { membershipService, projectScope } = arrange();
-    const group = ActorRef.group(randomUUID());
+    const group = Actor.group(randomUUID());
     const input = {
       scope: projectScope,
       actors: [group],
@@ -100,9 +100,9 @@ describe("MembershipService.addMembers", () => {
   });
 
   test.each([
-    [ActorRef.user(randomUUID()), "Failed to set custom default role due to plan RBAC restriction"],
-    [ActorRef.identity(randomUUID()), "Failed to assign custom role to identity due to plan RBAC restriction"],
-    [ActorRef.group(randomUUID()), "Failed to assign custom role to group due to plan RBAC restriction"]
+    [Actor.user(randomUUID()), "Failed to set custom default role due to plan RBAC restriction"],
+    [Actor.identity(randomUUID()), "Failed to assign custom role to identity due to plan RBAC restriction"],
+    [Actor.group(randomUUID()), "Failed to assign custom role to group due to plan RBAC restriction"]
   ])("should refuse a custom role off the RBAC plan for %s and add nothing", async (actor, message) => {
     // Setup
     const { membershipService, projectScope, projectId, seed } = arrange();
@@ -129,7 +129,7 @@ describe("MembershipService.addMembers", () => {
     // Action
     const result = membershipService.addMembers({
       scope: projectScope,
-      actors: [ActorRef.user(randomUUID())],
+      actors: [Actor.user(randomUUID())],
       roles: [{ role: "auditor", isTemporary: false }],
       builtInRoles: PROJECT_ROLES,
       plan: ALL_PLAN
@@ -146,7 +146,7 @@ describe("MembershipService.addMembers", () => {
     // Action
     const result = membershipService.addMembers({
       scope: projectScope,
-      actors: [ActorRef.user(randomUUID())],
+      actors: [Actor.user(randomUUID())],
       roles: [
         { role: "viewer", isTemporary: false },
         { role: "admin", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }
@@ -167,7 +167,7 @@ describe("MembershipService.addMembers", () => {
     // Action
     const result = membershipService.addMembers({
       scope: projectScope,
-      actors: [ActorRef.user(userId)],
+      actors: [Actor.user(userId)],
       roles: [{ role: "viewer", isTemporary: false }],
       builtInRoles: PROJECT_ROLES,
       plan: ALL_PLAN,
@@ -193,7 +193,7 @@ describe("MembershipService.addMembers", () => {
     // Action
     const result = await membershipService.addMembers({
       scope: projectScope,
-      actors: [ActorRef.user(userId)],
+      actors: [Actor.user(userId)],
       roles: [{ role: "viewer", isTemporary: false }],
       builtInRoles: PROJECT_ROLES,
       plan: ALL_PLAN,
@@ -215,13 +215,13 @@ describe("MembershipService.removeMembers", () => {
     // Action
     const result = membershipService.removeMembers({
       scope: orgScope,
-      actors: [ActorRef.user(userId)],
+      actors: [Actor.user(userId)],
       mustRetainRole: retainOrgAdmin
     });
 
     // Assert
     await expect(result).rejects.toThrow(ORG_ADMIN_REFUSAL);
-    expect(await membershipService.getMember(orgScope, ActorRef.user(userId))).not.toBeNull();
+    expect(await membershipService.getMember(orgScope, Actor.user(userId))).not.toBeNull();
   });
 
   test("should remove an org admin while another stays, and emit the org removal in the transaction", async () => {
@@ -234,12 +234,12 @@ describe("MembershipService.removeMembers", () => {
     // Action
     await membershipService.removeMembers({
       scope: orgScope,
-      actors: [ActorRef.user(userId)],
+      actors: [Actor.user(userId)],
       mustRetainRole: retainOrgAdmin
     });
 
     // Assert
-    expect(await membershipService.getMember(orgScope, ActorRef.user(userId))).toBeNull();
+    expect(await membershipService.getMember(orgScope, Actor.user(userId))).toBeNull();
     expect(eventEmitterService.emittedInTransaction.flatMap((entry) => entry.events)).toEqual([
       expect.objectContaining({
         type: ORG_MEMBERSHIP_REMOVED_EVENT,
@@ -256,7 +256,7 @@ describe("MembershipService.removeMembers", () => {
     await seed.privilege({ actor: { userId }, projectId });
 
     // Action
-    await membershipService.removeMembers({ scope: projectScope, actors: [ActorRef.user(userId)] });
+    await membershipService.removeMembers({ scope: projectScope, actors: [Actor.user(userId)] });
 
     // Assert
     expect(grantStore.rows.privileges.size).toBe(0);
@@ -272,12 +272,12 @@ describe("MembershipService.removeMembers", () => {
     // Action
     await membershipService.removeMembers({
       scope: projectScope,
-      actors: [ActorRef.user(userId)],
+      actors: [Actor.user(userId)],
       mustRetainRole: retainProjectAdmin
     });
 
     // Assert
-    expect(await membershipService.getMember(projectScope, ActorRef.user(userId))).toBeNull();
+    expect(await membershipService.getMember(projectScope, Actor.user(userId))).toBeNull();
   });
 
   test("should refuse to remove a project's last live admin with the owner's refusal", async () => {
@@ -295,7 +295,7 @@ describe("MembershipService.removeMembers", () => {
     // Action
     const result = membershipService.removeMembers({
       scope: projectScope,
-      actors: [ActorRef.identity(identityId)],
+      actors: [Actor.identity(identityId)],
       mustRetainRole: retainProjectAdmin
     });
 
@@ -322,9 +322,9 @@ describe("MembershipService.changeMembership", () => {
 
     // Assert
     await expect(result).rejects.toThrow(ORG_ADMIN_REFUSAL);
-    expect(
-      (await membershipService.getMember(orgScope, ActorRef.user(userId)))?.roles.map((role) => role.role)
-    ).toEqual(["admin"]);
+    expect((await membershipService.getMember(orgScope, Actor.user(userId)))?.roles.map((role) => role.role)).toEqual([
+      "admin"
+    ]);
   });
 
   test("should deactivate a membership", async () => {
@@ -338,7 +338,7 @@ describe("MembershipService.changeMembership", () => {
     await membershipService.changeMembership({ membershipId: id, isActive: false, mustRetainRole: retainOrgAdmin });
 
     // Assert
-    expect((await membershipService.getMember(orgScope, ActorRef.user(userId)))?.isActive).toBe(false);
+    expect((await membershipService.getMember(orgScope, Actor.user(userId)))?.isActive).toBe(false);
   });
 
   test("should refuse a membership that doesn't exist", async () => {
@@ -358,7 +358,7 @@ describe("MembershipService.within", () => {
   test("should drop what it wrote when the caller's transaction fails", async () => {
     // Setup
     const { membershipService, transactionRunner, projectScope } = arrange();
-    const actor = ActorRef.user(randomUUID());
+    const actor = Actor.user(randomUUID());
 
     // Action
     const result = transactionRunner.run(async ({ tx }) => {

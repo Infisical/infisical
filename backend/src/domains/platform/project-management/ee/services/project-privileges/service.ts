@@ -2,7 +2,7 @@ import { AccessScope, TAdditionalPrivileges } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
-  ActorRef,
+  Actor,
   Privilege,
   TMembershipService,
   TPrivilegeApprovalStatus,
@@ -78,7 +78,7 @@ const toView = (privilege: Privilege): TPrivilegeView => ({
 });
 
 const actorRefOf = (target: TPrivilegeTarget) =>
-  target.type === ActorType.USER ? ActorRef.user(target.id) : ActorRef.identity(target.id);
+  target.type === ActorType.USER ? Actor.user(target.id) : Actor.identity(target.id);
 
 const editOf = (target: TPrivilegeTarget) =>
   target.type === ActorType.USER

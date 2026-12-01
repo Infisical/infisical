@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, TGroups } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
-import { ActorRef } from "../models/actor-ref";
 import { Membership } from "../models/membership";
 import { TGroupManagementService, TGroupRoleInput, TOrgGroup } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
@@ -29,7 +29,7 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
     const group: TGroups = { id: randomUUID(), orgId, name, slug, createdAt: now, updatedAt: now };
     const membership = Membership.create({
       scope: { scope: AccessScope.Organization, orgId },
-      actor: ActorRef.group(group.id),
+      actor: Actor.group(group.id),
       roles: roleInputs(role),
       customRoleIds: customRoleIdsOf(role)
     });
@@ -63,7 +63,7 @@ export class InMemoryGroupManagementService implements TGroupManagementService {
     let membership: Membership | undefined;
     if (role) {
       [membership] = await this.membershipStore.findByActors({ scope: AccessScope.Organization, orgId }, [
-        ActorRef.group(groupId)
+        Actor.group(groupId)
       ]);
       if (!membership) throw new EntityNotFoundError({ message: "Group membership not found" });
       membership.changeRoles(roleInputs(role), customRoleIdsOf(role));

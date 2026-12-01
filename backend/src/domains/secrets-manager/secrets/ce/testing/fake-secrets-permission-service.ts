@@ -6,7 +6,7 @@ import {
   Permission,
   RuleIdentity,
   RuleSet,
-  TGrantActor
+  TRoleHolder
 } from "@app/domains/platform/access-control/ce/module";
 import {
   Project,
@@ -77,10 +77,10 @@ export class FakeSecretsPermissionService implements TSecretsPermissionService {
   getFolderGrantPermissions = async (): Promise<Permission<ProjectPermissionSet>[]> =>
     FolderGrants.inForce(this.folderGrants).list.map((grant) => grant.allowPermission());
 
-  getPermissionFingerprint = async ({ actor, projectId }: { actor: TGrantActor; orgId: string; projectId: string }) =>
+  getPermissionFingerprint = async ({ actor, projectId }: { actor: TRoleHolder; orgId: string; projectId: string }) =>
     `${actor.type}:${actor.id}:${this.folderVersions.get(projectId) ?? 0}`;
 
-  getPermissionCacheFingerprint = async (input: { actor: TGrantActor; orgId: string; projectId: string }) =>
+  getPermissionCacheFingerprint = async (input: { actor: TRoleHolder; orgId: string; projectId: string }) =>
     this.getPermissionFingerprint(input);
 
   invalidateFolderGrants = async ({ projectIds }: { projectIds: string[] }) => {

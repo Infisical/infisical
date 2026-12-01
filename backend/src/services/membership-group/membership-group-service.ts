@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   TActorContextService,
@@ -157,7 +157,7 @@ export const membershipGroupServiceFactory = ({
     const [added] = await membershipGroupDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [ActorRef.group(data.groupId)],
+        actors: [Actor.group(data.groupId)],
         ifAlreadyMember: "refuse"
       })
     );
@@ -179,7 +179,7 @@ export const membershipGroupServiceFactory = ({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.Group,
-      member: ActorRef.group(groupId),
+      member: Actor.group(groupId),
       roles: data.roles,
       isActive: data.isActive,
       checkTarget: async () => {
@@ -336,7 +336,7 @@ export const membershipGroupServiceFactory = ({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.Group,
-      member: ActorRef.group(groupId),
+      member: Actor.group(groupId),
       checkTarget: async () => {
         const groupDetails = await groupDAL.findById(groupId);
         if (!groupDetails) throw new BadRequestError({ message: "Group details not found" });

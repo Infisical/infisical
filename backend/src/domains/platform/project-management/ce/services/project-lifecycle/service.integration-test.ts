@@ -6,7 +6,7 @@ import { AccessScope, ProjectMembershipRole, ProjectType, TableName, TEventOutbo
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
 
 import { buildProjectManagementModule } from "../../testing/project-management-module";
@@ -130,11 +130,11 @@ describe("ProjectLifecycleService.within(tx).createProject", () => {
         template: {
           roles: [{ slug: "auditor", name: "Auditor", permissions: [] }],
           members: [
-            { actor: ActorRef.user(member.id), roles: ["auditor", ProjectMembershipRole.Viewer, "unknown-role"] },
-            { actor: ActorRef.user(roleless.id), roles: ["unknown-role"] }
+            { actor: Actor.user(member.id), roles: ["auditor", ProjectMembershipRole.Viewer, "unknown-role"] },
+            { actor: Actor.user(roleless.id), roles: ["unknown-role"] }
           ]
         },
-        creator: ActorRef.user(creator.id)
+        creator: Actor.user(creator.id)
       })
     );
 
@@ -208,7 +208,7 @@ describe("ProjectLifecycleService.within(tx).createProject", () => {
       await service.within(sealKnexTransaction(trx)).createProject({
         project: { orgId: root.id, name: "Rollback", slug, type: ProjectType.SecretManager },
         template: { roles: [{ slug: "auditor", name: "Auditor", permissions: [] }], members: [] },
-        creator: ActorRef.user(creator.id)
+        creator: Actor.user(creator.id)
       });
       throw new Error("caller failed after the create");
     });

@@ -1,6 +1,6 @@
 import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { OrgRoles } from "@app/domains/platform/organizations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -79,7 +79,7 @@ export const deleteOrgMembershipsFn = async ({
     for await (const childOrgId of childOrgIds) {
       await memberships.removeMembers({
         scope: { scope: AccessScope.Organization, orgId: childOrgId },
-        actors: membershipUserIds.map((id) => ActorRef.user(id)),
+        actors: membershipUserIds.map((id) => Actor.user(id)),
         emitRemovalEvent: false
       });
     }

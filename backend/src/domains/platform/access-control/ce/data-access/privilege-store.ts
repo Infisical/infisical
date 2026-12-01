@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
@@ -8,7 +9,6 @@ import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
 import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
-import { ActorRef } from "../models/actor-ref";
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
@@ -220,7 +220,7 @@ export class PrivilegeStore implements TPrivilegeStore {
     }
   }
 
-  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: ActorRef }): Promise<number> {
+  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: Actor }): Promise<number> {
     if (actor.isGroup || scope.scope === RESOURCE_SCOPE) return 0;
     try {
       const knex = this.connection.writer();

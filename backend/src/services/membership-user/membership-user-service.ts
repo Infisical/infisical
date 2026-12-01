@@ -10,7 +10,7 @@ import {
   TUsers
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipRecord, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipRecord, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
@@ -330,7 +330,7 @@ export const membershipUserServiceFactory = ({
     const added = await membershipUserDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: newExistingUsers.map((user) => ActorRef.user(user.id)),
+        actors: newExistingUsers.map((user) => Actor.user(user.id)),
         ifAlreadyMember: "skip"
       })
     );
@@ -361,7 +361,7 @@ export const membershipUserServiceFactory = ({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(dto.selector.userId),
+      member: Actor.user(dto.selector.userId),
       roles: data.roles.map((role) => ({ ...role, isTemporary: Boolean(role.isTemporary) })),
       isActive: data.isActive,
       checkTarget: async () => {
@@ -391,7 +391,7 @@ export const membershipUserServiceFactory = ({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.User,
-      member: ActorRef.user(userId),
+      member: Actor.user(userId),
       checkTarget: async () => {
         const targetUser = await requestMemoize(requestMemoKeys.userFindById(userId), () => userDAL.findById(userId));
         return { userEmail: targetUser?.email || undefined };

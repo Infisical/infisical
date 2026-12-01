@@ -1,7 +1,7 @@
+import { Actor } from "@app/domains/lib/actor-context";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
-import { ActorRef } from "../../models/actor-ref";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
 import { TAccessControlStores, TOrgActors, TProjectResourceActors } from "../dependencies";
@@ -28,7 +28,7 @@ export type TOrgAccessCheckInput = { orgId: string; rootOrgId: string; userIds: 
 // cache. Custom role slugs must already be resolved (customRoleIds), since resolving reads outside the transaction.
 export type TMembershipsTransaction = {
   // Read in the transaction, so it sees what the caller wrote moments ago.
-  findMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
+  findMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
   // Custom roles of a scope created in the same transaction (a project and its template's roles). Returns them stored.
   createRoles(roles: Role[]): Promise<Role[]>;
@@ -41,10 +41,10 @@ export type TMembershipsTransaction = {
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
   replaceAttributes(input: {
     orgId: string;
-    actor: ActorRef;
+    actor: Actor;
     attributes: { key: string; value: string }[];
   }): Promise<void>;
-  deleteAttributes(input: { orgId: string; actor: ActorRef }): Promise<void>;
+  deleteAttributes(input: { orgId: string; actor: Actor }): Promise<void>;
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
@@ -53,7 +53,7 @@ export type TMembershipsTransaction = {
   removeAllInScope(scope: TMembershipScope): Promise<void>;
   // Takes the org-access locks, then refuses users and identities that no longer hold active access to the scope's org,
   // with the message a project add gives.
-  assertActiveOrgAccess(input: { scope: TMembershipScope; actors: ActorRef[]; rootOrgId: string }): Promise<void>;
+  assertActiveOrgAccess(input: { scope: TMembershipScope; actors: Actor[]; rootOrgId: string }): Promise<void>;
   // The same locks without the recheck, for a removal that takes the actors out whatever they reach.
   lockOrgAccess(input: { rootOrgId: string; actorIds: string[] }): Promise<void>;
 };
@@ -65,7 +65,7 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     private readonly tx: TTransaction
   ) {}
 
-  findMember(scope: TMembershipScope, actor: ActorRef) {
+  findMember(scope: TMembershipScope, actor: Actor) {
     return this.transactionRunner.run(async ({ stores }) => {
       const [membership] = await stores.membershipStore.findByActors(scope, [actor]);
       return membership ?? null;
@@ -111,11 +111,11 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.removeFromGroupsOwnedByOrgs(input));
   }
 
-  replaceAttributes(input: { orgId: string; actor: ActorRef; attributes: { key: string; value: string }[] }) {
+  replaceAttributes(input: { orgId: string; actor: Actor; attributes: { key: string; value: string }[] }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.replace(input));
   }
 
-  deleteAttributes(input: { orgId: string; actor: ActorRef }) {
+  deleteAttributes(input: { orgId: string; actor: Actor }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.deleteForActor(input));
   }
 
@@ -126,15 +126,7 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     });
   }
 
-  assertActiveOrgAccess({
-    scope,
-    actors,
-    rootOrgId
-  }: {
-    scope: TMembershipScope;
-    actors: ActorRef[];
-    rootOrgId: string;
-  }) {
+  assertActiveOrgAccess({ scope, actors, rootOrgId }: { scope: TMembershipScope; actors: Actor[]; rootOrgId: string }) {
     return this.transactionRunner.run(({ stores }) => assertParentAccess(stores, scope, actors, rootOrgId));
   }
 

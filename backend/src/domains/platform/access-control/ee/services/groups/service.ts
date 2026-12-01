@@ -1,8 +1,8 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { ActorRef } from "../../../ce/models/actor-ref";
 import { Membership } from "../../../ce/models/membership";
 import { TGroupManagementService, TGroupRoleInput, TOrgGroup } from "../../../ce/services/dependencies";
 import { TGroupStore, TGroupStores } from "../dependencies";
@@ -34,7 +34,7 @@ export class GroupManagementService implements TGroupManagementService {
       await stores.membershipStore.insert(
         Membership.create({
           scope: { scope: AccessScope.Organization, orgId },
-          actor: ActorRef.group(group.id),
+          actor: Actor.group(group.id),
           roles: asRoles(role),
           customRoleIds: customRoleIdsOf(role)
         })
@@ -58,7 +58,7 @@ export class GroupManagementService implements TGroupManagementService {
       const renamed = rename ? await stores.groupStore.rename(groupId, rename) : null;
       if (role) {
         const [membership] = await stores.membershipStore.findByActors({ scope: AccessScope.Organization, orgId }, [
-          ActorRef.group(groupId)
+          Actor.group(groupId)
         ]);
         if (!membership) throw new EntityNotFoundError({ message: "Group membership not found" });
         membership.changeRoles(asRoles(role), customRoleIdsOf(role));

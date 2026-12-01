@@ -1,5 +1,5 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 
 import {
@@ -85,7 +85,7 @@ export type TAccessBundlePermissionService = {
   getAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultReachability>;
   getGrantedAccessBundlePermission(input: TGetAccessBundlePermissionInput): Promise<TAgentVaultGrantedReachability>;
   // Only pass groups holding a live role in the project, a group's grants count only while it does.
-  findReachableAccessBundleIds(input: { projectId: string; actor: TGrantActor; groupIds: string[] }): Promise<string[]>;
+  findReachableAccessBundleIds(input: { projectId: string; actor: TRoleHolder; groupIds: string[] }): Promise<string[]>;
   // null means every bundle, so a null side just returns the other one.
   intersectAccessBundleIds(a: string[] | null, b: string[] | null): string[] | null;
 };

@@ -1,4 +1,4 @@
-import type { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import type { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 
 import { Project, TProjectRecord } from "../models/project";
 import { TProjectCache } from "../services/dependencies";
@@ -16,7 +16,7 @@ export class InMemoryProjectCache implements TProjectCache {
     load
   }: {
     projectId: string;
-    actor: TGrantActor;
+    actor: TRoleHolder;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project> {

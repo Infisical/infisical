@@ -1,6 +1,6 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import type { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import type { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
@@ -31,7 +31,7 @@ export const memberPermissionAuditServiceFactory = ({
     actor,
     projectId,
     includeFolderPermissions
-  }: Omit<TAuditInput, "actor"> & { actor: TActorContext; target: TGrantActor }) => {
+  }: Omit<TAuditInput, "actor"> & { actor: TActorContext; target: TRoleHolder }) => {
     const { sources, grants } = await projectPermissionService.getPermissionAuditSources({
       target,
       orgId: actor.org.id,

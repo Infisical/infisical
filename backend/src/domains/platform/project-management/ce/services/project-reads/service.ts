@@ -1,7 +1,7 @@
 import { ProjectType, TProjects } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
-import { TGrantActor, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TRoleHolder, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
@@ -86,7 +86,7 @@ export type TProjectReadsService = {
 };
 
 // A service token or anything else lists as the user it acts for, as the listings always have.
-const memberOf = (actor: TActorContext): TGrantActor => ({
+const memberOf = (actor: TActorContext): TRoleHolder => ({
   type: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
   id: actor.principal.id
 });
@@ -212,7 +212,7 @@ export class ProjectReadsService implements TProjectReadsService {
     const subOrgIds = (organizations.find((organization) => organization.id === orgId)?.subOrganizations ?? []).map(
       ({ id }) => id
     );
-    const user: TGrantActor = { type: ActorType.USER, id: userId };
+    const user: TRoleHolder = { type: ActorType.USER, id: userId };
     const activeSubOrgs = await this.membershipService.findOrgsWithActiveMembership({ actor: user, orgIds: subOrgIds });
     const reachable = await this.membershipService.findReachableProjects(user);
     const { projects } = await this.projectsService.listProjectsByIds({

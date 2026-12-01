@@ -1,7 +1,7 @@
 import { AccessScope, RESOURCE_SCOPE, TAdditionalPrivileges } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ActorRef } from "../models/actor-ref";
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
@@ -91,7 +91,7 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
     return Privilege.restore(structuredClone(row));
   }
 
-  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: ActorRef }): Promise<number> {
+  async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: Actor }): Promise<number> {
     if (actor.isGroup || scope.scope === RESOURCE_SCOPE) return 0;
     const deleted = [...this.rows.values()].filter((privilege) => {
       const owned =

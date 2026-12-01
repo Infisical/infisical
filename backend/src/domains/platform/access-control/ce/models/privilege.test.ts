@@ -1,6 +1,6 @@
+import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { ActorRef } from "./actor-ref";
 import { Privilege } from "./privilege";
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -9,7 +9,7 @@ const writeSecrets = [{ subject: "secrets", action: ["edit"] }];
 const permanent = () =>
   Privilege.create({
     projectId: "project-1",
-    actor: ActorRef.identity("identity-1"),
+    actor: Actor.identity("identity-1"),
     name: "extra",
     rules: readSecrets,
     isTemporary: false
@@ -21,7 +21,7 @@ describe("Privilege.create", () => {
     const privilege = permanent();
 
     // Assert
-    expect(privilege.actorRef?.equals(ActorRef.identity("identity-1"))).toBe(true);
+    expect(privilege.actorRef?.equals(Actor.identity("identity-1"))).toBe(true);
     expect(privilege.isActive(new Date("2100-01-01"))).toBe(true);
     expect(privilege.unpackedRules()).toEqual([expect.objectContaining(readSecrets[0])]);
   });
@@ -30,7 +30,7 @@ describe("Privilege.create", () => {
     // Action
     const privilege = Privilege.create({
       projectId: "project-1",
-      actor: ActorRef.user("user-1"),
+      actor: Actor.user("user-1"),
       name: "temp",
       rules: readSecrets,
       isTemporary: true,
@@ -49,7 +49,7 @@ describe("Privilege.create", () => {
     const create = () =>
       Privilege.create({
         projectId: "project-1",
-        actor: ActorRef.user("user-1"),
+        actor: Actor.user("user-1"),
         name: "temp",
         rules: readSecrets,
         isTemporary: true,
@@ -65,7 +65,7 @@ describe("Privilege.create", () => {
     const create = () =>
       Privilege.create({
         projectId: "project-1",
-        actor: ActorRef.group("group-1"),
+        actor: Actor.group("group-1"),
         name: "g",
         rules: readSecrets,
         isTemporary: false

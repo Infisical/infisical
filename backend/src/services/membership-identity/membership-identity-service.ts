@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgMembershipService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
@@ -210,7 +210,7 @@ export const membershipIdentityServiceFactory = ({
     const [added] = await membershipIdentityDAL.transaction((tx) =>
       projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
-        actors: [ActorRef.identity(identityId)],
+        actors: [Actor.identity(identityId)],
         ifAlreadyMember: "refuse"
       })
     );
@@ -234,7 +234,7 @@ export const membershipIdentityServiceFactory = ({
       actor: dto.actor,
       projectId,
       kind: ProjectMemberKind.Identity,
-      member: ActorRef.identity(identityId),
+      member: Actor.identity(identityId),
       roles: data.roles,
       isActive: data.isActive,
       checkTarget: async () => {
@@ -260,7 +260,7 @@ export const membershipIdentityServiceFactory = ({
     const org = await orgDAL.findById(orgId, tx);
     const memberships = membershipService.within(sealKnexTransaction(tx));
     await memberships.lockOrgAccess({ rootOrgId: org?.rootOrgId ?? orgId, actorIds: [identityId] });
-    await memberships.deleteAttributes({ orgId, actor: ActorRef.identity(identityId) });
+    await memberships.deleteAttributes({ orgId, actor: Actor.identity(identityId) });
     // Group membership counts as org membership, so a row left in one of this org's groups would keep the
     // identity in the org with no way for an admin to see or remove it. A parent org's group linked in here
     // is the parent's to manage. Runs before the revoke so its personal value clear sees the identity out of
@@ -276,7 +276,7 @@ export const membershipIdentityServiceFactory = ({
     // Takes the org row and its privileges, and emits the org membership removal in this transaction.
     await memberships.removeMembers({
       scope: { scope: AccessScope.Organization, orgId },
-      actors: [ActorRef.identity(identityId)]
+      actors: [Actor.identity(identityId)]
     });
 
     // Durable deny atomic with the org-membership removal.
@@ -323,7 +323,7 @@ export const membershipIdentityServiceFactory = ({
       actor: dto.actor,
       projectId: dto.scopeData.projectId,
       kind: ProjectMemberKind.Identity,
-      member: ActorRef.identity(identityId),
+      member: Actor.identity(identityId),
       checkTarget: async () => {
         const identityDetails = await $findIdentity(identityId);
         if (identityDetails.projectId) {

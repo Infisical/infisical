@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
-  ActorRef,
+  Actor,
   Membership,
   TemporaryAccess,
   TGroupMembershipFilter,
@@ -59,7 +59,7 @@ export type TAuthorizeUserUpdateInput = {
 export type TOrgMemberChange = {
   orgId: string;
   membershipId: string;
-  actor: ActorRef;
+  actor: Actor;
   roles?: { roles: TRoleInput[]; customRoleIds: ReadonlyMap<string, string> };
   isActive?: boolean;
   attributes?: { key: string; value: string }[];
@@ -77,7 +77,7 @@ export type TAuthorizeIdentityAddInput = {
 
 export type TOrgMemberAddition = {
   orgId: string;
-  actor: ActorRef;
+  actor: Actor;
   roles: TRoleInput[];
   customRoleIds: ReadonlyMap<string, string>;
   // Users only: invited until they accept, or accepted at once, and the address the invite went to.
@@ -167,7 +167,7 @@ export class OrgMembershipService implements TOrgMembershipService {
   ) {}
 
   async addGroup({ actor, groupId, roles }: TAddOrgGroupInput): Promise<{ group: TOrgGroupMember }> {
-    const groupRef = ActorRef.group(groupId);
+    const groupRef = Actor.group(groupId);
     Membership.assertValidRoles(groupRef, roles);
 
     const level = Organization.fromActorOrg(actor.org);
@@ -244,10 +244,10 @@ export class OrgMembershipService implements TOrgMembershipService {
 
     // Legacy order: plan, then the role rules, then whether the group is a member.
     const plan = await this.planFlags(actor.org.id, roles);
-    Membership.assertPlanAllowsRoles(ActorRef.group(groupId), roles, OrgRoles.builtInSlugs, plan);
-    Membership.assertValidRoles(ActorRef.group(groupId), roles);
+    Membership.assertPlanAllowsRoles(Actor.group(groupId), roles, OrgRoles.builtInSlugs, plan);
+    Membership.assertValidRoles(Actor.group(groupId), roles);
 
-    const membership = await this.membershipService.getMember(orgScopeOf(actor), ActorRef.group(groupId));
+    const membership = await this.membershipService.getMember(orgScopeOf(actor), Actor.group(groupId));
     if (!membership) throw new RuleViolationError({ message: "Group doesn't have membership" });
 
     await this.membershipService.changeMembership({
@@ -397,7 +397,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     roles,
     assertIdentity
   }: TAuthorizeIdentityAddInput): Promise<TOrgMemberAddition> {
-    const identity = ActorRef.identity(identityId);
+    const identity = Actor.identity(identityId);
     Membership.assertValidRoles(identity, roles);
 
     const { subject, create, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
@@ -437,7 +437,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     isActive,
     assertIdentity
   }: TAuthorizeIdentityUpdateInput): Promise<TOrgMemberChange> {
-    const identity = ActorRef.identity(identityId);
+    const identity = Actor.identity(identityId);
     const { subject, edit, grantPrivileges } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: edit, subject });
@@ -496,7 +496,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     identityId,
     assertIdentity
   }: TAuthorizeIdentityRemovalInput): Promise<{ membershipId: string }> {
-    const identity = ActorRef.identity(identityId);
+    const identity = Actor.identity(identityId);
     const { subject, delete: remove } = ORG_MEMBER_PERMISSIONS[OrgMemberKind.Identity];
     const permission = await this.orgPermissionService.getOrgPermission({
       actor,
@@ -553,7 +553,7 @@ export class OrgMembershipService implements TOrgMembershipService {
         return { wasActive, membership: membership.toJSON() };
       },
       unlinkGroup: async ({ orgId, groupId, projectIds }) => {
-        const group = ActorRef.group(groupId);
+        const group = Actor.group(groupId);
         for (const projectId of projectIds) {
           // eslint-disable-next-line no-await-in-loop
           await memberships.removeMembers({ scope: { scope: AccessScope.Project, orgId, projectId }, actors: [group] });

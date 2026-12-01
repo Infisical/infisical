@@ -1,4 +1,5 @@
-import { ActorRef } from "../models/actor-ref";
+import { Actor } from "@app/domains/lib/actor-context";
+
 import { Privilege } from "../models/privilege";
 import { TPrivilegeStore } from "../services/dependencies";
 
@@ -7,7 +8,7 @@ export type TPrivilegeStoreFixture = {
   // A project, and a user and an identity that can hold privileges in it.
   newProject: () => Promise<{ projectId: string; userId: string; identityId: string }>;
   // A folder grant the actor holds in the project, written the way the folder-permission service writes one.
-  addFolderGrant: (input: { projectId: string; actor: ActorRef; name: string }) => Promise<string>;
+  addFolderGrant: (input: { projectId: string; actor: Actor; name: string }) => Promise<string>;
 };
 
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
@@ -21,7 +22,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const { projectId, userId } = await newProject();
       const privilege = Privilege.create({
         projectId,
-        actor: ActorRef.user(userId),
+        actor: Actor.user(userId),
         name: "reader",
         rules: readSecrets,
         isTemporary: false
@@ -41,7 +42,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const { store, newProject } = await makeFixture();
       const { projectId, userId, identityId } = await newProject();
       const other = await newProject();
-      const user = ActorRef.user(userId);
+      const user = Actor.user(userId);
       const stored = await store.insert(
         Privilege.create({ projectId, actor: user, name: "mine", rules: readSecrets, isTemporary: false })
       );
@@ -49,7 +50,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       // Action
       const byId = await store.findForActor({ projectId, actor: user, id: stored.id });
       const byName = await store.findForActor({ projectId, actor: user, name: "mine" });
-      const otherActor = await store.findForActor({ projectId, actor: ActorRef.identity(identityId), id: stored.id });
+      const otherActor = await store.findForActor({ projectId, actor: Actor.identity(identityId), id: stored.id });
       const otherProject = await store.findForActor({ projectId: other.projectId, actor: user, name: "mine" });
 
       // Assert
@@ -63,7 +64,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       // Setup
       const { store, newProject, addFolderGrant } = await makeFixture();
       const { projectId, identityId } = await newProject();
-      const identity = ActorRef.identity(identityId);
+      const identity = Actor.identity(identityId);
       const folderGrantId = await addFolderGrant({ projectId, actor: identity, name: "folder" });
       const own = await store.insert(
         Privilege.create({ projectId, actor: identity, name: "own", rules: readSecrets, isTemporary: false })
@@ -88,7 +89,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const stored = await store.insert(
         Privilege.create({
           projectId,
-          actor: ActorRef.identity(identityId),
+          actor: Actor.identity(identityId),
           name: "named",
           rules: readSecrets,
           isTemporary: false
@@ -101,7 +102,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(found?.id).toBe(stored.id);
-      expect(found?.actorRef?.equals(ActorRef.identity(identityId))).toBe(true);
+      expect(found?.actorRef?.equals(Actor.identity(identityId))).toBe(true);
       expect(missing).toBeNull();
     });
 
@@ -110,7 +111,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const { store, newProject } = await makeFixture();
       const { projectId, userId } = await newProject();
       const stored = await store.insert(
-        Privilege.create({ projectId, actor: ActorRef.user(userId), name: "p", rules: readSecrets, isTemporary: false })
+        Privilege.create({ projectId, actor: Actor.user(userId), name: "p", rules: readSecrets, isTemporary: false })
       );
       const startsAt = new Date("2030-01-01T00:00:00.000Z");
 
@@ -131,7 +132,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const { store, newProject } = await makeFixture();
       const { projectId, userId } = await newProject();
       const stored = await store.insert(
-        Privilege.create({ projectId, actor: ActorRef.user(userId), name: "p", rules: readSecrets, isTemporary: false })
+        Privilege.create({ projectId, actor: Actor.user(userId), name: "p", rules: readSecrets, isTemporary: false })
       );
 
       // Action
@@ -148,7 +149,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       // Setup
       const { store, newProject } = await makeFixture();
       const { projectId, userId } = await newProject();
-      const user = ActorRef.user(userId);
+      const user = Actor.user(userId);
       const stored = await store.insert(
         Privilege.create({ projectId, actor: user, name: "p", rules: readSecrets, isTemporary: false })
       );

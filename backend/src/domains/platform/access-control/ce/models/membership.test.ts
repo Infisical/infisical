@@ -1,7 +1,7 @@
 import { AccessScope, OrgMembershipStatus, ProjectMembershipRole, TemporaryPermissionMode } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { ActorRef } from "./actor-ref";
 import { Membership } from "./membership";
 
 const projectScope = {
@@ -13,7 +13,7 @@ const projectScope = {
 const create = (overrides: Partial<Parameters<typeof Membership.create>[0]> = {}) =>
   Membership.create({
     scope: projectScope,
-    actor: ActorRef.user("22222222-2222-4222-8222-222222222222"),
+    actor: Actor.user("22222222-2222-4222-8222-222222222222"),
     roles: [{ role: "member", isTemporary: false }],
     customRoleIds: new Map(),
     ...overrides
@@ -21,9 +21,9 @@ const create = (overrides: Partial<Parameters<typeof Membership.create>[0]> = {}
 
 describe("Membership.create", () => {
   test.each([
-    [ActorRef.user("22222222-2222-4222-8222-222222222222"), "User must have at least one permanent role"],
-    [ActorRef.identity("33333333-3333-4333-8333-333333333333"), "Identity must have at least one permanent role"],
-    [ActorRef.group("44444444-4444-4444-8444-444444444444"), "Group must have at least one permanent role"]
+    [Actor.user("22222222-2222-4222-8222-222222222222"), "User must have at least one permanent role"],
+    [Actor.identity("33333333-3333-4333-8333-333333333333"), "Identity must have at least one permanent role"],
+    [Actor.group("44444444-4444-4444-8444-444444444444"), "Group must have at least one permanent role"]
   ])("should refuse a membership with only temporary roles for %s", (actor, message) => {
     // Setup
     const roles = [{ role: "member", isTemporary: true, temporaryRange: "1h", temporaryAccessStartTime: new Date() }];
@@ -159,17 +159,17 @@ describe("Membership.activeOrgIds", () => {
     // Setup
     const userId = "22222222-2222-4222-8222-222222222222";
     const groupId = "44444444-4444-4444-8444-444444444444";
-    const inOrg = (orgId: string, actor: ActorRef, isActive = true) => {
+    const inOrg = (orgId: string, actor: Actor, isActive = true) => {
       const membership = create({ scope: { scope: AccessScope.Organization, orgId }, actor });
       if (!isActive) membership.deactivate();
       return membership;
     };
     const memberships = [
-      inOrg("org-active", ActorRef.user(userId)),
-      inOrg("org-deactivated", ActorRef.user(userId), false),
-      inOrg("org-deactivated", ActorRef.group(groupId)),
-      inOrg("org-via-group", ActorRef.group(groupId)),
-      inOrg("org-idle-group", ActorRef.group(groupId), false)
+      inOrg("org-active", Actor.user(userId)),
+      inOrg("org-deactivated", Actor.user(userId), false),
+      inOrg("org-deactivated", Actor.group(groupId)),
+      inOrg("org-via-group", Actor.group(groupId)),
+      inOrg("org-idle-group", Actor.group(groupId), false)
     ];
 
     // Action

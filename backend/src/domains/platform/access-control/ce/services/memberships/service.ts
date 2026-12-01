@@ -1,14 +1,14 @@
 import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
-import { ActorRef } from "../../models/actor-ref";
 import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membership";
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
-  TGrantActor,
+  TRoleHolder,
   TGrantStore,
   TMembershipStore,
   TReachableProject,
@@ -32,7 +32,7 @@ export type TMembershipPlanFlags = { customRoles: boolean; temporaryAccess: bool
 
 export type TResolveMembershipRolesInput = {
   scope: TMembershipScope;
-  actor: ActorRef;
+  actor: Actor;
   roles: TRoleInput[];
   // Slugs the owner treats as its own built-in roles; any other slug is a custom role of the scope.
   builtInRoles: readonly string[];
@@ -58,14 +58,14 @@ export type TMembershipService = {
   changeMembership(input: TChangeMembershipRequest): Promise<TChangeMembershipResult>;
   getMemberById(membershipId: string): Promise<Membership | null>;
   removeMembers(input: TRemoveMembersInput): Promise<TRemoveMembersResult>;
-  getMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null>;
+  getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null>;
   // Whether the actor itself holds any membership carrying the project: project or resource scope, active or not.
-  hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: ActorRef }): Promise<boolean>;
-  listMembers(scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }): Promise<Membership[]>;
+  hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean>;
+  listMembers(scope: TMembershipScope, filter?: { actorType?: Actor["type"] }): Promise<Membership[]>;
   // Every project the actor is a member of, directly or through a group. Read from the replica.
-  findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]>;
+  findReachableProjects(actor: TRoleHolder): Promise<TReachableProject[]>;
   // Of these orgs, those where the actor's effective org membership is accepted and active.
-  findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>>;
+  findOrgsWithActiveMembership(input: { actor: TRoleHolder; orgIds: string[] }): Promise<Set<string>>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -82,11 +82,11 @@ export class MembershipService implements TMembershipService {
     private readonly eventEmitterService: TEventEmitterService
   ) {}
 
-  findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]> {
+  findReachableProjects(actor: TRoleHolder): Promise<TReachableProject[]> {
     return this.membershipStore.findReachableProjects(actor);
   }
 
-  async findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>> {
+  async findOrgsWithActiveMembership(input: { actor: TRoleHolder; orgIds: string[] }): Promise<Set<string>> {
     return Membership.activeOrgIds(await this.membershipStore.findOrgMembershipsReaching(input), input.actor);
   }
 
@@ -161,16 +161,16 @@ export class MembershipService implements TMembershipService {
     );
   }
 
-  async getMember(scope: TMembershipScope, actor: ActorRef): Promise<Membership | null> {
+  async getMember(scope: TMembershipScope, actor: Actor): Promise<Membership | null> {
     const [membership] = await this.membershipStore.findByActors(scope, [actor]);
     return membership ?? null;
   }
 
-  async hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: ActorRef }): Promise<boolean> {
+  async hasDirectMembershipInProject(input: { orgId: string; projectId: string; actor: Actor }): Promise<boolean> {
     return (await this.membershipStore.findDirectInProject(input)).length > 0;
   }
 
-  listMembers(scope: TMembershipScope, filter: { actorType?: ActorRef["type"] } = {}): Promise<Membership[]> {
+  listMembers(scope: TMembershipScope, filter: { actorType?: Actor["type"] } = {}): Promise<Membership[]> {
     return this.membershipStore.listByScope(scope, filter);
   }
 

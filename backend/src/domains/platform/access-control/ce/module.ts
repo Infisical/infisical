@@ -20,7 +20,8 @@ import { PrivilegeService, TPrivilegeService } from "./services/privileges/servi
 import { RoleService, TRoleService } from "./services/roles/service";
 
 export * from "./models/actor-grants";
-export * from "./models/actor-ref";
+export { Actor } from "@app/domains/lib/actor-context";
+export type { TActorKind, TActorRecord } from "@app/domains/lib/actor-context";
 export * from "./models/actor-permission";
 export * from "./models/grant";
 export * from "./models/membership";
@@ -35,7 +36,7 @@ export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
 export type {
   TActorMembership,
-  TGrantActor,
+  TRoleHolder,
   TGrantScope,
   TGroup,
   TReachableProject,

@@ -1,8 +1,8 @@
+import { Actor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
 
-import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
-import { TGrantActor } from "../services/dependencies";
+import { TRoleHolder } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -28,18 +28,18 @@ export class FakeMembershipService implements TMembershipService {
 
   getMemberById = (membershipId: string) => this.access.membershipService.getMemberById(membershipId);
 
-  getMember = (scope: TMembershipScope, actor: ActorRef): Promise<Membership | null> =>
+  getMember = (scope: TMembershipScope, actor: Actor): Promise<Membership | null> =>
     this.access.membershipService.getMember(scope, actor);
 
-  hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: ActorRef }) =>
+  hasDirectMembershipInProject = (input: { orgId: string; projectId: string; actor: Actor }) =>
     this.access.membershipService.hasDirectMembershipInProject(input);
 
-  listMembers = (scope: TMembershipScope, filter?: { actorType?: ActorRef["type"] }) =>
+  listMembers = (scope: TMembershipScope, filter?: { actorType?: Actor["type"] }) =>
     this.access.membershipService.listMembers(scope, filter);
 
-  findReachableProjects = (actor: TGrantActor) => this.access.membershipService.findReachableProjects(actor);
+  findReachableProjects = (actor: TRoleHolder) => this.access.membershipService.findReachableProjects(actor);
 
-  findOrgsWithActiveMembership = (input: { actor: TGrantActor; orgIds: string[] }) =>
+  findOrgsWithActiveMembership = (input: { actor: TRoleHolder; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);

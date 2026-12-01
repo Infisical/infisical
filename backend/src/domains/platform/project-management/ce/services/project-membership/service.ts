@@ -3,7 +3,7 @@ import { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
-  ActorRef,
+  Actor,
   Membership,
   TMembershipPlanFlags,
   TMembershipService,
@@ -65,14 +65,14 @@ export type TAuthorizeProjectMemberAddInput = TProjectMemberInput & {
 };
 
 export type TAuthorizeProjectMemberUpdateInput = TProjectMemberInput & {
-  member: ActorRef;
+  member: Actor;
   roles: TRoleInput[];
   isActive?: boolean;
   checkTarget: TTargetCheck;
 };
 
 export type TAuthorizeProjectMemberRemovalInput = TProjectMemberInput & {
-  member: ActorRef;
+  member: Actor;
   checkTarget: TTargetCheck;
 };
 
@@ -146,7 +146,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
     }
     const scope = { scope: AccessScope.Project as const, orgId: project.orgId, projectId };
-    const self = ActorRef.user(actor.principal.id);
+    const self = Actor.user(actor.principal.id);
     const roles = [{ role: ProjectMembershipRole.Admin, isTemporary: false }];
 
     // Reads in the transaction, so a membership written moments ago (PAM's bootstrap) is seen.
@@ -333,15 +333,15 @@ export class ProjectMembershipService implements TProjectMembershipService {
     return new ProjectMembershipTransaction(this.membershipService, this.projectsService, tx);
   }
 
-  private static refOf(kind: ProjectMemberKind): ActorRef {
-    if (kind === ProjectMemberKind.User) return ActorRef.user("");
-    if (kind === ProjectMemberKind.Identity) return ActorRef.identity("");
-    return ActorRef.group("");
+  private static refOf(kind: ProjectMemberKind): Actor {
+    if (kind === ProjectMemberKind.User) return Actor.user("");
+    if (kind === ProjectMemberKind.Identity) return Actor.identity("");
+    return Actor.group("");
   }
 
   // Identity rules can be scoped to one identity.
   // eslint-disable-next-line class-methods-use-this
-  private subjectFields(member: ActorRef) {
+  private subjectFields(member: Actor) {
     return member.type === ActorType.IDENTITY ? { identityId: member.id } : undefined;
   }
 

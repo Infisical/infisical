@@ -8,19 +8,19 @@ import {
   TMembershipRoles,
   TMemberships
 } from "@app/db/schemas";
+import { Actor, TActorKind } from "@app/domains/lib/actor-context";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
 
-import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TGrantActor,
+  TRoleHolder,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -53,7 +53,7 @@ type TGroupMembershipRow = {
   membershipRoleUpdatedAt: Date;
 };
 
-const actorColumns = (actor: TGrantActor) =>
+const actorColumns = (actor: TRoleHolder) =>
   actor.type === ActorType.USER
     ? ({ actorColumn: "actorUserId", groupTable: TableName.UserGroupMembership, groupActorColumn: "userId" } as const)
     : ({
@@ -176,14 +176,14 @@ const toRoleRow = (membershipId: string, role: TRoleAssignmentRecord) => ({
 export class MembershipStore implements TMembershipStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async findByActors(scope: TMembershipScope, actors: ActorRef[], options?: TReadOptions): Promise<Membership[]> {
+  async findByActors(scope: TMembershipScope, actors: Actor[], options?: TReadOptions): Promise<Membership[]> {
     if (!actors.length) return [];
     try {
       const knex = this.connection.reader(options);
       const rows = (await scopeFilter(knex, scope)
         .where((qb) => {
           actors.forEach((actor) => {
-            void qb.orWhere(`${TableName.Membership}.${actor.column}`, actor.id);
+            void qb.orWhere(`${TableName.Membership}.${MembershipStore.actorColumn(actor.type)}`, actor.id);
           });
         })
         .select(`${TableName.Membership}.*`)
@@ -195,13 +195,13 @@ export class MembershipStore implements TMembershipStore {
   }
 
   async findDirectInProject(
-    { orgId, projectId, actor }: { orgId: string; projectId: string; actor: ActorRef },
+    { orgId, projectId, actor }: { orgId: string; projectId: string; actor: Actor },
     options?: TReadOptions
   ): Promise<Membership[]> {
     try {
       const knex = this.connection.reader(options);
       const rows = (await knex(TableName.Membership)
-        .where({ scopeOrgId: orgId, scopeProjectId: projectId, [actor.column]: actor.id })
+        .where({ scopeOrgId: orgId, scopeProjectId: projectId, [MembershipStore.actorColumn(actor.type)]: actor.id })
         .select("*")
         .orderBy("id")) as TMemberships[];
       return await MembershipStore.withRoles(knex, rows);
@@ -235,13 +235,13 @@ export class MembershipStore implements TMembershipStore {
 
   async listByScope(
     scope: TMembershipScope,
-    { actorType }: { actorType?: ActorRef["type"] },
+    { actorType }: { actorType?: Actor["type"] },
     options?: TReadOptions
   ): Promise<Membership[]> {
     try {
       const knex = this.connection.reader(options);
       const query = scopeFilter(knex, scope).select(`${TableName.Membership}.*`).orderBy(`${TableName.Membership}.id`);
-      if (actorType) void query.whereNotNull(`${TableName.Membership}.${ActorRef.columnOf(actorType)}`);
+      if (actorType) void query.whereNotNull(`${TableName.Membership}.${MembershipStore.actorColumn(actorType)}`);
       const rows = (await query) as TMemberships[];
       return await MembershipStore.withRoles(knex, rows);
     } catch (error) {
@@ -420,7 +420,7 @@ export class MembershipStore implements TMembershipStore {
     }
   }
 
-  async findReachableProjects(actor: TGrantActor, options?: TReadOptions): Promise<TReachableProject[]> {
+  async findReachableProjects(actor: TRoleHolder, options?: TReadOptions): Promise<TReachableProject[]> {
     try {
       const knex = this.connection.reader(options);
       const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
@@ -450,7 +450,7 @@ export class MembershipStore implements TMembershipStore {
   }
 
   async findOrgMembershipsReaching(
-    { actor, orgIds }: { actor: TGrantActor; orgIds: string[] },
+    { actor, orgIds }: { actor: TRoleHolder; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Membership[]> {
     if (!orgIds.length) return [];
@@ -618,6 +618,13 @@ export class MembershipStore implements TMembershipStore {
       ...direct.filter((row) => row.isActive).map((row) => row.actorId),
       ...viaGroup.map((row) => row.actorId).filter((actorId) => !withDirectRow.has(actorId))
     ]);
+  }
+
+  // The memberships column that holds this kind of actor.
+  static actorColumn(type: TActorKind): "actorUserId" | "actorIdentityId" | "actorGroupId" {
+    if (type === ActorType.USER) return "actorUserId";
+    if (type === ActorType.IDENTITY) return "actorIdentityId";
+    return "actorGroupId";
   }
 
   private static async withRoles(knex: Knex, rows: TMemberships[]): Promise<Membership[]> {

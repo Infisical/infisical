@@ -16,7 +16,7 @@ import {
   TSecretVersions
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { ActorRef, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { Actor, TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { decryptIntegrationAuths, decryptSecrets, decryptSecretVersions, SymmetricKeySize } from "@app/lib/crypto";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
@@ -209,7 +209,7 @@ export const projectQueueFactory = ({
         // Create a membership for the ghost user
         await membershipService.within(sealKnexTransaction(tx)).addMembers({
           scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
-          actors: [ActorRef.user(ghostUser.user.id)],
+          actors: [Actor.user(ghostUser.user.id)],
           roles: [{ role: ProjectMembershipRole.Admin, isTemporary: false }],
           customRoleIds: new Map(),
           ifAlreadyMember: "refuse"

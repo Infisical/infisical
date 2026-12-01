@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorRef } from "@app/domains/platform/access-control/ce/module";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -75,7 +75,7 @@ describe("SubOrgService.authorizeCreate and within(tx).createSubOrg", () => {
     expect(created).toMatchObject({ name: "Team Alpha", slug: "team-alpha", rootOrgId: root.id, parentOrgId: root.id });
     const membership = await membershipService.getMember(
       { scope: AccessScope.Organization, orgId: created.id },
-      ActorRef.user(userId)
+      Actor.user(userId)
     );
     expect(membership?.status).toBe(OrgMembershipStatus.Accepted);
     expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Admin]);
@@ -134,7 +134,7 @@ describe("SubOrgService.authorizeCreate and within(tx).createSubOrg", () => {
     // Assert
     const membership = await membershipService.getMember(
       { scope: AccessScope.Organization, orgId: created.id },
-      ActorRef.identity(identity.id)
+      Actor.identity(identity.id)
     );
     expect(membership).not.toBeNull();
   });
@@ -204,7 +204,7 @@ describe("SubOrgService.joinSubOrg", () => {
     expect(joined.id).toBe(team.id);
     const membership = await membershipService.getMember(
       { scope: AccessScope.Organization, orgId: team.id },
-      ActorRef.user(userId)
+      Actor.user(userId)
     );
     expect(membership?.roles.map((role) => role.role)).toEqual([OrgMembershipRole.Member]);
     await expect(again).rejects.toThrow(

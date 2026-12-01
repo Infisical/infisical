@@ -49,7 +49,7 @@ Read a domain's `AGENTS.md` before changing it: [license](platform/license/AGENT
 | `lib/transactions/` | `TransactionRunner`, `TTransaction`, `TTransactionRunner`, `TStoreLocks`, `sealKnexTransaction`, `unsealTransaction` | `InMemoryTransactionRunner` |
 | `lib/key-store/` | `TDomainKeyStore` | `InMemoryKeyStore` |
 | `lib/jobs/` | `TDomainQueue`, `TDomainCron` | `FakeQueue` |
-| `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, `roleHolderOf` (the user or identity whose roles decide, the assumed actor inside its project; refuses any other principal) | |
+| `lib/actor-context/` | `TActorContext`, `ActorContextMemo`, `Actor` (the one reference to whoever holds access, user, identity or group, in memberships, grants and privileges; add a kind here rather than a new actor type), `TRoleHolder` (an `Actor` narrowed to user or identity), `roleHolderOf` (the user or identity whose roles decide, the assumed actor inside its project; refuses any other principal) | |
 | `lib/data-access/` | `ReadFrom`, `TReadOptions`, `TStoreConnection`, `poolStoreConnection`, `singleStoreConnection`, `findOnReplicaThenPrimary`, `toCount` and other row helpers every store needs | |
 | `lib/testing/integration/` | The integration harness: Postgres (`setupIntegration`) and Redis (`setupRedis`, a fresh logical database per test) | |
 

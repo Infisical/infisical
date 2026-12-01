@@ -1,6 +1,6 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
+import { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 
 import { FolderGrant } from "../models/folder-grant";
 import { ServiceToken } from "../models/service-token";
@@ -57,14 +57,14 @@ export type TEnvironmentStore = {
 export type TFolderGrantCache = {
   // Includes inactive grants. Served from cache while the fingerprint is unchanged.
   getOrLoad(input: {
-    actor: TGrantActor;
+    actor: TRoleHolder;
     projectId: string;
     fingerprint: () => Promise<string>;
     load: () => Promise<FolderGrant[]>;
   }): Promise<FolderGrant[]>;
   // Fingerprint getOrLoad would serve without rechecking. Null if it would recheck (never loaded, expired, or the
   // actor needs no folder grants).
-  findLiveFingerprint(input: { actor: TGrantActor; projectId: string }): Promise<string | null>;
+  findLiveFingerprint(input: { actor: TRoleHolder; projectId: string }): Promise<string | null>;
   // Moves whenever a folder grant or the project's folder tree changes. 0 if it never moved.
   getFolderVersion(projectId: string): Promise<number>;
   // Pass `tx` so the bump commits with the change.
