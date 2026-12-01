@@ -62,9 +62,7 @@ export const useScopeSecrets = (projectId: string, scopes: readonly ScopeRef[]) 
     .map((scope) => ({ ...scope, secrets: loaded[scopeKey(scope)] }));
   const arrived = useRef<Record<string, SecretV3RawSanitized[]>>({});
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(flushTimer.current), []);
-  const onResult = useCallback((key: string, secrets: SecretV3RawSanitized[]) => {
-    arrived.current[key] = secrets;
+  const scheduleFlush = useCallback(() => {
     if (flushTimer.current !== undefined) return;
     flushTimer.current = setTimeout(() => {
       const batch = arrived.current;
@@ -73,6 +71,20 @@ export const useScopeSecrets = (projectId: string, scopes: readonly ScopeRef[]) 
       setLoaded((current) => ({ ...current, ...batch }));
     }, 150);
   }, []);
+  useEffect(() => {
+    if (Object.keys(arrived.current).length > 0) scheduleFlush();
+    return () => {
+      clearTimeout(flushTimer.current);
+      flushTimer.current = undefined;
+    };
+  }, [scheduleFlush]);
+  const onResult = useCallback(
+    (key: string, secrets: SecretV3RawSanitized[]) => {
+      arrived.current[key] = secrets;
+      scheduleFlush();
+    },
+    [scheduleFlush]
+  );
   const onFailed = useCallback(
     (key: string) => setFailed((current) => (current.includes(key) ? current : [...current, key])),
     []
