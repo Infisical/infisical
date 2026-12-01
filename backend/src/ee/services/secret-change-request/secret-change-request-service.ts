@@ -1199,13 +1199,12 @@ export const secretChangeRequestServiceFactory = ({
     const isOpener = $isRequestOpener(approvalRequest, actor);
     const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
     const storedAutoApproval =
-      policy && isOpener ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id) : undefined;
-    const autoApprovalInputs = storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
-    // Offered only once a check has stored a result, so a check still queued for a new request doesn't cost
-    // the opener an attempt.
-    const canRetryAutoApproval = Boolean(
-      isOpener &&
-      approvalRequest.autoApprovalEvidence &&
+      policy && (isOpener || !approvalRequest.autoApprovalEvidence)
+        ? (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id)
+        : undefined;
+    const autoApprovalInputs =
+      isOpener && storedAutoApproval ? await autoApprovalService.getInputDetails(storedAutoApproval) : [];
+    const canCheckRulesWithoutInputs = Boolean(
       autoApprovalService.hasRuleWithoutInputs(storedAutoApproval) &&
       !$findAutoApprovalBlocker(
         approvalRequest,
@@ -1213,6 +1212,12 @@ export const secretChangeRequestServiceFactory = ({
         reviews.some((review) => review.decision === ApprovalRequestApprovalDecision.Rejected)
       )
     );
+    // Offered only once a check has stored a result, so a check still queued for a new request doesn't cost
+    // the opener an attempt.
+    const canRetryAutoApproval = Boolean(
+      isOpener && approvalRequest.autoApprovalEvidence && canCheckRulesWithoutInputs
+    );
+    const isAutoApprovalPending = !approvalRequest.autoApprovalEvidence && canCheckRulesWithoutInputs;
 
     return {
       ...toSecretChangeRequestBase({ approvalRequest, secretChangeRequest }),
@@ -1275,6 +1280,7 @@ export const secretChangeRequestServiceFactory = ({
       autoApprovedAt: approvalRequest.autoApprovedAt ?? null,
       autoApprovalInputs,
       canRetryAutoApproval,
+      isAutoApprovalPending,
       autoApprovalAttemptsUsed: secretChangeRequest.autoApprovalAttempts,
       autoApprovalAttemptsRemaining: getAutoApprovalAttemptsRemaining(secretChangeRequest)
     };

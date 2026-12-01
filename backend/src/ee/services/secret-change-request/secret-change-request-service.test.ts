@@ -2055,6 +2055,38 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
     expect((await details(rejected.service, { actorId: "user-1" })).canRetryAutoApproval).toBe(false);
   });
 
+  test("tells every viewer a check of the rules without form fields is pending until it stores a result", async () => {
+    const { service, deps } = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+    expect((await details(service, { actorId: "user-1" })).isAutoApprovalPending).toBe(true);
+    const forApprover = await details(service);
+    expect(forApprover.isAutoApprovalPending).toBe(true);
+    expect(forApprover.autoApprovalInputs).toEqual([]);
+
+    deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      autoApprovalEvidence: evidenceFor(null)
+    });
+    expect((await details(service)).isAutoApprovalPending).toBe(false);
+
+    deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, status: ApprovalRequestStatus.Closed });
+    expect((await details(service)).isAutoApprovalPending).toBe(false);
+
+    const inputsOnly = buildDetailsService({ storedAutoApproval: STORED_AUTO_APPROVAL, hasRuleWithoutInputs: false });
+    expect((await details(inputsOnly.service)).isAutoApprovalPending).toBe(false);
+
+    const rejected = buildDetailsService({
+      storedAutoApproval: STORED_AUTO_APPROVAL,
+      requestSteps: [
+        {
+          ...reviewedStep,
+          approvals: [{ ...reviewedStep.approvals[0], decision: ApprovalRequestApprovalDecision.Rejected }]
+        }
+      ]
+    });
+    expect((await details(rejected.service)).isAutoApprovalPending).toBe(false);
+  });
+
   test("refuses a service token and reads an unknown id or a missing folder as not found", async () => {
     const { service, deps } = buildDetailsService();
 

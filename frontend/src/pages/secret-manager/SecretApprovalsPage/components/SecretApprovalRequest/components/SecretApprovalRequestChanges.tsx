@@ -88,6 +88,9 @@ import { AutoApprovalResults } from "@app/pages/pam/components/auto-approval/Aut
 import { SecretApprovalRequestAction } from "./SecretApprovalRequestAction";
 import { SecretApprovalRequestChangeItem } from "./SecretApprovalRequestChangeItem";
 
+const AUTO_APPROVAL_PENDING_REFETCH_MS = 3000;
+const AUTO_APPROVAL_PENDING_MAX_REFETCHES = 40;
+
 export const generateCommitText = (
   commits: { op: CommitType }[] = [],
   isReplicated = false,
@@ -209,7 +212,14 @@ export const SecretApprovalRequestChanges = ({
   const { data: secretApprovalRequestDetails, isPending: isLoading } =
     useGetSecretApprovalRequestDetails({
       id: approvalRequestId,
-      options: { enabled: isOpen }
+      options: {
+        enabled: isOpen,
+        refetchInterval: (query) =>
+          query.state.data?.isAutoApprovalPending &&
+          query.state.dataUpdateCount < AUTO_APPROVAL_PENDING_MAX_REFETCHES
+            ? AUTO_APPROVAL_PENDING_REFETCH_MS
+            : false
+      }
     });
 
   const approvalSecretPath = parsePathFromReplicatedPath(
@@ -805,7 +815,7 @@ export const SecretApprovalRequestChanges = ({
               )}
 
               {canRetryAutoApproval && (
-                <Card className="shrink-0 gap-4 p-4">
+                <Card className="shrink-0">
                   <CardHeader>
                     <CardTitle className="text-base">
                       <ZapIcon className="size-4 text-warning" />

@@ -6149,7 +6149,9 @@ export const SECRET_CHANGE_REQUESTS = {
   autoApprovalAttemptsRemaining:
     "How many more times the user or machine identity that opened the request can submit it for auto-approval.",
   canRetryAutoApproval:
-    "Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else."
+    "Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else.",
+  isAutoApprovalPending:
+    "Whether the auto-approval rules that need no request form field are still being checked after the request was opened. Once the check stores a result, autoApprovedAt and autoApproval reflect it and this is false."
 };
 
 export const HONEY_TOKENS = {
