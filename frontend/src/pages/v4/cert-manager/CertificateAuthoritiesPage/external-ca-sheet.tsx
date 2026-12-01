@@ -322,7 +322,10 @@ const validate = (draft: Draft, editing: boolean, csRequiresContact: boolean): E
           draft.dnsProvider === AcmeDnsProvider.GcpCloudDns
             ? required(draft.gcpProjectId, "Pick a GCP project")
             : undefined,
-        hostedZoneId: required(draft.hostedZoneId, "Enter the hosted zone"),
+        hostedZoneId:
+          draft.dnsProvider === AcmeDnsProvider.Rfc2136
+            ? undefined
+            : required(draft.hostedZoneId, "Enter the hosted zone"),
         directoryUrl:
           required(draft.directoryUrl, "Enter the directory URL") ??
           issue(z.string().url("Must be a valid URL"), draft.directoryUrl.trim()),
@@ -617,8 +620,25 @@ const AcmeFields = ({ draft, errors, projectId, editing, set, patch }: FieldsPro
         onZoneChange={(value) => set("hostedZoneId", value)}
       />
     )}
+    {draft.dnsProvider === AcmeDnsProvider.Rfc2136 && (
+      <Field
+        label="Zone"
+        optional
+        description="Leave empty to detect the zone from the DNS server."
+        error={errors.hostedZoneId}
+        wide
+      >
+        <Input
+          value={draft.hostedZoneId}
+          mono
+          placeholder="example.com"
+          onChange={(event) => set("hostedZoneId", event.target.value)}
+        />
+      </Field>
+    )}
     {draft.dnsProvider !== AcmeDnsProvider.ROUTE53 &&
-      draft.dnsProvider !== AcmeDnsProvider.GcpCloudDns && (
+      draft.dnsProvider !== AcmeDnsProvider.GcpCloudDns &&
+      draft.dnsProvider !== AcmeDnsProvider.Rfc2136 && (
         <ZoneCombobox
           provider={draft.dnsProvider}
           connectionId={draft.connectionId}

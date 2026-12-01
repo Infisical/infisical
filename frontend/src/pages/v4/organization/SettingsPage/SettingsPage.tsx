@@ -55,6 +55,7 @@ import { orgHref } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { OrgAiModel } from "./ai-model";
 import { EncryptionTab } from "./encryption";
+import { McpCard } from "./mcp";
 import { ProductSettingsTab } from "./product-settings-tab";
 import { SecurityTab } from "./security";
 import { SubOrgsTab } from "./sub-orgs";
@@ -503,7 +504,7 @@ const GeneralTab = () => {
         description={
           current.isSubOrganization
             ? "Manage this sub-organization's name, slug, and default role."
-            : "Manage this organization's name, slug, default role, and incident contacts."
+            : "Manage this organization's name, slug, default role, incident contacts, and MCP access."
         }
       />
       <Alert tone="info">
@@ -525,6 +526,9 @@ const GeneralTab = () => {
         <SettingsCard title="Organization details" loading onSave={noop} />
       )}
       {!current.isSubOrganization && <IncidentContacts orgId={current.id} />}
+      {!current.isSubOrganization && organization && (
+        <McpCard organization={organization} canEdit={canEdit} />
+      )}
       <OrgAiModel />
       {hasOrgRole(OrgMembershipRole.Admin) && (
         <DeleteOrganization

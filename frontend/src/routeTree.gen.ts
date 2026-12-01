@@ -154,8 +154,10 @@ import { Route as v4ProjectMemberDetailsByIDPageSecretScanningRouteImport } from
 import { Route as v4ProjectIdentityDetailsByIDPageSecretScanningRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/secret-scanning/route'
 import { Route as v4ProjectGroupDetailsByIDPageSecretScanningRouteImport } from './pages/v4/project/GroupDetailsByIDPage/secret-scanning/route'
 import { Route as v4RedirectsLegacySecretManagerApprovalRedirectRouteImport } from './pages/v4/redirects/LegacySecretManagerApprovalRedirect/route'
+import { Route as v4RedirectsProductSettingsTabRedirectSecretScanningRouteImport } from './pages/v4/redirects/ProductSettingsTabRedirect/secret-scanning/route'
 import { Route as v4SecretSharingSecretSharingPageRouteImport } from './pages/v4/secret-sharing/SecretSharingPage/route'
 import { Route as v4OrganizationSecretInsightsPageRouteImport } from './pages/v4/organization/SecretInsightsPage/route'
+import { Route as v4RedirectsProductSettingsTabRedirectCertManagerRouteImport } from './pages/v4/redirects/ProductSettingsTabRedirect/cert-manager/route'
 import { Route as v4ProjectIdentityDetailsByIDPagePamRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/pam/route'
 import { Route as v4PamPamMyAccountsPageRouteImport } from './pages/v4/pam/PamMyAccountsPage/route'
 import { Route as v4PamPamFolderPageRouteImport } from './pages/v4/pam/PamFolderPage/route'
@@ -1694,6 +1696,13 @@ const v4RedirectsLegacySecretManagerApprovalRedirectRouteRoute =
     getParentRoute: () => v4OrganizationRouteRoute,
   } as any)
 
+const v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute =
+  v4RedirectsProductSettingsTabRedirectSecretScanningRouteImport.update({
+    id: '/secret-scanning/product-settings',
+    path: '/secret-scanning/product-settings',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
 const v4SecretSharingSecretSharingPageRouteRoute =
   v4SecretSharingSecretSharingPageRouteImport.update({
     id: '/secret-management/secret-sharing',
@@ -1705,6 +1714,13 @@ const v4OrganizationSecretInsightsPageRouteRoute =
   v4OrganizationSecretInsightsPageRouteImport.update({
     id: '/secret-management/insights',
     path: '/secret-management/insights',
+    getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+  } as any)
+
+const v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute =
+  v4RedirectsProductSettingsTabRedirectCertManagerRouteImport.update({
+    id: '/cert-manager/product-settings',
+    path: '/cert-manager/product-settings',
     getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
   } as any)
 
@@ -5637,6 +5653,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4ProjectIdentityDetailsByIDPagePamRouteImport
       parentRoute: typeof v4OrganizationRouteImport
     }
+    '/v4/organizations/$orgId/projects/cert-manager/product-settings': {
+      id: '/v4/organizations/$orgId/projects/cert-manager/product-settings'
+      path: '/cert-manager/product-settings'
+      fullPath: '/v4/organizations/$orgId/projects/cert-manager/product-settings'
+      preLoaderRoute: typeof v4RedirectsProductSettingsTabRedirectCertManagerRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/secret-management/insights': {
       id: '/v4/organizations/$orgId/projects/secret-management/insights'
       path: '/secret-management/insights'
@@ -5649,6 +5672,13 @@ declare module '@tanstack/react-router' {
       path: '/secret-management/secret-sharing'
       fullPath: '/v4/organizations/$orgId/projects/secret-management/secret-sharing'
       preLoaderRoute: typeof v4SecretSharingSecretSharingPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/secret-scanning/product-settings': {
+      id: '/v4/organizations/$orgId/projects/secret-scanning/product-settings'
+      path: '/secret-scanning/product-settings'
+      fullPath: '/v4/organizations/$orgId/projects/secret-scanning/product-settings'
+      preLoaderRoute: typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
     '/v4/organizations/$orgId/secret-manager/$projectId/approval': {
@@ -8077,8 +8107,10 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4OrganizationProjectsPageRouteRoute: typeof v4OrganizationProjectsPageRouteRoute
   v4OrganizationNotPortedPageProjectsRouteRoute: typeof v4OrganizationNotPortedPageProjectsRouteRoute
   v4OrganizationProjectsPageProjectTypePageRouteRoute: typeof v4OrganizationProjectsPageProjectTypePageRouteRoute
+  v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute: typeof v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute
   v4OrganizationSecretInsightsPageRouteRoute: typeof v4OrganizationSecretInsightsPageRouteRoute
   v4SecretSharingSecretSharingPageRouteRoute: typeof v4SecretSharingSecretSharingPageRouteRoute
+  v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute: typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute
   v4RedirectsAgentVaultIndexRedirectRouteRoute: typeof v4RedirectsAgentVaultIndexRedirectRouteRoute
   v4RedirectsKmsIndexRedirectRouteRoute: typeof v4RedirectsKmsIndexRedirectRouteRoute
   v4KmsKmipServersPageRouteRoute: typeof v4KmsKmipServersPageRouteRoute
@@ -8141,10 +8173,14 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4OrganizationNotPortedPageProjectsRouteRoute,
     v4OrganizationProjectsPageProjectTypePageRouteRoute:
       v4OrganizationProjectsPageProjectTypePageRouteRoute,
+    v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute:
+      v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute,
     v4OrganizationSecretInsightsPageRouteRoute:
       v4OrganizationSecretInsightsPageRouteRoute,
     v4SecretSharingSecretSharingPageRouteRoute:
       v4SecretSharingSecretSharingPageRouteRoute,
+    v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute:
+      v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute,
     v4RedirectsAgentVaultIndexRedirectRouteRoute:
       v4RedirectsAgentVaultIndexRedirectRouteRoute,
     v4RedirectsKmsIndexRedirectRouteRoute:
@@ -10111,8 +10147,10 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/pam/accounts/$folderId': typeof v4PamPamFolderPageRouteRoute
   '/v4/organizations/$orgId/pam/accounts/my-accounts': typeof v4PamPamMyAccountsPageRouteRoute
   '/v4/organizations/$orgId/pam/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPagePamRouteRoute
+  '/v4/organizations/$orgId/projects/cert-manager/product-settings': typeof v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/insights': typeof v4OrganizationSecretInsightsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/secret-sharing': typeof v4SecretSharingSecretSharingPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-scanning/product-settings': typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-manager/$projectId/approval': typeof v4RedirectsLegacySecretManagerApprovalRedirectRouteRoute
   '/v4/organizations/$orgId/secret-scanning/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-scanning/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageSecretScanningRouteRoute
@@ -10599,8 +10637,10 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/pam/accounts/$folderId': typeof v4PamPamFolderPageRouteRoute
   '/v4/organizations/$orgId/pam/accounts/my-accounts': typeof v4PamPamMyAccountsPageRouteRoute
   '/v4/organizations/$orgId/pam/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPagePamRouteRoute
+  '/v4/organizations/$orgId/projects/cert-manager/product-settings': typeof v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/insights': typeof v4OrganizationSecretInsightsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/secret-sharing': typeof v4SecretSharingSecretSharingPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-scanning/product-settings': typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-manager/$projectId/approval': typeof v4RedirectsLegacySecretManagerApprovalRedirectRouteRoute
   '/v4/organizations/$orgId/secret-scanning/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-scanning/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageSecretScanningRouteRoute
@@ -11080,8 +11120,10 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/pam/accounts/$folderId': typeof v4PamPamFolderPageRouteRoute
   '/v4/organizations/$orgId/pam/accounts/my-accounts': typeof v4PamPamMyAccountsPageRouteRoute
   '/v4/organizations/$orgId/pam/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPagePamRouteRoute
+  '/v4/organizations/$orgId/projects/cert-manager/product-settings': typeof v4RedirectsProductSettingsTabRedirectCertManagerRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/insights': typeof v4OrganizationSecretInsightsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/secret-sharing': typeof v4SecretSharingSecretSharingPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-scanning/product-settings': typeof v4RedirectsProductSettingsTabRedirectSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-manager/$projectId/approval': typeof v4RedirectsLegacySecretManagerApprovalRedirectRouteRoute
   '/v4/organizations/$orgId/secret-scanning/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageSecretScanningRouteRoute
   '/v4/organizations/$orgId/secret-scanning/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageSecretScanningRouteRoute
@@ -11585,8 +11627,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/pam/accounts/$folderId'
     | '/v4/organizations/$orgId/pam/accounts/my-accounts'
     | '/v4/organizations/$orgId/pam/identities/$identityId'
+    | '/v4/organizations/$orgId/projects/cert-manager/product-settings'
     | '/v4/organizations/$orgId/projects/secret-management/insights'
     | '/v4/organizations/$orgId/projects/secret-management/secret-sharing'
+    | '/v4/organizations/$orgId/projects/secret-scanning/product-settings'
     | '/v4/organizations/$orgId/secret-manager/$projectId/approval'
     | '/v4/organizations/$orgId/secret-scanning/groups/$groupId'
     | '/v4/organizations/$orgId/secret-scanning/identities/$identityId'
@@ -12072,8 +12116,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/pam/accounts/$folderId'
     | '/v4/organizations/$orgId/pam/accounts/my-accounts'
     | '/v4/organizations/$orgId/pam/identities/$identityId'
+    | '/v4/organizations/$orgId/projects/cert-manager/product-settings'
     | '/v4/organizations/$orgId/projects/secret-management/insights'
     | '/v4/organizations/$orgId/projects/secret-management/secret-sharing'
+    | '/v4/organizations/$orgId/projects/secret-scanning/product-settings'
     | '/v4/organizations/$orgId/secret-manager/$projectId/approval'
     | '/v4/organizations/$orgId/secret-scanning/groups/$groupId'
     | '/v4/organizations/$orgId/secret-scanning/identities/$identityId'
@@ -12551,8 +12597,10 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/pam/accounts/$folderId'
     | '/v4/organizations/$orgId/pam/accounts/my-accounts'
     | '/v4/organizations/$orgId/pam/identities/$identityId'
+    | '/v4/organizations/$orgId/projects/cert-manager/product-settings'
     | '/v4/organizations/$orgId/projects/secret-management/insights'
     | '/v4/organizations/$orgId/projects/secret-management/secret-sharing'
+    | '/v4/organizations/$orgId/projects/secret-scanning/product-settings'
     | '/v4/organizations/$orgId/secret-manager/$projectId/approval'
     | '/v4/organizations/$orgId/secret-scanning/groups/$groupId'
     | '/v4/organizations/$orgId/secret-scanning/identities/$identityId'
@@ -13540,8 +13588,10 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/",
         "/v4/organizations/$orgId/projects/$",
         "/v4/organizations/$orgId/projects/$type/",
+        "/v4/organizations/$orgId/projects/cert-manager/product-settings",
         "/v4/organizations/$orgId/projects/secret-management/insights",
         "/v4/organizations/$orgId/projects/secret-management/secret-sharing",
+        "/v4/organizations/$orgId/projects/secret-scanning/product-settings",
         "/v4/organizations/$orgId/projects/agent-vault/$projectId/",
         "/v4/organizations/$orgId/projects/kms/$projectId/",
         "/v4/organizations/$orgId/projects/kms/kmip-servers/",
@@ -13985,12 +14035,20 @@ export const routeTree = rootRoute
       "filePath": "v4/project/IdentityDetailsByIDPage/pam/route.tsx",
       "parent": "/v4/organizations/$orgId"
     },
+    "/v4/organizations/$orgId/projects/cert-manager/product-settings": {
+      "filePath": "v4/redirects/ProductSettingsTabRedirect/cert-manager/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/secret-management/insights": {
       "filePath": "v4/organization/SecretInsightsPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/secret-management/secret-sharing": {
       "filePath": "v4/secret-sharing/SecretSharingPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/secret-scanning/product-settings": {
+      "filePath": "v4/redirects/ProductSettingsTabRedirect/secret-scanning/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/secret-manager/$projectId/approval": {

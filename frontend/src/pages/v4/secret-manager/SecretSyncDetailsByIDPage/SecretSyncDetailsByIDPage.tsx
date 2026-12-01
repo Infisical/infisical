@@ -46,6 +46,7 @@ import { type EditSection, EditSyncSheet } from "../IntegrationsPage/secret-sync
 import {
   destinationNameOf,
   INITIAL_SYNC_LABEL,
+  initialSyncCopy,
   messageOf,
   plainValueOf,
   sourcePathOf,
@@ -304,7 +305,14 @@ const SyncDetails = ({
   const syncOptions: DataListItem[] = [
     [
       "Initial sync behavior",
-      initialBehavior ? INITIAL_SYNC_LABEL[initialBehavior](name) : <Dash key="initial" />
+      initialBehavior ? (
+        <Stack key="initial" gap={2}>
+          {INITIAL_SYNC_LABEL[initialBehavior](name)}
+          <Meta>{initialSyncCopy(initialBehavior, name).description}</Meta>
+        </Stack>
+      ) : (
+        <Dash key="initial" />
+      )
     ],
     [
       "Key schema",

@@ -2,6 +2,7 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
+import { isPublicOauthClientId } from "@app/helpers/oauthClients";
 import { authenticateSession } from "@app/helpers/routeGuards";
 
 import { OauthConsentPage } from "./OauthConsentPage";
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/v4/organization/oauth-consent")({
       const { demoAdapters } = await import("../../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }
-    if (!(await isV4AppEnabled())) {
+    if (isPublicOauthClientId(search.client_id) || !(await isV4AppEnabled())) {
       throw redirect({
         href: location.href.replace(/^\/v4/, ""),
         replace: true

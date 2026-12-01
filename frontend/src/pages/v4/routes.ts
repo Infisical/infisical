@@ -192,6 +192,14 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "/secret-management/product-settings/project-templates/$templateId",
         "v4/organization/ProductSettingsPage/secret-management/ProjectTemplateDetailsPage/route.tsx"
       ),
+      route(
+        "/cert-manager/product-settings",
+        "v4/redirects/ProductSettingsTabRedirect/cert-manager/route.tsx"
+      ),
+      route(
+        "/secret-scanning/product-settings",
+        "v4/redirects/ProductSettingsTabRedirect/secret-scanning/route.tsx"
+      ),
       route("/product-settings/$type/", "v4/organization/ProductSettingsPage/route.tsx"),
       route(
         "/product-settings/$type/project-templates/$templateId",
