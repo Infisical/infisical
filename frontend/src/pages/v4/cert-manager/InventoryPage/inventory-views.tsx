@@ -19,13 +19,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Field } from "@infisical/cipher/ui/field";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
@@ -259,18 +256,6 @@ const groupViews = (data?: TListInventoryViewsResponse) => {
   };
 };
 
-const savedOwned = (
-  views: (TSystemView | TCertificateInventoryView)[],
-  activeViewId: string | null,
-  userId: string
-) =>
-  views.find(
-    (view): view is TCertificateInventoryView =>
-      view.id === activeViewId &&
-      !("isSystem" in view && view.isSystem) &&
-      view.createdByUserId === userId
-  );
-
 const saveBlock = (canCreate: boolean, current: InventoryView) => {
   if (!canCreate) return RESTRICTED;
   if (!current.filters.length && !current.includeDeleted) return "Apply a filter first";
@@ -318,9 +303,19 @@ export const useInventoryViewBand = ({
 
   const { systemViews, sharedViews, customViews, all } = groupViews(data);
   const active = all.find((view) => view.id === activeViewId);
-  const owned = savedOwned(all, activeViewId, user.id);
+  const isOwned = (entry: TSystemView | TCertificateInventoryView) =>
+    !("isSystem" in entry && entry.isSystem) && entry.createdByUserId === user.id;
+  const owned = active && isOwned(active) ? (active as TCertificateInventoryView) : undefined;
   const savedView = active ? viewToFilters(active.id, active.filters as ViewFilters) : undefined;
   const saveReason = saveBlock(can(ProjectPermissionActions.Create), current);
+  const edited =
+    Boolean(savedView) &&
+    (savedView?.includeDeleted !== current.includeDeleted ||
+      savedView?.filters.length !== current.filters.length ||
+      current.filters.some(
+        (filter) =>
+          !savedView?.filters.some((entry) => JSON.stringify(entry) === JSON.stringify(filter))
+      ));
 
   const select = (viewId: string) => {
     const view = all.find((entry) => entry.id === viewId);
@@ -347,15 +342,41 @@ export const useInventoryViewBand = ({
     }
   };
 
-  const group = (label: string, views: { id: string; name: string }[]) =>
+  const viewActions = (entry: TCertificateInventoryView) => [
+    ...(can(ProjectPermissionActions.Edit)
+      ? [
+          {
+            label: entry.isShared ? `Make ${entry.name} personal` : `Share ${entry.name} with team`,
+            icon: entry.isShared ? ("lock" as const) : ("users" as const),
+            onSelect: () => toggleShare(entry)
+          }
+        ]
+      : []),
+    ...(can(ProjectPermissionActions.Delete)
+      ? [
+          {
+            label: `Delete ${entry.name}`,
+            icon: "trash" as const,
+            variant: "destructive" as const,
+            onSelect: () => setDeleting(entry)
+          }
+        ]
+      : [])
+  ];
+
+  const group = (label: string, views: (TSystemView | TCertificateInventoryView)[]) =>
     views.length ? (
       <>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        {views.map((view) => (
-          <DropdownMenuRadioItem key={view.id} value={view.id} closeOnSelect>
-            {view.name}
-          </DropdownMenuRadioItem>
+        {views.map((entry) => (
+          <DropdownMenuItem
+            key={entry.id}
+            actions={isOwned(entry) ? viewActions(entry as TCertificateInventoryView) : undefined}
+            onSelect={() => select(entry.id)}
+          >
+            {entry.name}
+          </DropdownMenuItem>
         ))}
       </>
     ) : null;
@@ -363,41 +384,25 @@ export const useInventoryViewBand = ({
   const view = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" layout="trigger" icon="layers" style={{ maxWidth: 320 }}>
+        <Button
+          variant="outline"
+          layout="trigger"
+          icon="layers"
+          edited={edited}
+          style={{ maxWidth: 320 }}
+        >
           {active?.name ?? "Views"}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" style={{ maxWidth: 360 }}>
-        <DropdownMenuRadioGroup value={activeViewId ?? ""} onValueChange={select}>
-          <DropdownMenuLabel>System views</DropdownMenuLabel>
-          {systemViews.map((entry) => (
-            <DropdownMenuRadioItem key={entry.id} value={entry.id} closeOnSelect>
-              {entry.name}
-            </DropdownMenuRadioItem>
-          ))}
-          {group("Shared views", sharedViews)}
-          {group("My views", customViews)}
-        </DropdownMenuRadioGroup>
-        {owned && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabledReason={can(ProjectPermissionActions.Edit) ? undefined : RESTRICTED}
-              onSelect={() => toggleShare(owned)}
-            >
-              <Icon name="globe" />
-              {owned.isShared ? "Make personal" : "Share with team"}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              disabledReason={can(ProjectPermissionActions.Delete) ? undefined : RESTRICTED}
-              onSelect={() => setDeleting(owned)}
-            >
-              <Icon name="trash" />
-              Delete view
-            </DropdownMenuItem>
-          </>
-        )}
+        <DropdownMenuLabel>System views</DropdownMenuLabel>
+        {systemViews.map((entry) => (
+          <DropdownMenuItem key={entry.id} onSelect={() => select(entry.id)}>
+            {entry.name}
+          </DropdownMenuItem>
+        ))}
+        {group("Shared views", sharedViews)}
+        {group("My views", customViews)}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -452,7 +457,10 @@ export const useInventoryViewBand = ({
         <DeleteViewDialog
           view={deleting}
           onClose={() => setDeleting(undefined)}
-          onDeleted={() => onSelect("system-default", { filters: [], includeDeleted: false })}
+          onDeleted={() => {
+            if (deleting?.id === activeViewId)
+              onSelect("system-default", { filters: [], includeDeleted: false });
+          }}
         />
       </>
     )

@@ -523,12 +523,16 @@ export const FindingsTable = ({
   );
   const { data: dataSources = [] } = scanning.useDataSources(projectId);
   const dataSource = scope ?? dataSources.find((item) => item.id === dataSourceId);
+  const [draft, setDraft] = useState<FilterBarFilter[] | null>(null);
+  const draftSourceId = draft?.find((chip) => chip.field === "dataSource")?.values[0];
+  const pickSource =
+    scope ?? (draft ? dataSources.find((item) => item.id === draftSourceId) : dataSource);
   const { data: resources = [] } = scanning.useResources(
     {
-      dataSourceId: dataSource?.id ?? "",
-      type: dataSource?.type ?? SecretScanningDataSource.GitHub
+      dataSourceId: pickSource?.id ?? "",
+      type: pickSource?.type ?? SecretScanningDataSource.GitHub
     },
-    { enabled: Boolean(dataSource) }
+    { enabled: Boolean(pickSource) }
   );
   const updateFindings = scanning.useUpdateFindings();
   const findings = data?.findings ?? [];
@@ -671,6 +675,8 @@ export const FindingsTable = ({
     <>
       <FilterBar
         label="Finding filters"
+        editor="batched"
+        onDraftChange={setDraft}
         fields={[
           ...(scope
             ? []
@@ -686,11 +692,11 @@ export const FindingsTable = ({
                   }))
                 }
               ]),
-          ...(dataSource
+          ...(pickSource
             ? [
                 {
                   key: "resource",
-                  label: resourceTitle,
+                  label: RESOURCE_DESCRIPTION_HELPER[pickSource.type].singularTitle,
                   type: "select" as const,
                   searchable: true,
                   options: resources.map((item) => ({ value: item.id, label: item.name }))
@@ -702,7 +708,13 @@ export const FindingsTable = ({
         onChange={(next) => {
           const nextSource = next.find((chip) => chip.field === "dataSource")?.values[0];
           const sourceChanged = !scope && nextSource !== filters.dataSourceId;
-          const kept = sourceChanged ? next.filter((chip) => chip.field !== "resource") : next;
+          const kept = sourceChanged
+            ? next.filter(
+                (chip) =>
+                  chip.field !== "resource" ||
+                  (Boolean(nextSource) && resources.some((item) => item.id === chip.values[0]))
+              )
+            : next;
           setChips(kept);
           refilter({
             ...(scope ? {} : { dataSourceId: nextSource }),

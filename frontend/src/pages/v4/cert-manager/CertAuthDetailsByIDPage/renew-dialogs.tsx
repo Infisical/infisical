@@ -101,6 +101,7 @@ export const RenewCaDialog = ({
             <Stack gap={16}>
               <Field label="Valid until" error={error}>
                 <DatePicker
+                  width="sm"
                   value={notAfter ? parseISO(notAfter) : undefined}
                   onValueChange={(date) => {
                     setNotAfter(date ? format(date, "yyyy-MM-dd") : "");
@@ -186,6 +187,7 @@ export const GenerateRootCertificateDialog = ({
           <Stack gap={16}>
             <Field label="Valid until" error={error}>
               <DatePicker
+                width="sm"
                 value={notAfter ? parseISO(notAfter) : undefined}
                 disabled={{ before: addDays(new Date(), 1) }}
                 onValueChange={(date) => {

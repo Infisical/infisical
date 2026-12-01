@@ -299,6 +299,7 @@ const RootValidityFields = ({ draft, errors, set }: StepProps) => (
       wide
     >
       <DatePicker
+        width="sm"
         value={draft.notAfter ? parseISO(draft.notAfter) : undefined}
         onValueChange={(date) => set("notAfter", date ? format(date, "yyyy-MM-dd") : "")}
       />

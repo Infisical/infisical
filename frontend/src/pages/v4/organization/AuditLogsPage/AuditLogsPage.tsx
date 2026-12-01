@@ -50,9 +50,11 @@ import {
   auditLogEventClassToNameMap
 } from "@app/hooks/api/auditLogSettings/constants";
 import type { AuditLogEventClass } from "@app/hooks/api/auditLogSettings/types";
+import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
-import { useOrgPermission } from "../../access/permissions";
+import { useDebounced } from "../../access/org/use-debounced";
+import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { AccessRestricted } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -333,6 +335,40 @@ const LogsTable = ({
     { projectId: projectId ?? "", limit: 100 },
     { enabled: Boolean(projectId) }
   );
+  const orgId = useOrgId();
+  const orgActors = !projectId && !actorId;
+  const [actorSearch, setActorSearch] = useState("");
+  const actorQuery = useDebounced(actorSearch.trim());
+  const orgUsers = access.useOrgUsers(orgId, { enabled: orgActors });
+  const orgIdentities = access.useSearchOrgIdentities(
+    {
+      orgId,
+      offset: 0,
+      limit: 100,
+      scope: [SearchIdentitiesScope.OrganizationScope],
+      search: actorQuery ? { name: { $contains: actorQuery } } : {}
+    },
+    { enabled: orgActors }
+  );
+  const orgActorOptions = [
+    ...(actorType && actorType !== ActorType.USER ? [] : (orgUsers.data ?? []))
+      .filter(({ user }) =>
+        [user.email, user.username].some((text) =>
+          text?.toLowerCase().includes(actorQuery.toLowerCase())
+        )
+      )
+      .map(({ user }) => ({
+        value: `${ActorType.USER}:${user.id}`,
+        label: user.email || user.username
+      })),
+    ...(actorType && actorType !== ActorType.IDENTITY
+      ? []
+      : (orgIdentities.data?.identities ?? [])
+    ).map(({ identity }) => ({
+      value: `${ActorType.IDENTITY}:${identity.id}`,
+      label: identity.name
+    }))
+  ];
   const actorOptions = [
     ...(actorType && actorType !== ActorType.USER ? [] : (users.data ?? [])).map((member) => ({
       value: `${ActorType.USER}:${member.user.id}`,
@@ -412,13 +448,16 @@ const LogsTable = ({
           }
         ]
       : []),
-    ...(!projectId && !actorId
+    ...(orgActors
       ? [
           {
             key: "actor_id",
-            label: "Actor ID",
-            type: "text" as const,
-            placeholder: "Actor ID"
+            label: "Actor",
+            type: "select" as const,
+            searchable: true,
+            options: orgActorOptions,
+            onSearch: setActorSearch,
+            loading: actorSearch.trim() !== actorQuery || orgIdentities.isPending
           }
         ]
       : []),
@@ -474,8 +513,16 @@ const LogsTable = ({
     setFilters(next);
     reset();
   };
-  const needsProject =
-    !projectId && filters.some((filter) => projectScopedFields.has(filter.field));
+  const warnings: Record<string, string> = {
+    ...(projectId
+      ? {}
+      : Object.fromEntries(
+          [...projectScopedFields].map((field) => [field, "Ignored without a project filter."])
+        )),
+    ...(pickedActorId && !actorType && !pickedActorType
+      ? { actor_id: "Add an actor type filter to match this ID." }
+      : {})
+  };
 
   let empty = (
     <EmptyState
@@ -541,6 +588,7 @@ const LogsTable = ({
       fields={fields}
       value={filters}
       onChange={applyFilters}
+      warnings={warnings}
       view={
         actorId ? undefined : (
           <ToggleGroup
@@ -563,6 +611,7 @@ const LogsTable = ({
             fields={fields}
             value={filters}
             onChange={applyFilters}
+            warnings={warnings}
             placeholder="event:get-secrets actor:user source:cli"
           />
         ) : undefined
@@ -666,13 +715,6 @@ const LogsTable = ({
       ) : (
         <>
           {filterBar}
-          {needsProject && (
-            <Alert tone="info">
-              <AlertDescription>
-                Environment, secret path and secret key apply only with a project filter.
-              </AlertDescription>
-            </Alert>
-          )}
           <Stack gap={12}>
             <Inline gap={16} align="center" justify="between">
               <Heading level={2} size="subsection">

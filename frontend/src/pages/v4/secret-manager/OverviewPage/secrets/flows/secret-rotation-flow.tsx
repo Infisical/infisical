@@ -7,12 +7,12 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { Input } from "@infisical/cipher/ui/input";
 import { Media } from "@infisical/cipher/ui/item";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
+import { TimeInput } from "@infisical/cipher/ui/time-input";
 
 import {
   ProjectPermissionSecretRotationActions,
@@ -311,13 +311,11 @@ function ConfigurationFields({
           const local = getRotateAtLocal(field.value);
           return (
             <RotationField label="Rotate At (Local Time)" error={error?.message}>
-              <Input
+              <TimeInput
                 ref={field.ref}
-                type="time"
                 value={`${pad(local.getHours())}:${pad(local.getMinutes())}`}
                 onBlur={field.onBlur}
-                onChange={(event) => {
-                  const time = event.target.value;
+                onChange={(time) => {
                   if (!time) return;
                   const [hours, minutes] = time.split(":").map((part) => parseInt(part, 10));
                   const selected = new Date();

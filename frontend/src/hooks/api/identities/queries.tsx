@@ -82,7 +82,10 @@ export const useGetOrgIdentityMembershipById = (identityId: string) => {
   });
 };
 
-export const useSearchOrgIdentityMemberships = (dto: TSearchIdentitiesDTO) => {
+export const useSearchOrgIdentityMemberships = (
+  dto: TSearchIdentitiesDTO,
+  options?: { enabled?: boolean }
+) => {
   const { limit, search, offset, orderBy, orderDirection, scope } = dto;
   return useQuery({
     queryKey: identitiesKeys.searchIdentities(dto),
@@ -100,7 +103,8 @@ export const useSearchOrgIdentityMemberships = (dto: TSearchIdentitiesDTO) => {
       });
       return data;
     },
-    placeholderData: (previousData) => previousData
+    placeholderData: (previousData) => previousData,
+    enabled: options?.enabled ?? true
   });
 };
 
