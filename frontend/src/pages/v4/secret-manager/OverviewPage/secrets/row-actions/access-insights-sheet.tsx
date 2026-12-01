@@ -348,6 +348,7 @@ export function AccessInsightsSheet({
           <Stack gap={16}>
             <FilterBar
               label="Access filters"
+              editor="batched"
               searchValue={search}
               search={
                 <Input

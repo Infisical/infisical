@@ -45,9 +45,12 @@ import {
   oidOptions,
   presetCriticality,
   ruleKey,
+  ruleTypeOption,
   SAN_LABELS,
+  SAN_SHORT_LABELS,
   type SanType,
   SUBJECT_LABELS,
+  SUBJECT_SHORT_LABELS,
   SUBJECT_PLACEHOLDERS,
   type SubjectType,
   usageLabel,
@@ -82,6 +85,7 @@ const EntryList = <T extends string>({
   entries,
   types,
   typeLabels,
+  shortLabels,
   placeholder,
   canAdd,
   onAdd,
@@ -93,6 +97,7 @@ const EntryList = <T extends string>({
   entries: DefaultEntry<T>[];
   types: (entry: DefaultEntry<T>) => T[];
   typeLabels: Record<T, string>;
+  shortLabels: Record<T, string>;
   placeholder: (type: T) => string;
   canAdd: boolean;
   onAdd: () => void;
@@ -109,37 +114,41 @@ const EntryList = <T extends string>({
     <Stack gap={8}>
       {entries.length === 0 && <SmallText muted>{emptyText}</SmallText>}
       {entries.map((entry) => (
-        <Inline key={entry.key} gap={8} align="center" wrap={false}>
-          <Select
-            aria-label={`${legend} type`}
-            width="md"
-            options={[...new Set([entry.type, ...types(entry)])].map((type) => ({
-              value: type,
-              label: typeLabels[type]
-            }))}
-            value={entry.type}
-            onChange={(type) =>
-              onChange(
-                entries.map((item) =>
-                  item.key === entry.key ? { ...item, type: type as T } : item
-                )
-              )
-            }
-          />
+        <Inline key={entry.key} gap={8} align="start" wrap={false}>
           <InlineGrow>
-            <Input
-              aria-label={`${typeLabels[entry.type]} value`}
-              placeholder={placeholder(entry.type)}
-              value={entry.value}
-              autoComplete="off"
-              onChange={(event) =>
-                onChange(
-                  entries.map((item) =>
-                    item.key === entry.key ? { ...item, value: event.target.value } : item
+            <Inline gap={8} align="center">
+              <Select
+                aria-label={`${legend} type`}
+                width="xs"
+                menuWidth="var(--cipher-size-field-md)"
+                options={[...new Set([entry.type, ...types(entry)])].map((type) =>
+                  ruleTypeOption(type, shortLabels, typeLabels)
+                )}
+                value={entry.type}
+                onChange={(type) =>
+                  onChange(
+                    entries.map((item) =>
+                      item.key === entry.key ? { ...item, type: type as T } : item
+                    )
                   )
-                )
-              }
-            />
+                }
+              />
+              <InlineGrow>
+                <Input
+                  aria-label={`${typeLabels[entry.type]} value`}
+                  placeholder={placeholder(entry.type)}
+                  value={entry.value}
+                  autoComplete="off"
+                  onChange={(event) =>
+                    onChange(
+                      entries.map((item) =>
+                        item.key === entry.key ? { ...item, value: event.target.value } : item
+                      )
+                    )
+                  }
+                />
+              </InlineGrow>
+            </Inline>
           </InlineGrow>
           <Button
             variant="ghost"
@@ -259,70 +268,81 @@ const ExtensionDefaults = ({
           const others = taken(entry.key);
           return (
             <Stack key={entry.key} gap={4}>
-              <Inline gap={12} align="center">
-                {selectable ? (
-                  <Select
-                    aria-label="Extension"
-                    width="md"
-                    placeholder="Select an extension"
-                    options={selectable
-                      .filter((oid) => !others.has(oid))
-                      .map((oid) => ({
-                        value: oid,
-                        label: extensionLabel(oid, allowed?.find((rule) => rule.oid === oid)?.label)
-                      }))}
-                    value={entry.oid}
-                    onChange={(oid) =>
-                      onChange(
-                        extensions.map((item) =>
-                          item.key === entry.key ? declare(oid, item.key) : item
-                        )
-                      )
-                    }
-                  />
-                ) : (
-                  <Combobox
-                    label="Extension"
-                    placeholder="Select or enter an OID"
-                    width="md"
-                    mono
-                    options={oidOptions([entry.oid]).filter((option) => !others.has(option.value))}
-                    value={entry.oid}
-                    onChange={(oid) =>
-                      onChange(
-                        extensions.map((item) =>
-                          item.key === entry.key ? declare(oid, item.key) : item
-                        )
-                      )
-                    }
-                    onCreate={(oid) =>
-                      onChange(
-                        extensions.map((item) =>
-                          item.key === entry.key ? declare(oid.trim(), item.key) : item
-                        )
-                      )
-                    }
-                    createLabel={(query) => `Use ${query}`}
-                  />
-                )}
+              <Inline gap={12} align="start" wrap={false}>
                 <InlineGrow>
-                  <Input
-                    aria-label="Extension value"
-                    mono
-                    placeholder={extensionPlaceholder(entry.oid)}
-                    value={entry.value}
-                    invalid={Boolean(valueError)}
-                    autoComplete="off"
-                    onChange={(event) => update(entry.key, { value: event.target.value })}
-                  />
+                  <Inline gap={12} align="center">
+                    {selectable ? (
+                      <Select
+                        aria-label="Extension"
+                        width="md"
+                        placeholder="Select an extension"
+                        options={selectable
+                          .filter((oid) => !others.has(oid))
+                          .map((oid) => ({
+                            value: oid,
+                            label: extensionLabel(
+                              oid,
+                              allowed?.find((rule) => rule.oid === oid)?.label
+                            )
+                          }))}
+                        value={entry.oid}
+                        onChange={(oid) =>
+                          onChange(
+                            extensions.map((item) =>
+                              item.key === entry.key ? declare(oid, item.key) : item
+                            )
+                          )
+                        }
+                      />
+                    ) : (
+                      <Combobox
+                        label="Extension"
+                        placeholder="Select or enter an OID"
+                        width="md"
+                        mono
+                        options={oidOptions([entry.oid]).filter(
+                          (option) => !others.has(option.value)
+                        )}
+                        value={entry.oid}
+                        onChange={(oid) =>
+                          onChange(
+                            extensions.map((item) =>
+                              item.key === entry.key ? declare(oid, item.key) : item
+                            )
+                          )
+                        }
+                        onCreate={(oid) =>
+                          onChange(
+                            extensions.map((item) =>
+                              item.key === entry.key ? declare(oid.trim(), item.key) : item
+                            )
+                          )
+                        }
+                        createLabel={(query) => `Use ${query}`}
+                      />
+                    )}
+                    <InlineGrow>
+                      <Input
+                        aria-label="Extension value"
+                        mono
+                        placeholder={extensionPlaceholder(entry.oid)}
+                        value={entry.value}
+                        invalid={Boolean(valueError)}
+                        autoComplete="off"
+                        onChange={(event) => update(entry.key, { value: event.target.value })}
+                      />
+                    </InlineGrow>
+                    <Checkbox
+                      label="Critical"
+                      checked={entry.critical}
+                      disabled={locked}
+                      title={lockReason}
+                      onCheckedChange={(checked) =>
+                        update(entry.key, { critical: checked === true })
+                      }
+                    />
+                  </Inline>
                 </InlineGrow>
-                <Checkbox
-                  label="Critical"
-                  checked={entry.critical}
-                  disabled={locked}
-                  title={lockReason}
-                  onCheckedChange={(checked) => update(entry.key, { critical: checked === true })}
-                />
                 <Button
                   variant="ghost"
                   icon="trash"
@@ -721,6 +741,7 @@ const DefaultsFields = ({
           )
         }
         typeLabels={SUBJECT_LABELS}
+        shortLabels={SUBJECT_SHORT_LABELS}
         placeholder={(type) => SUBJECT_PLACEHOLDERS[type]}
         canAdd={availableSubjectTypes.length > 0}
         onAdd={() =>
@@ -740,6 +761,7 @@ const DefaultsFields = ({
         entries={defaults.sans}
         types={() => constraints?.sanTypes ?? []}
         typeLabels={SAN_LABELS}
+        shortLabels={SAN_SHORT_LABELS}
         placeholder={() => "example.com or *.example.com"}
         canAdd={(constraints?.sanTypes.length ?? 0) > 0}
         onAdd={() =>
@@ -1045,6 +1067,7 @@ export const CertificateProfileSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title={titles[isEdit ? "edit" : mode]}
         open

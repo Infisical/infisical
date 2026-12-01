@@ -321,7 +321,6 @@ export const OrgIdentitiesTab = () => {
                 ? projectHref(row)
                 : accessLinks.orgIdentity(orgId, row.identity.id)
             )}
-            title={row.identity.name}
           >
             {row.identity.name}
             {locked.length > 0 && (
@@ -469,6 +468,7 @@ export const OrgIdentitiesTab = () => {
       <Stack gap="toolbar">
         <FilterBar
           label="Machine identity filters"
+          editor="batched"
           fields={[]}
           value={[]}
           onChange={() => undefined}

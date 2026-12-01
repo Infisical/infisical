@@ -158,6 +158,7 @@ export const PamApprovalRequestsPage = () => {
         <PageHeader title="Approval requests" />
         <FilterBar
           label="Approval request filters"
+          editor="batched"
           fields={[
             { key: "folder", label: "Folder", type: "multi-select", options: folderOptions }
           ]}

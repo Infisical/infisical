@@ -285,6 +285,7 @@ export const NativeIntegrationsTab = ({
       <RetirementNotice orgId={orgId} projectId={projectId} />
       <FilterBar
         label="Native integration filters"
+        editor="batched"
         fields={[
           {
             key: "status",

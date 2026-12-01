@@ -147,6 +147,7 @@ export function AdditionalPrivilegeSheet({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={`Add additional privilege for ${target.name}`}
         description={`Grant ${target.name} access to the secret ${secret.name}`}

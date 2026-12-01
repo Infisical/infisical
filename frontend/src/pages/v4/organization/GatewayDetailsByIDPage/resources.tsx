@@ -92,11 +92,7 @@ export const ConnectedResourcesCard = ({ gatewayId }: { gatewayId: string }) => 
       header: "Name",
       primary: true,
       grow: true,
-      render: (row) => (
-        <RowLink link={row.link} title={row.name}>
-          {row.name}
-        </RowLink>
-      )
+      render: (row) => <RowLink link={row.link}>{row.name}</RowLink>
     },
     {
       id: "type",

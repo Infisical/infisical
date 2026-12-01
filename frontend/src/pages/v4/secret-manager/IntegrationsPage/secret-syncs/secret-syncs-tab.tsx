@@ -338,6 +338,7 @@ export const SecretSyncsTab = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Secret sync filters"
+        editor="batched"
         fields={[
           { key: "status", label: "Status", type: "multi-select", options: STATUS_FILTERS },
           {

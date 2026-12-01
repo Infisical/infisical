@@ -786,6 +786,7 @@ export const SessionLogsPanel = ({
       {canSearch && (
         <FilterBar
           label="Session log filters"
+          editor="batched"
           width="fill"
           searchLabel="Search requests"
           searchPlaceholder="Search host, path, method, tool, service, statement or output"

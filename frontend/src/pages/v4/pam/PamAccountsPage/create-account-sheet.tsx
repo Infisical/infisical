@@ -426,6 +426,7 @@ export const CreateAccountSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="md"
         title="Add account"
         open={open}

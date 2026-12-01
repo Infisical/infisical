@@ -2,7 +2,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 
 import { CertificateRevocationListsUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
@@ -36,15 +36,17 @@ const CrlUrlRow = ({
   onRemove: () => void;
 }) => (
   <Field error={error}>
-    <Inline gap={8} align="center">
-      <Input
-        aria-label={`CRL URL ${index + 1}`}
-        value={url.value}
-        mono
-        placeholder="https://crl.example.com/internal-ca.crl"
-        invalid={Boolean(error)}
-        onChange={(event) => onChange(event.target.value)}
-      />
+    <Inline gap={8} align="center" wrap={false}>
+      <InlineGrow>
+        <Input
+          aria-label={`CRL URL ${index + 1}`}
+          value={url.value}
+          mono
+          placeholder="https://crl.example.com/internal-ca.crl"
+          invalid={Boolean(error)}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </InlineGrow>
       <Button variant="outline" size="icon" icon="trash" iconOnly onClick={onRemove}>
         Remove URL
       </Button>

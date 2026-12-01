@@ -62,10 +62,7 @@ export const ProjectGroupsTab = () => {
       sortable: true,
       grow: true,
       render: (row) => (
-        <RowLink
-          link={go.link(accessLinks.projectGroup(scope, row.group.id))}
-          title={row.group.name}
-        >
+        <RowLink link={go.link(accessLinks.projectGroup(scope, row.group.id))}>
           {row.group.name}
         </RowLink>
       )
@@ -106,6 +103,7 @@ export const ProjectGroupsTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "group")} filters`}
         fields={[]}
         value={[]}

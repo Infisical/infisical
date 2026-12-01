@@ -465,7 +465,7 @@ export const ProjectMembershipsSection = ({
       width: 280,
       text: (row) => productName(row.project.type),
       render: (row) => (
-        <RowLink link={go.link(projectHref(row))} title={labelOf(row)}>
+        <RowLink link={go.link(projectHref(row))}>
           <Inline gap={8} align="center" wrap={false}>
             <Icon name={productOf(row.project.type).folder} />
             {productName(row.project.type)}

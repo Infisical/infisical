@@ -253,6 +253,7 @@ export const PamGroupsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Group filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

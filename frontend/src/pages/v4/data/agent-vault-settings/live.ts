@@ -12,7 +12,6 @@ import type {
   TUpdateAgentVaultSessionLogSettingsDTO
 } from "@app/hooks/api/agentVault/types";
 import {
-  useCreateAppConnection,
   useDeleteAppConnection,
   useUpdateAppConnection
 } from "@app/hooks/api/appConnections/mutations";
@@ -118,7 +117,6 @@ export const agentVaultSettingsLive: AgentVaultSettingsAdapter = {
   },
   useProjectConnections: useListAppConnections,
   useAvailableConnections: useListAvailableAppConnections,
-  useCreateConnection: useCreateAppConnection,
   useUpdateConnection: useUpdateAppConnection,
   useDeleteConnection: useDeleteAppConnection
 };

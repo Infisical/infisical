@@ -9,7 +9,6 @@ import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type {
   TAppConnection,
   TAvailableAppConnection,
-  TCreateAppConnectionDTO,
   TDeleteAppConnectionDTO,
   TUpdateAppConnectionDTO
 } from "@app/hooks/api/appConnections/types";
@@ -62,7 +61,6 @@ export type AgentVaultSettingsAdapter = {
     projectId: string,
     options?: { enabled?: boolean }
   ) => V4QueryResult<TAvailableAppConnection[]>;
-  useCreateConnection: V4Mutation<TCreateAppConnectionDTO, TAppConnection>;
   useUpdateConnection: V4Mutation<TUpdateAppConnectionDTO, TAppConnection>;
   useDeleteConnection: V4Mutation<TDeleteAppConnectionDTO, TAppConnection>;
 };

@@ -418,6 +418,16 @@ export const OverviewPage = () => {
         entry.folders.some((folder) => normalizeFolderPath(folder.path) === path)
     )
   );
+  const rootAccessBlockAt = (environment = "") =>
+    blockFor(
+      ProjectPermissionSub.SecretFolders,
+      ProjectPermissionSecretFolderActions.ManageAccess,
+      { environment, secretPath: "/" },
+      "manage access to this folder"
+    );
+  const rootAccessEnvironment =
+    visibleEnvironments.find((environment) => !rootAccessBlockAt(environment.value)) ??
+    visibleEnvironments[0];
   const folderAccessEnvironment =
     pathEnvironments.find((environment) => !folderAccessBlockAt(environment.value)) ??
     pathEnvironments[0] ??
@@ -2252,31 +2262,22 @@ export const OverviewPage = () => {
                   size="md"
                   className={styles.header}
                   title={nameLabel(projectName, "project")}
-                  badges={
-                    <EnvironmentAction
-                      label="Manage access"
-                      icon="users"
-                      environments={visibleEnvironments}
-                      disabledReason={writeBlock}
-                      blockOf={(environment) =>
-                        blockFor(
-                          ProjectPermissionSub.SecretFolders,
-                          ProjectPermissionSecretFolderActions.ManageAccess,
-                          { environment, secretPath: "/" },
-                          "manage access to this folder"
-                        )
-                      }
-                      onSelect={(environment) =>
+                  description={projectQuery.data?.description || undefined}
+                  moreActions={[
+                    {
+                      label: "Access",
+                      icon: "users",
+                      disabledReason: writeBlock ?? rootAccessBlockAt(rootAccessEnvironment?.value),
+                      onSelect: () =>
+                        rootAccessEnvironment &&
                         startRowAction({
                           kind: "folder",
                           action: "access",
-                          environment: environment.value,
+                          environment: rootAccessEnvironment.value,
                           secretPath: "/"
                         })
-                      }
-                    />
-                  }
-                  description={projectQuery.data?.description || undefined}
+                    }
+                  ]}
                   actions={
                     <>
                       <EnvironmentAction

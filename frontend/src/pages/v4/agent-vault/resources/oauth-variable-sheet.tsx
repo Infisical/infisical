@@ -722,6 +722,7 @@ export const OAuthVariableSheet = ({
     <div className="contents" onSubmit={(event) => event.stopPropagation()}>
       <MultiStep
         variant="sheet"
+        completeVariant={isDone ? "primary" : "accent"}
         size="lg"
         open
         onOpenChange={(next) => {

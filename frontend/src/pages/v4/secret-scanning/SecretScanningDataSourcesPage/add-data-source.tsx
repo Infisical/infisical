@@ -55,10 +55,9 @@ import {
   toDraftChannel,
   validateChannels
 } from "../../cert-manager/SettingsPage/alert-model";
-import { useConnectionCreation } from "../../components/connection-creation";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { useAlertGroups } from "../../components/resource-alerts";
 import { useV4Adapter } from "../../data/adapters";
-import { startConnectionRedirect } from "../../data/integrations/connection-redirect";
 import { orgHref } from "../../links";
 
 type Draft = {
@@ -147,9 +146,6 @@ const ConnectionFields = ({
   onRedirect: () => void;
 }) => {
   const scanning = useV4Adapter("secretScanning");
-  const { data: appOptions } = useV4Adapter("integrations").useConnectionOptions(
-    ProjectType.SecretScanning
-  );
   const app = SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP[draft.type];
   const appName = APP_CONNECTION_MAP[app].name;
   const [search, setSearch] = useState("");
@@ -160,10 +156,14 @@ const ConnectionFields = ({
     draft.connection && !available.some((entry) => entry.id === draft.connection?.id)
       ? [...available, draft.connection]
       : available;
-  const creation = useConnectionCreation(
+  const create = useConnectionCreateAction(projectId, {
     app,
-    projectId,
-    (connection) => {
+    projectType: ProjectType.SecretScanning,
+    redirect: {
+      returnTo: orgHref(orgId, "/secret-scanning/data-sources"),
+      beforeRedirect: onRedirect
+    },
+    onCreated: (connection) => {
       setSearch("");
       onChange({
         connection: { id: connection.id, name: connection.name },
@@ -171,17 +171,8 @@ const ConnectionFields = ({
         group: undefined,
         ...(draft.type === SecretScanningDataSource.GitLab && { isDiscoveryEnabled: false })
       });
-    },
-    {
-      returnTo: orgHref(orgId, "/secret-scanning/data-sources"),
-      projectId,
-      option: appOptions?.find((entry) => entry.app === app) as Record<string, unknown> | undefined,
-      start: (href, pending) => {
-        onRedirect();
-        startConnectionRedirect(href, pending);
-      }
     }
-  );
+  });
   const workspaces = scanning.useBitbucketWorkspaces(
     draft.type === SecretScanningDataSource.Bitbucket ? connectionId : "",
     debounced || undefined
@@ -212,7 +203,7 @@ const ConnectionFields = ({
           placeholder="Select connection..."
           emptyText={`No ${appName} connections yet.`}
           invalid={Boolean(errors.connection)}
-          creation={creation}
+          footer={create.footer}
           onValueChange={(id) => {
             if (id === connectionId) return;
             const connection = connections.find((entry) => entry.id === id);
@@ -272,6 +263,7 @@ const ConnectionFields = ({
           />
         </Field>
       )}
+      {create.sheet}
     </Stack>
   );
 };
@@ -434,6 +426,7 @@ export const AddDataSourceSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title="Add data source"
         open={open}

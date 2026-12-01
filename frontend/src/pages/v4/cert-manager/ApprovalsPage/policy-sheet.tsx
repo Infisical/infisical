@@ -242,6 +242,7 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={policy ? "Edit certificate approval policy" : "Create certificate approval policy"}
         open

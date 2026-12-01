@@ -815,7 +815,6 @@ function FolderRowView({
                     { secretPath: "/", search: "", environments: [] }
                   )
               }}
-              title={first.name}
               className={styles.folderLink}
             >
               {first.name}

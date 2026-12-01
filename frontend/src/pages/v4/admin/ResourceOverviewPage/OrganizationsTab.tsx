@@ -142,6 +142,7 @@ export const OrganizationsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Organization filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

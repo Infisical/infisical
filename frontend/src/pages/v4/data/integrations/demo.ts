@@ -525,6 +525,11 @@ const migrationGateways = [
 
 export const demoConnections = () => store.get();
 
+export const demoConnectionStore = store;
+
+export const useDemoConnections = (app: AppConnection) =>
+  store.use().filter((entry) => entry.app === app);
+
 export const integrationsDemo: IntegrationsAdapter = {
   useConnections: (projectId) => ({
     data: store.use().filter((entry) => !projectId || entry.projectId === projectId),
@@ -540,6 +545,8 @@ export const integrationsDemo: IntegrationsAdapter = {
     };
     const created = connection(id, input.app, input.name, input.method, new Date().toISOString(), {
       description: input.description ?? null,
+      gatewayId: input.gatewayId ?? null,
+      gatewayPoolId: input.gatewayPoolId ?? null,
       credentials: {
         ...readableCredentials(input.credentials as Record<string, unknown>),
         ...(input.method === AzureKeyVaultConnectionMethod.ManagedIdentity && {

@@ -336,7 +336,6 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
             params: { orgId, type: dataSource.type, dataSourceId: dataSource.id },
             search: { resourceId: row.id }
           }}
-          title={row.name}
           chevron={false}
         >
           <code>{row.name}</code>
@@ -383,6 +382,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${resource.singularTitle} filters`}
         fields={[]}
         value={[]}

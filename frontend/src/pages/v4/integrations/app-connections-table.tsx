@@ -551,6 +551,7 @@ export const AppConnectionsTable = ({
       {!isProject && <ProjectScopeBanner />}
       <FilterBar
         label="App connection filters"
+        editor="batched"
         fields={[
           {
             key: "app",

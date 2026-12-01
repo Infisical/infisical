@@ -125,13 +125,7 @@ const PoolResourcesSheet = ({
       header: "Name",
       grow: true,
       render: (row) =>
-        row.href ? (
-          <RowLink link={go.link(row.href)} title={row.name}>
-            {row.name}
-          </RowLink>
-        ) : (
-          row.name
-        )
+        row.href ? <RowLink link={go.link(row.href)}>{row.name}</RowLink> : row.name
     },
     {
       id: "type",

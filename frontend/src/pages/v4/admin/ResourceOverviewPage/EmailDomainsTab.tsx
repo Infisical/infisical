@@ -178,6 +178,7 @@ export const EmailDomainsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Email domain filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

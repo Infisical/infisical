@@ -134,6 +134,7 @@ export const RequestsTab = ({ orgId, projectId }: { orgId: string; projectId: st
     <Stack gap="toolbar">
       <FilterBar
         label="Certificate request filters"
+        editor="batched"
         fields={[statusField]}
         value={filters}
         onChange={(next) => {

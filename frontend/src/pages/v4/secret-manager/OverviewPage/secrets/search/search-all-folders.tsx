@@ -567,7 +567,6 @@ function ResultsTable({
         <span className={styles.name} data-mono={hit.kind === "secret" || undefined}>
           <ResourceKindIcon kind={hit.kind} />
           <RowLink
-            title={hit.name}
             link={{
               to: OVERVIEW,
               params: { orgId, projectId },

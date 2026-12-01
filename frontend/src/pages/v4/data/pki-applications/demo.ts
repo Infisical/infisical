@@ -332,7 +332,15 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
     ),
     groups: ready(demoMemberSeeds.groups.map(({ id, name }) => ({ value: id, label: name })))
   }),
-  useCertificateRequests: ({ applicationId, offset = 0, limit = 20, search, status }) => {
+  useCertificateRequests: ({
+    applicationId,
+    offset = 0,
+    limit = 20,
+    search,
+    status,
+    profileIds,
+    metadataFilter
+  }) => {
     const needle = search?.trim().toLowerCase();
     const matched = demoCertificateRequests
       .use()
@@ -345,6 +353,16 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
           )
       )
       .filter((entry) => !status || entry.status.startsWith(status))
+      .filter((entry) => !profileIds?.length || profileIds.includes(entry.profileId ?? ""))
+      .filter(
+        (entry) =>
+          !metadataFilter?.length ||
+          metadataFilter.every(({ key, value }) =>
+            entry.metadata?.some(
+              (pair) => pair.key === key && (value === undefined || pair.value === value)
+            )
+          )
+      )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return ready({
       certificateRequests: matched.slice(offset, offset + limit),

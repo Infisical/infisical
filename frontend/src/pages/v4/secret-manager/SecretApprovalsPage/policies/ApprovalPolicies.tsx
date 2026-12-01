@@ -357,6 +357,7 @@ export const ApprovalPolicies = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Policy filters"
+        editor="batched"
         fields={[
           {
             key: "environment",

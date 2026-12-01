@@ -304,7 +304,6 @@ export const PamIdentitiesTab = () => {
           link={go.link(
             member.identityId ? accessLinks.projectIdentity(scope, member.identityId) : undefined
           )}
-          title={member.name}
         >
           {member.name}
         </RowLink>
@@ -388,6 +387,7 @@ export const PamIdentitiesTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Machine identity filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}
