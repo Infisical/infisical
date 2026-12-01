@@ -5,7 +5,11 @@ import {
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/domains/platform/organizations/ce/module";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSecretActions,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
 
 import {
   applyOauthScopeToOrgRules,
@@ -172,6 +176,35 @@ describe("applyOauthScopeToProjectRules", () => {
       ProjectPermissionSecretActions.Edit,
       ProjectPermissionSecretActions.Delete
     ]);
+  });
+
+  test.each([ProjectPermissionSub.Environments, ProjectPermissionSub.SecretImports])(
+    "secrets:write lets the user create, edit and delete %s",
+    (permissionSubject) => {
+      const scoped = applyOauthScopeToProjectRules(
+        [{ action: "manage", subject: permissionSubject }],
+        [OauthScope.SecretsWrite]
+      );
+      expect(scoped[0].action).toEqual([
+        ProjectPermissionActions.Create,
+        ProjectPermissionActions.Edit,
+        ProjectPermissionActions.Delete
+      ]);
+    }
+  );
+
+  test("secrets:describe reads environments without changing them", () => {
+    const scoped = applyOauthScopeToProjectRules(
+      [{ action: "manage", subject: ProjectPermissionSub.Environments }],
+      [OauthScope.SecretsDescribe]
+    );
+    expect(scoped[0].action).toEqual([ProjectPermissionActions.Read]);
+  });
+
+  // OAuth applications on the REST API are granted secrets:read, so it must not grow with the MCP tools.
+  test("secrets:read grants nothing on environments", () => {
+    const rules = [{ action: "manage", subject: ProjectPermissionSub.Environments }];
+    expect(applyOauthScopeToProjectRules(rules, [OauthScope.SecretsRead])).toEqual([]);
   });
 
   test("empty scopes deny all (no allow-rules survive)", () => {

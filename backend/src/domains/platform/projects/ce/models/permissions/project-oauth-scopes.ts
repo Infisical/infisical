@@ -15,7 +15,9 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     // Not the legacy combined "read" action, which also grants secret values.
     { subject: ProjectPermissionSub.Secrets, actions: [ProjectPermissionSecretActions.DescribeSecret] },
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
-    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] }
+    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
+    // The MCP environment tools look an environment up by slug, which needs read.
+    { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] }
   ],
   [OauthScope.SecretsRead]: [
     {
@@ -38,7 +40,15 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
         ProjectPermissionSecretActions.Delete
       ]
     },
-    { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Create] }
+    { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Create] },
+    {
+      subject: ProjectPermissionSub.SecretImports,
+      actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
+    },
+    {
+      subject: ProjectPermissionSub.Environments,
+      actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
+    }
   ]
 };
 

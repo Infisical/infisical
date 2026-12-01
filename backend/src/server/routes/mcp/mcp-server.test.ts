@@ -250,4 +250,90 @@ describe("MCP tools", () => {
     expect(secretsOrgBudget.check).toHaveBeenCalledOnce();
     expect(secretsOrgBudget.charge).toHaveBeenCalledWith(40);
   });
+
+  test("update-environment changes the environment its slug names", async () => {
+    const updateEnvironment = vi.fn().mockResolvedValue({
+      old: { name: "Dev", slug: "dev", position: 1 },
+      environment: { id: "env-id", name: "Development", slug: "development", position: 1 }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "update-environment",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          name: "Development",
+          newEnvironmentSlug: "development"
+        }
+      },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), updateEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(updateEnvironment).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "env-id", name: "Development", slug: "development" })
+    );
+  });
+
+  // A soft-deleted environment can be restored, so an agent's mistake can be undone.
+  test("delete-environment never deletes permanently", async () => {
+    const deleteEnvironment = vi.fn().mockResolvedValue({ id: "env-id", name: "Dev", slug: "dev" });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      { name: "delete-environment", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), deleteEnvironment } }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(deleteEnvironment).toHaveBeenCalledWith(expect.objectContaining({ id: "env-id" }));
+    expect((deleteEnvironment.mock.calls[0][0] as { hardDelete?: boolean }).hardDelete).toBeFalsy();
+  });
+
+  test("create-secret-import imports the source into the folder it names", async () => {
+    const createImport = vi.fn().mockResolvedValue({
+      id: "import-id",
+      folderId: "folder-id",
+      importPath: "/shared",
+      position: 1,
+      isReplication: false,
+      importEnv: { slug: "prod", projectId: "project-id" }
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsWrite],
+      "tools/call",
+      {
+        name: "create-secret-import",
+        arguments: {
+          projectId: "project-id",
+          environmentSlug: "dev",
+          secretPath: "/app",
+          sourceEnvironmentSlug: "prod",
+          sourceSecretPath: "shared/"
+        }
+      },
+      { secretImport: { createImport } }
+    );
+
+    expect(createImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environment: "dev",
+        path: "/app",
+        data: { environment: "prod", path: "/shared", sourceProjectId: undefined }
+      })
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      id: "import-id",
+      sourceProjectId: "project-id",
+      sourceEnvironmentSlug: "prod",
+      sourceSecretPath: "/shared",
+      position: 1,
+      isReplication: false
+    });
+  });
 });

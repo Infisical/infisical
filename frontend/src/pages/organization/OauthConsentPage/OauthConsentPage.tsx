@@ -69,6 +69,12 @@ const PRODUCT_ACCESS = [
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
+      {
+        label: "Create, change and delete environments",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
+      { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
       { label: "Create folders and projects", anyOf: ["secrets:write"] }
     ]
   } as const
