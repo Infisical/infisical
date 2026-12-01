@@ -250,10 +250,13 @@ import { alertDALFactory } from "@app/services/alert/alert-dal";
 import { alertEngineFactory } from "@app/services/alert/alert-engine";
 import { alertEventConsumerFactory } from "@app/services/alert/alert-event-consumer";
 import { alertHistoryDALFactory } from "@app/services/alert/alert-history-dal";
+import { alertMessageResolutionConsumerFactory } from "@app/services/alert/alert-message-resolution-consumer";
+import { alertMessageResolutionFactory } from "@app/services/alert/alert-message-resolution-fns";
 import { alertProviderRegistryFactory } from "@app/services/alert/alert-provider-registry";
 import { alertQueueServiceFactory } from "@app/services/alert/alert-queue";
 import { alertRecipientResolverFactory } from "@app/services/alert/alert-recipient-resolver";
 import { alertServiceFactory } from "@app/services/alert/alert-service";
+import { alertSlackMessageDALFactory } from "@app/services/alert/alert-slack-message-dal";
 import { auditLogStreamAlertDALFactory } from "@app/services/alert/providers/audit-log-stream-alert-dal";
 import { auditLogStreamAlertProviderFactory } from "@app/services/alert/providers/audit-log-stream-alert-provider";
 import { certManagerAlertProviderFactory } from "@app/services/alert/providers/cert-manager-alert-provider";
@@ -1007,6 +1010,7 @@ export const registerRoutes = async (
   const alertChannelDAL = alertChannelDALFactory(db);
   const alertChannelMembershipDAL = alertChannelMembershipDALFactory(db);
   const alertHistoryDAL = alertHistoryDALFactory(db);
+  const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
@@ -1106,6 +1110,12 @@ export const registerRoutes = async (
     groupProjectDAL,
     emailDomainDAL
   });
+  const alertMessageResolution = alertMessageResolutionFactory({
+    alertProviderRegistry,
+    alertSlackMessageDAL,
+    slackIntegrationDAL,
+    kmsDataKeyService
+  });
   const alertEngine = alertEngineFactory({
     alertChannelDAL,
     alertChannelRecipientDAL,
@@ -1114,13 +1124,17 @@ export const registerRoutes = async (
     alertRecipientResolver,
     kmsDataKeyService,
     smtpService,
-    slackIntegrationDAL
+    slackIntegrationDAL,
+    alertSlackMessageDAL,
+    alertMessageResolution,
+    eventEmitter
   });
   const alertQueue = alertQueueServiceFactory({
     cronJob,
     queueService,
     alertDAL,
     alertHistoryDAL,
+    alertSlackMessageDAL,
     alertProviderRegistry,
     alertEngine
   });
@@ -1129,6 +1143,12 @@ export const registerRoutes = async (
       alertDAL,
       alertEngine,
       alertProviderRegistry
+    })
+  );
+  domains.events.registerConsumer(
+    alertMessageResolutionConsumerFactory({
+      alertProviderRegistry,
+      alertMessageResolution
     })
   );
 
@@ -1150,7 +1170,8 @@ export const registerRoutes = async (
     alertChannelService,
     kmsDataKeyService,
     alertProviderRegistry,
-    alertHistoryDAL
+    alertHistoryDAL,
+    alertSlackMessageDAL
   });
   const honeyTokenCleanupService = honeyTokenCleanupServiceFactory({
     honeyTokenDAL,
@@ -1596,6 +1617,8 @@ export const registerRoutes = async (
   const samlService = samlConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    oidcConfigDAL,
+    ldapConfigDAL,
     auditLogService,
     identityMetadataDAL,
     additionalPrivilegeDAL,
@@ -1632,6 +1655,8 @@ export const registerRoutes = async (
   const ldapService = ldapConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    oidcConfigDAL,
     auditLogService,
     additionalPrivilegeDAL,
     ldapConfigDAL,
@@ -3237,32 +3262,6 @@ export const registerRoutes = async (
     licenseService
   });
 
-  // DAILY
-  const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
-    scimService,
-    auditLogDAL,
-    auditLogService,
-    cronJob,
-    secretVersionDAL,
-    secretFolderVersionDAL: folderVersionDAL,
-    identityAccessTokenDAL,
-    identityAccessTokenRevocationDAL,
-    secretSharingDAL,
-    secretVersionV2DAL: secretVersionV2BridgeDAL,
-    identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
-    serviceTokenService,
-    orgService,
-    userNotificationDAL,
-    keyValueStoreDAL,
-    approvalRequestDAL,
-    approvalRequestGrantsDAL,
-    certificateRequestDAL,
-    scepTransactionDAL,
-    honeyTokenCleanupQueue,
-    agentVaultSessionInlineServiceDAL,
-    agentVaultSessionInlineSkillDAL
-  });
-
   const healthAlert = healthAlertServiceFactory({
     gatewayV2Service,
     cronJob,
@@ -3319,6 +3318,8 @@ export const registerRoutes = async (
   const oidcService = oidcConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    ldapConfigDAL,
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
@@ -4227,6 +4228,32 @@ export const registerRoutes = async (
     eventEmitter,
     autoApprovalService,
     resources: approvalResources
+  });
+
+  // DAILY
+  const dailyResourceCleanUp = dailyResourceCleanUpQueueServiceFactory({
+    scimService,
+    auditLogDAL,
+    auditLogService,
+    cronJob,
+    secretVersionDAL,
+    secretFolderVersionDAL: folderVersionDAL,
+    identityAccessTokenDAL,
+    identityAccessTokenRevocationDAL,
+    secretSharingDAL,
+    secretVersionV2DAL: secretVersionV2BridgeDAL,
+    identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
+    serviceTokenService,
+    orgService,
+    userNotificationDAL,
+    keyValueStoreDAL,
+    approvalPolicyService,
+    approvalRequestGrantsDAL,
+    certificateRequestDAL,
+    scepTransactionDAL,
+    honeyTokenCleanupQueue,
+    agentVaultSessionInlineServiceDAL,
+    agentVaultSessionInlineSkillDAL
   });
 
   const certificateService = certificateServiceFactory({

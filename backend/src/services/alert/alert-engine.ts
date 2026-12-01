@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 
 import { TAlertChannels, TAlerts } from "@app/db/schemas";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 import { TSmtpService } from "@app/services/smtp/smtp-service";
@@ -10,7 +11,9 @@ import { decryptChannelConfig, getAlertChannelCipher } from "./alert-channel-cry
 import { TAlertChannelDALFactory } from "./alert-channel-dal";
 import { TAlertChannelRecipientDALFactory } from "./alert-channel-recipient-dal";
 import { AlertChannelType, TAlertChannelDeps, TAlertRecipient, TChannelTargetResult } from "./alert-channel-types";
+import { AlertMessageUpdateFailedEventV1 } from "./alert-events";
 import { getDedupCutoff, TAlertHistoryDALFactory } from "./alert-history-dal";
+import { TAlertMessageResolutionService } from "./alert-message-resolution-fns";
 import { getRecipientScope } from "./alert-principal-scope-fns";
 import { TAlertProviderRegistry } from "./alert-provider-registry";
 import { TAlertRecipientResolver } from "./alert-recipient-resolver";
@@ -54,6 +57,9 @@ export type TAlertEngineDep = {
   kmsDataKeyService: TKmsDataKeyService;
   smtpService: Pick<TSmtpService, "sendMail">;
   slackIntegrationDAL: TAlertChannelDeps["slackIntegrationDAL"];
+  alertSlackMessageDAL: NonNullable<TAlertChannelDeps["alertSlackMessageDAL"]>;
+  alertMessageResolution: Pick<TAlertMessageResolutionService, "resolveMessages">;
+  eventEmitter: TEventEmitter;
 };
 
 export type TAlertEngine = ReturnType<typeof alertEngineFactory>;
@@ -66,7 +72,10 @@ export const alertEngineFactory = ({
   alertRecipientResolver,
   kmsDataKeyService,
   smtpService,
-  slackIntegrationDAL
+  slackIntegrationDAL,
+  alertSlackMessageDAL,
+  alertMessageResolution,
+  eventEmitter
 }: TAlertEngineDep) => {
   const $dispatchChannelWork = async (
     alert: TAlerts,
@@ -109,7 +118,7 @@ export const alertEngineFactory = ({
       });
     }
 
-    const deps: TAlertChannelDeps = { smtpService, kmsDataKeyService, slackIntegrationDAL };
+    const deps: TAlertChannelDeps = { smtpService, kmsDataKeyService, slackIntegrationDAL, alertSlackMessageDAL };
 
     const sendLimit = pLimit(ALERT_DELIVERY_CONCURRENCY);
 
@@ -128,11 +137,15 @@ export const alertEngineFactory = ({
           return { ...base, success: false, error: "Failed to decrypt channel config" };
         }
 
-        const payload = provider.buildPayload(
+        const builtPayload = provider.buildPayload(
           alertContext,
           due.map((target) => target.target),
           viewUrl
         );
+        const payload =
+          builtPayload.items.length === 1 && provider.messageResolver?.openingEvents.includes(alert.eventType)
+            ? { ...builtPayload, resolvableTargetId: builtPayload.items[0].id }
+            : builtPayload;
 
         try {
           if (definition.directed) {
@@ -301,16 +314,15 @@ export const alertEngineFactory = ({
     return $dispatchChannelWork(alert, provider, channelWork);
   };
 
-  const runAlertForEvent = async (
-    alert: TAlerts,
-    input: {
-      eventId: string;
-      eventType: string;
-      occurredAt: Date;
-      targetIds: string[];
-      payload: Record<string, unknown>;
-    }
-  ): Promise<AlertDispatchOutcome> => {
+  type TAlertEventInput = {
+    eventId: string;
+    eventType: string;
+    occurredAt: Date;
+    targetIds: string[];
+    payload: Record<string, unknown>;
+  };
+
+  const $dispatchEvent = async (alert: TAlerts, input: TAlertEventInput): Promise<AlertDispatchOutcome> => {
     const provider = $getProvider(alert, "findEventTargets");
     if (!provider?.findEventTargets) return AlertDispatchOutcome.NoProvider;
 
@@ -338,6 +350,40 @@ export const alertEngineFactory = ({
     const targets = resolved.map((target) => ({ target, id: provider.targetId(target) }));
 
     return $dispatchChannelWork(alert, provider, $buildChannelWork(alert, channels, targets), input.eventId);
+  };
+
+  const runAlertForEvent = async (alert: TAlerts, input: TAlertEventInput): Promise<AlertDispatchOutcome> => {
+    const outcome = await $dispatchEvent(alert, input);
+    if (!alertProviderRegistry.get(alert.resourceType)?.messageResolver?.openingEvents.includes(alert.eventType)) {
+      return outcome;
+    }
+
+    // A target that closed before its message was stored had nothing to edit when the closing event ran.
+    const errors = await alertMessageResolution
+      .resolveMessages({
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        resourceType: alert.resourceType,
+        targetIds: input.targetIds
+      })
+      .catch((err: unknown) => [err instanceof Error ? err.message : "Unknown error"]);
+    if (errors.length === 0) return outcome;
+
+    logger.warn(`Failed to update closed alert messages [alertId=${alert.id}]: ${errors.join("; ")}`);
+    // Retrying the whole event could post it again, so only the edit is retried.
+    await eventEmitter
+      .emit([
+        AlertMessageUpdateFailedEventV1.build({
+          orgId: alert.orgId,
+          projectId: alert.projectId,
+          resourceType: alert.resourceType,
+          targetIds: input.targetIds
+        })
+      ])
+      .catch((err: unknown) =>
+        logger.error(err, `Failed to schedule a closed alert message update [alertId=${alert.id}]`)
+      );
+    return outcome;
   };
 
   return { runAlert, runAlertForEvent };
