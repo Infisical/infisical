@@ -5,6 +5,7 @@ import { AlertDispatchOutcome } from "@app/lib/telemetry/metrics";
 import { AlertChannelType, TAlertPayload } from "./alert-channel-types";
 import { alertEngineFactory, TAlertEngineDep } from "./alert-engine";
 import { alertProviderRegistryFactory } from "./alert-provider-registry";
+import { CERT_MANAGER_ALERT_RESOURCE_TYPES, OTHER_ALERT_RESOURCE_TYPES } from "./alert-resource-types.test-utils";
 import {
   AlertPrincipalType,
   AlertRunStatus,
@@ -63,9 +64,10 @@ const makeAlert = () => ({
 const makeProvider = (
   targets: TTarget[],
   onFindScheduledTargets?: () => void,
-  onFindEventTargets?: (payload: Record<string, unknown>) => void
+  onFindEventTargets?: (payload: Record<string, unknown>) => void,
+  resourceType = RESOURCE_TYPE
 ): IResourceAlertProvider<TTarget> => ({
-  resourceType: RESOURCE_TYPE,
+  resourceType,
   events: [
     { key: "test.resource.expiration", triggerType: AlertTriggerType.Scheduled, conditionSchema: z.any() },
     { key: "test.resource.opened", triggerType: AlertTriggerType.Event, conditionSchema: z.any() }
@@ -124,6 +126,7 @@ const buildEngine = (opts: {
   failEmailFor?: string;
   failHistoryWrite?: boolean;
   failHistoryWriteTimes?: number;
+  resourceType?: string;
 }) => {
   const registry = alertProviderRegistryFactory();
   let findScheduledTargetsCalls = 0;
@@ -134,7 +137,8 @@ const buildEngine = (opts: {
       () => {
         findScheduledTargetsCalls += 1;
       },
-      (payload) => eventPayloads.push(payload)
+      (payload) => eventPayloads.push(payload),
+      opts.resourceType
     ) as IResourceAlertProvider
   );
 
@@ -544,14 +548,19 @@ describe("alert engine", () => {
 });
 
 describe("alert engine, alert description", () => {
-  const payloadSentFor = async (description: string | null, channelType = AlertChannelType.SLACK_APP) => {
+  const payloadSentFor = async (
+    description: string | null,
+    channelType = AlertChannelType.SLACK_APP,
+    resourceType = CERT_MANAGER_ALERT_RESOURCE_TYPES[0]
+  ) => {
     const send = vi.spyOn(ALERT_CHANNEL_REGISTRY[channelType], "send").mockResolvedValue({ success: true });
     try {
       const { engine } = buildEngine({
         targets: [{ id: "t1" }],
-        channels: [{ id: "c-1", channelType, encryptedConfig: encConfig({}), enabled: true }]
+        channels: [{ id: "c-1", channelType, encryptedConfig: encConfig({}), enabled: true }],
+        resourceType
       });
-      await engine.runAlert({ ...makeAlert(), description });
+      await engine.runAlert({ ...makeAlert(), resourceType, description });
       expect(send).toHaveBeenCalledTimes(1);
       return send.mock.calls[0][0].payload;
     } finally {
@@ -569,6 +578,18 @@ describe("alert engine, alert description", () => {
 
   test.each([null, "   \n "])("leaves the description off the payload when the alert's is %j", async (description) => {
     expect((await payloadSentFor(description)).alert.description).toBeUndefined();
+  });
+
+  test.each(CERT_MANAGER_ALERT_RESOURCE_TYPES)("sends the description for a %s alert", async (resourceType) => {
+    expect(
+      (await payloadSentFor("Page the on-call.", AlertChannelType.SLACK_APP, resourceType)).alert.description
+    ).toBe("Page the on-call.");
+  });
+
+  test.each(OTHER_ALERT_RESOURCE_TYPES)("never sends the description for a %s alert", async (resourceType) => {
+    expect(
+      (await payloadSentFor("Page the on-call.", AlertChannelType.SLACK_APP, resourceType)).alert.description
+    ).toBeUndefined();
   });
 });
 

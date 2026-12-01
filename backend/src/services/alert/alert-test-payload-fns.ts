@@ -20,6 +20,7 @@ export const buildTestAlertPayload = ({
   projectId,
   alertId = crypto.randomUUID(),
   resourceId,
+  testedResourceType,
   description,
   getWebhookSource
 }: {
@@ -27,6 +28,7 @@ export const buildTestAlertPayload = ({
   projectId?: string | null;
   alertId?: string;
   resourceId?: string | null;
+  testedResourceType: string;
   description?: string;
   getWebhookSource?: (input: { alertId: string; resourceId?: string | null }) => string | undefined;
 }): TAlertPayload => {
@@ -41,7 +43,7 @@ export const buildTestAlertPayload = ({
       ...(projectId ? { projectId } : {}),
       resourceType: "alert.channel.test",
       ...(webhookSource && resourceId ? { resourceId } : {}),
-      ...alertDescriptionField(description),
+      ...alertDescriptionField(testedResourceType, description),
       viewUrl: appCfg.SITE_URL ?? ""
     },
     ...(webhookSource ? { webhookSource } : {}),

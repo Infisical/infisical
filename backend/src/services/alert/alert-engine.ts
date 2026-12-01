@@ -87,7 +87,7 @@ export const alertEngineFactory = ({
     };
     const viewUrl = await provider.buildViewUrl(alertContext);
     // Attached here, not by providers, because it belongs to the alert row and a provider that forgot it would drop it.
-    const descriptionField = alertDescriptionField(alert.description);
+    const descriptionField = alertDescriptionField(alert.resourceType, alert.description);
 
     const { decryptor } = await getAlertChannelCipher(kmsDataKeyService, {
       orgId: alert.orgId,

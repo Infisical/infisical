@@ -5,6 +5,7 @@ import { TActorInput } from "@app/lib/types";
 import { alertChannelTestServiceFactory, TAlertChannelTestServiceFactoryDep } from "./alert-channel-test-service";
 import { TAlertChannelSendContext, TAlertPayload, TChannelResult } from "./alert-channel-types";
 import { alertProviderRegistryFactory } from "./alert-provider-registry";
+import { CERT_MANAGER_ALERT_RESOURCE_TYPES, OTHER_ALERT_RESOURCE_TYPES } from "./alert-resource-types.test-utils";
 import { AlertTriggerType, IResourceAlertProvider, TAlertPermissionInput } from "./alert-types";
 import { ALERT_CHANNEL_REGISTRY } from "./channels/alert-channel-registry";
 
@@ -20,7 +21,8 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://app.infisical.com" })
 }));
 
-const RESOURCE_TYPE = "test.resource";
+// A Cert Manager type, since only those alerts send their description.
+const RESOURCE_TYPE = CERT_MANAGER_ALERT_RESOURCE_TYPES[0];
 const ORG_ID = "org-1";
 const ACTOR_ID = "actor-1";
 
@@ -34,9 +36,10 @@ const buildProvider = (opts?: {
   blockedChannelTypes?: string[];
   webhookSource?: boolean;
   getResourceNames?: IResourceAlertProvider["getResourceNames"];
+  resourceType?: string;
 }) => {
   const provider: IResourceAlertProvider = {
-    resourceType: RESOURCE_TYPE,
+    resourceType: opts?.resourceType ?? RESOURCE_TYPE,
     events: [
       {
         key: "test.resource.expiration",
@@ -270,6 +273,47 @@ describe("alertChannelTestService", () => {
         "Page the on-call.",
         undefined
       ]);
+    } finally {
+      restore();
+    }
+  });
+
+  test.each(CERT_MANAGER_ALERT_RESOURCE_TYPES)("shows the description in a %s alert's test", async (resourceType) => {
+    const sent: TAlertChannelSendContext[] = [];
+    const restore = stubSend("slack", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+
+    try {
+      await alertChannelTestServiceFactory(buildDeps({ registry: buildProvider({ resourceType }) }).deps).testChannel({
+        ...boundSlackTest,
+        resourceType,
+        description: "Page the on-call."
+      });
+
+      expect(sent.map((ctx) => ctx.payload.alert.description)).toEqual(["Page the on-call."]);
+    } finally {
+      restore();
+    }
+  });
+
+  test.each(OTHER_ALERT_RESOURCE_TYPES)("leaves the description out of a %s alert's test", async (resourceType) => {
+    const sent: TAlertChannelSendContext[] = [];
+    const restore = stubSend("slack", async (ctx) => {
+      sent.push(ctx);
+      return { success: true };
+    });
+
+    try {
+      await alertChannelTestServiceFactory(buildDeps({ registry: buildProvider({ resourceType }) }).deps).testChannel({
+        ...boundSlackTest,
+        resourceType,
+        description: "Page the on-call."
+      });
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].payload.alert.description).toBeUndefined();
     } finally {
       restore();
     }

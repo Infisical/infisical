@@ -177,6 +177,7 @@ export const alertChannelTestServiceFactory = ({
     const payload = buildTestAlertPayload({
       orgId: dto.actor.org.id,
       projectId,
+      testedResourceType: provider.resourceType,
       description: dto.description,
       ...(provider.getWebhookSource
         ? { alertId: dto.alertId, resourceId: dto.resourceId, getWebhookSource: provider.getWebhookSource }

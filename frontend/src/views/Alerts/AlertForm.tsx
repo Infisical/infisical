@@ -245,7 +245,6 @@ export const AlertForm = ({
                 isError={Boolean(errors.description)}
                 {...register("description")}
               />
-              <FieldDescription>Included in every notification this alert sends.</FieldDescription>
               <FieldError errors={[errors.description]} />
             </FieldContent>
           </Field>
