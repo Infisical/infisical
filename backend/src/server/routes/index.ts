@@ -1596,6 +1596,8 @@ export const registerRoutes = async (
   const samlService = samlConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    oidcConfigDAL,
+    ldapConfigDAL,
     auditLogService,
     identityMetadataDAL,
     additionalPrivilegeDAL,
@@ -1632,6 +1634,8 @@ export const registerRoutes = async (
   const ldapService = ldapConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    oidcConfigDAL,
     auditLogService,
     additionalPrivilegeDAL,
     ldapConfigDAL,
@@ -3319,6 +3323,8 @@ export const registerRoutes = async (
   const oidcService = oidcConfigServiceFactory({
     orgPermissionService,
     instanceConfigService,
+    samlConfigDAL,
+    ldapConfigDAL,
     additionalPrivilegeDAL,
     orgDAL,
     userDAL,
