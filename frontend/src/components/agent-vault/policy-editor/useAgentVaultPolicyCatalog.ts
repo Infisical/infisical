@@ -1,5 +1,11 @@
 import { useMemo } from "react";
 
+import { useProjectPermission } from "@app/context";
+import {
+  canReadAgentVaultAccessBundles,
+  canReadAgentVaultServices,
+  canReadAgentVaultSkills
+} from "@app/helpers/agentVaultPermissions";
 import {
   TAgentVaultAccessBundleListItem,
   TAgentVaultProjectService,
@@ -15,9 +21,14 @@ import { RESOURCE_NOUNS, TNameOf } from "./agentVaultPolicyModel";
 
 /** The project's access bundles, services and skills by id, so rules that name them by id can show a name. */
 export const useAgentVaultPolicyCatalog = (projectId: string) => {
-  const accessBundles = useAgentVaultAccessBundleCatalog(projectId);
-  const services = useAgentVaultServiceCatalog(projectId);
-  const skills = useAgentVaultSkillCatalog(projectId);
+  const { permission } = useProjectPermission();
+  // Each list refuses a caller who can see none of its kind, so only one who can see some asks for it.
+  const canSeeBundles = canReadAgentVaultAccessBundles(permission);
+  const canSeeServices = canReadAgentVaultServices(permission);
+  const canSeeSkills = canReadAgentVaultSkills(permission);
+  const accessBundles = useAgentVaultAccessBundleCatalog(projectId, { enabled: canSeeBundles });
+  const services = useAgentVaultServiceCatalog(projectId, { enabled: canSeeServices });
+  const skills = useAgentVaultSkillCatalog(projectId, { enabled: canSeeSkills });
 
   return useMemo(() => {
     const accessBundlesById = new Map<string, TAgentVaultAccessBundleListItem>(
@@ -29,10 +40,11 @@ export const useAgentVaultPolicyCatalog = (projectId: string) => {
     const skillsById = new Map<string, TAgentVaultSkill>(
       (skills.data?.items ?? []).map((skill) => [skill.id, skill])
     );
+    // A query that never runs stays pending, so it counts only while it's asked for.
     const isPending = {
-      accessBundles: accessBundles.isPending,
-      services: services.isPending,
-      skills: skills.isPending
+      accessBundles: canSeeBundles && accessBundles.isPending,
+      services: canSeeServices && services.isPending,
+      skills: canSeeSkills && skills.isPending
     };
     const namesOf = {
       accessBundles: (itemId: string) => accessBundlesById.get(itemId)?.name,
@@ -53,7 +65,10 @@ export const useAgentVaultPolicyCatalog = (projectId: string) => {
     skills.data,
     accessBundles.isPending,
     services.isPending,
-    skills.isPending
+    skills.isPending,
+    canSeeBundles,
+    canSeeServices,
+    canSeeSkills
   ]);
 };
 

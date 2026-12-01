@@ -57,6 +57,12 @@ import {
   TableRow
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
+import { useProjectPermission } from "@app/context";
+import {
+  canReadAgentVaultAccessBundles,
+  canReadAgentVaultServices,
+  canReadAgentVaultSkills
+} from "@app/helpers/agentVaultPermissions";
 import { useDebounce } from "@app/hooks";
 import {
   AgentVaultServiceType,
@@ -728,13 +734,15 @@ const toServiceItem = (service: TAgentVaultService): TPolicyResourceItem => ({
 });
 
 export const AccessBundlesAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps) => {
-  const catalog = useAgentVaultAccessBundleCatalog(projectId);
+  const { permission } = useProjectPermission();
+  const canSee = canReadAgentVaultAccessBundles(permission);
+  const catalog = useAgentVaultAccessBundleCatalog(projectId, { enabled: canSee });
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const results = useListAgentVaultAccessBundles(
     projectId,
     { search: debouncedSearch.trim() || undefined, limit: PICKER_LIMIT },
-    { enabled: !isReadOnly }
+    { enabled: canSee && !isReadOnly }
   );
 
   const catalogItems = useMemo(
@@ -763,7 +771,7 @@ export const AccessBundlesAccessCard = ({ projectId, isReadOnly, ...props }: TCa
       rowKey="accessBundles"
       isReadOnly={isReadOnly}
       itemsById={itemsById}
-      isCatalogPending={catalog.isPending}
+      isCatalogPending={canSee && catalog.isPending}
       isCatalogCutShort={(catalog.data?.items.length ?? 0) < (catalog.data?.totalCount ?? 0)}
       searchResults={searchResults}
       isSearching={results.isFetching || search !== debouncedSearch}
@@ -774,13 +782,15 @@ export const AccessBundlesAccessCard = ({ projectId, isReadOnly, ...props }: TCa
 };
 
 export const ServicesAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps) => {
-  const catalog = useAgentVaultServiceCatalog(projectId);
+  const { permission } = useProjectPermission();
+  const canSee = canReadAgentVaultServices(permission);
+  const catalog = useAgentVaultServiceCatalog(projectId, { enabled: canSee });
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const results = useListAgentVaultServices(
     projectId,
     { search: debouncedSearch.trim() || undefined, limit: PICKER_LIMIT },
-    { enabled: !isReadOnly }
+    { enabled: canSee && !isReadOnly }
   );
 
   const catalogItems = useMemo(
@@ -799,7 +809,7 @@ export const ServicesAccessCard = ({ projectId, isReadOnly, ...props }: TCardPro
       rowKey="services"
       isReadOnly={isReadOnly}
       itemsById={itemsById}
-      isCatalogPending={catalog.isPending}
+      isCatalogPending={canSee && catalog.isPending}
       isCatalogCutShort={(catalog.data?.items.length ?? 0) < (catalog.data?.totalCount ?? 0)}
       searchResults={searchResults}
       isSearching={results.isFetching || search !== debouncedSearch}
@@ -810,13 +820,15 @@ export const ServicesAccessCard = ({ projectId, isReadOnly, ...props }: TCardPro
 };
 
 export const SkillsAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps) => {
-  const catalog = useAgentVaultSkillCatalog(projectId);
+  const { permission } = useProjectPermission();
+  const canSee = canReadAgentVaultSkills(permission);
+  const catalog = useAgentVaultSkillCatalog(projectId, { enabled: canSee });
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const results = useListAgentVaultSkills(
     projectId,
     { search: debouncedSearch.trim() || undefined, limit: PICKER_LIMIT },
-    { enabled: !isReadOnly }
+    { enabled: canSee && !isReadOnly }
   );
 
   const catalogItems = useMemo(
@@ -845,7 +857,7 @@ export const SkillsAccessCard = ({ projectId, isReadOnly, ...props }: TCardProps
       rowKey="skills"
       isReadOnly={isReadOnly}
       itemsById={itemsById}
-      isCatalogPending={catalog.isPending}
+      isCatalogPending={canSee && catalog.isPending}
       isCatalogCutShort={(catalog.data?.items.length ?? 0) < (catalog.data?.totalCount ?? 0)}
       searchResults={searchResults}
       isSearching={results.isFetching || search !== debouncedSearch}
