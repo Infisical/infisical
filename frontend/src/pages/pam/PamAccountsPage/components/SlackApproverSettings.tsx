@@ -262,7 +262,7 @@ export const SlackApproverSettings = ({
               <FieldLabel htmlFor="slack-approvers-decide">Approve From Slack</FieldLabel>
               <FieldDescription id="slack-approvers-decide-description">
                 Approvers can approve or deny with buttons in the DM. Turn off to require Infisical
-                sign-in and MFA for every decision.
+                sign-in for every decision.
               </FieldDescription>
             </FieldContent>
             <Toggle
