@@ -149,6 +149,20 @@ export const alertServiceFactory = ({
     return provider;
   };
 
+  const $findAlertForActor = async (
+    alertId: string,
+    actor: TActorContext,
+    options?: { readFromPrimary?: boolean }
+  ): Promise<{ alert: TAlerts; provider: IResourceAlertProvider }> => {
+    const notFound = new NotFoundError({ message: `Alert with ID '${alertId}' not found` });
+    const alert = await alertDAL.findActiveById(alertId, options);
+    if (!alert) throw notFound;
+    const provider = $getProvider(alert.resourceType);
+    // An alert in another org answers exactly like an unknown one, so a caller can't tell that the ID exists.
+    if (provider.notFoundOutsideOrg && alert.orgId !== actor.org.id) throw notFound;
+    return { alert, provider };
+  };
+
   const $assertAlertPermission = (
     provider: IResourceAlertProvider,
     action: AlertPermissionAction,
@@ -357,8 +371,7 @@ export const alertServiceFactory = ({
     return { plan, provider, cipher };
   };
 
-  const $prepareUpdate = async (alert: TAlerts, dto: TUpdateAlertDTO) => {
-    const provider = $getProvider(alert.resourceType);
+  const $prepareUpdate = async (alert: TAlerts, provider: IResourceAlertProvider, dto: TUpdateAlertDTO) => {
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Edit,
@@ -474,7 +487,7 @@ export const alertServiceFactory = ({
       channelUpdates,
       channelCreates
     };
-    return { plan, provider, cipher };
+    return { plan, cipher };
   };
 
   // Everything that can be refused was checked while preparing, so this only writes.
@@ -573,7 +586,12 @@ export const alertServiceFactory = ({
       "replaceAll" in channels ? channels.replaceAll : $channelsWithRecipients(existing, channels.replaceRecipients);
 
     const { plan } = existing
-      ? await $prepareUpdate(existing, { alertId: existing.id, name, channels: alertChannels, actor })
+      ? await $prepareUpdate(existing, $getProvider(resourceType), {
+          alertId: existing.id,
+          name,
+          channels: alertChannels,
+          actor
+        })
       : await $prepareCreate({
           name,
           resourceType,
@@ -688,10 +706,8 @@ export const alertServiceFactory = ({
   };
 
   const getAlertById = async (dto: TGetAlertDTO): Promise<TAlertResponse> => {
-    const alert = await alertDAL.findActiveById(dto.alertId);
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor);
 
-    const provider = $getProvider(alert.resourceType);
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Read,
@@ -775,9 +791,8 @@ export const alertServiceFactory = ({
 
   const updateAlert = async (dto: TUpdateAlertDTO): Promise<TAlertResponse> => {
     // Read from the primary: the update plan is built from this row and its channels.
-    const alert = await alertDAL.findActiveById(dto.alertId, { readFromPrimary: true });
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
-    const { plan, provider, cipher } = await $prepareUpdate(alert, dto);
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor, { readFromPrimary: true });
+    const { plan, cipher } = await $prepareUpdate(alert, provider, dto);
 
     const { updated, channels } = await alertDAL.transaction(async (tx) => {
       const updatedAlert = await $applyPlan(plan, tx);
@@ -825,10 +840,8 @@ export const alertServiceFactory = ({
     orgId: string;
     projectId: string | null;
   }> => {
-    const alert = await alertDAL.findActiveById(dto.alertId);
-    if (!alert) throw new NotFoundError({ message: `Alert with ID '${dto.alertId}' not found` });
+    const { alert, provider } = await $findAlertForActor(dto.alertId, dto.actor);
 
-    const provider = $getProvider(alert.resourceType);
     await $assertAlertPermission(
       provider,
       AlertPermissionAction.Delete,

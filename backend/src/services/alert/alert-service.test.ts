@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { TActorInput } from "@app/lib/types";
@@ -10,6 +15,7 @@ import { alertProviderRegistryFactory } from "./alert-provider-registry";
 import { alertServiceFactory, TAlertServiceFactoryDep } from "./alert-service";
 import {
   AlertAuditAction,
+  AlertPermissionAction,
   AlertPrincipalType,
   AlertTriggerType,
   IResourceAlertProvider,
@@ -38,6 +44,7 @@ const buildService = (opts?: {
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
   atOrgScope?: boolean;
+  notFoundOutsideOrg?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
   const gatedChannelTypeCalls: string[][] = [];
@@ -80,6 +87,7 @@ const buildService = (opts?: {
     },
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
+    notFoundOutsideOrg: opts?.notFoundOutsideOrg,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -769,6 +777,45 @@ describe("alert service", () => {
     await expect(service.createAlert(validCreate)).rejects.toThrow(
       "An alert for this resource and event already exists"
     );
+  });
+});
+
+describe("an alert another org owns", () => {
+  const otherOrgActor: TActorInput = {
+    actor: actorContext({ principal: userPrincipal({ id: "user-2" }), org: actorOrg({ id: "org-2" }) })
+  };
+  const notFound = "Alert with ID 'alert-1' not found";
+
+  test("answers 404 on get, update and delete when its provider sets notFoundOutsideOrg", async () => {
+    const { service, permissionCalls, alerts } = buildService({ notFoundOutsideOrg: true });
+    await service.createAlert(validCreate);
+    permissionCalls.length = 0;
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+    await expect(service.updateAlert({ alertId: "alert-1", name: "renamed", ...otherOrgActor })).rejects.toThrow(
+      notFound
+    );
+    await expect(service.deleteAlert({ alertId: "alert-1", ...otherOrgActor })).rejects.toThrow(notFound);
+
+    expect(permissionCalls).toHaveLength(0);
+    expect(alerts.get("alert-1")?.name).toBe("test-alert");
+  });
+
+  test("still reaches the permission check when its provider does not set notFoundOutsideOrg", async () => {
+    const { service, permissionCalls } = buildService();
+    await service.createAlert(validCreate);
+    permissionCalls.length = 0;
+
+    await service.getAlertById({ alertId: "alert-1", ...otherOrgActor });
+
+    expect(permissionCalls.map((call) => call.action)).toEqual([AlertPermissionAction.Read]);
+  });
+
+  test("is read as usual by its own org when the provider sets notFoundOutsideOrg", async () => {
+    const { service } = buildService({ notFoundOutsideOrg: true });
+    await service.createAlert(validCreate);
+
+    await expect(service.getAlertById({ alertId: "alert-1", ...actor })).resolves.toMatchObject({ id: "alert-1" });
   });
 });
 

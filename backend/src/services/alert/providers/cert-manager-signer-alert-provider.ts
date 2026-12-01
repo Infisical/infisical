@@ -209,6 +209,7 @@ export const certManagerSignerAlertProviderFactory = ({
   return {
     resourceType: CERT_MANAGER_SIGNER_RESOURCE_TYPE,
     supportsScopeWideAlerts: true,
+    notFoundOutsideOrg: true,
     events: [
       {
         key: SignerAlertEvent.CertificateExpiry,
