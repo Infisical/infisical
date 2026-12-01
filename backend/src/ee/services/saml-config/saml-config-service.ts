@@ -402,6 +402,15 @@ export const samlConfigServiceFactory = ({
       });
     }
 
+    // Inactive drafts may omit the cert: the UI creates one to get the config ID the ACS URL is built from,
+    // which the admin needs before their identity provider issues the certificate.
+    if (isActive && !idpCert) {
+      throw new BadRequestError({
+        message:
+          "A certificate is required to activate SAML SSO. Add your identity provider's X.509 certificate and try again."
+      });
+    }
+
     if (isActive) {
       await assertNoOtherActiveSsoMethod({
         orgId,
@@ -524,6 +533,15 @@ export const samlConfigServiceFactory = ({
     });
     const decrypt = (cipherTextBlob?: Buffer | null) =>
       cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
+
+    const willBeActive = isActive ?? existingCfg.isActive;
+    const resultingCert = idpCert ?? decrypt(existingCfg.encryptedSamlCertificate);
+    if (willBeActive && !resultingCert) {
+      throw new BadRequestError({
+        message:
+          "A certificate is required to activate SAML SSO. Add your identity provider's X.509 certificate and try again."
+      });
+    }
 
     // Any change to SAML config should not lock users out, if auth/scim is enforced prior to it
     const samlConnectionConfigs: [unknown, unknown][] = [
