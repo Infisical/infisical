@@ -995,16 +995,15 @@ export const secretImportServiceFactory = ({
     const countableSourceFolderIds = imports.map((imp, idx) => {
       const sourceFolder = sourceFolders[idx];
       if (!shouldUseSecretV2Bridge || !sourceFolder || imp.isAccessRevoked) return undefined;
-      const canDescribeDestination = hasSecretReadValueOrDescribePermission(
-        permission,
-        ProjectPermissionSecretActions.DescribeSecret,
-        { environment: imp.environment, secretPath }
-      );
+      const canDescribeDestination = SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
+        environment: imp.environment,
+        secretPath
+      });
       if (!canDescribeDestination) return undefined;
       const isCrossProject = Boolean(imp.importEnv.projectId) && imp.importEnv.projectId !== projectId;
       const canDescribeSource =
         isCrossProject ||
-        hasSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.DescribeSecret, {
+        SecretReadAccess.can(permission, ProjectPermissionSecretActions.DescribeSecret, {
           environment: imp.importEnv.slug,
           secretPath: imp.importPath
         });
