@@ -36,7 +36,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { TCreateIdentityProjectPrivilegeDTO } from "@app/hooks/api/identityProjectAdditionalPrivilege/types";
-import type { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectUserAdditionalPrivilegeTemporaryMode } from "@app/hooks/api/projectUserAdditionalPrivilege/types";
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
 import {
@@ -261,7 +261,7 @@ const PrivilegeFields = ({
 }) => {
   const access = useV4Adapter("access");
   const project = access.useProject(projectId).data;
-  const tags = access.useProjectTags(projectId).data;
+  const tags = access.useProjectTags(projectId, project?.type === ProjectType.SecretManager).data;
   return (
     <Stack gap={16}>
       <Inline gap={16} align="start">

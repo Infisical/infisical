@@ -588,7 +588,7 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
   const { data: project } = access.useProject(projectId);
   const { data: tags } = access.useProjectTags(
     projectId,
-    scope.projectType !== ProjectType.AgentVault
+    scope.projectType === ProjectType.SecretManager
   );
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Role);
   const { data: vaultConnections } = access.useAvailableAppConnections(
