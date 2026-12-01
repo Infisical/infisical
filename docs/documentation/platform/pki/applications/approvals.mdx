@@ -1,22 +1,22 @@
 ---
 title: "Certificate approval policies"
 sidebarTitle: "Approvals"
-description: "Add human review workflows before certificates are issued."
+description: "Add human review workflows before certificates are issued or revoked."
 ---
 
-Approval workflows add a human review step before certificates are issued. Use them to enforce separation of duties, ensure oversight of sensitive certificates, or meet compliance requirements.
+Approval workflows add a human review step before certificates are issued or revoked. Use them to enforce separation of duties, ensure oversight of sensitive certificates, or meet compliance requirements.
 
 ## When to use approvals
 
 <CardGroup cols={2}>
   <Card title="Separation of duties" icon="users">
-    Different people must request and approve certificate issuance.
+    Different people must request and approve certificate issuance or revocation.
   </Card>
   <Card title="Sensitive certificates" icon="shield-check">
     Production or customer-facing certificates need additional review.
   </Card>
   <Card title="Compliance requirements" icon="clipboard-check">
-    Regulatory frameworks require documented approval before issuance.
+    Regulatory frameworks require documented approval before issuance or revocation.
   </Card>
   <Card title="Prevent unauthorized issuance" icon="lock">
     Ensure certificates are only issued after proper validation.
@@ -29,7 +29,19 @@ Approval workflows add a human review step before certificates are issued. Use t
 
 ## How approval policies work
 
-An approval policy defines the workflow that must be completed before certificates are issued. Policies are configured per Application and can be scoped to specific profiles attached to that Application. When a certificate request is made through an enrollment method:
+An approval policy defines the workflow that must be completed before a certificate is issued or revoked. Policies are configured per Application and can be scoped to specific profiles attached to that Application. Each policy covers one of three actions:
+
+- **Issuance:** new certificates, and the [renewals](#renewals) that change a certificate, come with a new CSR, or renew an imported or discovered certificate
+- **Renewal:** every renewal, including automatic renewals, EST re-enrollment, Microsoft Autoenrollment renewals, and SCEP renewal requests that a device signs with its existing certificate instead of a challenge password
+- **Revocation:** revoking certificates
+
+These requests get a new certificate instead of a renewal, so an **Issuance** policy covers them:
+
+- ACME orders
+- SCEP re-enrollments sent as a regular enrollment request with a valid challenge password
+- EST re-enrollments with a certificate from another profile or Application, or one Infisical doesn't hold
+
+When a certificate request is made through an enrollment method:
 
 1. Request enters **pending** state
 2. Approvers receive an in-app notification and an email with a link to the request (if configured)
@@ -38,14 +50,42 @@ An approval policy defines the workflow that must be completed before certificat
 
 ### Renewals
 
-If an approval policy covers the certificate's profile, a [renewal](/documentation/platform/pki/applications/certificate-renewal) waits for approval in these cases:
+If an **Issuance** policy covers the certificate's profile, a [renewal](/documentation/platform/pki/applications/certificate-renewal) waits for approval in these cases:
 
 - The certificate was imported or discovered, including when it renews automatically
-- The renewal changes the certificate, such as its common name, SANs, validity, or custom extensions, or uses a CSR
+- The renewal changes the certificate, such as its common name, SANs, validity, or custom extensions, or comes with a new CSR, as EST re-enrollment, SCEP renewals, and Microsoft Autoenrollment renewals do
 
-If you renew a certificate that Infisical issued and don't change it, the renewal doesn't need approval. The machine identity bypass applies to renewals the same way it applies to issuance. Automatic renewals don't run as a machine identity, so the bypass doesn't apply to them.
+If a **Renewal** policy covers the profile, every renewal waits for approval, including [automatic renewals](/documentation/platform/pki/applications/enrollment-methods/api#server-driven-auto-renewal) of certificates that Infisical issued. If both kinds of policy cover the profile, the Renewal policy's approvers review the renewals.
 
-While a renewal is waiting for approval, you can't submit another renewal that needs approval for the same certificate. If an approver rejects the renewal of an imported or discovered certificate, automatic renewal stops for that certificate. Renew it manually to request approval again. Automatic renewal continues on the new certificate once that renewal is approved.
+The machine identity bypass applies to renewals the same way it applies to issuance. If a **Renewal** policy lets machine identities bypass approval and an **Issuance** policy also covers the profile, the **Issuance** policy still applies to a machine identity's renewals. A renewal that it would hold, such as one that changes the certificate or renews an imported certificate, waits for its approvers unless it lets machine identities bypass approval too. Automatic renewals don't run as a machine identity, so the bypass doesn't apply to them.
+
+#### Pending, rejected, expired, and failed renewals
+
+- While a renewal is waiting for approval, you can't submit another renewal that needs approval for the same certificate, and automatic renewal doesn't request another one
+- If an approver rejects an automatic renewal, or any renewal of an imported or discovered certificate, automatic renewal stops for that certificate until a manual renewal of it completes
+- If an approval request for an automatic renewal expires, automatic renewal requests approval again the next time it runs
+- If an approved renewal fails, for example because the CA is disabled, Infisical sends the requester and the approvers an in-app notification with the reason
+
+To try a failed renewal again, fix the problem, then request the renewal again:
+
+- If you requested the certificate in Infisical or through the API, or imported it, [renew it manually](/documentation/platform/pki/applications/certificate-renewal)
+- If a device or computer got the certificate through EST, SCEP, or Microsoft Autoenrollment, it has to send its renewal request again, because Infisical can't renew those certificates manually
+
+If the notification says the CA issued the certificate but Infisical couldn't link it to the request, find that certificate in the certificate inventory before anyone renews the original certificate again, because another renewal issues another certificate.
+
+If the certificate's profile has the **Issuer Type** `Certificate Authority` and the certificate expires before approvers approve a renewal requested in Infisical, through the API, or by automatic renewal, Infisical can't renew the certificate. With the **Issuer Type** `Self-Signed`, approving the renewal after the certificate expires still renews it. To give approvers time, set automatic renewal to start well before the certificate expires. For an EST, SCEP, or Microsoft Autoenrollment renewal, the certificate's expiry doesn't stop a later approval from issuing the new certificate.
+
+### Revocation
+
+If a revocation policy covers a certificate's profile, revoking the certificate creates an approval request instead of revoking it, whether you revoke it in Infisical or with the [Revoke](/api-reference/endpoints/certificates/revoke) endpoint. The endpoint then responds with `202 Accepted`, a `pending_approval` status, and the approval request's ID. Infisical doesn't revoke the certificate for that request until the request is approved. While the request is pending, the Application's certificate list marks an active certificate **Revocation Pending**.
+
+- If the request gets the required approvals at every step, Infisical revokes the certificate with the reason the requester chose
+- If an approver rejects the request, or it's cancelled or expires, Infisical doesn't revoke the certificate
+- If [Microsoft Intune asks Infisical to revoke the certificate](/documentation/platform/pki/guides/applications/microsoft-intune-scep#how-revocation-works) for a device, Infisical revokes the certificate right away, even while the request is pending
+
+A certificate can have only one revocation request pending at a time. Sometimes too few of a pending request's approvers can still approve it, for example because they were demoted to Auditor, removed from the Application or its group, or deactivated in the organization. Once the revocation policy has approvers who can approve, revoking the certificate again cancels that request and creates a new one from the current policy.
+
+If a revocation policy covers the certificate's profile, Application Admins and Operators can request a revocation, and machine identities can't skip the approval. If no revocation policy covers the profile, only Application Admins can revoke the certificate, and Infisical revokes it right away.
 
 ## Create an approval policy
 
@@ -57,8 +97,9 @@ In your Application, go to the **Settings** tab and find the **Approval Policies
     |-------|-------------|
     | **Policy Name** | A descriptive name like `production-cert-approval` |
     | **Max. Request TTL** | How long a request can remain pending before expiring |
+    | **Policy Type** | **Issuance**, **Renewal**, or **Revocation** (you can't change it after you create the policy) |
     | **Certificate Profiles** | Which profiles require approval |
-    | **Bypass for machine identities** | Allow automated systems to skip approval |
+    | **Bypass approval for machine identities** | Allow automated systems to skip approval (not Revocation policies) |
   </Step>
   <Step title="Configure approval steps">
     Each step defines who can approve and how many approvals are required:
@@ -66,7 +107,7 @@ In your Application, go to the **Settings** tab and find the **Approval Policies
     | Field | Description |
     |-------|-------------|
     | **Step Name** | Optional name like `Security Team Review` |
-    | **Approvers** | Users or groups eligible to approve |
+    | **Approvers** | Users or groups eligible to approve. A revocation policy's approvers need the Admin or Operator role in the Application, since Auditors can't approve. |
     | **Required Approvals** | How many must approve (e.g., 2 of 5) |
     | **Notify Approvers** | Send an in-app notification and email when approval is needed |
     
@@ -88,9 +129,9 @@ In the Certificate Manager sidebar, go to **Approval Requests** to see all pendi
 | Status | Meaning |
 |--------|---------|
 | **Open** | Pending approval |
-| **Approved** | All steps completed, certificate issued |
+| **Approved** | The approvers at every step approved the request, so Infisical starts the [issuance, renewal, or revocation](#approve-a-request) |
 | **Rejected** | An approver rejected the request |
-| **Cancelled** | Requester cancelled the request |
+| **Cancelled** | The requester cancelled the request, someone deleted its policy, or a new revocation request replaced it |
 | **Expired** | Request exceeded max TTL |
 
 ### Approve a request
@@ -111,7 +152,9 @@ In the Certificate Manager sidebar, go to **Approval Requests** to see all pendi
   </Step>
 </Steps>
 
-Once all required approvals are obtained, the certificate is automatically issued. If issuance fails at that point, for example because the CA is disabled, the certificate request moves to **Failed** and Infisical records a [`certificate-issuance-failed` audit log event](/documentation/platform/audit-logs#certificate-issuance-failures) with the reason.
+Once the request gets every required approval, Infisical issues the certificate, or revokes the certificate if the request is for a revocation. If issuance fails at that point, for example because the CA is disabled, the certificate request moves to **Failed** and Infisical records a [`certificate-issuance-failed` audit log event](/documentation/platform/audit-logs#certificate-issuance-failures) with the reason. Infisical also sends an in-app notification with the reason and a link to the request to the requester, and to the request's approvers who are still members of the Application. For a policy that isn't tied to an Application, users named as approvers must still be members of Certificate Management, but every current member of an approver group is notified, since that group can still approve the request.
+
+If revocation fails at that point, for example because the CA can't be reached, Infisical records a [`cert-revocation-failed` audit log event](/documentation/platform/audit-logs#certificate-revocations) with the reason, and sends the requester and the request's approvers an in-app notification with the reason and a link to the request. When the failure came from the CA, the reason names the CA. A CA can revoke a certificate even when its reply never reaches Infisical, so when the CA fails with an unexpected error, such as a timeout, the reason says Infisical couldn't confirm the certificate's state at the CA. After you fix the problem, revoke the certificate again with the same reason. If the CA already revoked it, Infisical records the revocation. Keep the same reason because Microsoft AD CS refuses Certificate Hold for a certificate it already revoked with a permanent reason. If a revocation policy still covers the certificate's profile, Infisical creates a new approval request instead of revoking the certificate right away.
 
 ### Reject a request
 
@@ -124,7 +167,7 @@ Once all required approvals are obtained, the certificate is automatically issue
   </Step>
 </Steps>
 
-When a request is rejected, the workflow ends and no certificate is issued.
+When a request is rejected, the workflow ends and no certificate is issued or revoked.
 
 ## FAQ
 

@@ -125,8 +125,13 @@ const executeIloShell = (conn: Client, command: string): Promise<string> => {
   });
 };
 
-const createIloConnection = (config: TSshConnectionConfig, targetHost: string, targetPort: number): Promise<Client> => {
-  return getSshConnectionClient(config, targetHost, targetPort);
+const createIloConnection = (
+  config: TSshConnectionConfig,
+  targetHost: string,
+  targetPort: number,
+  targetAddresses?: string[]
+): Promise<Client> => {
+  return getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
 };
 
 const rotateIloPasswordAsTarget = async (
@@ -149,8 +154,8 @@ const rotateIloPasswordAsTarget = async (
     }
   };
 
-  await executeWithPotentialGateway(targetConfig, gatewayV2Service, async (targetHost, targetPort) => {
-    const conn = await createIloConnection(targetConfig, targetHost, targetPort);
+  await executeWithPotentialGateway(targetConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+    const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
     try {
       const command = `set /map1/accounts1/${username} password=${newPassword}`;
       await executeIloShell(conn, command);
@@ -166,8 +171,8 @@ const rotateIloPasswordAsAdmin = async (
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
-  await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort) => {
-    const conn = await createIloConnection(config, targetHost, targetPort);
+  await executeWithPotentialGateway(config, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+    const conn = await createIloConnection(config, targetHost, targetPort, addresses);
     try {
       const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
       await executeIloShell(conn, command);
@@ -197,8 +202,8 @@ const verifyIloPassword = async (
   };
 
   try {
-    await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort) => {
-      const conn = await createIloConnection(verifyConfig, targetHost, targetPort);
+    await executeWithPotentialGateway(verifyConfig, gatewayV2Service, async (targetHost, targetPort, addresses) => {
+      const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
       conn.end();
     });
   } catch (error) {

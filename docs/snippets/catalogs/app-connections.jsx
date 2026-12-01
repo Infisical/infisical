@@ -269,6 +269,13 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
+    name: "DNS Server (RFC 2136)",
+    slug: "rfc2136",
+    path: "/integrations/app-connections/rfc2136",
+    description: "Learn how to connect Infisical to your own DNS server, such as BIND or Knot DNS, for ACME DNS validation.",
+    category: "Networking & DNS",
+  },
+  {
     name: "UltraDNS",
     slug: "ultradns",
     path: "/integrations/app-connections/ultradns",
@@ -731,11 +738,27 @@ export const appConnections = [
     category: "Monitoring",
   },
   {
+    name: "Linear",
+    slug: "linear",
+    path: "/integrations/app-connections/linear",
+    description:
+      "Learn how to connect Linear so Infisical can read your Linear issues.",
+    category: "SaaS",
+  },
+  {
     name: "Jenkins",
     slug: "jenkins",
     path: "/integrations/app-connections/jenkins",
     description:
       "Learn how to connect Jenkins to sync secrets from Infisical.",
     category: "CI/CD",
+  },
+  {
+    name: "Coolify",
+    slug: "coolify",
+    path: "/integrations/app-connections/coolify",
+    description:
+      "Learn how to connect Coolify to sync secrets from Infisical.",
+    category: "Hosting",
   },
 ];

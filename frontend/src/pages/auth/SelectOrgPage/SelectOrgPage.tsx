@@ -39,6 +39,7 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { getApiErrorMessage } from "@app/helpers/errors";
 import { useToggle } from "@app/hooks";
 import {
@@ -259,6 +260,7 @@ export const SelectOrgPage = () => {
       isMfaEnabled = result.isMfaEnabled;
       mfaMethod = result.mfaMethod;
     } catch (error) {
+      if (isAccountBlockedError(error)) return;
       if (axios.isAxiosError(error) && error.response?.data?.error === "SmtpError") {
         // Global MutationCache.onError already showed the SMTP error toast — just log out silently.
         await handleLogout();
@@ -452,7 +454,7 @@ export const SelectOrgPage = () => {
     return (
       <>
         <PageTitle title={t("page-titles.select-organization")} />
-        <div className="h-screen w-screen bg-page">
+        <div className="h-dvh w-screen bg-page">
           <PageLoader />
         </div>
       </>
@@ -481,6 +483,15 @@ export const SelectOrgPage = () => {
           }}
           method={requiredMfaMethod as MfaMethod}
           onChangeAccount={handleLogout}
+          onSessionExpired={async () => {
+            toggleShowMfa.off();
+            if (!mfaOrgInfo.current) return;
+            createNotification({
+              text: "Your verification session expired, so we started a new one.",
+              type: "info"
+            });
+            await handleSelectOrganization(mfaOrgInfo.current.rootOrg, mfaOrgInfo.current.subOrgId);
+          }}
         />
       </>
     );

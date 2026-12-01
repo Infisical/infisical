@@ -165,6 +165,8 @@ Entra ID
 Microsoft Teams
 Microsoft SQL Server
 Microsoft Intune
+Microsoft Autoenrollment
+Group Policy
 Jamf Pro
 Ivanti
 WinRM
@@ -205,6 +207,7 @@ Railway
 Qovery
 Northflank
 Portainer
+Coolify
 Fly.io
 DigitalOcean
 Cloudflare
@@ -219,6 +222,7 @@ Convex
 Hasura
 Hasura Cloud
 PlanetScale
+Vitess
 Databricks
 Snowflake
 Snowsight
@@ -350,6 +354,7 @@ Sentinel
 Elasticsearch
 Cassandra
 Couchbase
+Neon
 RabbitMQ
 Vertica
 Milvus
@@ -460,6 +465,10 @@ ECS
 EdDSA
 EFS
 EKS
+AMI(?:s)?
+Auto Mode
+Nitro Sandbox(?:es)?
+Nitro Enclaves
 ELB
 ALB
 EST
@@ -470,6 +479,7 @@ FQDN(?:s)?
 GCM
 GKE
 GPG
+GPU(?:s)?
 GUID(?:s)?
 HIPAA
 HMAC

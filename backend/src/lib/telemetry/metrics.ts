@@ -10,6 +10,7 @@ import type { Knex } from "knex";
 
 import { classifyError } from "@app/lib/errors/classify";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { SsoProvider } from "@app/lib/types";
 import { getAgentPoolStats } from "@app/lib/validator/agent-pool";
 
 import { getConfig } from "../config/env";
@@ -357,9 +358,9 @@ export const recordLocalRefreshRunMetric = (params: {
   });
 };
 
-// Audit log lifecycle metrics. Wired in audit-log-queue.ts: enqueued when an event is appended to
-// the Redis ingest stream, dropped when the request-path push fails, persist duration around the
-// batch insert in the unified consumer.
+// Audit log lifecycle metrics, wired in the audit log domain (domains/platform/audit-log): enqueued when
+// an event is appended to the Redis ingest stream, dropped when recording fails, persist duration around
+// the batch insert in ingestion.
 export const auditLogEnqueuedCounter = infisicalCoreMeter.createCounter("infisical.audit_log.enqueued.count", {
   description: "Audit log events appended to the ingest stream for persistence, by event type and actor type.",
   unit: "{event}"
@@ -640,19 +641,14 @@ export const recordScimOperationMetric = (params: {
 };
 
 // -- SSO config lifecycle (InfisicalCore meter) -----------------------------------------------------
-export enum SsoProvider {
-  Saml = "saml",
-  Oidc = "oidc",
-  Ldap = "ldap"
-}
-
 export enum SsoConfigAction {
   Create = "create",
-  Update = "update"
+  Update = "update",
+  Delete = "delete"
 }
 
 export const ssoConfigChangeCounter = infisicalCoreMeter.createCounter("infisical.sso.config.change.count", {
-  description: "SSO configuration changes (create/update) by provider. Detects unexpected SSO reconfiguration.",
+  description: "SSO configuration changes (create/update/delete) by provider. Detects unexpected SSO reconfiguration.",
   unit: "{change}"
 });
 
@@ -940,7 +936,7 @@ export const recordObjectStorageUploadMetric = (params: {
 
 // -- Event outbox (InfisicalCore meter) --------------------------------------------------------------
 // Outbox health, not what consumers do with events. The main canary is the oldest-pending-age gauge
-// in event-outbox-queue.ts, fed by the relay tick.
+// registered by the events module (domains/platform/events), fed by the relay tick.
 
 export const eventOutboxLagHistogram = infisicalCoreMeter.createHistogram("infisical.event_outbox.lag", {
   description:
@@ -969,23 +965,13 @@ export const recordEventOutboxExhaustedMetric = (params: { consumer: string; cou
     eventOutboxExhaustedCounter.add(params.count, { "event_outbox.consumer": params.consumer });
   });
 
-export enum EventOutboxRejectReason {
-  InvalidEvent = "invalid_event",
-  DataTooLarge = "data_too_large",
-  DataRejected = "data_rejected"
-}
-
 export const eventOutboxRejectedCounter = infisicalCoreMeter.createCounter("infisical.event_outbox.rejected.count", {
   description:
     "Events the outbox refused because the emit site built a bad one, by event type and reason. The emit throws, so the business write the event belongs to fails with it. Alarm on any occurrence: it is a bug at the emit site.",
   unit: "{event}"
 });
 
-export const recordEventOutboxRejectedMetric = (params: {
-  eventType: string;
-  reason: EventOutboxRejectReason;
-  consumer?: string;
-}) =>
+export const recordEventOutboxRejectedMetric = (params: { eventType: string; reason: string; consumer?: string }) =>
   safely(() => {
     if (!isTelemetryEnabled()) return;
     eventOutboxRejectedCounter.add(1, {

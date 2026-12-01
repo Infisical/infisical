@@ -1,22 +1,29 @@
-import { ForbiddenError } from "@casl/ability";
 import { Knex } from "knex";
 
 import { AccessScope, OrganizationActionScope, TUsers } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionMemberActions,
+  OrgPermissionSubjects,
+  TActorContextService,
+  TOrgPermissionService,
+  TSsoSessionService
+} from "@app/domains/platform/organizations/ce/module";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
-import { OrgPermissionMemberActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
 import { AlertPrincipalType } from "@app/services/alert/alert-types";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
@@ -25,15 +32,13 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TOrgDeletionServiceFactory } from "@app/services/org/org-deletion-service";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { getRequiredMfaMethod } from "../auth/auth-fns";
 import {
-  ActorAuthMethod,
-  ActorType,
-  AuthMethod,
-  AuthModeSignUpTokenPayload,
-  AuthTokenType,
-  MfaMethod
-} from "../auth/auth-type";
+  getOrgAllowedMfaMethods,
+  getUserAllowedMfaMethods,
+  MFA_METHOD_PRIORITY,
+  resolveMfaChallenge
+} from "../auth/auth-fns";
+import { AuthModeSignUpTokenPayload } from "../auth/auth-type";
 import { TGroupProjectDALFactory } from "../group-project/group-project-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
@@ -95,7 +100,9 @@ type TUserServiceFactoryDep = {
   >;
   tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser" | "validateTokenForUser" | "revokeAllMySessions">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  permissionService: TPermissionServiceFactory;
+  orgPermissionService: TOrgPermissionService;
+  actorContextService: TActorContextService;
+  ssoSessionService: TSsoSessionService;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "find" | "updateById" | "delete">;
   totpConfigDAL: Pick<TTotpConfigDALFactory, "findOne">;
   webAuthnCredentialDAL: Pick<TWebAuthnCredentialDALFactory, "find">;
@@ -117,7 +124,9 @@ export const userServiceFactory = ({
   groupProjectDAL,
   tokenService,
   smtpService,
-  permissionService,
+  orgPermissionService,
+  actorContextService,
+  ssoSessionService,
   userAliasDAL,
   totpConfigDAL,
   webAuthnCredentialDAL,
@@ -176,13 +185,14 @@ export const userServiceFactory = ({
     return credentials.length > 0;
   };
 
-  const findReplacementMfaMethod = async (user: { id: string; email?: string | null }, excludeMethod: MfaMethod) => {
-    const fallbackOrder = [MfaMethod.WEBAUTHN, MfaMethod.TOTP, MfaMethod.EMAIL].filter(
-      (method) => method !== excludeMethod
-    );
-    const configured = await Promise.all(fallbackOrder.map((method) => isMfaMethodConfigured(user, method)));
-    return fallbackOrder.find((_, index) => configured[index]) ?? null;
+  // Strongest first. Email counts when the account has an address and SMTP can deliver to it.
+  const getEnrolledMfaMethods = async (user: { id: string; email?: string | null }): Promise<MfaMethod[]> => {
+    const configured = await Promise.all(MFA_METHOD_PRIORITY.map((method) => isMfaMethodConfigured(user, method)));
+    return MFA_METHOD_PRIORITY.filter((_, index) => configured[index]);
   };
+
+  const findReplacementMfaMethod = async (user: { id: string; email?: string | null }, excludeMethod: MfaMethod) =>
+    (await getEnrolledMfaMethods(user)).find((method) => method !== excludeMethod) ?? null;
 
   // A method can only be selected/activated once the user has actually configured
   // that factor. EMAIL uses the account email, so it needs no enrollment, but it
@@ -417,6 +427,12 @@ export const userServiceFactory = ({
     const startTime = new Date();
     const normalizedNewEmail = sanitizeEmail(newEmail);
     validateEmail(normalizedNewEmail);
+    if (isDisposableEmail(normalizedNewEmail)) {
+      throw new BadRequestError({
+        message: `Email address '${normalizedNewEmail}' is from a disposable email provider. Use a different email address.`,
+        name: "RequestEmailChangeOTP"
+      });
+    }
     const changeEmailOTP = await userDAL.transaction(async (tx) => {
       const user = await userDAL.findById(userId, tx);
       if (!user)
@@ -655,24 +671,14 @@ export const userServiceFactory = ({
     };
   };
 
-  // Resolves the MFA method a step-up challenge must use, from the current org
-  // context. Recovery codes bypass the org-required method at login, so the step-up
-  // that gates them must challenge that same method rather than the user's personal
-  // preference (which could be weaker, e.g. email while the org enforces passkeys).
-  // Mirrors login via the shared getRequiredMfaMethod: the root org enforcing MFA dictates
-  // the method, otherwise the user's own preference applies. Reaching a step-up-gated
-  // route already proves membership of this org, so no permission check is needed.
+  // Picks the step-up method by the login rule (resolveMfaChallenge) for the current org. Reaching a
+  // step-up-gated route already proves membership, so no permission check is needed.
   //
-  // Removing a factor never challenges that same factor, it's usually the lost one.
-  // Another configured factor stands in, or the required method if there's nothing else
-  // (e.g. no SMTP on self-hosted). Exception: a factor one of the user's orgs enforces is
-  // still challenged, that org already ruled the alternatives out, and a lost device goes
-  // through recovery-code login instead. All orgs are checked so org switching can't
-  // bypass it.
+  // Removing a factor challenges a substitute instead, since the removed one is usually lost. Every enforcing
+  // org that accepts the removed factor must accept the substitute too, or a weaker org's session could strip it
+  // and enroll its own to get into the stricter org. With no such substitute, the factor itself is challenged.
   //
-  // `accepted` is every factor a prior proof may carry for this action: the required
-  // method, plus the substitute when one is challenged. Other actions never accept the
-  // substitute.
+  // `accepted` lists every factor a prior proof may carry for this action; only removals accept a substitute.
   const getStepUpMfaMethod = async (
     userId: string,
     orgId: string | undefined,
@@ -686,54 +692,62 @@ export const userServiceFactory = ({
       sessionOrg?.rootOrgId && sessionOrg.rootOrgId !== sessionOrg.id
         ? await orgDAL.findById(sessionOrg.rootOrgId)
         : sessionOrg;
-    const { requiredMfaMethod } = getRequiredMfaMethod(org ?? {}, user ?? {});
-    const asRequired = { challenge: requiredMfaMethod, accepted: [requiredMfaMethod] };
-    if (!user || !excludeMethod) return asRequired;
 
+    const allowedMethods = getUserAllowedMfaMethods(org ?? {}, user ?? {});
+    const enrolledMethods = user ? await getEnrolledMfaMethods(user) : [];
+    const { usableMethods, challengeMethod } = resolveMfaChallenge({
+      allowedMethods,
+      enrolledMethods,
+      preferredMethod: user?.selectedMfaMethod
+    });
+    const challenge = challengeMethod ?? allowedMethods[0];
+    const asResolved = { challenge, accepted: usableMethods.length ? usableMethods : [challenge] };
+    if (!user || !excludeMethod) return asResolved;
+
+    const remainingMethods = enrolledMethods.filter((method) => method !== excludeMethod);
     const enforcingOrgs = await findMfaEnforcingOrgs(userId);
-    if (enforcingOrgs.some((enforcingOrg) => (enforcingOrg.selectedMfaMethod ?? MfaMethod.EMAIL) === excludeMethod)) {
-      return { challenge: excludeMethod, accepted: [excludeMethod] };
-    }
-    if (requiredMfaMethod !== excludeMethod) return asRequired;
+    const affectedOrgsAllowedMethods = enforcingOrgs
+      .map((enforcingOrg) => getOrgAllowedMfaMethods(enforcingOrg))
+      .filter((orgAllowedMethods) => orgAllowedMethods.includes(excludeMethod));
 
-    const replacement = await findReplacementMfaMethod(user, excludeMethod);
-    if (!replacement) return asRequired;
-    return { challenge: replacement, accepted: [requiredMfaMethod, replacement] };
+    if (affectedOrgsAllowedMethods.length) {
+      const acceptedMethodsForAffectedOrgs = enrolledMethods.filter((method) =>
+        affectedOrgsAllowedMethods.every((orgAllowedMethods) => orgAllowedMethods.includes(method))
+      );
+      const substituteMethods = acceptedMethodsForAffectedOrgs.filter((method) => method !== excludeMethod);
+
+      if (!substituteMethods.length) return { challenge: excludeMethod, accepted: [excludeMethod] };
+
+      const substituteMethod =
+        substituteMethods.find((method) => method === challenge) ??
+        substituteMethods.find((method) => method === user.selectedMfaMethod) ??
+        substituteMethods[0];
+      return { challenge: substituteMethod, accepted: acceptedMethodsForAffectedOrgs };
+    }
+
+    if (challenge !== excludeMethod) return asResolved;
+
+    const replacement = usableMethods.find((method) => method !== excludeMethod) ?? remainingMethods[0] ?? null;
+    if (!replacement) return asResolved;
+    return { challenge: replacement, accepted: unique([...asResolved.accepted, replacement]) };
   };
 
-  // Adding a factor must be proven with one the account already has, or a password-only
-  // session could plant its own. A new factor of a kind the user already has passes every
-  // login that asks for that kind, so only that kind can prove it; otherwise a weaker factor
-  // could open an org that enforces the stronger one. Mirrors removal (getStepUpMfaMethod).
-  // The first factor of a kind takes any of the user's factors, and an account with none
-  // gets null so enforced-MFA onboarding at login still works.
+  /**
+   * Adding a factor must be proven with the strongest one the account already has (passkey,
+   * TOTP, then email), or a session holding a weaker factor could plant one
+   * that opens an org enforcing the stronger kind.
+   */
   const getFactorEnrollmentStepUpMfaMethods = async (
-    userId: string,
-    enrollingMethod: MfaMethod
+    userId: string
   ): Promise<{ challenge: MfaMethod; accepted: MfaMethod[] } | null> => {
     const user = await userDAL.findById(userId);
     if (!user) throw new NotFoundError({ message: "User not found" });
 
-    const [hasPasskey, hasTotp, enforcingOrgs] = await Promise.all([
-      isMfaMethodConfigured(user, MfaMethod.WEBAUTHN),
-      isMfaMethodConfigured(user, MfaMethod.TOTP),
-      findMfaEnforcingOrgs(userId)
-    ]);
-    const isEmailRequiredAtLogin =
-      (user.isMfaEnabled && (user.selectedMfaMethod ?? MfaMethod.EMAIL) === MfaMethod.EMAIL) ||
-      enforcingOrgs.some((org) => (org.selectedMfaMethod ?? MfaMethod.EMAIL) === MfaMethod.EMAIL);
-    const hasEmail = isEmailRequiredAtLogin && (await isMfaMethodConfigured(user, MfaMethod.EMAIL));
+    const userFactors = await getEnrolledMfaMethods(user);
+    const strongestUserFactor = userFactors[0];
+    if (!strongestUserFactor) return null;
 
-    const userFactors = [
-      ...(hasPasskey ? [MfaMethod.WEBAUTHN] : []),
-      ...(hasTotp ? [MfaMethod.TOTP] : []),
-      ...(hasEmail ? [MfaMethod.EMAIL] : [])
-    ];
-    if (!userFactors.length) return null;
-    if (userFactors.includes(enrollingMethod)) return { challenge: enrollingMethod, accepted: [enrollingMethod] };
-
-    const preferred = userFactors.find((method) => method === user.selectedMfaMethod);
-    return { challenge: preferred ?? userFactors[0], accepted: userFactors };
+    return { challenge: strongestUserFactor, accepted: [strongestUserFactor] };
   };
 
   const $formatOrgNames = (orgs: { name: string }[]) => {
@@ -778,10 +792,7 @@ export const userServiceFactory = ({
 
   const deleteUser = async (
     userId: string,
-    {
-      actorAuthMethod,
-      lastMemberOrganizationIds
-    }: { actorAuthMethod: ActorAuthMethod; lastMemberOrganizationIds?: string[] }
+    { actor, lastMemberOrganizationIds }: { actor: TActorContext; lastMemberOrganizationIds?: string[] }
   ) => {
     const {
       isOnlyServerAdmin,
@@ -827,16 +838,12 @@ export const userServiceFactory = ({
 
     for await (const org of lastMemberOrgs) {
       try {
-        await permissionService.getOrgPermission({
-          actor: ActorType.USER,
-          actorId: userId,
-          orgId: org.id,
-          actorOrgId: org.id,
-          actorAuthMethod,
-          scope: OrganizationActionScope.Any
-        });
+        const orgActor = await actorContextService.forPrincipal({ principal: actor.principal, orgId: org.id });
+        await orgPermissionService.getOrgPermission({ actor: orgActor, scope: OrganizationActionScope.Any });
+        const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(orgActor);
+        if (ssoRefusal) throw new ForbiddenRequestError({ message: ssoRefusal.message });
       } catch (error) {
-        if (!(error instanceof ForbiddenRequestError)) throw error;
+        if (!(error instanceof ForbiddenRequestError) && !(error instanceof PermissionDeniedError)) throw error;
         throw new ForbiddenRequestError({
           message: `Your current login cannot delete the organization '${org.name}': ${error.message} Log in to that organization and delete it, or delete your account from there; nothing was deleted.`
         });
@@ -1016,26 +1023,19 @@ export const userServiceFactory = ({
     return updatedOrgMembership.projectFavorites;
   };
 
-  const listUserGroups = async ({ username, actorOrgId, actor, actorId, actorAuthMethod }: TListUserGroupsDTO) => {
+  const listUserGroups = async ({ username, actor }: TListUserGroupsDTO) => {
     // akhilmhdh: case sensitive email resolution
     const user = await userDAL.findOne({ username });
 
     if (!user) throw new NotFoundError({ name: `User with username '${username}' not found` });
 
     // This makes it so the user can always read information about themselves, but no one else if they don't have the Members Read permission.
-    if (user.id !== actorId) {
-      const { permission } = await permissionService.getOrgPermission({
-        actor,
-        actorId,
-        orgId: actorOrgId,
-        actorAuthMethod,
-        actorOrgId,
-        scope: OrganizationActionScope.Any
-      });
-      ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member);
+    if (user.id !== actor.principal.id) {
+      const permission = await orgPermissionService.getOrgPermission({ actor });
+      permission.assert({ action: OrgPermissionMemberActions.Read, subject: OrgPermissionSubjects.Member });
     }
 
-    const memberships = await groupProjectDAL.findByUserId(user.id, actorOrgId);
+    const memberships = await groupProjectDAL.findByUserId(user.id, actor.org.id);
     return memberships;
   };
 
@@ -1054,6 +1054,7 @@ export const userServiceFactory = ({
     getMyDeletionEligibility,
     getMe,
     getStepUpMfaMethod,
+    getEnrolledMfaMethods,
     getFactorEnrollmentStepUpMfaMethods,
     isStepUpMfaRequired,
     resolveMfaMethodAfterRemoval,

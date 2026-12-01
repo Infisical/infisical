@@ -1,23 +1,38 @@
-import { createMongoAbility, ForbiddenError } from "@casl/ability";
+import { createMongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 import { describe, expect, test, vi } from "vitest";
 
 import { ProjectVersion } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSet,
+  ProjectPermissionSub
+} from "@app/domains/platform/projects/ce/module";
+import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { conditionsMatcher } from "@app/lib/casl";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { EnforcementLevel } from "@app/lib/types";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
 import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
-import { ProjectPermissionActions, ProjectPermissionSet, ProjectPermissionSub } from "../permission/project-permission";
 import { RequestState } from "../secret-change-request/secret-change-request-types";
 import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import { toSecretChangePolicy } from "./secret-change-policy-fns";
 import { secretChangePolicyServiceFactory } from "./secret-change-policy-service";
+
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => mockConfig
+}));
 
 const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
@@ -63,14 +78,8 @@ const buildRow = (overrides: Partial<TSecretChangePolicyRow> = {}): TSecretChang
 });
 
 const ctx = {
-  actor: ActorType.USER,
-  actorId: "actor-1",
-  actorOrgId: ORG_ID,
-  actorAuthMethod: null
-} as unknown as Pick<
-  Parameters<ReturnType<typeof secretChangePolicyServiceFactory>["createSecretApprovalPolicy"]>[0],
-  "actor" | "actorId" | "actorOrgId" | "actorAuthMethod"
->;
+  actor: { principal: { type: ActorType.USER, id: "actor-1" }, org: { id: ORG_ID } } as unknown as TActorContext
+};
 
 type TMembership = { effectiveUserIds: string[]; effectiveGroupIds: string[] };
 type TExistingPolicy = { id: string; environments: { id: string }[] };
@@ -80,13 +89,14 @@ type TFindFilter = { policyId?: string; projectId?: string; envId?: string; orga
 // unexpected reach shows up as a crash rather than a silent pass.
 const buildService = ({
   permission = allowCreate,
-  plan = { secretApproval: true },
+  plan = { secretApproval: true, secretsApprovalPoliciesPerEnvironmentLimit: 50 } as Partial<TPlanFeatures>,
   project = { id: PROJECT_ID, version: ProjectVersion.V3 } as { id: string; version: ProjectVersion } | null,
   envs = [ENV_DEV, ENV_PROD],
   users = [] as { id: string; username: string }[],
   existingPolicy = undefined as TExistingPolicy | undefined,
   memberships = [{ effectiveUserIds: ["user-1"], effectiveGroupIds: [] }] as TMembership[],
-  rows = [buildRow()] as TSecretChangePolicyRow[]
+  rows = [buildRow()] as TSecretChangePolicyRow[],
+  envPolicyCounts = {} as Record<string, number>
 } = {}) => {
   const findEffectiveProjectSubjectsMembership = vi.fn();
   memberships.forEach((membership) => findEffectiveProjectSubjectsMembership.mockResolvedValueOnce(membership));
@@ -126,7 +136,8 @@ const buildService = ({
     approvalPolicySecretEnvironmentDAL: {
       insertMany: vi.fn((rows_: unknown[]) => Promise.resolve(rows_)),
       delete: vi.fn().mockResolvedValue([]),
-      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy)
+      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy),
+      countPoliciesByEnvIds: vi.fn().mockResolvedValue(envPolicyCounts)
     },
     approvalRequestDAL: { update: vi.fn().mockResolvedValue([]) },
     secretChangePolicyDAL: {
@@ -155,7 +166,12 @@ const buildService = ({
         Promise.resolve(users.filter((user) => $in.username.includes(user.username)))
       )
     },
-    permissionService: { getProjectPermission: vi.fn().mockResolvedValue({ permission }) },
+    secretsPermissionService: {
+      getSecretsPermission: vi.fn().mockResolvedValue({
+        permission: Permission.fromRules({ rules: permission.rules }),
+        folderGrants: FolderGrants.none()
+      })
+    },
     licenseService
   };
 
@@ -198,6 +214,7 @@ const create = (service: TService, overrides: Partial<TCreateInput> = {}) =>
     environment: "dev",
     enforcementLevel: EnforcementLevel.Hard,
     allowedSelfApprovals: true,
+    enforceOnSecretImports: false,
     bypassForMachineIdentities: false,
     ...overrides
   });
@@ -209,7 +226,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     await expect(
       create(service, { delegatedApproval: { type: DelegatedApprovalPolicyType.ServiceNow, connectionId: "conn-1" } })
     ).rejects.toThrow("Only secret access policies can be handled by a delegated approval system");
-    expect(deps.permissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
     expect(deps.approvalPolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
@@ -234,7 +251,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
   test("rejects an actor without create permission on secret approvals", async () => {
     const { service, deps } = buildService({ permission: denyAll });
 
-    await expect(create(service)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(create(service)).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(deps.approvalPolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
@@ -372,7 +389,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
         enforcementLevel: EnforcementLevel.Hard,
         bypassForMachineIdentities: false,
         conditions: { version: 1, conditions: [] },
-        constraints: { version: 1, constraints: { allowedSelfApprovals: true } },
+        constraints: { version: 1, constraints: { allowedSelfApprovals: true, enforceOnSecretImports: false } },
         scopeType: null,
         scopeId: null
       },
@@ -412,6 +429,24 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     });
   });
 
+  test("refuses a policy past the Infisical Cloud cap on approval policies per environment", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({ envPolicyCounts: { "env-dev": 3, "env-prod": 50 } });
+
+      const result = create(service, { environment: undefined, environments: ["dev", "prod"] });
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(
+        ["env-dev", "env-prod"],
+        TX
+      );
+      expect(deps.approvalPolicyDAL.create).not.toHaveBeenCalled();
+    } finally {
+      mockConfig.isCloud = false;
+    }
+  });
+
   test("returns the policy re-read inside the transaction in the legacy shape", async () => {
     const row = buildRow({
       environments: [toPolicyEnv(ENV_DEV), toPolicyEnv(ENV_PROD)],
@@ -433,6 +468,7 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
       enforcementLevel: EnforcementLevel.Hard,
       deletedAt: null,
       allowedSelfApprovals: true,
+      enforceOnSecretImports: false,
       bypassForMachineIdentities: false,
       projectId: PROJECT_ID,
       environments: [toPolicyEnv(ENV_DEV), toPolicyEnv(ENV_PROD)],
@@ -477,7 +513,7 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
   test("rejects an actor without edit permission on secret approvals", async () => {
     const { service, deps } = buildService({ permission: denyAll });
 
-    await expect(update(service)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(update(service)).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(deps.approvalPolicyDAL.transaction).not.toHaveBeenCalled();
   });
 
@@ -592,6 +628,21 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     });
   });
 
+  test("turns on import replication without touching self-approval", async () => {
+    const { service, deps } = buildService({
+      permission: allowEdit,
+      rows: [buildRow({ constraints: { version: 1, constraints: { allowedSelfApprovals: false } } })]
+    });
+
+    await update(service, { enforceOnSecretImports: true });
+
+    expect(deps.approvalPolicyDAL.updateById).toHaveBeenCalledWith(
+      "policy-1",
+      { constraints: { version: 1, constraints: { allowedSelfApprovals: false, enforceOnSecretImports: true } } },
+      TX
+    );
+  });
+
   test("rewrites the policy, step, approvers, environments and bypassers in one transaction", async () => {
     const updatedRow = buildRow({
       name: "renamed",
@@ -690,6 +741,44 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
     );
   });
 
+  test("refuses moving a policy into an environment at the Infisical Cloud cap", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({
+        permission: allowEdit,
+        envPolicyCounts: { "env-prod": 50 }
+      });
+
+      const result = update(service, { environments: ["prod"], secretPath: "/other" });
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-prod"], TX);
+      expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
+    } finally {
+      mockConfig.isCloud = false;
+    }
+  });
+
+  test("keeps a policy editable in an environment already over the Infisical Cloud cap", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({
+        permission: allowEdit,
+        envPolicyCounts: { "env-dev": 80 }
+      });
+
+      await update(service, { environments: ["dev"], secretPath: "/moved" });
+
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).not.toHaveBeenCalled();
+      expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
+        [{ policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/moved" }],
+        TX
+      );
+    } finally {
+      mockConfig.isCloud = false;
+    }
+  });
+
   test("recreates the approval step when the policy has none", async () => {
     const { service, deps } = buildService({ permission: allowEdit, rows: [buildRow({ steps: [] })] });
 
@@ -715,7 +804,7 @@ describe("secretChangePolicy deleteSecretApprovalPolicy", () => {
   test("rejects an actor without delete permission on secret approvals", async () => {
     const { service, deps } = buildService({ permission: denyAll });
 
-    await expect(remove(service)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(remove(service)).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(deps.approvalRequestDAL.update).not.toHaveBeenCalled();
     expect(deps.approvalPolicyDAL.deleteById).not.toHaveBeenCalled();
   });
@@ -774,13 +863,13 @@ describe("secretChangePolicy getSecretApprovalPolicyById", () => {
       policyId: "policy-1",
       organizationId: ORG_ID
     });
-    expect(deps.permissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
   });
 
   test("rejects an actor without read permission on secret approvals", async () => {
     const { service } = buildService({ permission: denyAll });
 
-    await expect(getById(service)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(getById(service)).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 
   test("returns the policy in the legacy shape", async () => {
@@ -788,7 +877,7 @@ describe("secretChangePolicy getSecretApprovalPolicyById", () => {
     const { service, deps } = buildService({ permission: allowRead, rows: [row] });
 
     await expect(getById(service)).resolves.toEqual(toSecretChangePolicy(row));
-    expect(deps.permissionService.getProjectPermission).toHaveBeenCalledWith(
+    expect(deps.secretsPermissionService.getSecretsPermission).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: PROJECT_ID })
     );
   });
@@ -799,7 +888,7 @@ describe("secretChangePolicy getSecretApprovalPolicyByProjectId", () => {
     const { service } = buildService({ permission: denyAll });
 
     await expect(service.getSecretApprovalPolicyByProjectId({ ...ctx, projectId: PROJECT_ID })).rejects.toBeInstanceOf(
-      ForbiddenError
+      PermissionDeniedError
     );
   });
 

@@ -14,10 +14,9 @@ import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 // Run: `make seed-dev-saml` / `npm run seed-saml`. See sso.md.
 import { EmailDomainStatus } from "@app/ee/services/email-domain/email-domain-types";
 import { SamlProviders } from "@app/ee/services/saml-config/saml-config-types";
+import { AuthTokenType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { initLogger, logger } from "@app/lib/logger";
-import { AuthTokenType } from "@app/services/auth/auth-type";
-import { superAdminDALFactory } from "@app/services/super-admin/super-admin-dal";
 
 import { initDbConnection } from "./instance";
 import { getMigrationEnvConfig } from "./migrations/utils/env-config";
@@ -91,8 +90,7 @@ const main = async () => {
 
   try {
     // ---- Infisical: KMS bootstrap ----
-    const superAdminDAL = superAdminDALFactory(db);
-    const envConfig = await getMigrationEnvConfig(superAdminDAL);
+    const envConfig = await getMigrationEnvConfig(db);
     const { kmsDataKeyService } = await getMigrationEncryptionServices({ envConfig, db });
 
     // ---- Infisical: org (SCIM enabled) ----

@@ -1,13 +1,20 @@
-import { createMongoAbility } from "@casl/ability";
 import { describe, expect, test, vi } from "vitest";
 
 import { OrgMembershipStatus, ProjectType } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
-import { ActorType } from "@app/services/auth/auth-type";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 
 import { projectServiceFactory } from "./project-service";
+
+const config = { isCloud: false };
+
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => config
+}));
 
 const setup = () => {
   const memberships = new Map<
@@ -29,20 +36,21 @@ const setup = () => {
   const projectDAL = {
     findUserProjects: vi.fn().mockResolvedValue([]),
     find: vi.fn().mockResolvedValue([]),
+    countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
     transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
   };
-  const permissionService = {
-    getOrgPermission: vi.fn().mockResolvedValue({ permission: { cannot: () => false } })
+  const orgPermissionService = {
+    getOrgPermission: vi.fn().mockResolvedValue({ cannot: () => false })
   };
   const licenseService = new FakeLicenseService();
   const service = projectServiceFactory({
     orgDAL,
     projectDAL,
-    permissionService,
+    orgPermissionService,
     licenseService
   } as unknown as Parameters<typeof projectServiceFactory>[0]);
 
-  return { service, orgDAL, projectDAL, permissionService, licenseService, memberships, tx };
+  return { service, orgDAL, projectDAL, orgPermissionService, licenseService, memberships, tx };
 };
 
 describe("project navigation across sub-organizations", () => {
@@ -150,10 +158,7 @@ describe("project navigation across sub-organizations", () => {
 describe("secret scanning project uniqueness", () => {
   const createSecretScanningProject = (service: ReturnType<typeof setup>["service"]) =>
     service.createProject({
-      actor: ActorType.USER,
-      actorId: "user",
-      actorOrgId: "root",
-      actorAuthMethod: null,
+      actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
       projectName: "Scanning",
       type: ProjectType.SecretScanning
     });
@@ -181,16 +186,85 @@ describe("secret scanning project uniqueness", () => {
   });
 });
 
+describe("projects per organization cap", () => {
+  const createProject = (
+    service: ReturnType<typeof setup>["service"],
+    type: ProjectType,
+    org: { id: string; rootOrgId: string } = { id: "root", rootOrgId: "root" }
+  ) =>
+    service.createProject({
+      actor: { principal: { type: ActorType.USER, id: "user" }, org } as TActorContext,
+      projectName: "Capped",
+      type
+    });
+
+  const onCloud = async (run: () => Promise<void>) => {
+    config.isCloud = true;
+    try {
+      await run();
+    } finally {
+      config.isCloud = false;
+    }
+  };
+
+  test("refuses a Secrets Management project once the organization tree is at the cap on Infisical Cloud", () =>
+    onCloud(async () => {
+      const { service, projectDAL, tx, licenseService } = setup();
+      licenseService.setPlan("root", { secretsProjectsPerOrgLimit: 1000 });
+      projectDAL.countActiveByTypeInOrgTree.mockResolvedValue(1000);
+
+      await expect(createProject(service, ProjectType.SecretManager)).rejects.toThrow(
+        "Your organization and its sub-organizations already have the maximum of 1000 Secrets Management projects. Delete projects you no longer use before creating another."
+      );
+      expect(projectDAL.countActiveByTypeInOrgTree).toHaveBeenCalledExactlyOnceWith(
+        "root",
+        ProjectType.SecretManager,
+        tx
+      );
+    }));
+
+  test("counts a sub-organization's create against the root's whole tree", () =>
+    onCloud(async () => {
+      const { service, orgDAL, projectDAL, tx, licenseService } = setup();
+      orgDAL.findOne.mockResolvedValue({ id: "sub" });
+      licenseService.setPlan("sub", { secretsProjectsPerOrgLimit: 3 });
+      projectDAL.countActiveByTypeInOrgTree.mockResolvedValue(3);
+
+      await expect(createProject(service, ProjectType.SecretManager, { id: "sub", rootOrgId: "root" })).rejects.toThrow(
+        "already have the maximum of 3 Secrets Management projects"
+      );
+      expect(projectDAL.countActiveByTypeInOrgTree).toHaveBeenCalledWith("root", ProjectType.SecretManager, tx);
+    }));
+
+  test("does not cap or count projects of other products", () =>
+    onCloud(async () => {
+      const { service, projectDAL, licenseService } = setup();
+      licenseService.setPlan("root", { secretsProjectsPerOrgLimit: 1000 });
+      projectDAL.find.mockResolvedValue([{ id: "existing-scanning-project" }]);
+
+      await expect(createProject(service, ProjectType.SecretScanning)).rejects.toThrow(
+        "Secret Scanning is limited to one project per organization at this time."
+      );
+      expect(projectDAL.countActiveByTypeInOrgTree).not.toHaveBeenCalled();
+    }));
+
+  test("does not count projects on self-hosted instances", async () => {
+    const { service, projectDAL } = setup();
+    projectDAL.countActiveByTypeInOrgTree.mockResolvedValue(1000);
+
+    await createProject(service, ProjectType.SecretManager).catch(() => undefined);
+
+    expect(projectDAL.countActiveByTypeInOrgTree).not.toHaveBeenCalled();
+  });
+});
+
 describe("org-scoped product projects", () => {
   test("rejects creating PAM projects directly", async () => {
     const { service, projectDAL } = setup();
 
     await expect(
       service.createProject({
-        actor: ActorType.USER,
-        actorId: "user",
-        actorOrgId: "root",
-        actorAuthMethod: null,
+        actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
         projectName: "Managed",
         type: ProjectType.PAM
       })
@@ -204,10 +278,7 @@ describe("org-scoped product projects", () => {
 
     await expect(
       service.createProject({
-        actor: ActorType.USER,
-        actorId: "user",
-        actorOrgId: "root",
-        actorAuthMethod: null,
+        actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
         projectName: "Apollo",
         type: ProjectType.AgentVault,
         template: "my-template"
@@ -232,10 +303,10 @@ describe("certificate search with current status", () => {
     };
     const service = projectServiceFactory({
       projectDAL: { findProjectByFilter: vi.fn().mockResolvedValue({ id: "project" }) },
-      permissionService: {
-        getProjectPermission: vi.fn().mockResolvedValue({
-          permission: createMongoAbility([{ action: "manage", subject: "all" }])
-        })
+      projectPermissionService: {
+        getProjectPermission: vi
+          .fn()
+          .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
       },
       certificateDAL,
       licenseService: new FakeLicenseService()
@@ -243,10 +314,7 @@ describe("certificate search with current status", () => {
 
     const result = await service.searchCertificatesWithCurrentStatus({
       filter: { type: "id", projectId: "project" },
-      actor: ActorType.USER,
-      actorId: "user",
-      actorOrgId: "org",
-      actorAuthMethod: null,
+      actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "org" } },
       sortBy: "status"
     } as unknown as Parameters<typeof service.searchCertificatesWithCurrentStatus>[0]);
 

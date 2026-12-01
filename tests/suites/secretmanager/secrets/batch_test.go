@@ -104,7 +104,7 @@ func TestSecret_Batch(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "dev", "A", "old-a")
-		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.FailOnNotFound)}
+		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.UpdateManySecretsV4JSONBodyModeFailOnNotFound)}
 		body.Secrets = slices.Grow(body.Secrets, 2)[:2]
 		body.Secrets[0].SecretKey, body.Secrets[0].SecretValue = "A", new("new-a")
 		body.Secrets[1].SecretKey, body.Secrets[1].SecretValue = "MISSING", new("value")
@@ -126,7 +126,7 @@ func TestSecret_Batch(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "dev", "EXISTING", "old")
-		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.Upsert)}
+		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.UpdateManySecretsV4JSONBodyModeUpsert)}
 		body.Secrets = slices.Grow(body.Secrets, 2)[:2]
 		body.Secrets[0].SecretKey, body.Secrets[0].SecretValue = "EXISTING", new("new")
 		body.Secrets[1].SecretKey, body.Secrets[1].SecretValue = "BRAND_NEW", new("created")
@@ -147,7 +147,7 @@ func TestSecret_Batch(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateFolder(t, proj, "dev", "/app")
-		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.Upsert)}
+		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.UpdateManySecretsV4JSONBodyModeUpsert)}
 		body.Secrets = slices.Grow(body.Secrets, 2)[:2]
 		body.Secrets[0].SecretKey, body.Secrets[0].SecretValue, body.Secrets[0].SecretPath = "ROOT_KEY", new("root"), new("/")
 		body.Secrets[1].SecretKey, body.Secrets[1].SecretValue, body.Secrets[1].SecretPath = "APP_KEY", new("app"), new("/app")
@@ -303,7 +303,7 @@ func TestSecret_Batch(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		configureProject(t, proj, api.UpdateProjectJSONRequestBody{AutoCapitalization: new(true)})
-		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.Upsert)}
+		body := api.UpdateManySecretsV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", Mode: new(api.UpdateManySecretsV4JSONBodyModeUpsert)}
 		body.Secrets = slices.Grow(body.Secrets, 1)[:1]
 		body.Secrets[0].SecretKey, body.Secrets[0].SecretValue = "db_url", new("created")
 
@@ -318,7 +318,7 @@ func TestSecret_Batch(t *testing.T) {
 
 	t.Run("should answer a batch key over the 500-character column with 422 and create nothing", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, "the batch route has no length check, so the key column rejects it and the error handler maps that to 422")
+		spec.Why(t, "the batch route's schema caps a key at the 500-character column width, so the request is refused before any write with a 422 naming the field")
 
 		// Setup
 		tn := h.NewTenant(t)
@@ -334,7 +334,7 @@ func TestSecret_Batch(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusUnprocessableEntity, res.StatusCode(), "batch create returned %s", apierr.Body(res.Body))
-		require.Contains(t, string(res.Body), "One or more field values exceed the maximum length allowed for this resource")
+		require.Contains(t, string(res.Body), "Secret name must be 500 or fewer characters")
 		require.Empty(t, valuesOf(t, proj))
 	})
 }

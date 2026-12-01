@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, ProjectMembershipRole, TableName } from "@app/db/schemas";
-import { AuthMethod, AuthTokenType } from "@app/services/auth/auth-type";
+import { AuthMethod, AuthTokenType } from "@app/lib/auth/actor-types";
 
 // Writes the rows directly rather than going through signup, which needs SRP. The user can be named
 // in memberships and reminders but cannot log in.
@@ -76,4 +76,15 @@ export const createUserAccessToken = async ({ userId, orgId }: { userId: string;
     process.env.AUTH_SECRET as string,
     { expiresIn: "1h" }
   );
+};
+
+// Goes through the route an org admin uses, so whatever deactivation does to the member's access happens here too.
+export const deactivateOrgMembership = async (dto: { orgId: string; membershipId: string; authToken: string }) => {
+  const res = await testServer.inject({
+    method: "PATCH",
+    url: `/api/v2/organizations/${dto.orgId}/memberships/${dto.membershipId}`,
+    headers: { authorization: `Bearer ${dto.authToken}` },
+    body: { isActive: false }
+  });
+  expect(res.statusCode, res.payload).toBe(200);
 };

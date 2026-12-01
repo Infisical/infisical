@@ -241,6 +241,18 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
+  const lockByIdForUpdate = async (id: string, tx: Knex) =>
+    tx(TableName.AppConnection).where({ id }).forUpdate().first<Pick<TAppConnections, "id"> | undefined>("id");
+
+  const findExistingIdsForKeyShare = async (ids: string[], tx: Knex) => {
+    const rows = await tx(TableName.AppConnection)
+      .whereIn("id", ids)
+      .orderBy("id")
+      .forKeyShare()
+      .select<Pick<TAppConnections, "id">[]>("id");
+    return rows.map(({ id }) => id);
+  };
+
   return {
     ...appConnectionOrm,
     findById: async (id: string, tx?: Knex) => withApp(await appConnectionOrm.findById(id, tx)),
@@ -263,6 +275,8 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     deleteById: async (id: string, tx?: Knex) => withApp(await appConnectionOrm.deleteById(id, tx)),
     delete: async (filter: AppConnectionFindFilter, tx?: Knex) =>
       (await appConnectionOrm.delete(withStoredAppFilter(filter), tx)).map(withApp),
+    lockByIdForUpdate,
+    findExistingIdsForKeyShare,
     findAppConnectionUsageById,
     findWithProjectDetails,
     findByGatewayId,

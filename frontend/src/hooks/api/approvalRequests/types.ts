@@ -1,4 +1,5 @@
 import { ApprovalPolicyScope, ApprovalPolicyType, ApproverType } from "../approvalPolicies";
+import { CrlReason } from "../certificates/enums";
 import { TCodeSigningScope } from "../signers/types";
 
 export enum ApprovalRequestStatus {
@@ -82,6 +83,29 @@ export type CertRequestRequestData = {
   };
   removeRootsFromChain?: boolean;
   certificateRequestId: string;
+  renewal?: { certificateId: string; raisedByAutoRenewal?: boolean; certificateName?: string };
+  // The certificate an EST or SCEP re-enrollment replaces. These renewals carry no `renewal`.
+  renewalOfCertificateId?: string;
+  renewalOfCertificateName?: string;
+};
+
+export const isCertRenewalRequest = (
+  data: Pick<CertRequestRequestData, "renewal" | "renewalOfCertificateId">
+) => Boolean(data.renewal || data.renewalOfCertificateId);
+
+// How a request names the certificate it renews, which can differ from the common name it requests.
+export const getRenewedCertificateName = (
+  data: Pick<CertRequestRequestData, "renewal" | "renewalOfCertificateName">
+) => data.renewal?.certificateName || data.renewalOfCertificateName;
+
+export type CertRevocationRequestData = {
+  certificateId: string;
+  serialNumber: string;
+  commonName: string;
+  profileId: string;
+  profileName: string;
+  applicationId: string;
+  revocationReason: CrlReason;
 };
 
 export type CodeSigningRequestData = {
@@ -109,10 +133,17 @@ export type TApprovalRequest = {
   expiresAt?: string | null;
   requestData: {
     version: number;
-    requestData: PamAccessRequestData | CertRequestRequestData | CodeSigningRequestData;
+    requestData:
+      | PamAccessRequestData
+      | CertRequestRequestData
+      | CertRevocationRequestData
+      | CodeSigningRequestData;
   };
   steps: ApprovalRequestStep[];
   canBreakGlass: boolean;
+  canReview: boolean;
+  // Only revocation requests carry this.
+  approversCanNoLongerApprove?: boolean;
   isBreakGlass: boolean;
   bypassReason?: string | null;
   createdAt: string;

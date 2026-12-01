@@ -8,11 +8,14 @@ import { BadRequestError } from "@app/lib/errors";
 import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
+  assertCertificateNotRevoked,
   buildCertificateBundle,
   CertificateThumbprintAlgorithm,
   extractCertificateFields,
   extractExternallyIssuedCertificateFields,
   getCertificateDisplayName,
+  getSerialNumberSpellings,
+  linkRenewedCertificate,
   normalizePemText,
   normalizeThumbprint,
   parseCertificateBody,
@@ -332,6 +335,36 @@ describe("resolveCurrentCertificateStatus", () => {
   });
 });
 
+describe("getSerialNumberSpellings", () => {
+  it("covers a serial stored with a leading zero byte and the same serial parsed without it", () => {
+    const stored = `00${"ab".repeat(19)}`;
+    const parsed = "ab".repeat(19);
+
+    expect(getSerialNumberSpellings(parsed)).toContain(stored);
+    expect(getSerialNumberSpellings(stored)).toContain(parsed);
+  });
+
+  it.each([16, 20])("covers a %i-byte serial stored with the DER sign byte", (byteCount) => {
+    const parsed = `9f${"ab".repeat(byteCount - 1)}`;
+    const stored = `00${parsed}`;
+
+    expect(getSerialNumberSpellings(parsed)).toContain(stored);
+    expect(getSerialNumberSpellings(stored)).toContain(parsed);
+  });
+
+  it("adds no sign byte spelling to a serial whose top bit is clear", () => {
+    expect(getSerialNumberSpellings(`7f${"ab".repeat(15)}`)).not.toContain(`007f${"ab".repeat(15)}`);
+  });
+
+  it("covers a stored serial whose second byte starts with a zero digit", () => {
+    const stored = `000a${"bc".repeat(18)}`;
+    const parsed = `0a${"bc".repeat(18)}`;
+
+    expect(getSerialNumberSpellings(parsed)).toContain(stored);
+    expect(getSerialNumberSpellings(stored)).toContain(parsed);
+  });
+});
+
 describe("deleted certificate guards", () => {
   const deletedAt = new Date("2026-10-20T14:38:27.000Z");
   const certificate = { friendlyName: "web", commonName: "web.example.com", serialNumber: "0a1b2c" };
@@ -360,6 +393,29 @@ describe("deleted certificate guards", () => {
   it("falls back to the common name and then the serial number when the name is empty", () => {
     expect(getCertificateDisplayName({ ...certificate, friendlyName: "" })).toBe("web.example.com");
     expect(getCertificateDisplayName({ ...certificate, friendlyName: "", commonName: "" })).toBe("0a1b2c");
+  });
+});
+
+describe("revoked certificate guard", () => {
+  const revokedAt = new Date("2026-11-28T09:15:00.000Z");
+  const certificate = { friendlyName: "", commonName: "", serialNumber: "0a1b2c" };
+
+  it.each([CertStatus.ACTIVE, CertStatus.EXPIRED])("lets a certificate with the status %s through", (status) => {
+    expect(() => assertCertificateNotRevoked({ ...certificate, status, revokedAt: null })).not.toThrow();
+  });
+
+  it("refuses a revoked certificate, naming it and the date", () => {
+    expect(() => assertCertificateNotRevoked({ ...certificate, status: CertStatus.REVOKED, revokedAt })).toThrow(
+      new BadRequestError({
+        message: "Certificate '0a1b2c' was revoked on 2026-11-28T09:15:00.000Z. It can no longer be renewed."
+      })
+    );
+  });
+
+  it("refuses a revoked certificate that has no revocation date", () => {
+    expect(() =>
+      assertCertificateNotRevoked({ ...certificate, commonName: "web.example.com", status: CertStatus.REVOKED })
+    ).toThrow("Certificate 'web.example.com' was revoked. It can no longer be renewed.");
   });
 });
 
@@ -442,5 +498,80 @@ describe("parsePemCertificateChain", () => {
     const rootLines = (await makeCertPem("Root")).split("\n");
     rootLines[2] = `${rootLines[2].slice(0, 5)}!${rootLines[2].slice(6)}`;
     expect(parsePemCertificateChain(`${await makeCertPem("Intermediate")}\n${rootLines.join("\n")}`)).toBeNull();
+  });
+});
+
+describe("linkRenewedCertificate", () => {
+  type TRow = { id: string; renewedByCertificateId?: string | null; orderId?: string | null };
+
+  const dal = (...rows: TRow[]) => {
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return {
+      findById: vi.fn(async (id: string) => byId.get(id)),
+      updateById: vi.fn()
+    } as unknown as Parameters<typeof linkRenewedCertificate>[0] & { updateById: ReturnType<typeof vi.fn> };
+  };
+
+  it("links both ways and carries the order over", async () => {
+    const certificateDAL = dal({ id: "a", orderId: "order-1" });
+
+    await linkRenewedCertificate(certificateDAL, "a", "c");
+
+    expect(certificateDAL.updateById).toHaveBeenCalledWith(
+      "c",
+      { renewedFromCertificateId: "a", orderId: "order-1" },
+      undefined
+    );
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("a", { renewedByCertificateId: "c" }, undefined);
+  });
+
+  it("links a renewal of an already-renewed certificate to the latest one in its chain", async () => {
+    const certificateDAL = dal({ id: "a", renewedByCertificateId: "b" }, { id: "b" });
+
+    await linkRenewedCertificate(certificateDAL, "a", "c");
+
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("c", { renewedFromCertificateId: "b" }, undefined);
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("b", { renewedByCertificateId: "c" }, undefined);
+    expect(certificateDAL.updateById, "the old certificate keeps its first replacement").not.toHaveBeenCalledWith(
+      "a",
+      expect.anything(),
+      undefined
+    );
+  });
+
+  it("links to the end of a long chain", async () => {
+    const chain = Array.from({ length: 25 }, (_, i) => ({ id: `c${i}`, renewedByCertificateId: `c${i + 1}` }));
+    const certificateDAL = dal(...chain, { id: "c25" });
+
+    await linkRenewedCertificate(certificateDAL, "c0", "new");
+
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("new", { renewedFromCertificateId: "c25" }, undefined);
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("c25", { renewedByCertificateId: "new" }, undefined);
+  });
+
+  it("leaves the new certificate unlinked when the chain loops", async () => {
+    const certificateDAL = dal(
+      { id: "c0", renewedByCertificateId: "c1" },
+      { id: "c1", renewedByCertificateId: "c2" },
+      { id: "c2", renewedByCertificateId: "c0" }
+    );
+
+    await linkRenewedCertificate(certificateDAL, "c0", "new");
+
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("new", { renewedFromCertificateId: null }, undefined);
+    expect(certificateDAL.updateById, "no certificate in the chain loses its replacement").not.toHaveBeenCalledWith(
+      expect.stringMatching(/^c/),
+      expect.objectContaining({ renewedByCertificateId: "new" }),
+      undefined
+    );
+  });
+
+  it("relinks a certificate that already replaced the original without walking onto itself", async () => {
+    const certificateDAL = dal({ id: "a", renewedByCertificateId: "c" }, { id: "c" });
+
+    await linkRenewedCertificate(certificateDAL, "a", "c");
+
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("c", { renewedFromCertificateId: "a" }, undefined);
+    expect(certificateDAL.updateById).toHaveBeenCalledWith("a", { renewedByCertificateId: "c" }, undefined);
   });
 });

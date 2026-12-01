@@ -4,12 +4,10 @@ import { v4 as uuidv4 } from "uuid";
 
 import { TDbClient } from "@app/db";
 import { TableName, TAuditLogs, TAuditLogsInsert } from "@app/db/schemas";
-import { getConfig } from "@app/lib/config/env";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError, GatewayTimeoutError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
 import { ormify, selectAllTableCols, TOrmify } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
-import { ActorType } from "@app/services/auth/auth-type";
 
 import { ACTOR_TYPE_TO_METADATA_ID_KEY, EventType, filterableSecretEvents } from "./audit-log-types";
 
@@ -21,10 +19,10 @@ type TAggregateQuery = {
   endDate: string;
 };
 
-export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "find"> {
+export interface TAuditLogDALFactory extends Omit<TOrmify<TableName.AuditLog>, "find" | "create"> {
+  create: (data: TAuditLogsInsert, isPostgresStorageDisabled: boolean) => Promise<TAuditLogs>;
   pruneAuditLog: () => Promise<void>;
   getApproximateRowCount: () => Promise<number>;
-  batchCreate: (logs: TAuditLogsInsert[]) => Promise<void>;
   find: (
     arg: Omit<TFindQuery, "actor" | "eventType"> & {
       actorId?: string | undefined;
@@ -71,7 +69,6 @@ export type TPamAuditLogScope = {
 const QUERY_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 const AUDIT_LOG_PRUNE_BATCH_SIZE = 10000;
 const MAX_RETRY_ON_FAILURE = 3;
-const AUDIT_LOG_BATCH_INSERT_CHUNK_SIZE = 1000;
 
 export const auditLogDALFactory = (db: TDbClient) => {
   const auditLogOrm = ormify(db, TableName.AuditLog);
@@ -302,35 +299,17 @@ export const auditLogDALFactory = (db: TDbClient) => {
     }
   };
 
-  const create: TAuditLogDALFactory["create"] = async (tx) => {
-    const config = getConfig();
-
-    if (config.DISABLE_POSTGRES_AUDIT_LOG_STORAGE) {
+  const create: TAuditLogDALFactory["create"] = async (data, isPostgresStorageDisabled) => {
+    if (isPostgresStorageDisabled) {
       return {
-        ...tx,
+        ...data,
         id: uuidv4(),
         createdAt: new Date(),
         updatedAt: new Date()
       };
     }
 
-    return auditLogOrm.create(tx);
-  };
-
-  const batchCreate: TAuditLogDALFactory["batchCreate"] = async (logs) => {
-    if (logs.length === 0) return;
-    if (getConfig().DISABLE_POSTGRES_AUDIT_LOG_STORAGE) return;
-
-    try {
-      await db.transaction(async (tx) => {
-        for (const chunk of chunkArray(logs, AUDIT_LOG_BATCH_INSERT_CHUNK_SIZE)) {
-          // eslint-disable-next-line no-await-in-loop
-          await tx(TableName.AuditLog).insert(chunk).onConflict().ignore();
-        }
-      });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "auditLogBulkInsert" });
-    }
+    return auditLogOrm.create(data);
   };
 
   const countByDateAndActor = async (
@@ -433,7 +412,6 @@ export const auditLogDALFactory = (db: TDbClient) => {
   return {
     ...auditLogOrm,
     create,
-    batchCreate,
     pruneAuditLog,
     getApproximateRowCount,
     find,

@@ -9,7 +9,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `cd backend && npm run generate:schema` — regenerate Zod types from DB after migration changes
 - `make test-api-unit` / `make test-api-e2e` — run the Node backend suites in the FIPS image CI uses, against a throwaway database. Narrow with `SPEC=<pattern>`. See `backend/AGENTS.md` for why running `npm run test:e2e` directly can destroy your dev data.
 - `make test-api-integration`: run the `src/domains/` integration tests on real Postgres via Testcontainers (needs Docker). Narrow with `SPEC=<pattern>`.
-- `cd backend-go && make test` — run Go integration tests
 
 Both backend and frontend use `@app/*` as path alias to `./src/*`.
 
@@ -20,7 +19,6 @@ Infisical is an open-source secret management platform. Monorepo layout:
 ```
 infisical/
 ├── backend/               # Fastify 4 API server (see backend/AGENTS.md)
-├── backend-go/            # Go API server — partial rewrite (see backend-go/AGENTS.md)
 ├── frontend/              # React 19 SPA (see frontend/AGENTS.md)
 ├── wasm/                  # Rust crates compiled to WASM for the frontend (see wasm/<crate>/AGENTS.md)
 ├── e2e/                   # External Playwright suite — gates prod deploys against gamma (see e2e/AGENTS.md)
@@ -37,13 +35,12 @@ infisical/
 ```
 
 - **`backend/`** — Fastify 4 API server, TypeScript, PostgreSQL via Knex, BullMQ queues. See [`backend/AGENTS.md`](backend/AGENTS.md) for architecture, patterns, and commands.
-- **`backend-go/`** — Go API server (partial rewrite), chi + chita framework, raw pgx queries, same PostgreSQL database. See [`backend-go/AGENTS.md`](backend-go/AGENTS.md) for architecture, patterns, and commands.
 - **`frontend/`** — React 19 SPA, Vite 8, TanStack Router + React Query, Tailwind CSS v4. See [`frontend/AGENTS.md`](frontend/AGENTS.md) for architecture, patterns, and commands.
 - **`wasm/`** — Rust crates that compile to WASM for the frontend. Generated bindings are committed under `frontend/src/lib/<crate>/` so the frontend builds without a Rust toolchain. Each crate has its own `AGENTS.md` with the rebuild command (e.g. [`wasm/ironrdp-decoder/AGENTS.md`](wasm/ironrdp-decoder/AGENTS.md)) — run it after any change to that crate's `src/` or `Cargo.toml` so source and bindings stay in sync.
 - **`docs/`** — Product documentation site. Has its own Dockerfile for building. Reference docs for up-to-date feature descriptions and API usage.
 - **`e2e/`** — Playwright suite that runs against a deployed environment (gamma) between deploy and prod promotion. Distinct from `backend/e2e-test/` (in-process Vitest). Failure blocks every prod-deploy job. Covers SCIM + SAML flows (SP-initiated, IdP-initiated, deactivation, response rejection) against a mock IdP we control — see [`e2e/AGENTS.md`](e2e/AGENTS.md) for the harness and the one-time gamma bootstrap.
 
-- **`tests/`** — Go blackbox suite. Boots a real Infisical in Docker and talks to it over HTTP only, so the same tests run against the Node and Go servers unchanged. Distinct from `backend/e2e-test/` (in-process Vitest, compiled against the Node source) and from `e2e/` (Playwright against a deployed gamma). `make test-suites` from `tests/` runs everything; see [`tests/AGENTS.md`](tests/AGENTS.md) before writing one.
+- **`tests/`** — Go blackbox suite. Boots a real Infisical in Docker and talks to it over HTTP only, so the tests depend on the API contract rather than the server's source. Distinct from `backend/e2e-test/` (in-process Vitest, compiled against the Node source) and from `e2e/` (Playwright against a deployed gamma). `make test-suites` from `tests/` runs everything; see [`tests/AGENTS.md`](tests/AGENTS.md) before writing one.
 
 Enterprise features live in `backend/src/ee/` (services and routes), registered before community routes so they can override/extend them.
 
@@ -107,7 +104,7 @@ Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https
 
 ### Auth & Permissions
 
-Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN) are extracted in `backend/src/server/plugins/auth/`. Authorization uses CASL (`@casl/ability`) with project-level and org-level permission checks — see `backend/AGENTS.md` for backend details and `frontend/AGENTS.md` for frontend permission hooks/HOCs. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated — do not use them in new code.
+Auth modes (JWT, IDENTITY_ACCESS_TOKEN, SCIM_TOKEN, OAUTH) are extracted in `backend/src/server/plugins/auth/`, which also builds `req.actor`: the actor context (`TActorContext`: the principal and the org) that services take as `actor`, and checks the org's SSO policy on the session once per request. Authorization is owned by the scope owner, never by a shared service: `orgPermissionService` (Organizations), `projectPermissionService` (Projects) for checks every project type shares, and each product's own service for its checks (`secretsPermissionService`, `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`, `signerPermissionService`, `kmsPermissionService`). They return permission objects (`permission.assert({ action, subject, fields })`) built from what Access Control says the actor holds; see `backend/src/domains/platform/access-control/AGENTS.md` before changing how one is built, and `backend/AGENTS.md` for the details. Frontend permission hooks/HOCs are in `frontend/AGENTS.md`. Note: `API_KEY` and `SERVICE_TOKEN` auth modes are deprecated; do not use them in new code.
 
 ### Org-Scoped Products
 
@@ -119,15 +116,30 @@ Agent Vault is a normal project type that users create, like Secrets Management,
 
 Secret Scanning has one active project per organization (the newest). Like Certificate Manager, its URLs are `/organizations/$orgId/secret-scanning/…` with no `$projectId`; legacy orgs can still hold several projects, so the frontend pins the one being viewed (see `frontend/AGENTS.md`). New orgs and sub-orgs get it at creation (`bootstrapSecretScanningProject`), older orgs lazily from `GET /api/v2/secret-scanning/project`, and `projectId` is optional on its API (`inject-secret-scanning-project-id`). Do not add a project picker or a way to create more Secret Scanning projects.
 
+### Instance Config
+
+The `super_admin` row (instance settings, Slack, Teams and GitHub app credentials, env overrides) belongs to Instance
+Config Core: take `instanceConfigService: TInstanceConfigService` and read it through `getSettings()`, `getLoginPolicy()`, `getSignUpPolicy()`,
+`isInstanceAdminIdentity()` and the credential getters; change it through `updateConfig()` and the other intent
+methods. Never query `super_admin` or decrypt its columns elsewhere; its cached value is shared with pods of the
+previous release. The env values an instance admin can override (`EnvOverrides.KEYS` in Instance Config Core) are not
+in `lib/config/env.ts` and never go back into `envSchema`: read them from `getOverridableEnv()` per use, never at boot,
+and destructure only the keys you need, because that object holds plaintext secrets. See `backend/src/domains/platform/instance-config-core/AGENTS.md`.
+
+### Cloud Blocklist
+
+Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
+the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
+through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
+until one succeeds and enforces nothing until then). The only check is
+`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
+(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
+that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
+
 ### Service Factory + Manual DI (Backend)
 
-No IoC container in either backend. Every service is a factory function with explicit dependencies.
-- **Node.js**: Wired in `backend/src/server/routes/index.ts` — see `backend/AGENTS.md`.
-- **Go**: Wired in `backend-go/internal/server/api/api.go` via `NewRegistry()` — see `backend-go/AGENTS.md`.
-
-### Interface Pattern (Go)
-
-Both handlers and services define narrow interfaces for their dependencies (consumer-defined interfaces). Only expose methods or fields that are needed — keep everything else private. This enables testability and loose coupling.
+No IoC container. Every service is a factory function with explicit dependencies, wired in `backend/src/server/routes/index.ts`; see `backend/AGENTS.md`.
 
 ### Alerting
 
@@ -140,7 +152,7 @@ All user-facing "notify me when X happens" features share one module: `backend/s
 All "someone has to approve this before it happens" features share one module:
 `backend/src/services/approval-policy/`, which owns policies, requests, steps, grants, break-glass, and
 the generic `/v1/<policy-type>/approval-policies` endpoints. Current types: PAM access, certificate
-requests, code signing.
+requests, certificate revocation, code signing.
 
 A policy type plugs in through **one** extension point, a `TApprovalResource` (see its doc comment),
 constructed with its own dependencies and registered in the `approvalResources` map in
@@ -150,10 +162,27 @@ endpoint**: secret access (`ee/services/access-approval-*`) and secret change
 (`ee/services/secret-change-policy/`, `ee/services/secret-change-request/`) approvals both run on this module and no
 longer read the legacy `access_approval_*` / `secret_approval_*` tables. The one exception is
 `secret_approval_requests_secrets_v2` (and its tags table), which still stores the commits of a secret change request.
-Secret change policies exist only on V3 projects, so older projects have no secret approval path. A product-facing service on top of it (PAM's `pam-access-request-service.ts`) is
+Secret change policies exist only on V3 projects, so older projects have no secret approval path. A secret change policy with `enforceOnSecretImports` refuses same-project imports in the folders it governs that read their source directly: `createImport` and a repoint in `updateImport` return a 400, a folder rename that would carry a direct import there from outside that policy is refused for every actor, including identities the policy bypasses (`findDirectImportEnteringEnforcedPath`), and existing direct imports are never converted, only listed after the policy is saved (`listSecretApprovalPolicyImports` with `isReplication: false`) for the admin to recreate. A product-facing service on top of it (PAM's `pam-access-request-service.ts`) is
 for product vocabulary only: resolving the resource a request names, notifications, and read models.
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
+
+Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
+
+A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing
+can't undo the approval, would fail the approver's request for an approval that went through, and never reaches the
+requester. `approveRequest` runs it for the approval that completes the request, and `createRequest` runs it for a
+request an auto-approval rule approves, where a throw fails the requester's call instead. When the approved action fails
+there, record the failure in the audit log and call `approvalPolicyService.notifyApprovedActionFailed`, which tells the
+requester and the approvers why (`ApprovalNotificationEvent.ApprovedActionFailed`), leaving out any approver the
+resource's `filterActiveApprovers` drops; the resource's `buildNotification` supplies the wording. Certificate
+revocation (`certificateService.revokeApprovedCertificate`) is the reference. Certificate issuance and renewal
+(`cert-request-policy-factory.ts`) notify through it when the approved action fails, and their
+`filterActiveApprovers` keeps approvers still in the request's Application in any role (or, for a policy without one,
+users still in Certificate Management and every approver group, whose membership is never checked there), but approve
+and reject don't recheck that yet. Read
+`backend/src/services/certificate-request/AGENTS.md` before changing how an issuance or renewal failure is recorded or
+reported.
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
@@ -265,7 +294,7 @@ the provider reads that field alone and ignores `state`.
 One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
 Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
 as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira is the first. Requester text and tool results are untrusted: they stay out of the system prompt, and the
+Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
 
@@ -291,7 +320,7 @@ When a change adds a service, a pattern, or a rule other code must follow, updat
 | Content | Home |
 |---|---|
 | Rules that span packages | this file |
-| Rules that code anywhere in a package must follow | `backend/AGENTS.md`, `backend-go/AGENTS.md`, `frontend/AGENTS.md` |
+| Rules that code anywhere in a package must follow | `backend/AGENTS.md`, `frontend/AGENTS.md` |
 | How a module works inside, for someone editing it | an `AGENTS.md` next to the code (e.g. `backend/src/services/<module>/AGENTS.md`), plus a one-line "read X before touching Y" pointer in the package file |
 | Why one piece of code is written the way it is | a code comment |
 | What must not regress | a test |
@@ -347,7 +376,7 @@ When building frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design syste
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. Build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`).
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. Build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
 
 ## Issue and PR Guidelines
 

@@ -3,6 +3,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 export enum ApprovalPolicyType {
   PamAccess = "pam-access",
   CertRequest = "cert-request",
+  CertRevocation = "cert-revocation",
   CertCodeSigning = "cert-code-signing"
 }
 
@@ -53,7 +54,15 @@ export type CertRequestPolicyConditions = {
   profileNames: string[];
 }[];
 
-export type CertRequestPolicyConstraints = Record<string, never>;
+export enum CertRequestPolicyOperation {
+  Issuance = "issuance",
+  Renewal = "renewal"
+}
+
+// Policies created before Renewal policies existed store no operation, and are Issuance policies.
+export type CertRequestPolicyConstraints = {
+  operation?: CertRequestPolicyOperation;
+};
 
 export type CodeSigningPolicyConditions = Record<string, never>[];
 
@@ -64,6 +73,9 @@ export type CodeSigningPolicyConstraints = {
 
 // Conditions on the requester's own account in a service carry this subject and no input
 export const AUTO_APPROVAL_REQUESTER_SUBJECT = "requester";
+
+// The check on the requester's own Infisical user and groups, which carries the requester subject and no connection
+export const AUTO_APPROVAL_REQUESTER_CONSTRAINT = "is-one-of";
 
 export const AUTO_APPROVAL_AI_SUBJECT = "ai";
 export const AUTO_APPROVAL_AI_CONSTRAINT = "approves";
@@ -108,6 +120,7 @@ export type TAutoApprovalCatalogConstraint = {
   label: string;
   value: AutoApprovalConstraintValue;
   hasOptions: boolean;
+  requires?: { constraint: string; name: string; reason: string }[];
 };
 
 export type TAutoApprovalCatalogSubject = {
@@ -209,6 +222,7 @@ export type TApprovalPolicy = {
   id: string;
   projectId: string;
   name: string;
+  isActive?: boolean | null;
   maxRequestTtl?: string | null;
   type: ApprovalPolicyType;
   conditions: {
