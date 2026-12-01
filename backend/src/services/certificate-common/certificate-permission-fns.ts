@@ -145,8 +145,9 @@ export const assertCanDeleteCertificate = async (dto: TAssertCanEditCertificateD
 };
 
 // Revoking and deleting a certificate both need Delete. An actor with only the request action may still ask for
-// either, so the caller must refuse them unless an approval policy covers the certificate. Every check of this rule,
-// at request time and when an approved action runs, reads it here.
+// either, so the caller must refuse them unless an approval policy covers the certificate. The backend reads this
+// rule here, at request time and when an approved action runs; the certificates table's Delete and Revoke actions
+// decide it again in CertificatesTable.utils.ts.
 const certificateActionAccess = (
   permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>,
   requestAction: ApplicationCertificatePermissionActions
