@@ -522,7 +522,6 @@ export const CaDetailsSection = ({ caId }: Props) => {
       <Dialog
         open={popUp.editSettings.isOpen}
         onOpenChange={(isOpen) => {
-          if (isSubmitting) return;
           if (isOpen) handlePopUpToggle("editSettings", true);
           else requestDiscard();
         }}
