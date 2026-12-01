@@ -498,4 +498,23 @@ describe("ProjectTemplateService reads and delete", () => {
     expect(store.rows.size).toBe(0);
     expect(store.userMembers).toEqual([]);
   });
+
+  test("should allow reading and deleting existing templates when the plan no longer includes project templates", async () => {
+    // Setup
+    const { service, actor, template, licenseService, org } = await arrange();
+    const created = await service.createTemplate({ actor, template: template({ name: "kept" }) });
+    licenseService.setPlan(org.id, { projectTemplates: false });
+
+    // Action
+    const listed = await service.listTemplates({ actor, type: ProjectType.SecretManager });
+    const byId = await service.getTemplateById({ actor, templateId: created.id });
+    const byName = await service.getTemplateByName({ actor, name: "kept" });
+    const deleted = await service.deleteTemplate({ actor, templateId: created.id });
+
+    // Assert
+    expect(listed.some((item) => item.id === created.id)).toBe(true);
+    expect(byId.id).toBe(created.id);
+    expect(byName.id).toBe(created.id);
+    expect(deleted.id).toBe(created.id);
+  });
 });

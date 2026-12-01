@@ -77,7 +77,6 @@ export class ProjectTemplateService implements TProjectTemplateService {
   ) {}
 
   async listTemplates({ actor, type }: { actor: TActorContext; type?: ProjectType }) {
-    await this.assertPlan(actor, planRefusal("access", "project templates"));
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
 
@@ -92,14 +91,12 @@ export class ProjectTemplateService implements TProjectTemplateService {
   }
 
   async getTemplateById({ actor, templateId }: { actor: TActorContext; templateId: string }) {
-    await this.assertPlan(actor, planRefusal("access"));
     const template = await this.projectTemplateStore.findById(templateId);
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     return this.readForProject(actor, template);
   }
 
   async getTemplateByName({ actor, name }: { actor: TActorContext; name: string }) {
-    await this.assertPlan(actor, planRefusal("access"));
     const template = await this.projectTemplateStore.findByName({ orgId: actor.org.id, name });
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with Name "${name}"` });
     return this.readForProject(actor, template);
@@ -178,7 +175,6 @@ export class ProjectTemplateService implements TProjectTemplateService {
   }
 
   async deleteTemplate({ actor, templateId }: { actor: TActorContext; templateId: string }) {
-    await this.assertPlan(actor, planRefusal("delete"));
     const template = await this.projectTemplateStore.findById(templateId);
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
