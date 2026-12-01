@@ -22,7 +22,12 @@ export type { TAuditLogAppConnectionCreate, TAuditLogAppConnectionUpdate } from 
 export type { TAuditLogApprovalRequestSubject } from "./approvals";
 export type { TAuditLogAllowedField } from "./identity-auth";
 export type { TAuditLogCollapseSummary } from "./misc";
-export type { TAuditLogIdpMfaSignal } from "./organization";
+export type {
+  TAuditLogIdpMfaSignal,
+  TAuditLogLdapConfigFields,
+  TAuditLogSamlConfigFields,
+  TAuditLogSamlProvider
+} from "./organization";
 export type { TAuditLogRenewalChange } from "./pki";
 export type { TAuditLogHostCommandResult } from "./pki-sync";
 export type { TAuditLogProjectTemplate, TAuditLogWebhookPayload } from "./project";

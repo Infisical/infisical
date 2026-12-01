@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SecretType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import {
   ProjectPermissionSecretActions,
   ProjectPermissionSub,
@@ -24,6 +25,7 @@ const LIMIT_MESSAGE = "holds more than 100 secret references";
 const references = (count: number) => Array.from({ length: count }, (_, i) => `\${K${i}}`).join("");
 
 const actor: TActorContext = {
+  audit: new FakeActorAuditConfig(),
   principal: {
     type: ActorType.USER,
     id: "user",

@@ -163,6 +163,7 @@ export type TAuditLogAppConnection =
   | "jira"
   | "clickhouse"
   | "incident-io"
+  | "linear"
   | "jenkins"
   | "coolify"
   | "rfc2136";

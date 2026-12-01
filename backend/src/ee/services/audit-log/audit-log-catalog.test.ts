@@ -4,6 +4,7 @@ import type * as Catalog from "@app/domains/platform/audit-log/ce/module";
 import type { GatewayTransport } from "@app/ee/services/gateway-v2/gateway-v2-constants";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import type { KmipPermission } from "@app/ee/services/kmip/kmip-enum";
+import type { TLdapConfigAuditFields } from "@app/ee/services/ldap-config/ldap-config-types";
 import type {
   MicrosoftAutoenrollmentFailureReason,
   MicrosoftAutoenrollmentIssuanceResult,
@@ -18,6 +19,7 @@ import type {
   ResourceAuthMethodType,
   TSettableAuthMethod
 } from "@app/ee/services/resource-auth-method/resource-auth-method-fns";
+import type { SamlProviders, TSamlConfigAuditFields } from "@app/ee/services/saml-config/saml-config-types";
 import type { ApprovalStatus } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import type {
   SecretRotation,
@@ -140,6 +142,7 @@ describe("audit log catalog", () => {
     expectTypeOf<`${MicrosoftAutoenrollmentFailureReason}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentFailureReason>();
     expectTypeOf<`${MicrosoftAutoenrollmentIssuanceResult}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentIssuanceResult>();
     expectTypeOf<`${MicrosoftAutoenrollmentKeytabSource}`>().toEqualTypeOf<Catalog.TAuditLogMicrosoftAutoenrollmentKeytabSource>();
+    expectTypeOf<`${SamlProviders}`>().toEqualTypeOf<Catalog.TAuditLogSamlProvider>();
   });
 
   test("should accept what each producer type it replaced carries", () => {
@@ -169,5 +172,7 @@ describe("audit log catalog", () => {
     expectTypeOf<TDeleteSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceDelete>();
     expectTypeOf<TTriggerSecretScanningDataSourceDTO>().toExtend<Catalog.TAuditLogSecretScanningDataSourceTrigger>();
     expectTypeOf<TUpdateSecretScanningFindingDTO>().toExtend<Catalog.TAuditLogSecretScanningFindingUpdate>();
+    expectTypeOf<TSamlConfigAuditFields>().toExtend<Catalog.TAuditLogSamlConfigFields>();
+    expectTypeOf<TLdapConfigAuditFields>().toExtend<Catalog.TAuditLogLdapConfigFields>();
   });
 });
