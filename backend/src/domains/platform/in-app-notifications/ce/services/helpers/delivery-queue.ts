@@ -5,18 +5,18 @@ import type { QueueJobs, QueueName } from "@app/queue";
 
 import { NotificationType } from "../../models/user-notification";
 
-// Names are frozen: old pods share this queue during a rolling deploy. Cast instead of imported because the
-// queue module is in an import cycle with crypto.
+// Don't rename: old pods share this queue during a rolling deploy. Cast, not imported, because the queue module
+// is in an import cycle with crypto.
 export const InAppNotificationsQueues = {
   delivery: "user-notification" as QueueName.UserNotification,
   deliveryJob: "user-notification-job" as QueueJobs.UserNotification
 };
 
-// Also the job payload, so old pods must keep being able to read and write it.
+// Also the job payload. Old pods read and write it, so only add optional fields.
 export type TCreateUserNotificationInput = {
   userId: string;
-  // Set it whenever the link is org-scoped: without it the notification shows in every org the user opens, and
-  // the link breaks in the wrong one.
+  // Set it when the link is org-scoped. Without it the notification shows in every org, and the link breaks in
+  // the wrong one.
   orgId?: string;
   type: NotificationType;
   title: string;

@@ -42,7 +42,6 @@ export class InAppNotificationsModule {
     this.inAppNotificationInboxService = new InAppNotificationInboxService(userNotificationStore, transactionRunner);
   }
 
-  // Call once at boot.
   start(): void {
     this.deps.queueService.start(InAppNotificationsQueues.delivery, async (job) => {
       await this.inAppNotificationService.deliverUserNotifications(job.data.notifications);

@@ -16,9 +16,8 @@ const pause = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-// What the rest of the backend does with notifications: send them, and let them expire.
 export type TInAppNotificationService = {
-  // Queues them and returns; a worker writes them to the inboxes.
+  // Only enqueues. The worker does the insert.
   createUserNotifications(notifications: TCreateUserNotificationInput[]): Promise<void>;
   deliverUserNotifications(notifications: TCreateUserNotificationInput[]): Promise<void>;
   pruneExpiredNotifications(): Promise<void>;
@@ -39,8 +38,8 @@ export class InAppNotificationService implements TInAppNotificationService {
     await this.userNotificationStore.insert(notifications.map((notification) => UserNotification.create(notification)));
   }
 
-  // One short transaction per batch, so a large backlog never holds one connection or lock for long. Gives up
-  // after a few failures in a row and leaves the rest for the next run.
+  // One short transaction per batch, so a big backlog never holds a connection or lock for long. Gives up after
+  // a few failures in a row; the next run picks up the rest.
   async pruneExpiredNotifications(): Promise<void> {
     const cutoff = UserNotification.retentionCutoff(new Date());
     let deleted = 0;

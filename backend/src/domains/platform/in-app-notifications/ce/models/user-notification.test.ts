@@ -20,7 +20,7 @@ describe("UserNotification", () => {
     expect(() => UserNotification.create({ ...input, link: `/${"a".repeat(255)}` })).toThrow(RuleViolationError);
   });
 
-  // Postgres counts characters, so an emoji is one even though it is two UTF-16 units.
+  // Postgres counts an emoji as one character, JS length counts two.
   test("should count a title's length in characters", () => {
     // Assert
     expect(() => UserNotification.create({ ...input, title: "🔔".repeat(255) })).not.toThrow();

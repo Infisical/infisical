@@ -8,7 +8,7 @@ const INBOX_PAGE_SIZE = 1000;
 
 export type TNotificationOwnerInput = { userId: string; notificationId: string };
 
-// What a user does with their own inbox. Every method acts for `userId` only, so there is no permission to check.
+// Every method only touches `userId`'s own rows, so there's no permission to check.
 export type TInAppNotificationInboxService = {
   listNotifications(scope: TInboxScope): Promise<UserNotification[]>;
   changeReadState(input: TNotificationOwnerInput & { isRead: boolean }): Promise<UserNotification>;
@@ -19,7 +19,7 @@ export type TInAppNotificationInboxService = {
 
 const notFound = () => new EntityNotFoundError({ message: "Notification not found" });
 
-// Someone else's notification gets the same answer as a missing one.
+// Someone else's notification looks the same as a missing one.
 const findOwned = async (stores: TInAppNotificationsStores, { userId, notificationId }: TNotificationOwnerInput) => {
   const notification = await stores.userNotificationStore.findById(notificationId);
   if (!notification?.belongsTo(userId)) throw notFound();

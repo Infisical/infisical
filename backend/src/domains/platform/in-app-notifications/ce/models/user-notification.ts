@@ -36,7 +36,7 @@ export enum NotificationType {
   HONEY_TOKEN_TRIGGERED = "honey-token-triggered"
 }
 
-// The columns are varchar(255), which counts characters, not UTF-16 units.
+// varchar(255) counts characters, not UTF-16 units.
 const MAX_TITLE_LENGTH = 255;
 const MAX_LINK_LENGTH = 255;
 
@@ -57,8 +57,6 @@ export type TUserNotificationRecord = {
   updatedAt: Date;
 };
 
-// One message in one user's in-app inbox. Without an org it shows in every org the user opens; with one, only
-// there, which an org-scoped link needs to resolve.
 export class UserNotification {
   private constructor(
     readonly id: string,
@@ -122,7 +120,7 @@ export class UserNotification {
     );
   }
 
-  // Anything created before this is past retention: no longer listed, and removed by the next prune.
+  // Anything older is hidden from the inbox and removed by the next prune.
   static retentionCutoff(now: Date): Date {
     const cutoff = new Date(now);
     cutoff.setMonth(cutoff.getMonth() - RETENTION_MONTHS);

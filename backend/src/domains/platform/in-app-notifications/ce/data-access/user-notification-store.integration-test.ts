@@ -4,7 +4,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { describeUserNotificationStoreContract } from "../testing/user-notification-store-contract";
 import { UserNotificationStore } from "./user-notification-store";
 
-// The prune test deletes by age across every user, so this file gets its own database.
+// Prune deletes by age across all users, so this file gets its own database.
 const h = setupIntegration({ freshDatabase: true });
 
 describeUserNotificationStoreContract("UserNotificationStore", async () => {

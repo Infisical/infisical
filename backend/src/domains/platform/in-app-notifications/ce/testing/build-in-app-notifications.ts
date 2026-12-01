@@ -8,7 +8,7 @@ import { InAppNotificationInboxService } from "../services/in-app-notification-i
 import { InAppNotificationService, TCreateUserNotificationInput } from "../services/in-app-notification/service";
 import { InMemoryUserNotificationStore } from "./in-memory-user-notification-store";
 
-// The real services on an in-memory store. Sent notifications reach the inbox on `queue.drain()`.
+// Real services on an in-memory store. Sent notifications land in the inbox on `queue.drain()`.
 export const buildInAppNotifications = () => {
   const userNotificationStore = new InMemoryUserNotificationStore();
   const transactionRunner = new InMemoryTransactionRunner<TInAppNotificationsStores>(

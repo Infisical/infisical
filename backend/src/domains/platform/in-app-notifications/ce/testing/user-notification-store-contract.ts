@@ -5,7 +5,7 @@ export type TUserNotificationStoreHarness = {
   store: TUserNotificationStore;
   // Runs the work on a store bound to one transaction.
   transaction: <T>(work: (store: TUserNotificationStore) => Promise<T>) => Promise<T>;
-  // Ids of a user and an org a notification can point at.
+  // Postgres needs real user and org rows behind these ids.
   newUser: () => Promise<string>;
   newOrg: () => Promise<string>;
 };

@@ -1,6 +1,6 @@
 import { TCreateUserNotificationInput, TInAppNotificationService } from "../services/in-app-notification/service";
 
-// Records what was sent, for tests of code that notifies users.
+// Records what was sent.
 export class FakeInAppNotificationService implements TInAppNotificationService {
   sent: TCreateUserNotificationInput[] = [];
 
