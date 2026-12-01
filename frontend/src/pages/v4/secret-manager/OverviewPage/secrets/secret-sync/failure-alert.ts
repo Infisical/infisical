@@ -308,3 +308,20 @@ export const useAddHoneyTokenTriggerAlert = () => {
       target: HONEY_TOKEN_TRIGGER_ALERT
     }).catch((error: unknown) => failed("Honey token created without its trigger alert", error));
 };
+
+export const useUpdateHoneyTokenTriggerAlert = () => {
+  const save = useSaveFailureAlert();
+  return (
+    honeyToken: { id: string; projectId: string; name: string },
+    update: { saved?: TSavedFailureAlert; enabled: boolean; channels: TChannelForm[] } | undefined
+  ) =>
+    update &&
+    save({
+      ...update,
+      resourceId: honeyToken.id,
+      projectId: honeyToken.projectId,
+      target: HONEY_TOKEN_TRIGGER_ALERT
+    }).catch((error: unknown) =>
+      failed(`Couldn't update the trigger alert for ${honeyToken.name}`, error)
+    );
+};

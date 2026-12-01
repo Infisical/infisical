@@ -49,7 +49,6 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
 
-import { failed } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
 import {
@@ -68,8 +67,7 @@ import { environmentLabel, Gate } from "../flows/shared";
 import {
   HONEY_TOKEN_TRIGGER_ALERT,
   type TSavedFailureAlert,
-  toSavedFailureAlert,
-  useSaveFailureAlert
+  toSavedFailureAlert
 } from "../secret-sync/failure-alert";
 import { useManagedBlock } from "./permissions";
 import type { RowActionHostProps } from "./types";
@@ -104,7 +102,9 @@ type EditHoneyTokenProps = {
   token: HoneyToken;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (value: { name: string; description: string; mappedKeys: string[] }) => void;
+  onSave: (
+    value: Pick<HoneyToken, "name" | "description" | "mappedKeys" | "triggerAlertUpdate">
+  ) => void;
   block?: string;
 };
 
@@ -121,7 +121,6 @@ function EditHoneyTokenSheet({
   triggerAlertUnavailable: boolean;
 }) {
   const [savedAlert] = useState(triggerAlert);
-  const saveTriggerAlert = useSaveFailureAlert();
   const alert = useHoneyTokenAlert({
     projectId: token.project,
     environment: token.environment,
@@ -149,7 +148,7 @@ function EditHoneyTokenSheet({
       draft.secretsMapping.accessKeyId !== (token.mappedKeys[0] ?? DEFAULT_MAPPING.accessKeyId) ||
       draft.secretsMapping.secretAccessKey !==
         (token.mappedKeys[1] ?? DEFAULT_MAPPING.secretAccessKey) ||
-      alert.form.formState.isDirty,
+      alert.isDirty,
     onDiscard: () => onOpenChange(false)
   });
   const validate = (index: number) => {
@@ -224,25 +223,15 @@ function EditHoneyTokenSheet({
         completeLabel="Update honey token"
         onComplete={() => {
           saved.current = true;
-          const name = draft.name.trim();
           onSave({
-            name,
+            name: draft.name.trim(),
             description: draft.description.trim(),
             mappedKeys: [
               draft.secretsMapping.accessKeyId.trim(),
               draft.secretsMapping.secretAccessKey.trim()
-            ]
+            ],
+            triggerAlertUpdate: alert.canManage ? { saved: savedAlert, ...alert.draft } : undefined
           });
-          if (!alert.canManage) return;
-          saveTriggerAlert({
-            resourceId: token.id,
-            projectId: token.project,
-            saved: savedAlert,
-            ...alert.values(),
-            target: HONEY_TOKEN_TRIGGER_ALERT
-          }).catch((error: unknown) =>
-            failed(`Couldn't update the trigger alert for ${name}`, error)
-          );
         }}
         steps={EDIT_STEPS.map((entry, index) => ({
           title: entry.name,

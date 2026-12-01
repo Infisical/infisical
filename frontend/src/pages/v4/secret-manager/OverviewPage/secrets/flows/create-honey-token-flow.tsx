@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { type FieldValues, FormProvider, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { FieldMapping, FieldMappingRow } from "@infisical/cipher/patterns/field-mapping";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
@@ -37,6 +35,7 @@ import {
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import { useOrgId, useOrgPermission, useProjectPermission } from "../../../../access/permissions";
+import type { TFieldErrors } from "../../../../cert-manager/SettingsPage/alert-model";
 import { useV4Adapter } from "../../../../data/adapters";
 import { environmentOptions } from "../environment-picker";
 import { useCreateBlock } from "../row-actions/permissions";
@@ -47,7 +46,7 @@ import {
   HONEY_TOKEN_TRIGGER_ALERT,
   type TSavedFailureAlert
 } from "../secret-sync/failure-alert";
-import { FailureAlertFields } from "../secret-sync/failure-alert-fields";
+import { AlertChannelsFields } from "../secret-sync/failure-alert-fields";
 import { ProviderLogo } from "./provider-logo";
 import { InfoTip } from "./secret-rotation/fields";
 import { secretsAt } from "./shared";
@@ -217,27 +216,53 @@ export function useHoneyTokenAlert({
   enabledByDefault: boolean;
 }) {
   const { permission } = useProjectPermission(projectId);
-  const form = useForm<FieldValues>({
-    resolver: zodResolver(failureAlertSchema(saved)),
-    defaultValues: {
-      isFailureAlertEnabled: saved?.enabled ?? enabledByDefault,
-      channels: saved?.channels ?? [buildProjectAdminsChannel(projectId)]
-    }
-  });
+  const [initial] = useState(() => ({
+    enabled: saved?.enabled ?? enabledByDefault,
+    channels: saved?.channels ?? [buildProjectAdminsChannel(projectId)]
+  }));
+  const [draft, setDraft] = useState(initial);
+  const [errors, setErrors] = useState<TFieldErrors>({});
+  const [rootError, setRootError] = useState<string>();
   const canManage =
     !unavailable &&
     canManageFailureAlert(permission, { environment, secretPath }, HONEY_TOKEN_TRIGGER_ALERT);
+  const validate = () => {
+    if (!canManage) return true;
+    const result = failureAlertSchema(saved).safeParse({
+      isFailureAlertEnabled: draft.enabled,
+      channels: draft.channels
+    });
+    const next: TFieldErrors = {};
+    let root: string | undefined;
+    if (!result.success)
+      result.error.issues.forEach(({ path, message }) => {
+        const key = path.slice(1).join(".");
+        if (!key) root ??= message;
+        else next[key] ??= message;
+      });
+    setErrors(next);
+    setRootError(root);
+    return result.success;
+  };
   return {
-    form,
+    draft,
     canManage,
-    validate: async () => !canManage || form.trigger(),
-    values: () => {
-      const values = form.getValues();
-      return {
-        enabled: Boolean(values.isFailureAlertEnabled),
-        channels: (values.channels ?? []) as TChannelForm[]
-      };
-    }
+    isDirty: JSON.stringify(draft) !== JSON.stringify(initial),
+    validate,
+    errors,
+    rootError,
+    onEnabledChange: (enabled: boolean) => {
+      setDraft((current) => ({ ...current, enabled }));
+      if (!enabled) {
+        setErrors({});
+        setRootError(undefined);
+      }
+    },
+    onChannelsChange: (channels: TChannelForm[]) => {
+      setDraft((current) => ({ ...current, channels }));
+      setRootError(undefined);
+    },
+    onErrorsChange: setErrors
   };
 }
 
@@ -255,16 +280,21 @@ export function HoneyTokenAlertFields({
   unavailable?: boolean;
 }) {
   return (
-    <FormProvider {...alert.form}>
-      <FailureAlertFields
-        projectId={projectId}
-        resourceId={resourceId}
-        alertId={saved?.id}
-        canManage={alert.canManage}
-        unavailable={unavailable}
-        target={HONEY_TOKEN_TRIGGER_ALERT}
-      />
-    </FormProvider>
+    <AlertChannelsFields
+      projectId={projectId}
+      resourceId={resourceId}
+      alertId={saved?.id}
+      canManage={alert.canManage}
+      unavailable={unavailable}
+      target={HONEY_TOKEN_TRIGGER_ALERT}
+      enabled={alert.draft.enabled}
+      channels={alert.draft.channels}
+      errors={alert.errors}
+      rootError={alert.rootError}
+      onEnabledChange={alert.onEnabledChange}
+      onChannelsChange={alert.onChannelsChange}
+      onErrorsChange={alert.onErrorsChange}
+    />
   );
 }
 
@@ -379,7 +409,7 @@ export function CreateHoneyTokenFlow({
     setDirty(true);
   };
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: dirty || alert.form.formState.isDirty,
+    isDirty: dirty || alert.isDirty,
     onDiscard: () => onOpenChange(false)
   });
   const suggestedName = draft.environment
@@ -428,7 +458,6 @@ export function CreateHoneyTokenFlow({
       draft.secretsMapping.secretAccessKey.trim()
     ];
     const at = { project: scope.project, environment: draft.environment, path: scope.path };
-    const triggerAlert = alert.values();
     onCreate(
       [
         {
@@ -442,7 +471,7 @@ export function CreateHoneyTokenFlow({
           description: draft.description.trim(),
           mappedKeys: mapped,
           triggerAlertChannels:
-            alert.canManage && triggerAlert.enabled ? triggerAlert.channels : undefined
+            alert.canManage && alert.draft.enabled ? alert.draft.channels : undefined
         },
         ...mapped.map((key) => ({
           ...at,

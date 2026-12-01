@@ -190,7 +190,8 @@ import { CreateSecretSyncSheet } from "./secrets/secret-sync/create-secret-sync-
 import {
   useAddHoneyTokenTriggerAlert,
   useAddRotationFailureAlert,
-  useAddSyncFailureAlert
+  useAddSyncFailureAlert,
+  useUpdateHoneyTokenTriggerAlert
 } from "./secrets/secret-sync/failure-alert";
 import { SecretSyncStatusBadge } from "./secrets/secret-sync/secret-sync-status-badge";
 import type { LocalSecretSync } from "./secrets/secret-sync/sync-model";
@@ -567,6 +568,7 @@ export const OverviewPage = () => {
   const resetHoneyToken = adapter.useResetHoneyToken();
   const revokeHoneyToken = adapter.useRevokeHoneyToken();
   const addHoneyTokenTriggerAlert = useAddHoneyTokenTriggerAlert();
+  const updateHoneyTokenTriggerAlert = useUpdateHoneyTokenTriggerAlert();
   const updateProxiedService = adapter.useUpdateProxiedService();
   const deleteProxiedService = adapter.useDeleteProxiedService();
   const honeyMapping = (keys: string[]) => ({ accessKeyId: keys[0], secretAccessKey: keys[1] });
@@ -664,12 +666,17 @@ export const OverviewPage = () => {
             return revokeHoneyToken.mutateAsync(token);
           if (before.status !== after.status && after.status === "active")
             return resetHoneyToken.mutateAsync(token);
-          return updateHoneyToken.mutateAsync({
+          const updated = await updateHoneyToken.mutateAsync({
             ...token,
             name: after.name,
             description: after.description || null,
             secretsMapping: honeyMapping(after.mappedKeys)
           });
+          await updateHoneyTokenTriggerAlert(
+            { id: before.id, projectId, name: after.name },
+            after.triggerAlertUpdate
+          );
+          return updated;
         }
       },
       proxy: {
