@@ -338,7 +338,7 @@ export const ProductSettingsTab = () => {
   const { permission } = useOrgPermission();
   return (
     <Stack gap={24}>
-      <PageHeader scope={scope} title="Product settings" />
+      <PageHeader scope={scope} title="Products" />
       {permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates) && (
         <ProjectTemplates />
       )}

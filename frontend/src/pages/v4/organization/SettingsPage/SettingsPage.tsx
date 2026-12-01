@@ -580,7 +580,7 @@ export const SettingsPage = () => {
     { key: GENERAL_TAB, name: "General", component: GeneralTab },
     { key: "tab-org-security", name: "Security", component: SecurityTab, hidden: isSubOrg },
     { key: "tab-org-encryption", name: "Encryption", component: EncryptionTab },
-    { key: "product-settings", name: "Product settings", component: ProductSettingsTab },
+    { key: "product-settings", name: "Products", component: ProductSettingsTab },
     {
       key: "tab-sub-organizations",
       name: "Sub-organizations",
