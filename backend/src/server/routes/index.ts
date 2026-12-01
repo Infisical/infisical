@@ -4260,6 +4260,7 @@ export const registerRoutes = async (
     userDAL,
     identityDAL,
     actorContextService,
+    orgDAL,
     approvalPolicyService,
     approvalPolicyDAL,
     approvalRequestDAL,

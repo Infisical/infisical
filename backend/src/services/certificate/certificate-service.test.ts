@@ -342,6 +342,8 @@ type TApprovedCertificateActionCase = {
   build: () => {
     approve: (requester?: Record<string, unknown>) => Promise<void>;
     acted: () => boolean;
+    markAlreadyDone: () => void;
+    orgDAL: { findById: TMock; findActorsWithActiveOrgAccess: TMock };
     applicationPermissionService: { getApplicationPermission: TMock };
     userDAL: { findById: TMock };
     actorContextService: { forPrincipal: TMock };
@@ -439,20 +441,76 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
       expectRefused(ctx, noLongerAllowed("deploy-bot"));
     });
 
-    it.each([
-      ["whose ID the deletion cleared", { requesterId: null, machineIdentityId: null }, false],
-      ["whose user can no longer be found", {}, true]
-    ])("refuses a requester %s", async (_label, requester, userGone) => {
+    it("refuses a requester whose ID the deletion cleared", async () => {
       const ctx = c.build();
-      if (userGone) ctx.userDAL.findById.mockResolvedValue(undefined);
 
-      await ctx.approve(requester);
+      await ctx.approve({ requesterId: null, machineIdentityId: null });
 
       expectRefused(
         ctx,
         `'Ada Lovelace', who requested this ${c.noun}, was deleted, so the approved ${c.noun} didn't run. Someone who can still request it has to request it again.`
       );
       expect(ctx.applicationPermissionService.getApplicationPermission).not.toHaveBeenCalled();
+    });
+
+    const noOrgAccess = (requester: string) =>
+      `'${requester}' no longer has active access to the organization, so the approved ${c.noun} didn't run. Someone who can still request it has to request it again.`;
+
+    it("refuses a requester deactivated in the organization, though their Application role is unchanged", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findActorsWithActiveOrgAccess.mockResolvedValue({ userIds: new Set(), identityIds: new Set() });
+
+      await ctx.approve();
+
+      expectRefused(ctx, noOrgAccess("Ada Lovelace"));
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith({
+        orgId: "org-1",
+        userIds: ["user-1"],
+        identityIds: []
+      });
+    });
+
+    it("refuses a sub-organization user deactivated in its root organization", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findById.mockResolvedValue({ id: "org-1", rootOrgId: "root-1" });
+      ctx.orgDAL.findActorsWithActiveOrgAccess.mockImplementation(
+        async ({ orgId, userIds }: { orgId: string; userIds: string[] }) => ({
+          userIds: new Set(orgId === "root-1" ? [] : userIds),
+          identityIds: new Set()
+        })
+      );
+
+      await ctx.approve();
+
+      expectRefused(ctx, noOrgAccess("Ada Lovelace"));
+    });
+
+    it("checks a sub-organization's machine identity only in its own organization", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findById.mockResolvedValue({ id: "org-1", rootOrgId: "root-1" });
+
+      await ctx.approve({ requesterId: null, requesterEmail: "", machineIdentityId: "identity-1" });
+
+      expect(ctx.acted()).toBe(true);
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledTimes(1);
+      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith({
+        orgId: "org-1",
+        userIds: [],
+        identityIds: ["identity-1"]
+      });
+    });
+
+    it("records nothing for a refused requester when the action was already done", async () => {
+      const ctx = c.build();
+      ctx.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+        Permission.fromRules({ rules: [{ action: ["read", "list"], subject: "certificates" }] })
+      );
+      ctx.markAlreadyDone();
+
+      await ctx.approve();
+
+      expect(ctx.auditEvents()).toEqual([]);
+      expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
     it("refuses when the requester's permission can't be read, rather than acting unchecked", async () => {
@@ -570,6 +628,15 @@ describe("certificate deletion behind an approval policy", () => {
     const pkiSyncDAL = { find: vi.fn().mockResolvedValue([]) };
     const pkiSyncQueue = { queuePkiSyncSyncCertificatesById: vi.fn().mockResolvedValue(undefined) };
 
+    const orgDAL = {
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      findActorsWithActiveOrgAccess: vi
+        .fn()
+        .mockImplementation(async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
+          userIds: new Set(userIds),
+          identityIds: new Set(identityIds)
+        }))
+    };
     const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
@@ -603,6 +670,7 @@ describe("certificate deletion behind an approval policy", () => {
       userDAL,
       identityDAL,
       actorContextService,
+      orgDAL,
       usageMeteringService,
       telemetryService,
       projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
@@ -614,6 +682,7 @@ describe("certificate deletion behind an approval policy", () => {
       userDAL,
       identityDAL,
       actorContextService,
+      orgDAL,
       applicationPermissionService,
       certificateDAL,
       certificateProfileDAL,
@@ -637,6 +706,28 @@ describe("certificate deletion behind an approval policy", () => {
   const deleteRequest = { id: "cert-1", ...actor };
 
   describe("deleteCert", () => {
+    it("refuses to delete directly when a signer took the certificate after it was read", async () => {
+      const ctx = buildDeletionService();
+      ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+      ctx.signerDAL.findOne.mockImplementation(async (_filter: unknown, db?: unknown) =>
+        db === tx ? { id: "signer-1" } : undefined
+      );
+
+      await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
+        "Cannot delete certificate because it is currently in use by a code signing signer"
+      );
+      expect(ctx.storedCertificate().deletedAt).toBeNull();
+    });
+
+    it("refuses to delete directly when the certificate was deleted after it was read", async () => {
+      const ctx = buildDeletionService();
+      ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+      ctx.certificateDAL.findByIdForUpdate.mockResolvedValue(undefined);
+
+      await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow("Certificate 'web' was already deleted.");
+      expect(ctx.certificateDAL.update).not.toHaveBeenCalled();
+    });
+
     it.each([
       ["opening an approval request", true],
       ["deleting the certificate directly", false]
@@ -864,7 +955,9 @@ describe("certificate deletion behind an approval policy", () => {
         ...ctx,
         approve: (requester = {}) =>
           ctx.service.deleteApprovedCertificate({ ...approvedDeletion, ...requester } as unknown as TApprovalRequest),
-        acted: () => Boolean(ctx.storedCertificate().deletedAt)
+        acted: () => Boolean(ctx.storedCertificate().deletedAt),
+        markAlreadyDone: () =>
+          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), deletedAt: new Date() })
       };
     }
   });
@@ -1795,6 +1888,15 @@ describe("certificate revocation behind an approval policy", () => {
     const licenseService = { getPlan: vi.fn().mockResolvedValue({ has: () => true }) };
     const signerDAL = { findOne: vi.fn().mockResolvedValue(undefined) };
 
+    const orgDAL = {
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      findActorsWithActiveOrgAccess: vi
+        .fn()
+        .mockImplementation(async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
+          userIds: new Set(userIds),
+          identityIds: new Set(identityIds)
+        }))
+    };
     const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
@@ -1829,6 +1931,7 @@ describe("certificate revocation behind an approval policy", () => {
       userDAL,
       identityDAL,
       actorContextService,
+      orgDAL,
       usageMeteringService: { emit: vi.fn() },
       projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
       licenseService,
@@ -1841,6 +1944,7 @@ describe("certificate revocation behind an approval policy", () => {
       userDAL,
       identityDAL,
       actorContextService,
+      orgDAL,
       applicationPermissionService,
       certificateDAL,
       otherRecordsUpdate,
@@ -2387,7 +2491,9 @@ describe("certificate revocation behind an approval policy", () => {
         ...ctx,
         approve: (requester = {}) =>
           ctx.service.revokeApprovedCertificate({ ...approvedRevocation, ...requester } as unknown as TApprovalRequest),
-        acted: () => ctx.storedCertificate().status === CertStatus.REVOKED
+        acted: () => ctx.storedCertificate().status === CertStatus.REVOKED,
+        markAlreadyDone: () =>
+          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), status: CertStatus.REVOKED })
       };
     }
   });

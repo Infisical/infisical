@@ -25,7 +25,6 @@ import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { TIdentityPrincipal, TUserPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import { asSentence } from "@app/lib/fn/string";
@@ -144,6 +143,8 @@ import {
   resolveRenewalUsages
 } from "../certificate-v3/certificate-renewal-fns";
 import { parseExtendedKeyUsages, parseKeyUsages } from "../certificate-v3/certificate-v3-fns";
+import { buildMemberActorContext } from "../membership/membership-fns";
+import { TOrgDALFactory } from "../org/org-dal";
 import {
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
@@ -237,7 +238,8 @@ type TCertificateServiceFactoryDep = {
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
-  actorContextService: Pick<TActorContextService, "forPrincipal">;
+  actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
+  orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
@@ -264,6 +266,8 @@ const CERTIFICATE_REQUEST_ACTIONS: Record<TCertificateActionPolicyType, Applicat
   [ApprovalPolicyType.CertRevocation]: ApplicationCertificatePermissionActions.RequestRevocation,
   [ApprovalPolicyType.CertDeletion]: ApplicationCertificatePermissionActions.RequestDeletion
 };
+
+type TApprovalRequester = { type: ActorType.USER | ActorType.IDENTITY; id: string };
 
 type TApprovedDeletionOutcome =
   | {
@@ -316,6 +320,7 @@ export const certificateServiceFactory = ({
   userDAL,
   identityDAL,
   actorContextService,
+  orgDAL,
   approvalPolicyService,
   approvalPolicyDAL,
   approvalRequestDAL,
@@ -1640,37 +1645,29 @@ export const certificateServiceFactory = ({
     };
   };
 
-  const $requesterPrincipal = async (
-    approvalRequest: TApprovalRequest
-  ): Promise<TUserPrincipal | TIdentityPrincipal | null> => {
-    if (approvalRequest.requesterId) {
-      const user = await userDAL.findById(approvalRequest.requesterId);
-      if (!user) return null;
-      return {
-        type: ActorType.USER,
-        id: approvalRequest.requesterId,
-        username: user.username,
-        email: user.email ?? null,
-        authMethod: null,
-        isSuperAdmin: Boolean(user.superAdmin)
-      };
-    }
-    if (approvalRequest.machineIdentityId) {
-      const identity = await identityDAL.findById(approvalRequest.machineIdentityId);
-      if (!identity) return null;
-      return {
-        type: ActorType.IDENTITY,
-        id: approvalRequest.machineIdentityId,
-        name: identity.name,
-        isInstanceAdmin: false
-      };
-    }
-    return null;
+  // Signing in takes an active membership in the org, and for a sub-org user one in its root org too
+  // (validateTokenOrgScope), the test approvers pass in resolveApprovingPeople. Application grants don't check it.
+  const $hasActiveOrgAccess = async (target: TApprovalRequester, orgId: string) => {
+    const org = await orgDAL.findById(orgId);
+    const orgIds =
+      target.type === ActorType.USER && org?.rootOrgId && org.rootOrgId !== orgId ? [orgId, org.rootOrgId] : [orgId];
+    const withAccess = await Promise.all(
+      orgIds.map((id) =>
+        orgDAL.findActorsWithActiveOrgAccess({
+          orgId: id,
+          userIds: target.type === ActorType.USER ? [target.id] : [],
+          identityIds: target.type === ActorType.IDENTITY ? [target.id] : []
+        })
+      )
+    );
+    return withAccess.every(({ userIds, identityIds }) =>
+      (target.type === ActorType.USER ? userIds : identityIds).has(target.id)
+    );
   };
 
   // An approval lets the requester's action go ahead, so it runs only while the requester could still ask for it.
-  // Otherwise a member removed from the Application, or whose role lost the request action, gets it done in their
-  // name. Returns why the action can't run, or null when it can.
+  // Otherwise a member removed from the Application or the org, or whose role lost the request action, gets it done
+  // in their name. Returns why the action can't run, or null when it can.
   const $findRequesterRefusal = async (
     approvalRequest: TApprovalRequest,
     policyType: TCertificateActionPolicyType,
@@ -1678,12 +1675,23 @@ export const certificateServiceFactory = ({
   ): Promise<string | null> => {
     const { noun } = CERTIFICATE_ACTIONS[policyType];
     const requester = approvalRequest.requesterName ? `'${approvalRequest.requesterName}'` : "The requester";
+    const askAgain = "Someone who can still request it has to request it again.";
+    const notRun = `so the approved ${noun} didn't run.`;
+
+    // Deleting the requester clears its ID on the request.
+    let target: TApprovalRequester | null = null;
+    if (approvalRequest.requesterId) target = { type: ActorType.USER, id: approvalRequest.requesterId };
+    else if (approvalRequest.machineIdentityId) {
+      target = { type: ActorType.IDENTITY, id: approvalRequest.machineIdentityId };
+    }
+    if (!target) return `${requester}, who requested this ${noun}, was deleted, ${notRun} ${askAgain}`;
+
+    const orgId = approvalRequest.organizationId;
     try {
-      const principal = await $requesterPrincipal(approvalRequest);
-      if (!principal) {
-        return `${requester}, who requested this ${noun}, was deleted, so the approved ${noun} didn't run. Someone who can still request it has to request it again.`;
+      if (!(await $hasActiveOrgAccess(target, orgId))) {
+        return `${requester} no longer has active access to the organization, ${notRun} ${askAgain}`;
       }
-      const actor = await actorContextService.forPrincipal({ principal, orgId: approvalRequest.organizationId });
+      const actor = await buildMemberActorContext({ actorContextService, userDAL, identityDAL }, { target, orgId });
       const canStillRequest = await canActOrRequestCertificateAction({
         actor,
         projectId: approvalRequest.projectId,
@@ -1697,11 +1705,11 @@ export const certificateServiceFactory = ({
         error,
         `Failed to check the requester of an approved ${noun} [approvalRequestId=${approvalRequest.id}]`
       );
-      return `Infisical couldn't check that ${requester === "The requester" ? "the requester" : requester} can still request this ${noun}, so the approved ${noun} didn't run. Request it again.`;
+      return `Infisical couldn't check that ${requester === "The requester" ? "the requester" : requester} can still request this ${noun}, ${notRun} Request it again.`;
     }
 
     const applicationName = await $resolveApplicationName(applicationId).catch(() => null);
-    return `${requester} can no longer request ${noun} of certificates in ${applicationName ? `Application '${applicationName}'` : "the certificate's Application"}, so the approved ${noun} didn't run. Someone who can still request it has to request it again.`;
+    return `${requester} can no longer request ${noun} of certificates in ${applicationName ? `Application '${applicationName}'` : "the certificate's Application"}, ${notRun} ${askAgain}`;
   };
 
   // Runs as the approval's post-approval routine after the approval has committed, so a failure here can't undo the
@@ -1714,10 +1722,12 @@ export const certificateServiceFactory = ({
     policyType: TCertificateActionPolicyType,
     {
       perform,
+      findAlreadyDone,
       fail,
       record
     }: {
       perform: (requestData: R) => Promise<O>;
+      findAlreadyDone: (requestData: R) => Promise<O | null>;
       fail: (reason: string) => O;
       record: (requestData: R, outcome: O) => Promise<void>;
     }
@@ -1725,7 +1735,19 @@ export const certificateServiceFactory = ({
     const requestData = approvalRequest.requestData.requestData as unknown as R;
     // Checked before the action starts, outside its transaction, so the permission reads never hold its locks.
     const refusal = await $findRequesterRefusal(approvalRequest, policyType, requestData.applicationId);
-    const outcome = refusal ? fail(refusal) : await perform(requestData);
+    let outcome: O;
+    if (!refusal) outcome = await perform(requestData);
+    else {
+      // An action something else already completed needs no failure notice asking for it again.
+      const done = await findAlreadyDone(requestData).catch((error) => {
+        logger.warn(
+          error,
+          `Failed to read the certificate of a refused approved ${CERTIFICATE_ACTIONS[policyType].noun} [approvalRequestId=${approvalRequest.id}]`
+        );
+        return null;
+      });
+      outcome = done ?? fail(refusal);
+    }
     try {
       await record(requestData, outcome);
     } catch (error) {
@@ -1935,6 +1957,10 @@ export const certificateServiceFactory = ({
   const revokeApprovedCertificate = (approvalRequest: TApprovalRequest) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertRevocation, {
       perform: (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
+      findAlreadyDone: async ({ certificateId }): Promise<TApprovedRevocationOutcome | null> => {
+        const cert = await certificateDAL.findById(certificateId, certificateDAL.primaryNode());
+        return cert?.status === CertStatus.REVOKED ? { kind: ApprovedRevocationOutcomeKind.AlreadyRevoked } : null;
+      },
       fail: (reason): TApprovedRevocationOutcome => ({ kind: ApprovedRevocationOutcomeKind.Failed, reason }),
       record: (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome)
     });
@@ -2049,6 +2075,10 @@ export const certificateServiceFactory = ({
   const deleteApprovedCertificate = (approvalRequest: TApprovalRequest) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertDeletion, {
       perform: (requestData: TCertDeletionRequestData) => $deleteForApproval(approvalRequest, requestData),
+      findAlreadyDone: async ({ certificateId }): Promise<TApprovedDeletionOutcome | null> => {
+        const cert = await certificateDAL.findById(certificateId, certificateDAL.primaryNode());
+        return !cert || cert.deletedAt ? { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted } : null;
+      },
       fail: (reason): TApprovedDeletionOutcome => ({ kind: ApprovedDeletionOutcomeKind.Failed, reason }),
       record: (requestData, outcome) => $recordApprovedDeletion(approvalRequest, requestData, outcome)
     });

@@ -28,11 +28,11 @@ import { createIsolatedOrgAndProject } from "../../testUtils/fixtures";
 import { overrideLicenseFeatures } from "../../testUtils/license";
 import { listUserNotifications } from "../../testUtils/notifications";
 import { pollUntil } from "../../testUtils/poll";
-import { createProjectMemberUser, deleteUsers } from "../../testUtils/users";
+import { createProjectMemberUser, deactivateOrgMembership, deleteUsers } from "../../testUtils/users";
 
 const COMMON_NAME = "delete-me.example.com";
 
-type TUser = { userId: string; username: string; token: string };
+type TUser = { userId: string; username: string; token: string; orgMembershipId: string };
 type TAuditCall = { actor: { type: string }; event: { type: EventType; metadata: Record<string, unknown> } };
 
 const auditLogService = () =>
@@ -216,28 +216,40 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
     ]);
   });
 
+  const noLongerAllowed = (applicationName: string) =>
+    `'operator' can no longer request deletion of certificates in Application '${applicationName}', so the approved deletion didn't run. Someone who can still request it has to request it again.`;
+
   test.each([
     [
       "removed from the Application",
-      (applicationId: string, memberId: string) =>
-        removeApplicationMember({ applicationId, kind: "users", memberId, authToken: adminToken })
+      (applicationId: string, user: TUser) =>
+        removeApplicationMember({ applicationId, kind: "users", memberId: user.userId, authToken: adminToken }),
+      noLongerAllowed
     ],
     [
       "demoted to Auditor",
-      (applicationId: string, memberId: string) =>
+      (applicationId: string, user: TUser) =>
         updateApplicationMemberRole({
           applicationId,
           kind: "users",
-          memberId,
+          memberId: user.userId,
           role: ResourceMembershipRole.Auditor,
           authToken: adminToken
-        })
+        }),
+      noLongerAllowed
+    ],
+    [
+      "deactivated in the organization",
+      (_applicationId: string, user: TUser) =>
+        deactivateOrgMembership({ orgId, membershipId: user.orgMembershipId, authToken: adminToken }),
+      () =>
+        "'operator' no longer has active access to the organization, so the approved deletion didn't run. Someone who can still request it has to request it again."
     ]
-  ])("a requester %s before the approval doesn't get the certificate deleted", async (_label, loseAccess) => {
+  ])("a requester %s before the approval doesn't get the certificate deleted", async (_label, loseAccess, reason) => {
     const { application, covered, approver, operator, issue } = await setUp();
     const certificateId = await issue(covered.id);
     const requestId = await deleteCertificate({ certificateId, authToken: operator.token });
-    await loseAccess(application.id, operator.userId);
+    await loseAccess(application.id, operator);
 
     const decided = await decideApprovalRequest({
       policyType: ApprovalPolicyType.CertDeletion,
@@ -252,10 +264,7 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
     expect(auditEvents(EventType.CERT_DELETION_FAILED)).toEqual([
       expect.objectContaining({
         event: expect.objectContaining({
-          metadata: expect.objectContaining({
-            certId: certificateId,
-            error: `'operator' can no longer request deletion of certificates in Application '${application.name}', so the approved deletion didn't run. Someone who can still request it has to request it again.`
-          })
+          metadata: expect.objectContaining({ certId: certificateId, error: reason(application.name) })
         })
       })
     ]);

@@ -7,6 +7,7 @@
 // approved revocation fail and send that notice.
 import { TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
@@ -323,15 +324,30 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       authToken: adminToken
     });
 
-    const approved = await decideApprovalRequest({
-      policyType: ApprovalPolicyType.CertRevocation,
-      requestId,
-      decision: "approve",
-      authToken: fixture.approver.token
-    });
+    const auditSpy = vi.spyOn(
+      (globalThis as unknown as { testServices: { auditLog: { createAuditLog: (dto: unknown) => Promise<void> } } })
+        .testServices.auditLog,
+      "createAuditLog"
+    );
+    try {
+      const approved = await decideApprovalRequest({
+        policyType: ApprovalPolicyType.CertRevocation,
+        requestId,
+        decision: "approve",
+        authToken: fixture.approver.token
+      });
 
-    expect(approved.status).toBe("approved");
-    expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
+      expect(approved.status).toBe("approved");
+      expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
+      const failures = auditSpy.mock.calls
+        .map(([dto]) => dto as { event: { type: EventType; metadata: Record<string, unknown> } })
+        .filter(({ event }) => event.type === EventType.CERT_REVOCATION_FAILED);
+      expect(failures.map(({ event }) => event.metadata.error)).toEqual([
+        `'other-approver' can no longer request revocation of certificates in Application '${fixture.application.name}', so the approved revocation didn't run. Someone who can still request it has to request it again.`
+      ]);
+    } finally {
+      auditSpy.mockRestore();
+    }
   });
 
   test("an approver removed from the Application can't decide and isn't told the revocation failed", async () => {
