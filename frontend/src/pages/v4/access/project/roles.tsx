@@ -135,9 +135,7 @@ export const ProjectRolesTab = () => {
       sortable: true,
       grow: true,
       render: (role) => (
-        <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))} title={role.name}>
-          {role.name}
-        </RowLink>
+        <RowLink link={go.link(accessLinks.projectRole(scope, role.slug))}>{role.name}</RowLink>
       )
     },
     {

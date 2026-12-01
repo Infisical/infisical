@@ -226,7 +226,7 @@ export const OrgRolesTab = () => {
       sortable: true,
       grow: true,
       render: (role) => (
-        <RowLink link={go.link(accessLinks.orgRole(orgId, role.id))} title={role.name}>
+        <RowLink link={go.link(accessLinks.orgRole(orgId, role.id))}>
           {role.name}
           {isDefault(role) && (
             <span className={styles.linkBadges}>

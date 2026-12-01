@@ -103,9 +103,7 @@ export const ProjectTemplatesSection = ({
       minWidth: 240,
       text: (template) => template.name,
       render: (template) => (
-        <RowLink link={go.link(templateHref(template.id))} title={template.name}>
-          {template.name}
-        </RowLink>
+        <RowLink link={go.link(templateHref(template.id))}>{template.name}</RowLink>
       ),
       secondary: (template) => template.description || undefined
     },

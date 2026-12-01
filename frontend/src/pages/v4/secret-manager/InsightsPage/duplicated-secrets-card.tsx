@@ -67,7 +67,6 @@ const DuplicateGroups = ({
                   text: (entry) => entry.key,
                   render: (entry) => (
                     <RowLink
-                      title={entry.key}
                       link={overviewLink(orgId, projectId, {
                         secretPath: entry.secretPath,
                         environments: [entry.environment.slug]

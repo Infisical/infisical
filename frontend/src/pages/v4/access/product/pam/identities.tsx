@@ -304,7 +304,6 @@ export const PamIdentitiesTab = () => {
           link={go.link(
             member.identityId ? accessLinks.projectIdentity(scope, member.identityId) : undefined
           )}
-          title={member.name}
         >
           {member.name}
         </RowLink>

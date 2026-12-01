@@ -110,11 +110,7 @@ export const JobsTab = ({ orgId, projectId }: { orgId: string; projectId: string
       minWidth: 200,
       text: (discovery) => discovery.name,
       secondary: (discovery) => discovery.description || undefined,
-      render: (discovery) => (
-        <RowLink link={go.link(href(discovery))} title={discovery.name}>
-          {discovery.name}
-        </RowLink>
-      )
+      render: (discovery) => <RowLink link={go.link(href(discovery))}>{discovery.name}</RowLink>
     },
     {
       id: "type",

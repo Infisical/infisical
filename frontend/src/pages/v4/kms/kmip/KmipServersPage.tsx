@@ -78,9 +78,7 @@ export const KmipServersPage = () => {
       sortable: true,
       grow: true,
       render: (server) => (
-        <RowLink link={go.link(kmipLinks.server(orgId, server.id))} title={server.name}>
-          {server.name}
-        </RowLink>
+        <RowLink link={go.link(kmipLinks.server(orgId, server.id))}>{server.name}</RowLink>
       )
     },
     {

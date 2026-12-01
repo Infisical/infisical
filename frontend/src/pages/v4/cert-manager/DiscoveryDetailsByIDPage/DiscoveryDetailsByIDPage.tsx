@@ -299,7 +299,6 @@ const FoundInstallations = ({
       render: (installation) => (
         <RowLink
           link={go.link(orgHref(orgId, `/cert-manager/discovery/installations/${installation.id}`))}
-          title={installationName(installation)}
         >
           {installationName(installation)}
         </RowLink>

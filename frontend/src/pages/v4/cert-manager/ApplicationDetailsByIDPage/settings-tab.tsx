@@ -340,9 +340,7 @@ const ProfilesCard = ({
           ProjectPermissionCertificateProfileActions.Read,
           subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.profileSlug })
         ) ? (
-          <RowLink link={go.link(profileHref(profile))} title={profile.profileSlug}>
-            {profile.profileSlug}
-          </RowLink>
+          <RowLink link={go.link(profileHref(profile))}>{profile.profileSlug}</RowLink>
         ) : (
           profile.profileSlug
         )

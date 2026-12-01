@@ -260,7 +260,7 @@ const ConnectedGatewaysCard = ({ relayId }: { relayId: string }) => {
       primary: true,
       grow: true,
       render: (row) => (
-        <RowLink link={go.link(orgHref(orgId, `/networking/gateways/${row.id}`))} title={row.name}>
+        <RowLink link={go.link(orgHref(orgId, `/networking/gateways/${row.id}`))}>
           {row.name}
         </RowLink>
       )

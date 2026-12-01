@@ -95,10 +95,7 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
       text: (profile) => profile.slug,
       secondary: (profile) => profile.description || undefined,
       render: (profile) => (
-        <RowLink
-          link={go.link(orgHref(orgId, `/cert-manager/certificate-profiles/${profile.id}`))}
-          title={profile.slug}
-        >
+        <RowLink link={go.link(orgHref(orgId, `/cert-manager/certificate-profiles/${profile.id}`))}>
           {profile.slug}
         </RowLink>
       )

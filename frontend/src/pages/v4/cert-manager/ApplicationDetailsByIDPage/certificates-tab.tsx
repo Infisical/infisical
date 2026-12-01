@@ -105,7 +105,6 @@ export const CertificatesTab = ({
       render: (cert) => (
         <RowLink
           link={go.link(certificateHref(orgId, cert.id, { applicationName: application.name }))}
-          title={certificateName(cert)}
         >
           {certificateName(cert)}
         </RowLink>

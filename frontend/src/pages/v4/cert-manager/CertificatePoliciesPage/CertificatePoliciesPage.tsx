@@ -71,11 +71,7 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       grow: true,
       text: (policy) => policy.name,
       secondary: (policy) => policy.description || undefined,
-      render: (policy) => (
-        <RowLink link={go.link(detailHref(policy))} title={policy.name}>
-          {policy.name}
-        </RowLink>
-      )
+      render: (policy) => <RowLink link={go.link(detailHref(policy))}>{policy.name}</RowLink>
     },
     {
       id: "created",

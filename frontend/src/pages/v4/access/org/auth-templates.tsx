@@ -370,10 +370,7 @@ const UsagesDialog = ({
       header: "Identity name",
       grow: true,
       render: (usage) => (
-        <RowLink
-          link={go.link(accessLinks.orgIdentity(orgId, usage.identityId))}
-          title={usage.identityName}
-        >
+        <RowLink link={go.link(accessLinks.orgIdentity(orgId, usage.identityId))}>
           {usage.identityName}
         </RowLink>
       )

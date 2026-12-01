@@ -175,10 +175,7 @@ const ConnectorsCard = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
       sortable: true,
       grow: true,
       render: (connector) => (
-        <RowLink
-          link={go.link(orgHref(orgId, `/cert-manager/hsm-connectors/${connector.id}`))}
-          title={connector.name}
-        >
+        <RowLink link={go.link(orgHref(orgId, `/cert-manager/hsm-connectors/${connector.id}`))}>
           {connector.name}
         </RowLink>
       )

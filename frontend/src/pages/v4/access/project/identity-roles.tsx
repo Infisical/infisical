@@ -185,7 +185,6 @@ export const IdentityRoleDetailsSection = ({
               ? accessLinks.projectRole(scope, grantSlug(grant))
               : undefined
           )}
-          title={grantLabel(grant)}
         >
           {grantLabel(grant)}
         </RowLink>
