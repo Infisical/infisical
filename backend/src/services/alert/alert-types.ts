@@ -222,6 +222,10 @@ export interface IResourceAlertProvider<TTarget = unknown> {
 
   supportsScopeWideAlerts?: boolean;
 
+  // Puts the alert's description in its notifications and channel tests. Off by default, because other
+  // products' alert forms already saved descriptions as notes that were never sent.
+  sendsAlertDescription?: boolean;
+
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;
