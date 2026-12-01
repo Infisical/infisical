@@ -9024,6 +9024,11 @@ const (
 	ImportCertificateJSONBodyExternalMetadata0TypeDigicert ImportCertificateJSONBodyExternalMetadata0Type = "digicert"
 )
 
+// Defines values for DeleteCertificate202JSONResponseBodyStatus.
+const (
+	DeleteCertificate202JSONResponseBodyStatusPendingApproval DeleteCertificate202JSONResponseBodyStatus = "pending_approval"
+)
+
 // Defines values for GetCertificate200JSONResponseBodyCertificateCaType.
 const (
 	GetCertificate200JSONResponseBodyCertificateCaTypeExternal GetCertificate200JSONResponseBodyCertificateCaType = "external"
@@ -37214,6 +37219,9 @@ type ImportCertificateJSONBodyExternalMetadata0Type string
 type ImportCertificateJSONBody_ExternalMetadata struct {
 	union json.RawMessage
 }
+
+// DeleteCertificate202JSONResponseBodyStatus defines parameters for DeleteCertificate.
+type DeleteCertificate202JSONResponseBodyStatus string
 
 // GetCertificateParams defines parameters for GetCertificate.
 type GetCertificateParams struct {
@@ -97569,6 +97577,19 @@ type DeleteCertificateResponse struct {
 			UpdatedAt                 time.Time           `json:"updatedAt"`
 		} `json:"certificate"`
 	}
+	JSON202 *struct {
+		// ApprovalRequestId The ID of the approval request created for the deletion.
+		ApprovalRequestId openapi_types.UUID `json:"approvalRequestId"`
+
+		// Message A readable explanation that the certificate's Application requires approval to delete it, so it isn't deleted yet.
+		Message string `json:"message"`
+
+		// SerialNumber The serial number of the certificate.
+		SerialNumber string `json:"serialNumber"`
+
+		// Status pending_approval when a deletion approval policy covers the certificate's profile. An approval request was created, and the certificate isn't deleted until the request is approved. A certificate that was deleted right away returns HTTP 200 with the deleted certificate instead.
+		Status DeleteCertificate202JSONResponseBodyStatus `json:"status"`
+	}
 }
 
 // DeleteCertificateWithResponse calls DELETE /api/v1/cert-manager/certificates/{id}.
@@ -97576,7 +97597,7 @@ func (c *ClientWithResponses) DeleteCertificateWithResponse(ctx context.Context,
 	req := c.newRequest(http.MethodDelete, "/api/v1/cert-manager/certificates/{id}")
 	req.pathParam("id", id)
 	res := new(DeleteCertificateResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200), decodeJSON("202", &res.JSON202))
 }
 
 // GetCertificateResponse is the answer to GetCertificate.
