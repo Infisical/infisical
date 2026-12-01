@@ -539,10 +539,7 @@ export const authLoginServiceFactory = ({
     // from password decrypt the private key
     if (password) {
       const privateKey = await getUserPrivateKey(password, userEnc).catch((err) => {
-        logger.error(
-          err,
-          `loginExchangeClientProof: private key generation failed for [userId=${user.id}] and [email=${user.email}] `
-        );
+        logger.error(err, `loginExchangeClientProof: private key generation failed for [userId=${user.id}]`);
         return "";
       });
 
@@ -601,12 +598,12 @@ export const authLoginServiceFactory = ({
     try {
       const user = await userDAL.findOne({ username: email });
       if (!user) {
-        logger.error(`Failed to find user for email ${email}`);
+        logger.error("Failed to find user for login email");
         throw new BadRequestError({ message: "Invalid credentials" });
       }
 
       if (!user.authMethods?.includes(AuthMethod.EMAIL) || !user.hashedPassword || !user.isEmailVerified) {
-        logger.error(`User doesn't have email auth enabled ${email}`);
+        logger.error(`User doesn't have email auth enabled [userId=${user.id}]`);
         throw new BadRequestError({ message: "Invalid credentials" });
       }
 

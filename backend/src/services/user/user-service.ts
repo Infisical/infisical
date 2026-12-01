@@ -929,7 +929,7 @@ export const userServiceFactory = ({
         });
       }
     } catch (error) {
-      logger.error(error, `Failed to send account deletion confirmation email to ${user.email}`);
+      logger.error(error, `Failed to send account deletion confirmation email [userId=${user.id}]`);
     }
 
     return user;
