@@ -47,6 +47,11 @@ const coveredApps = new Set<AppConnection>(
   CORE_SYNC_CONNECTIONS.map((connection) => connection.app)
 );
 
+export const FOLDER_STRUCTURE_SYNCS: readonly SecretSync[] = [
+  SecretSync.AWSParameterStore,
+  SecretSync.AWSSecretsManager
+];
+
 export const DEMO_SYNC_CONNECTIONS: (TAvailableAppConnection & { app: AppConnection })[] = [
   ...CORE_SYNC_CONNECTIONS,
   ...[...new Set(Object.values(SECRET_SYNC_CONNECTION_MAP))]

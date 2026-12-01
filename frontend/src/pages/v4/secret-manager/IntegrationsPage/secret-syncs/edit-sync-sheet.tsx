@@ -33,8 +33,7 @@ import {
   DetailsFields,
   InitialSyncFields,
   OptionsFields,
-  SourceFields,
-  useSourceConflicts
+  SourceFields
 } from "../../OverviewPage/secrets/secret-sync/create-secret-sync-sheet";
 import {
   canManageFailureAlert,
@@ -44,7 +43,11 @@ import {
   useSaveFailureAlert
 } from "../../OverviewPage/secrets/secret-sync/failure-alert";
 import { FailureAlertFields } from "../../OverviewPage/secrets/secret-sync/failure-alert-fields";
-import { SyncConnections } from "../../OverviewPage/secrets/secret-sync/sync-fields";
+import {
+  SyncConnections,
+  useSourceConflicts,
+  useSyncOption
+} from "../../OverviewPage/secrets/secret-sync/sync-fields";
 import type { LocalSyncConnection } from "../../OverviewPage/secrets/secret-sync/sync-model";
 import { SYNC_VIEWS } from "../../OverviewPage/secrets/secret-sync/sync-views";
 import { destinationNameOf } from "./model";
@@ -62,7 +65,7 @@ const SECTION_TITLE: Record<EditSection, string> = {
 };
 
 const SECTION_FIELDS: Record<EditSection, string[]> = {
-  source: ["environment", "secretPath", "syncOptions"],
+  source: ["environment", "secretPath", "includeAllSubFolders", "syncOptions"],
   destination: ["connection", "destinationConfig"],
   options: ["syncOptions", "isAutoSyncEnabled"],
   details: ["name", "description"],
@@ -181,13 +184,24 @@ export const EditSyncSheet = ({
       environment: sync.environment ?? undefined,
       secretPath: sync.folder?.path,
       description: sync.description ?? "",
-      syncOptions: { ...sync.syncOptions, includeAllSubFolders: sync.includeAllSubFolders },
+      includeAllSubFolders: sync.includeAllSubFolders,
       ...failureAlertDefaults(sync.projectId, savedAlert)
     }
   });
   const { isDirty } = form.formState;
   const values = useWatch({ control: form.control }) as FieldValues;
-  const conflicts = useSourceConflicts(sync.projectId, section === "source" ? values : {});
+  const supportsFolderStructure = Boolean(
+    useSyncOption(sync.destination)?.supportsPreserveFolderStructure
+  );
+  const conflicts = useSourceConflicts(
+    sync.projectId,
+    section === "source" || (supportsFolderStructure && section === "destination") ? values : {}
+  );
+  const isConflictBlocked =
+    conflicts.length > 0 &&
+    (supportsFolderStructure
+      ? section === "destination" && !values.syncOptions?.preserveFolderStructure
+      : section === "source");
   const [pending, setPending] = useState(false);
   const guard = useDiscardChangesGuard({ isDirty, onDiscard: onClose });
   const name = destinationNameOf(sync.destination);
@@ -227,7 +241,7 @@ export const EditSyncSheet = ({
           environment: data.environment?.slug,
           secretPath: data.secretPath,
           isAutoSyncEnabled: data.isAutoSyncEnabled,
-          includeAllSubFolders: Boolean(data.syncOptions?.includeAllSubFolders),
+          includeAllSubFolders: Boolean(data.includeAllSubFolders),
           destinationConfig: data.destinationConfig,
           syncOptions: data.syncOptions
         });
@@ -247,7 +261,7 @@ export const EditSyncSheet = ({
   };
 
   const save = async () => {
-    if (conflicts.length) return;
+    if (isConflictBlocked) return;
     if (!(await form.trigger(SECTION_FIELDS[section]))) return;
     if (section === "alerts") {
       await submit(form.getValues());
@@ -303,7 +317,7 @@ export const EditSyncSheet = ({
                 <Button
                   loading={pending}
                   disabledReason={
-                    (conflicts.length > 0 && "Resolve the secret name conflicts first") ||
+                    (isConflictBlocked && "Resolve the secret name conflicts first") ||
                     (section === "alerts" &&
                       (failureAlertUnavailable || !canManageAlert) &&
                       "You can't change this sync's failure alert") ||

@@ -5,6 +5,7 @@ import type {
 import type {
   TCloudflarePagesProject,
   TCloudflareSecretsStore,
+  TCloudflareWorkersPreview,
   TCloudflareWorkersScript
 } from "@app/hooks/api/appConnections/cloudflare/types";
 import type { TDigitalOceanApp } from "@app/hooks/api/appConnections/digital-ocean/types";
@@ -34,5 +35,9 @@ export type SyncCloudLookups = {
   useDigitalOceanApps: ConnectionOptions<TDigitalOceanApp>;
   useCloudflarePagesProjects: ConnectionOptions<TCloudflarePagesProject>;
   useCloudflareWorkersScripts: ConnectionOptions<TCloudflareWorkersScript>;
+  useCloudflareWorkersPreviews: (
+    dto: { connectionId: string; scriptId: string },
+    options?: QueryOptions
+  ) => V4QueryResult<TCloudflareWorkersPreview[]>;
   useCloudflareSecretsStores: ConnectionOptions<TCloudflareSecretsStore>;
 };

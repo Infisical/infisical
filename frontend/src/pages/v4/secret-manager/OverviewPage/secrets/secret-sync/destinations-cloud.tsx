@@ -4,6 +4,7 @@ import { Alert } from "@infisical/cipher/ui/alert";
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
+import { Switch } from "@infisical/cipher/ui/switch";
 
 import {
   CLOUDFLARE_PAGES_VARIABLE_TYPE_LABELS,
@@ -395,12 +396,29 @@ function CloudflarePagesOptions() {
 }
 
 function CloudflareWorkersDestination() {
-  const { setValue } = useSyncForm();
+  const { control, getValues, setValue } = useSyncForm();
   const adapter = useV4Adapter("secrets");
   const scripts = useConnectionOptions(adapter.useCloudflareWorkersScripts);
+  const connectionId = useConnectionId();
+  const scriptId = useWatch({ control, name: "destinationConfig.scriptId" }) as string | undefined;
+  const [isPreview, setIsPreview] = useState(
+    () => getValues("destinationConfig.previewName") !== undefined
+  );
+  const previews = adapter.useCloudflareWorkersPreviews(
+    { connectionId: connectionId ?? "", scriptId: scriptId ?? "" },
+    { enabled: isPreview && Boolean(connectionId && scriptId) }
+  );
+  const clearPreview = () => {
+    if (isPreview) setValue("destinationConfig.previewName", "");
+  };
   return (
     <Stack gap={16}>
-      <ConnectionField onChange={() => setValue("destinationConfig.scriptId", "")} />
+      <ConnectionField
+        onChange={() => {
+          setValue("destinationConfig.scriptId", "");
+          clearPreview();
+        }}
+      />
       <ComboField
         name="destinationConfig.scriptId"
         label="Worker script"
@@ -408,7 +426,36 @@ function CloudflareWorkersDestination() {
         placeholder="Select a worker script..."
         emptyText="No worker scripts found."
         mono
+        onSelect={clearPreview}
       />
+      <Switch
+        layout="row"
+        label="Sync to a preview"
+        description="Sync to one of this Worker's previews instead of production."
+        checked={isPreview}
+        onCheckedChange={(checked) => {
+          setIsPreview(checked);
+          setValue("destinationConfig.previewName", checked ? "" : undefined, {
+            shouldDirty: true,
+            shouldValidate: !checked
+          });
+        }}
+      />
+      {isPreview && (
+        <ComboField
+          name="destinationConfig.previewName"
+          label="Preview"
+          options={(previews.data ?? []).map((preview) => ({
+            value: preview.name,
+            label: preview.name
+          }))}
+          placeholder="Select a preview..."
+          emptyText="No previews found."
+          loading={previews.isPending && Boolean(connectionId && scriptId)}
+          disabled={!scriptId}
+          mono
+        />
+      )}
     </Stack>
   );
 }
@@ -587,6 +634,7 @@ export const CLOUD_SYNC_VIEWS: Record<
     },
     destinationReview: (config) => [
       ["Script", config.scriptId],
+      ...(config.previewName ? [["Preview", config.previewName] as const] : []),
       variableTypeReview(WORKERS_VARIABLE_TYPES, CloudflareWorkersVariableType.Secret, config)
     ],
     optionsReview: cloudflareWorkersOptionsReview

@@ -3020,6 +3020,7 @@ export const OverviewPage = () => {
                   connectionId: sync.connectionId ?? "",
                   environment: sync.environment,
                   secretPath: sync.path,
+                  includeAllSubFolders: sync.includeAllSubFolders,
                   isAutoSyncEnabled: sync.autoSync,
                   destinationConfig: sync.destinationConfig,
                   syncOptions: sync.syncOptions

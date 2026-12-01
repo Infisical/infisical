@@ -1,16 +1,20 @@
 import { type ComponentProps, createContext, type ReactNode, use } from "react";
 import { Controller, type FieldValues, useWatch } from "react-hook-form";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Combobox, type ComboboxOption } from "@infisical/cipher/ui/combobox";
+import { Stack } from "@infisical/cipher/ui/layout";
 
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { SECRET_SYNC_CONNECTION_MAP } from "@app/helpers/secretSyncs";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
+import type { TSecretSyncRecursiveConflict } from "@app/hooks/api/secretSyncs/queries";
 
 import {
   type ConnectionCreateRedirect,
   useConnectionCreateAction
 } from "../../../../components/connection-create-action";
+import { useV4Adapter } from "../../../../data/adapters";
 import {
   RotationField as SyncField,
   SelectField,
@@ -21,6 +25,8 @@ import {
   useRotationForm as useSyncForm
 } from "../flows/secret-rotation/fields";
 import { type LocalSyncConnection } from "./sync-model";
+
+import styles from "./secret-sync.module.css";
 
 export {
   SelectField,
@@ -55,6 +61,72 @@ export type SyncView = {
   destinationReview: (config: FieldValues) => ReviewItems;
   optionsReview?: (options: FieldValues) => ReviewItems;
 };
+
+export const useSyncOption = (destination?: SecretSync) =>
+  useV4Adapter("secrets")
+    .useSecretSyncOptions()
+    .data?.find((entry) => entry.destination === destination);
+
+export const useSourceConflicts = (projectId: string, values: FieldValues) => {
+  const enabled =
+    Boolean(values.destination) &&
+    Boolean(values.includeAllSubFolders) &&
+    Boolean(values.environment?.slug) &&
+    Boolean(values.secretPath);
+  const { data } = useV4Adapter("secrets").useSecretSyncRecursiveConflicts(
+    {
+      destination: values.destination,
+      projectId,
+      environment: values.environment?.slug,
+      secretPath: values.secretPath,
+      keySchema: values.syncOptions?.keySchema
+    },
+    { enabled }
+  );
+  return enabled ? (data?.conflicts ?? []) : [];
+};
+
+const MAX_DISPLAYED_CONFLICTS = 5;
+
+export function RecursiveConflictsAlert({
+  conflicts,
+  description,
+  tone = "bad"
+}: {
+  conflicts: TSecretSyncRecursiveConflict[];
+  description: string;
+  tone?: "bad" | "warn";
+}) {
+  return (
+    <Alert
+      tone={tone}
+      title={
+        conflicts.length === 1
+          ? "1 secret name conflicts across folders"
+          : `${conflicts.length} secret names conflict across folders`
+      }
+    >
+      <Stack gap={8}>
+        <span>{description}</span>
+        {conflicts.slice(0, MAX_DISPLAYED_CONFLICTS).map((conflict) => (
+          <span key={conflict.key}>
+            <code>&quot;{conflict.key}&quot;</code> is used in {conflict.paths.length} folders:
+            <ul className={styles.conflictList}>
+              {conflict.paths.map((path) => (
+                <li key={path}>
+                  <code>{path}</code>
+                </li>
+              ))}
+            </ul>
+          </span>
+        ))}
+        {conflicts.length > MAX_DISPLAYED_CONFLICTS && (
+          <span>and {conflicts.length - MAX_DISPLAYED_CONFLICTS} more</span>
+        )}
+      </Stack>
+    </Alert>
+  );
+}
 
 export const appNameOf = (destination: SecretSync) =>
   APP_CONNECTION_MAP[SECRET_SYNC_CONNECTION_MAP[destination]].name;
