@@ -75,6 +75,7 @@ function SqlParameters() {
 }
 
 function MongoParameters() {
+  const { createUserStatement } = ROTATION_TEMPLATES[useType()];
   return (
     <>
       <TextField
@@ -87,9 +88,7 @@ function MongoParameters() {
         label="Database Username 2"
         placeholder="infisical_user_2"
       />
-      <CreateUserStatementAlert
-        statement={ROTATION_TEMPLATES[SecretRotation.MongoDBCredentials].createUserStatement ?? ""}
-      />
+      <CreateUserStatementAlert statement={createUserStatement ?? ""} />
     </>
   );
 }
@@ -141,6 +140,11 @@ export const sqlRotationViews = {
   [SecretRotation.MySqlCredentials]: sql,
   [SecretRotation.OracleDBCredentials]: sql,
   [SecretRotation.MongoDBCredentials]: {
+    Parameters: MongoParameters,
+    Mappings: CredentialsMappings,
+    Review: CredentialsReview
+  },
+  [SecretRotation.ClickHouseCredentials]: {
     Parameters: MongoParameters,
     Mappings: CredentialsMappings,
     Review: CredentialsReview

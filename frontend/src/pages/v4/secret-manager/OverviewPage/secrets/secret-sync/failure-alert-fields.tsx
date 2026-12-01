@@ -35,84 +35,71 @@ const emptiedWarning = (names: string[]) =>
     ? `The "${names[0]}" channel has no recipients left, so it's switched off. Add a recipient or remove the channel.`
     : `The ${names.map((name) => `"${name}"`).join(", ")} channels have no recipients left, so they're switched off. Add a recipient or remove them.`;
 
-export function FailureAlertFields({
-  projectId,
-  resourceId,
-  alertId,
-  canManage,
-  unavailable,
-  target = SYNC_FAILURE_ALERT
-}: {
+type AlertFieldsProps = {
   projectId: string;
   resourceId?: string;
   alertId?: string;
   canManage: boolean;
   unavailable?: boolean;
   target?: FailureAlertTarget;
+};
+
+export function AlertChannelsFields({
+  projectId,
+  resourceId,
+  alertId,
+  canManage,
+  unavailable,
+  target = SYNC_FAILURE_ALERT,
+  enabled,
+  channels,
+  errors,
+  rootError,
+  onEnabledChange,
+  onChannelsChange,
+  onErrorsChange
+}: AlertFieldsProps & {
+  enabled: boolean;
+  channels: TChannelForm[];
+  errors: TFieldErrors;
+  rootError?: string;
+  onEnabledChange: (enabled: boolean) => void;
+  onChannelsChange: (channels: TChannelForm[]) => void;
+  onErrorsChange: (errors: TFieldErrors) => void;
 }) {
   const { noun } = target;
-  const {
-    control,
-    getValues,
-    setValue,
-    setError,
-    clearErrors,
-    formState: { errors }
-  } = useFormContext();
-  const enabled = Boolean(useWatch({ control, name: "isFailureAlertEnabled" }));
-  const [drafts, setDrafts] = useState(() =>
-    ((getValues("channels") ?? []) as TChannelForm[]).map(toDraftChannel)
-  );
+  const [drafts, setDrafts] = useState(() => channels.map(toDraftChannel));
   const members = useAlertMembers(projectId);
-  const channelErrors = channelErrorsOf(errors);
-  const rootError = (errors.channels as { message?: string } | undefined)?.message;
   const emptied = drafts.filter(isEmptiedChannel).map((channel) => channel.name);
 
   if (unavailable)
     return (
-      <Alert tone="bad" title={`Couldn't load this ${noun}'s failure alert`}>
+      <Alert tone="bad" title={`Couldn't load this ${noun}'s ${target.alertNoun}`}>
         {`Saving leaves it unchanged. Close and reopen the ${noun} to try again.`}
       </Alert>
     );
-
-  const onErrorsChange = (next: TFieldErrors) => {
-    Object.keys(channelErrors)
-      .filter((key) => !(key in next))
-      .forEach((key) => clearErrors(`channels.${key}`));
-    Object.entries(next)
-      .filter(([key, message]) => channelErrors[key] !== message)
-      .forEach(([key, message]) => setError(`channels.${key}`, { type: "manual", message }));
-  };
 
   return (
     <Stack gap={16}>
       <Switch
         layout="row"
-        label={`Alert on ${noun} failure`}
+        label={target.switchLabel}
         description={target.description}
         checked={canManage && enabled}
         disabled={!canManage}
-        onCheckedChange={(checked) => {
-          setValue("isFailureAlertEnabled", checked, { shouldDirty: true });
-          if (!checked) clearErrors("channels");
-        }}
+        onCheckedChange={onEnabledChange}
       />
-      {!canManage && (
-        <SmallText muted>
-          {`You can't set up a failure alert for this ${noun}. That needs permission to edit secret ${noun}s in this environment and path.`}
-        </SmallText>
-      )}
+      {!canManage && <SmallText muted>{target.deniedText}</SmallText>}
       {canManage && enabled && (
         <>
           {emptied.length > 0 && <Alert tone="warn">{emptiedWarning(emptied)}</Alert>}
           {rootError && <Alert tone="bad">{rootError}</Alert>}
           <ChannelsStep
             channels={drafts}
-            errors={channelErrors}
+            errors={errors}
             onChange={(next) => {
               setDrafts(next);
-              setValue("channels", next.map(fromDraftChannel), { shouldDirty: true });
-              if (rootError) clearErrors("channels");
+              onChannelsChange(next.map(fromDraftChannel));
             }}
             onErrorsChange={onErrorsChange}
             projectId={projectId}
@@ -127,11 +114,47 @@ export function FailureAlertFields({
           />
         </>
       )}
-      {canManage && !enabled && (
-        <SmallText muted>
-          {`No alert for this ${noun}. Admins still get an in-app notification when the ${noun} fails.`}
-        </SmallText>
-      )}
+      {canManage && !enabled && <SmallText muted>{target.offText}</SmallText>}
     </Stack>
+  );
+}
+
+export function FailureAlertFields(props: AlertFieldsProps) {
+  const {
+    control,
+    getValues,
+    setValue,
+    setError,
+    clearErrors,
+    formState: { errors }
+  } = useFormContext();
+  const enabled = Boolean(useWatch({ control, name: "isFailureAlertEnabled" }));
+  const channelErrors = channelErrorsOf(errors);
+  const rootError = (errors.channels as { message?: string } | undefined)?.message;
+
+  return (
+    <AlertChannelsFields
+      {...props}
+      enabled={enabled}
+      channels={(getValues("channels") ?? []) as TChannelForm[]}
+      errors={channelErrors}
+      rootError={rootError}
+      onEnabledChange={(checked) => {
+        setValue("isFailureAlertEnabled", checked, { shouldDirty: true });
+        if (!checked) clearErrors("channels");
+      }}
+      onChannelsChange={(next) => {
+        setValue("channels", next, { shouldDirty: true });
+        if (rootError) clearErrors("channels");
+      }}
+      onErrorsChange={(next) => {
+        Object.keys(channelErrors)
+          .filter((key) => !(key in next))
+          .forEach((key) => clearErrors(`channels.${key}`));
+        Object.entries(next)
+          .filter(([key, message]) => channelErrors[key] !== message)
+          .forEach(([key, message]) => setError(`channels.${key}`, { type: "manual", message }));
+      }}
+    />
   );
 }

@@ -19,6 +19,7 @@ const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
   [AppConnection.Okta, ["payments-okta"]],
   [AppConnection.Redis, ["cache-redis"]],
   [AppConnection.MongoDB, ["events-mongodb"]],
+  [AppConnection.ClickHouse, ["analytics-clickhouse"]],
   [AppConnection.Databricks, ["analytics-databricks"]],
   [AppConnection.SSH, ["bastion-ssh"]],
   [AppConnection.Dbt, ["analytics-dbt"]],

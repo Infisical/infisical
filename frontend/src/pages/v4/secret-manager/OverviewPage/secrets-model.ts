@@ -110,6 +110,12 @@ export type Resource =
       status: "active" | "triggered" | "revoked";
       description: string;
       mappedKeys: string[];
+      triggerAlertChannels?: TChannelForm[];
+      triggerAlertUpdate?: {
+        saved?: { id: string; enabled: boolean; channels: TChannelForm[] };
+        enabled: boolean;
+        channels: TChannelForm[];
+      };
       events?: {
         id: string;
         createdAt: string;
