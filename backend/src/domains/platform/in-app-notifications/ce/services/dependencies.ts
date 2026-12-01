@@ -13,7 +13,8 @@ export type TUserNotificationStore = {
     query: TInboxScope & { createdFrom: Date; createdBefore: Date; limit: number },
     options?: TReadOptions
   ): Promise<UserNotification[]>;
-  save(notification: UserNotification): Promise<void>;
+  // Returns the notification as stored, since the database sets `updatedAt`, or null when the row is gone.
+  save(notification: UserNotification): Promise<UserNotification | null>;
   delete(notification: UserNotification): Promise<void>;
   markAllVisibleAsRead(scope: TInboxScope): Promise<void>;
   deleteVisibleRead(scope: TInboxScope): Promise<void>;

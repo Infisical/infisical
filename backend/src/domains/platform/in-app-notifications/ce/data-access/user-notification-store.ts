@@ -88,12 +88,14 @@ export class UserNotificationStore implements TUserNotificationStore {
     }
   }
 
-  async save(notification: UserNotification): Promise<void> {
+  async save(notification: UserNotification): Promise<UserNotification | null> {
     try {
-      await this.connection
+      const [row] = await this.connection
         .writer()(TableName.UserNotifications)
         .where({ id: notification.id })
-        .update({ isRead: notification.isRead });
+        .update({ isRead: notification.isRead })
+        .returning("*");
+      return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "UserNotification: save" });
     }

@@ -17,10 +17,12 @@ export type TInAppNotificationInboxService = {
   deleteReadNotifications(scope: TInboxScope): Promise<void>;
 };
 
+const notFound = () => new EntityNotFoundError({ message: "Notification not found" });
+
 // Someone else's notification gets the same answer as a missing one.
 const findOwned = async (stores: TInAppNotificationsStores, { userId, notificationId }: TNotificationOwnerInput) => {
   const notification = await stores.userNotificationStore.findById(notificationId);
-  if (!notification?.belongsTo(userId)) throw new EntityNotFoundError({ message: "Notification not found" });
+  if (!notification?.belongsTo(userId)) throw notFound();
   return notification;
 };
 
@@ -45,8 +47,9 @@ export class InAppNotificationInboxService implements TInAppNotificationInboxSer
       const notification = await findOwned(stores, owner);
       if (isRead) notification.markAsRead();
       else notification.markAsUnread();
-      await stores.userNotificationStore.save(notification);
-      return notification;
+      const saved = await stores.userNotificationStore.save(notification);
+      if (!saved) throw notFound();
+      return saved;
     });
   }
 

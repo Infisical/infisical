@@ -36,10 +36,11 @@ export class InMemoryUserNotificationStore implements TUserNotificationStore {
       .map(copy);
   }
 
-  async save(notification: UserNotification): Promise<void> {
-    this.notifications = this.notifications.map((stored) =>
-      stored.id === notification.id ? copy(notification) : stored
-    );
+  async save(notification: UserNotification): Promise<UserNotification | null> {
+    const index = this.notifications.findIndex((stored) => stored.id === notification.id);
+    if (index === -1) return null;
+    this.notifications[index] = copy(notification);
+    return copy(notification);
   }
 
   async delete(notification: UserNotification): Promise<void> {

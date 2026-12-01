@@ -121,10 +121,25 @@ export const describeUserNotificationStoreContract = (name: string, setup: TSetu
 
       // Action
       notification.markAsRead();
-      await store.save(notification);
+      const saved = await store.save(notification);
 
       // Assert
-      expect((await store.findById(notification.id))?.isRead).toBe(true);
+      const stored = await store.findById(notification.id);
+      expect(stored?.isRead).toBe(true);
+      expect(saved?.toJSON()).toEqual(stored?.toJSON());
+    });
+
+    test("should save nothing for a notification that is no longer stored", async () => {
+      // Setup
+      const { store, newUser } = await setup();
+      const notification = notificationFor(await newUser());
+
+      // Action
+      const saved = await store.save(notification);
+
+      // Assert
+      expect(saved).toBeNull();
+      expect(await store.findById(notification.id)).toBeNull();
     });
 
     test("should delete one notification and leave the rest", async () => {
