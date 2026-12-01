@@ -5,7 +5,7 @@ import { TGrantActor, TMembershipService, TRoleService } from "@app/domains/plat
 import {
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
-  TOrgDetailsService,
+  TOrganizationsService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -96,7 +96,7 @@ export class ProjectReadsService implements TProjectReadsService {
     private readonly projectsService: TProjectsService,
     private readonly membershipService: TMembershipService,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly orgDetailsService: TOrgDetailsService,
+    private readonly organizationsService: TOrganizationsService,
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly roleService: TRoleService,
     private readonly secretsEnvironmentService: TSecretsEnvironmentService,
@@ -208,7 +208,7 @@ export class ProjectReadsService implements TProjectReadsService {
   }
 
   async listAccessibleWithSubOrgs({ userId, orgId }: { userId: string; orgId: string }) {
-    const organizations = await this.orgDetailsService.listUserOrganizationsWithSubOrgs(userId);
+    const organizations = await this.organizationsService.listUserOrganizationsWithSubOrgs(userId);
     const subOrgIds = (organizations.find((organization) => organization.id === orgId)?.subOrganizations ?? []).map(
       ({ id }) => id
     );

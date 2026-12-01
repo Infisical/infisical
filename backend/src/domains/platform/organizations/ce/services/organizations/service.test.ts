@@ -12,7 +12,8 @@ const arrange = async ({
   newPrivilegeSystem = true
 }: { role?: string; newPrivilegeSystem?: boolean } = {}) => {
   const accessControl = buildAccessControl();
-  const { organizationStore, orgDetailsService } = buildOrganizations(accessControl);
+  const { organizationStore, organizationsService } = buildOrganizations(accessControl);
+  if (!organizationsService) throw new Error("buildOrganizations needs Access Control's membership service");
   const root = actorOrg({ shouldUseNewPrivilegeSystem: newPrivilegeSystem });
   const subOrg = actorOrg({ rootOrgId: root.id, parentOrgId: root.id });
   organizationStore.add(root);
@@ -28,7 +29,7 @@ const arrange = async ({
     });
   }
   return {
-    service: orgDetailsService,
+    service: organizationsService,
     organizationStore,
     root,
     subOrg,
@@ -38,7 +39,7 @@ const arrange = async ({
   };
 };
 
-describe("OrgDetailsService.getOrganization", () => {
+describe("OrganizationsService.getOrganization", () => {
   test("should give the root org with the instance's session lifetime and its newest PAM project", async () => {
     // Setup
     const { service, organizationStore, root, inRoot } = await arrange();
@@ -76,7 +77,7 @@ describe("OrgDetailsService.getOrganization", () => {
   });
 });
 
-describe("OrgDetailsService.listUserOrganizations", () => {
+describe("OrganizationsService.listUserOrganizations", () => {
   test("should leave out orgs the user is only invited to", async () => {
     // Setup
     const { service, organizationStore, root, principal } = await arrange();
@@ -107,7 +108,7 @@ describe("OrgDetailsService.listUserOrganizations", () => {
   });
 });
 
-describe("OrgDetailsService.upgradePrivilegeSystem", () => {
+describe("OrganizationsService.upgradePrivilegeSystem", () => {
   test("should switch the org to the new privilege system and record who did it", async () => {
     // Setup
     const { service, root, inRoot } = await arrange({ newPrivilegeSystem: false });
@@ -168,7 +169,7 @@ describe("OrgDetailsService.upgradePrivilegeSystem", () => {
   });
 });
 
-describe("OrgDetailsService errors", () => {
+describe("OrganizationsService errors", () => {
   test("should answer a root org missing from the store as not found", async () => {
     // Setup
     const { service, organizationStore, root, inRoot } = await arrange();

@@ -1,6 +1,6 @@
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { FakeOrgDetailsService } from "@app/domains/platform/organizations/ce/testing/fake-org-details-service";
+import { FakeOrganizationsService } from "@app/domains/platform/organizations/ce/testing/fake-organizations-service";
 import { TProjectAccessListener, TProjectRoles } from "@app/domains/platform/projects/ce/module";
 import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-projects";
 import { FakeSecretsEnvironmentService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-environment-service";
@@ -45,13 +45,13 @@ export const buildProjectManagement = ({
     projects.projectPermissionService,
     licenseService
   );
-  const orgDetailsService = new FakeOrgDetailsService();
+  const organizationsService = new FakeOrganizationsService();
   const secretsEnvironmentService = new FakeSecretsEnvironmentService();
   const projectReadsService = new ProjectReadsService(
     projects.projectsService,
     projects.membershipService,
     projects.orgPermissionService,
-    orgDetailsService,
+    organizationsService,
     projects.projectPermissionService,
     projects.roleService,
     secretsEnvironmentService,
@@ -66,7 +66,7 @@ export const buildProjectManagement = ({
   return {
     ...projects,
     licenseService,
-    orgDetailsService,
+    organizationsService,
     secretsEnvironmentService,
     projectLifecycleService,
     projectMembershipService,

@@ -3,7 +3,7 @@ import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
-import type { TOrgDetailsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import type { TOrganizationsService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type {
   TSecretsEnvironmentService,
@@ -74,7 +74,7 @@ export type TProjectManagementDeps = {
   roleService: TRoleService;
   eventEmitterService: TEventEmitterService;
   licenseService: TLicenseService;
-  orgDetailsService: TOrgDetailsService;
+  organizationsService: TOrganizationsService;
   secretsEnvironmentService: TSecretsEnvironmentService;
   secretsPermissionService: TSecretsPermissionService;
 };
@@ -99,7 +99,7 @@ export class ProjectManagementModule {
     roleService,
     eventEmitterService,
     licenseService,
-    orgDetailsService,
+    organizationsService,
     secretsEnvironmentService,
     secretsPermissionService
   }: TProjectManagementDeps) {
@@ -123,7 +123,7 @@ export class ProjectManagementModule {
       projectsService,
       membershipService,
       orgPermissionService,
-      orgDetailsService,
+      organizationsService,
       projectPermissionService,
       roleService,
       secretsEnvironmentService,

@@ -25,7 +25,6 @@ import {
   OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TActorContextService,
-  TOrgDetailsService,
   TOrganizationsService,
   TOrgMembershipService,
   TOrgPermissionService,
@@ -95,8 +94,7 @@ import {
 
 type TOrgServiceFactoryDep = {
   orgMembershipService: TOrgMembershipService;
-  organizationsService: Pick<TOrganizationsService, "within">;
-  orgDetailsService: Pick<TOrgDetailsService, "getOrganization">;
+  organizationsService: Pick<TOrganizationsService, "within" | "getOrganization">;
   userAliasDAL: Pick<TUserAliasDALFactory, "delete">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "find" | "invalidateSecretCacheByProjectId">;
   orgDAL: TOrgDALFactory;
@@ -142,7 +140,6 @@ export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
 export const orgServiceFactory = ({
   orgMembershipService,
   organizationsService,
-  orgDetailsService,
   userAliasDAL,
   orgDAL,
   orgDeletionService,
@@ -198,7 +195,7 @@ export const orgServiceFactory = ({
       },
       orgId
     });
-    const organization = await orgDetailsService.getOrganization({ actor, orgId });
+    const organization = await organizationsService.getOrganization({ actor, orgId });
     const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(actor);
     if (ssoRefusal) {
       throw new ForbiddenRequestError({

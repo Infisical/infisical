@@ -325,7 +325,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     roleService: accessControl.roleService,
     eventEmitterService: events.eventEmitterService,
     licenseService: license.licenseService,
-    orgDetailsService: organizations.orgDetailsService,
+    organizationsService: organizations.organizationsService,
     secretsEnvironmentService: secrets.secretsEnvironmentService,
     secretsPermissionService: secrets.secretsPermissionService
   });

@@ -195,9 +195,9 @@ describe("ProjectReadsService.searchProjects", () => {
 describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
   test("should include the org and the sub-orgs where the user's membership is active, nothing else", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, org, userId, orgDetailsService } = arrange();
+    const { service, project, joinProject, joinOrg, org, userId, organizationsService } = arrange();
     const [activeSub, inactiveSub] = [randomUUID(), randomUUID()];
-    orgDetailsService.userOrgTrees.set(userId, [
+    organizationsService.userOrgTrees.set(userId, [
       { id: org.id, subOrganizations: [{ id: activeSub }, { id: inactiveSub }] } as never
     ]);
     await joinOrg(org.id);
@@ -224,9 +224,9 @@ describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
 
   test("should keep a sub-org reached through an active group membership", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, seed, org, userId, orgDetailsService } = arrange();
+    const { service, project, joinProject, joinOrg, seed, org, userId, organizationsService } = arrange();
     const sub = randomUUID();
-    orgDetailsService.userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: sub }] } as never]);
+    organizationsService.userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: sub }] } as never]);
     await joinOrg(org.id);
     const group = await seed.group({ orgId: sub });
     await seed.groupMember({ groupId: group.id, userId });
@@ -243,9 +243,9 @@ describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
 
   test("should not widen a sub-org session to its root or siblings", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, org, userId, orgDetailsService } = arrange();
+    const { service, project, joinProject, joinOrg, org, userId, organizationsService } = arrange();
     const [sub, sibling] = [randomUUID(), randomUUID()];
-    orgDetailsService.userOrgTrees.set(userId, [
+    organizationsService.userOrgTrees.set(userId, [
       { id: org.id, subOrganizations: [{ id: sub }, { id: sibling }] } as never
     ]);
     await Promise.all([joinOrg(org.id), joinOrg(sub), joinOrg(sibling)]);

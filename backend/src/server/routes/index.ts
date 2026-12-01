@@ -1667,7 +1667,6 @@ export const registerRoutes = async (
 
   const orgService = orgServiceFactory({
     organizationsService,
-    orgDetailsService: domains.organizations.orgDetailsService,
     orgMembershipService: domains.organizations.orgMembershipService,
     membershipService: domains.accessControl.membershipService,
     instanceConfigService,

@@ -21,7 +21,6 @@ import { ActorContextService, TActorContextService } from "./services/actor-cont
 import { TOrganizationsStores } from "./services/dependencies";
 import { seatUsageCounters } from "./services/helpers/seat-usage-counters";
 import { IncidentContactsService, TIncidentContactsService } from "./services/incident-contacts/service";
-import { OrgDetailsService, TOrgDetailsService } from "./services/org-details/service";
 import { OrgMembershipService, TOrgMembershipService } from "./services/org-membership/service";
 import { OrgPermissionService, TOrgPermissionService } from "./services/org-permission/service";
 import { OrgRoleService, TOrgRoleService } from "./services/org-roles/service";
@@ -72,7 +71,6 @@ export type {
   TUserOrganization
 } from "./services/dependencies";
 export type { TIncidentContactsService } from "./services/incident-contacts/service";
-export type { TOrganizationDetails, TOrgDetailsService } from "./services/org-details/service";
 export { OrganizationModifiedEventV1 } from "./services/helpers/organization-events";
 export type { TOrganizationModifiedEventData } from "./services/helpers/organization-events";
 export { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./router/organization-schemas";
@@ -90,7 +88,7 @@ export type {
   TCreateOrganizationInput,
   TOrganizationsTransaction
 } from "./services/organizations/organizations-transaction";
-export type { TOrganizationsService } from "./services/organizations/service";
+export type { TOrganizationDetails, TOrganizationsService } from "./services/organizations/service";
 export { seatUsageCounters } from "./services/helpers/seat-usage-counters";
 
 export type TOrganizationsDeps = {
@@ -121,7 +119,6 @@ export class OrganizationsModule {
 
   readonly incidentContactsService: TIncidentContactsService;
 
-  readonly orgDetailsService: TOrgDetailsService;
   readonly orgRoleService: TOrgRoleService;
 
   // The seat meters, registered with License from domains.ts.
@@ -157,16 +154,13 @@ export class OrganizationsModule {
         locks
       })),
       membershipService,
-      eventEmitterService
+      eventEmitterService,
+      this.orgPermissionService,
+      defaultUserTokenExpiration
     );
     this.incidentContactsService = new IncidentContactsService(
       this.orgPermissionService,
       new IncidentContactStore(connection)
-    );
-    this.orgDetailsService = new OrgDetailsService(
-      this.orgPermissionService,
-      organizationStore,
-      defaultUserTokenExpiration
     );
     this.usageCounters = seatUsageCounters(this.organizationsService);
     this.orgMembershipService = new OrgMembershipService(

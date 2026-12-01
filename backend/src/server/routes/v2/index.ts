@@ -25,7 +25,7 @@ import { registerServiceTokenRouter } from "./service-token-router";
 import { registerUserRouter } from "./user-router";
 
 export const registerV2Routes = async (server: FastifyZodProvider, { domains }: { domains: TDomains }) => {
-  const { orgDetailsService } = domains.organizations;
+  const { organizationsService } = domains.organizations;
   await server.register(registerIdentityProjectPrivilegeV2Router, {
     prefix: "/identity-project-additional-privilege",
     projectPrivilegeService: domains.projectManagementEe.projectPrivilegeService
@@ -36,7 +36,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (userRouter) => {
       await userRouter.register(registerUserRouter);
-      await userRouter.register(registerUserOrganizationsRouter, { orgDetailsService });
+      await userRouter.register(registerUserOrganizationsRouter, { organizationsService });
     },
     { prefix: "/users" }
   );
@@ -57,7 +57,7 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
     async (orgRouter) => {
       await orgRouter.register(registerOrgRouter);
       await orgRouter.register(registerOrganizationV2Router, {
-        orgDetailsService,
+        organizationsService,
         auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
       });
       await orgRouter.register(registerIdentityOrgRouter);

@@ -6,12 +6,12 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { TIncidentContactsService } from "../services/incident-contacts/service";
-import { TOrgDetailsService } from "../services/org-details/service";
+import { TOrganizationsService } from "../services/organizations/service";
 import { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "./organization-schemas";
 
 // What the org's own routes need, handed in where they are mounted. Routes never read from server.services.
 export type TOrganizationRouterDeps = {
-  orgDetailsService: TOrgDetailsService;
+  organizationsService: TOrganizationsService;
   incidentContactsService: TIncidentContactsService;
   // The audit log settings cache keeps whether the org is on the new privilege system; it must not outlive an upgrade.
   auditLogSettingsCache: { invalidate(orgId: string): Promise<void> };
@@ -21,9 +21,9 @@ export type TOrganizationRouterDeps = {
 export const registerOrganizationRouter = async (
   server: FastifyZodProvider,
   {
-    orgDetailsService,
+    organizationsService,
     incidentContactsService
-  }: Pick<TOrganizationRouterDeps, "orgDetailsService" | "incidentContactsService">
+  }: Pick<TOrganizationRouterDeps, "organizationsService" | "incidentContactsService">
 ) => {
   server.route({
     method: "GET",
@@ -49,7 +49,7 @@ export const registerOrganizationRouter = async (
     // for one org would enumerate every org the user belongs to.
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
-      const organizations = await orgDetailsService.listUserOrganizations(req.actor.id);
+      const organizations = await organizationsService.listUserOrganizations(req.actor.id);
       return { organizations };
     }
   });
@@ -74,7 +74,7 @@ export const registerOrganizationRouter = async (
     // for one org would enumerate every org the user belongs to.
     onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
     handler: async (req) => {
-      const organizations = await orgDetailsService.listUserOrganizationsWithSubOrgs(req.actor.id);
+      const organizations = await organizationsService.listUserOrganizationsWithSubOrgs(req.actor.id);
       return { organizations };
     }
   });
@@ -100,7 +100,7 @@ export const registerOrganizationRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const organization = await orgDetailsService.getOrganization({
+      const organization = await organizationsService.getOrganization({
         actor: req.actor,
         orgId: req.params.organizationId
       });
@@ -188,9 +188,9 @@ export const registerOrganizationRouter = async (
 export const registerOrganizationV2Router = async (
   server: FastifyZodProvider,
   {
-    orgDetailsService,
+    organizationsService,
     auditLogSettingsCache
-  }: Pick<TOrganizationRouterDeps, "orgDetailsService" | "auditLogSettingsCache">
+  }: Pick<TOrganizationRouterDeps, "organizationsService" | "auditLogSettingsCache">
 ) => {
   server.route({
     method: "POST",
@@ -208,7 +208,7 @@ export const registerOrganizationV2Router = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const organization = await orgDetailsService.upgradePrivilegeSystem({
+      const organization = await organizationsService.upgradePrivilegeSystem({
         actor: req.actor,
         orgId: req.actor.orgId
       });
@@ -222,7 +222,7 @@ export const registerOrganizationV2Router = async (
 // Mounted at /api/v2/users beside the legacy user router.
 export const registerUserOrganizationsRouter = async (
   server: FastifyZodProvider,
-  { orgDetailsService }: Pick<TOrganizationRouterDeps, "orgDetailsService">
+  { organizationsService }: Pick<TOrganizationRouterDeps, "organizationsService">
 ) => {
   server.route({
     method: "GET",
@@ -241,7 +241,7 @@ export const registerUserOrganizationsRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY]),
     handler: async (req) => {
-      const organizations = await orgDetailsService.listUserOrganizations(req.actor.id);
+      const organizations = await organizationsService.listUserOrganizations(req.actor.id);
       return { organizations };
     }
   });

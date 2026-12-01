@@ -15,7 +15,6 @@ import { ActorOrgCache } from "../data-access/actor-org-cache";
 import { ActorContextService } from "../services/actor-context/service";
 import { TOrganizationsStores } from "../services/dependencies";
 import { IncidentContactsService } from "../services/incident-contacts/service";
-import { OrgDetailsService } from "../services/org-details/service";
 import { OrgMembershipService } from "../services/org-membership/service";
 import { OrgPermissionService } from "../services/org-permission/service";
 import { OrganizationsService } from "../services/organizations/service";
@@ -73,12 +72,13 @@ export const buildOrganizations = ({
           locks
         })),
         membershipService,
-        eventEmitterService
+        eventEmitterService,
+        orgPermissionService,
+        "90d"
       )
     : undefined;
   const incidentContactStore = new InMemoryIncidentContactStore();
   const incidentContactsService = new IncidentContactsService(orgPermissionService, incidentContactStore);
-  const orgDetailsService = new OrgDetailsService(orgPermissionService, organizationStore, "90d");
   return {
     organizationStore,
     organizationLocks,
@@ -88,7 +88,6 @@ export const buildOrganizations = ({
     actorContextService,
     orgMembershipService,
     organizationsService,
-    incidentContactsService,
-    orgDetailsService
+    incidentContactsService
   };
 };

@@ -51,8 +51,9 @@ What every request and every domain needs about orgs.
   `OrganizationModifiedEventV1` (defined here, frozen) in the same transaction; legacy `orgDeletionService` runs the
   other domains' cleanup first and keeps the transaction for the user-deletion path's last-member check. Seat sync,
   usage events and the new session after a delete wait for commit and stay with the caller.
-- **The org's own reads and settings:** `orgDetailsService` (the request's org with its PAM project, the user's org
-  lists, the privilege-system upgrade) and `incidentContactsService`. Each write is one statement, so no transaction.
+- **The org's own reads and settings:** `organizationsService` (also the request's org with its PAM project, the
+  user's org lists, the privilege-system upgrade) and `incidentContactsService`. Each write is one statement, so no
+  transaction.
 - **Router:** `router/organization-router.ts` serves `GET /api/v1/organization`, `/accessible-with-sub-orgs`,
   `/:organizationId`, the incident contacts under `/:organizationId/incidentContactOrg`,
   `POST /api/v2/organizations/privilege-system-upgrade` and `GET /api/v2/users/me/organizations`; the response schemas

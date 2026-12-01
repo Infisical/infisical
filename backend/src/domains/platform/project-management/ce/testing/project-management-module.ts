@@ -32,7 +32,7 @@ export const buildProjectManagementModule = (
     roleService: accessControl.roleService,
     eventEmitterService,
     licenseService: new FakeLicenseService(),
-    orgDetailsService: organizations.orgDetailsService,
+    organizationsService: organizations.organizationsService,
     secretsEnvironmentService: buildSecretsEnvironmentService(db),
     secretsPermissionService: new FakeSecretsPermissionService()
   });
