@@ -1220,7 +1220,8 @@ const sheetTitle = (draft: Draft | undefined, editing: boolean) => {
   if (!provider) return "Connect external CA";
   return (
     <ProviderLabel provider={provider}>
-      {editing ? "Edit" : "Create"} {provider.name} CA
+      {editing ? "Edit" : "Create"}{" "}
+      {provider.name.endsWith(" CA") ? provider.name : `${provider.name} CA`}
     </ProviderLabel>
   );
 };

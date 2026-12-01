@@ -133,8 +133,8 @@ export const CaStatusDialog = ({
   );
 };
 
-const keyNote = (ca?: TUnifiedCertificateAuthority) => {
-  if (ca?.type !== CaType.INTERNAL) return "";
+const keyNote = (ca: TUnifiedCertificateAuthority) => {
+  if (ca.type !== CaType.INTERNAL) return "";
   const { keySource, externalKeyId } = ca.configuration;
   if (keySource === CertKeySource.Hsm && externalKeyId)
     return ` Its key on the HSM (label ${externalKeyId}) is not removed and stays there as an orphaned key.`;
@@ -160,7 +160,9 @@ export const DeleteCaDialog = ({
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${ca?.name ?? "certificate authority"}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            {`This also deletes the CAs and certificates below it in your CA hierarchy.${keyNote(ca)}`}
+            {ca?.type === CaType.INTERNAL
+              ? `This also deletes the CAs and certificates below it in your CA hierarchy.${keyNote(ca)}`
+              : "Infisical disconnects from this CA and can no longer issue or renew certificates through it."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -216,7 +218,13 @@ export const PemField = ({
       </Button>
     }
   >
-    <Snippet label={label} value={value} maxLines={8} size="sm" />
+    <Snippet
+      label={label}
+      copyLabel={`Copy ${label.toLowerCase()}`}
+      value={value}
+      maxLines={8}
+      size="sm"
+    />
   </Field>
 );
 

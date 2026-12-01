@@ -78,7 +78,12 @@ export const ExportSignerCertificateDialog = ({
           </Stack>
         ) : (
           <Stack gap={16}>
-            <Snippet label="Serial number" value={data.serialNumber || "None"} copyable />
+            <Snippet
+              label="Serial number"
+              copyLabel="Copy serial number"
+              value={data.serialNumber || "None"}
+              copyable
+            />
             <CodeBlock
               label="Certificate body"
               code={data.certificatePem}

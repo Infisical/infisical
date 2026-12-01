@@ -185,7 +185,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "assertCanUse" | "describeKey" | "prepareKeyReleases">;
-  certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
+  certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "find" | "findOne" | "primaryNode">;
   pkiAlertV2Queue?: Pick<TPkiAlertV2QueueServiceFactory, "queueCertificateEvent">;
   certificateAlertEventEmitter: Pick<TCertificateAlertEventEmitter, "notify">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog">;
@@ -738,17 +738,29 @@ export const certificateAuthorityServiceFactory = ({
         permissionFilters
       );
 
+      const caSecrets = cas.length
+        ? await certificateAuthoritySecretDAL.find({ $in: { caId: cas.map((ca) => ca.id) } })
+        : [];
+      const secretByCaId = new Map(caSecrets.map((caSecret) => [caSecret.caId, caSecret]));
+
       return cas
         .filter((ca): ca is typeof ca & { internalCa: NonNullable<typeof ca.internalCa> } => Boolean(ca.internalCa))
-        .map((ca) => ({
-          id: ca.id,
-          type,
-          enableDirectIssuance: ca.enableDirectIssuance,
-          name: ca.name,
-          projectId: ca.projectId,
-          configuration: ca.internalCa,
-          status: ca.status
-        })) as TCertificateAuthority[];
+        .map((ca) => {
+          const caSecret = secretByCaId.get(ca.id);
+          return {
+            id: ca.id,
+            type,
+            enableDirectIssuance: ca.enableDirectIssuance,
+            name: ca.name,
+            projectId: ca.projectId,
+            configuration: {
+              ...ca.internalCa,
+              keySource: caSecret?.keySource,
+              externalKeyId: caSecret?.externalKeyId ?? undefined
+            },
+            status: ca.status
+          };
+        }) as TCertificateAuthority[];
     }
 
     if (type === CaType.ACME) {

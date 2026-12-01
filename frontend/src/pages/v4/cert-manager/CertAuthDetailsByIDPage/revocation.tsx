@@ -29,10 +29,12 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
+import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { format } from "date-fns";
 
@@ -307,16 +309,15 @@ export const RevocationCard = ({
           }
         />
         {ocspOn && (
-          <DataList
-            variant="props"
-            density="compact"
-            items={[
-              [
-                "OCSP responder URL",
-                <code key="ocsp">{`${window.origin}/api/v1/cert-manager/ocsp/${ca.id}`}</code>
-              ]
-            ]}
-          />
+          <Field label="OCSP responder URL">
+            <Snippet
+              label="OCSP responder URL"
+              copyLabel="Copy OCSP responder URL"
+              value={`${window.origin}/api/v1/cert-manager/ocsp/${ca.id}`}
+              maxLines={2}
+              size="sm"
+            />
+          </Field>
         )}
         <Switch
           layout="row"

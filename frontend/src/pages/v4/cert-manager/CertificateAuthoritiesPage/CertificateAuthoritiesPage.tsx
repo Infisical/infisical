@@ -12,6 +12,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
+import { NameLine } from "@infisical/cipher/ui/name-line";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
@@ -340,7 +341,14 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       header: "Type",
       sortable: true,
       width: 240,
-      render: (ca) => <ProviderLabel provider={externalCaProvider(ca.type)} size="sm" />
+      render: (ca) => {
+        const provider = externalCaProvider(ca.type);
+        return provider.image ? (
+          <ProviderLabel provider={provider} size="sm" />
+        ) : (
+          <NameLine media={<Icon name="lock" />}>{provider.name}</NameLine>
+        );
+      }
     },
     {
       id: "status",

@@ -105,15 +105,17 @@ const CaCertificateRow = ({
             <Icon name="download" />
             Download CA certificate
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabledReason={readBlock}
-            onSelect={() =>
-              downloadTxtFile(`${caName}-chain-${cert.version}.pem`, cert.certificateChain)
-            }
-          >
-            <Icon name="download" />
-            Download certificate chain
-          </DropdownMenuItem>
+          {cert.certificateChain.trim() && (
+            <DropdownMenuItem
+              disabledReason={readBlock}
+              onSelect={() =>
+                downloadTxtFile(`${caName}-chain-${cert.version}.pem`, cert.certificateChain)
+              }
+            >
+              <Icon name="download" />
+              Download certificate chain
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     }
@@ -282,7 +284,9 @@ const IssuerUrlCard = ({ ca }: { ca: TInternalCertificateAuthority }) => {
     >
       <Snippet
         label="CA issuer URL"
+        copyLabel="Copy CA issuer URL"
         value={`${window.origin}/api/v1/cert-manager/ca/internal/${ca.id}/certificates/${activeCaCertId}/der`}
+        maxLines={3}
         size="sm"
       />
     </Card>
