@@ -1008,7 +1008,7 @@ export const certificateServiceFactory = ({
     if (outcome.kind === CertificateSoftDeleteOutcomeKind.UsedBySigner) throw $deletionSignerError();
     if (outcome.kind === CertificateSoftDeleteOutcomeKind.CoverageChanged) {
       throw new BadRequestError({
-        message: `The Application or profile of certificate '${getCertificateDisplayName(cert)}' changed while it was being deleted, so it wasn't deleted. Delete it again.`
+        message: `The ${outcome.applicationChanged ? "Application" : "profile"} of certificate '${getCertificateDisplayName(cert)}' changed while it was being deleted, so it wasn't deleted. Delete it again.`
       });
     }
 

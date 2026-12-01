@@ -896,12 +896,12 @@ describe("certificate deletion behind an approval policy", () => {
       expect(ctx.approvalPolicyService.matchPolicy).not.toHaveBeenCalled();
     });
 
-    it("refuses to delete directly when the certificate's coverage changed before the lock", async () => {
+    it("refuses to delete directly when the certificate's profile changed before the lock", async () => {
       const ctx = buildDeletionService();
       ctx.certificateDAL.findById.mockResolvedValue({ ...applicationCertificate, profileId: null });
 
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
-        "The Application or profile of certificate 'web' changed while it was being deleted"
+        "The profile of certificate 'web' changed while it was being deleted, so it wasn't deleted. Delete it again."
       );
 
       expect(ctx.storedCertificate().deletedAt).toBeNull();
@@ -913,7 +913,7 @@ describe("certificate deletion behind an approval policy", () => {
       ctx.certificateDAL.findByIdForUpdate.mockResolvedValue({ ...applicationCertificate, applicationId: null });
 
       await expect(ctx.service.deleteCert(deleteRequest)).rejects.toThrow(
-        "The Application or profile of certificate 'web' changed while it was being deleted"
+        "The Application of certificate 'web' changed while it was being deleted, so it wasn't deleted. Delete it again."
       );
 
       expect(ctx.storedCertificate().deletedAt).toBeNull();
