@@ -54,7 +54,15 @@ export class ProjectStore implements TProjectStore {
         .reader(options)(TableName.Project)
         .where({ id: projectId })
         .whereNull("deleteAfter")
-        .first("id", "name", "slug", "orgId", "type", "enforceEncryptedSecretManagerSecretMetadata");
+        .first(
+          "id",
+          "name",
+          "slug",
+          "orgId",
+          "type",
+          "enforceEncryptedSecretManagerSecretMetadata",
+          "auditLogsRetentionDays"
+        );
       return row ? Project.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project" });

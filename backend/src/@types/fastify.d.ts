@@ -5,6 +5,7 @@ import { Cluster, Redis } from "ioredis";
 import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
+import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -237,6 +238,8 @@ declare module "@fastify/request-context" {
       name: string;
       slug: string;
     };
+    // Every project this request resolved access to, by id, so its audit logs need no project read.
+    projectAuditConfigs?: Record<string, { orgId: string; name: string; retentionDays: number | null }>;
     identityAuthInfo?: {
       identityId: string;
       identityName: string;
@@ -396,6 +399,7 @@ declare module "fastify" {
     scim: TScimServiceFactory;
     ldap: TLdapConfigServiceFactory;
     auditLog: TAuditLogServiceFactory;
+    auditLogRecorderService: TAuditLogRecorderService;
     auditLogStream: TAuditLogStreamServiceFactory;
     auditLogSettings: TAuditLogSettingsServiceFactory;
     certificate: TCertificateServiceFactory;
