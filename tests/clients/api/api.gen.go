@@ -36992,8 +36992,8 @@ type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConf
 
 // ListCertificateProfileCertificatesParams defines parameters for ListCertificateProfileCertificates.
 type ListCertificateProfileCertificatesParams struct {
-	Offset *float32                                        `form:"offset,omitempty" json:"offset,omitempty"`
-	Limit  *float32                                        `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                                            `form:"offset,omitempty" json:"offset,omitempty"`
+	Limit  *int                                            `form:"limit,omitempty" json:"limit,omitempty"`
 	Status *ListCertificateProfileCertificatesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 	Search *string                                         `form:"search,omitempty" json:"search,omitempty"`
 }

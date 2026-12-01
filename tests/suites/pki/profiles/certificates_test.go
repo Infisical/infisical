@@ -91,10 +91,10 @@ func TestCertificateProfile_Certificates(t *testing.T) {
 
 		// Action
 		var pages [][]string
-		for _, offset := range []float32{0, 2, 4} {
+		for _, offset := range []int{0, 2, 4} {
 			pages = append(pages, profileCertificateIDs(t, tn, set.profile, &api.ListCertificateProfileCertificatesParams{
 				Offset: new(offset),
-				Limit:  new(float32(2)),
+				Limit:  new(2),
 			}))
 		}
 
