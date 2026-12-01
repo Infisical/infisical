@@ -105,6 +105,10 @@ describe("estimateLlmCallCostNanoUsd: OpenAI", () => {
     expect(estimateLlmCallCostNanoUsd(openAi({ serviceTier: "priority" }))).toBe(35.5 * USD);
   });
 
+  test("a call with web searches is unpriced, since its search fee isn't known", () => {
+    expect(estimateLlmCallCostNanoUsd(openAi({ webSearchRequests: 2 }))).toBeNull();
+  });
+
   test("a tier the model has no price for is unpriced", () => {
     expect(estimateLlmCallCostNanoUsd(openAi({ serviceTier: "scale" }))).toBeNull();
     expect(estimateLlmCallCostNanoUsd(openAi({ model: "gpt-5-pro", serviceTier: "flex" }))).toBeNull();

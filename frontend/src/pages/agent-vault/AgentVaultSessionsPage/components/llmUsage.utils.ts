@@ -9,7 +9,11 @@ export const ESTIMATED_COST_NOTE =
 
 const LLM_PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI" };
 
-export const llmProviderLabel = (provider: string) => LLM_PROVIDER_LABELS[provider] ?? provider;
+// The provider comes from the proxy, so a name like "__proto__" must not reach the prototype.
+export const llmProviderLabel = (provider: string) =>
+  Object.prototype.hasOwnProperty.call(LLM_PROVIDER_LABELS, provider)
+    ? LLM_PROVIDER_LABELS[provider]
+    : provider;
 
 // One sentence per reason; a reason this frontend doesn't know yet still gets a true one.
 export const llmUnknownUsageMessage = (reason: string) => {

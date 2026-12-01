@@ -283,6 +283,9 @@ const openAiTierFor = (price: TOpenAiModelPrice, serviceTier: string | undefined
 };
 
 const estimateOpenAiNanoUsd = (call: TPricedLlmCall, price: TOpenAiModelPrice): number | null => {
+  // OpenAI's search fee depends on which search tool and model ran, which the usage doesn't say.
+  if (call.webSearchRequests > 0) return null;
+
   const tier = openAiTierFor(price, call.serviceTier);
   if (!tier) return null;
 

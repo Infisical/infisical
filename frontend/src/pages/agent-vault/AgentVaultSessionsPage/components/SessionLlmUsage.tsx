@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { InfoIcon, SparklesIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { ScrollableContent, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import {
   TAgentVaultSessionLlmUsage,
   TAgentVaultSessionLogLlmDetail
@@ -96,44 +96,55 @@ const ModelBreakdown = ({ usage }: { usage: TAgentVaultSessionLlmUsage }) => {
         <span className="text-sm">{tokenSummary(usage)}</span>
         {exclusions && <span className="text-xs text-muted">{exclusions}</span>}
       </div>
-      <ul className="flex flex-col gap-2.5">
-        {usage.models.map((model) => (
-          <li
-            key={`${model.provider}-${model.model ?? ""}`}
-            className="flex flex-col gap-0.5 text-sm"
-          >
-            <span className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 truncate">
-                {model.model ?? "Unnamed model"}{" "}
-                <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+      {/* A hover card portals out of the open sheet, whose scroll lock would otherwise swallow the wheel. */}
+      <ScrollableContent
+        aria-label="Usage per model"
+        edgeBehavior="fade"
+        outline={false}
+        maxHeight="18rem"
+        className="overscroll-contain"
+        contentClassName="flex flex-col gap-3"
+        onWheel={(event) => event.stopPropagation()}
+      >
+        <ul className="flex flex-col gap-2.5">
+          {usage.models.map((model) => (
+            <li
+              key={`${model.provider}-${model.model ?? ""}`}
+              className="flex flex-col gap-0.5 text-sm"
+            >
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate">
+                  {model.model ?? "Unnamed model"}{" "}
+                  <span className="text-xs text-muted">{llmProviderLabel(model.provider)}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {formatEstimatedCostUsd(model.estimatedCostUsd)}
+                </span>
               </span>
-              <span className="shrink-0 tabular-nums">
-                {formatEstimatedCostUsd(model.estimatedCostUsd)}
+              <span className="text-xs text-muted">
+                {model.requests === 1 ? "1 request" : `${model.requests.toLocaleString()} requests`}{" "}
+                · {tokenSummary(model)}
+                {model.webSearchRequests > 0 &&
+                  ` · ${model.webSearchRequests.toLocaleString()} web searches`}
               </span>
-            </span>
-            <span className="text-xs text-muted">
-              {model.requests === 1 ? "1 request" : `${model.requests.toLocaleString()} requests`} ·{" "}
-              {tokenSummary(model)}
-              {model.webSearchRequests > 0 &&
-                ` · ${model.webSearchRequests.toLocaleString()} web searches`}
-            </span>
-            {model.unpricedRequests > 0 && (
-              <span className="text-xs text-warning">
-                {model.unpricedRequests === model.requests
-                  ? "No list price for this model, or for the speed, service tier or region it ran with"
-                  : `No list price for the speed, service tier or region ${model.unpricedRequests.toLocaleString()} of these requests ran with`}
-                , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the estimate.
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {usage.unknown.length > 0 && (
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <p className="text-xs text-label">Not counted</p>
-          <UnknownUsageList usage={usage} />
-        </div>
-      )}
+              {model.unpricedRequests > 0 && (
+                <span className="text-xs text-warning">
+                  {model.unpricedRequests === model.requests
+                    ? "No list price for this model, or for how it ran (speed, service tier, region or web searches)"
+                    : `No list price for how ${model.unpricedRequests.toLocaleString()} of these requests ran (speed, service tier, region or web searches)`}
+                  , so {model.unpricedRequests === 1 ? "it isn't" : "they aren't"} in the estimate.
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {usage.unknown.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-border pt-3">
+            <p className="text-xs text-label">Not counted</p>
+            <UnknownUsageList usage={usage} />
+          </div>
+        )}
+      </ScrollableContent>
       <p className="border-t border-border pt-3 text-xs text-muted">{ESTIMATED_COST_NOTE}</p>
     </div>
   );

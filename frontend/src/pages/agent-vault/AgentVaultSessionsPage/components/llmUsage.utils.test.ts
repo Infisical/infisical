@@ -5,6 +5,7 @@ import {
   formatTokenCount,
   hasLlmEstimate,
   llmEstimateExclusions,
+  llmProviderLabel,
   llmUnknownUsageMessage,
   sessionLogLlmTotals
 } from "./llmUsage.utils";
@@ -44,6 +45,18 @@ describe("llmEstimateExclusions", () => {
     expect(llmEstimateExclusions({ unknownRequests: 3, unpricedRequests: 2 })).toBe(
       "Excludes 3 requests with unknown usage and 2 requests with no list price."
     );
+  });
+});
+
+describe("llmProviderLabel", () => {
+  it.each([
+    ["anthropic", "Anthropic"],
+    ["openai", "OpenAI"],
+    ["google", "google"],
+    ["__proto__", "__proto__"],
+    ["constructor", "constructor"]
+  ])("labels %s as %s", (provider, label) => {
+    expect(llmProviderLabel(provider)).toBe(label);
   });
 });
 
