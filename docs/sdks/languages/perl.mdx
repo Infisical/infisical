@@ -5,7 +5,7 @@ description: "Fetch and manage secrets in a Perl application with the official I
 icon: "/images/sdks/languages/perl.svg"
 ---
 
-The Infisical Perl SDK, `Infisical::SDK`, lets a Perl application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and create, update, fetch, and list secrets. It can also store the secrets of a folder in `%ENV`, so that every program your application starts gets the secrets as environment variables.
+The Infisical Perl SDK, `Infisical::SDK`, lets a Perl application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and create, update, fetch, list, and delete secrets. It can also store the secrets of a folder in `%ENV`, so that every program your application starts gets the secrets as environment variables.
 
 This page covers the main methods of the SDK. For every method and option, see the [Infisical::SDK documentation on MetaCPAN](https://metacpan.org/pod/Infisical::SDK).
 
@@ -13,7 +13,7 @@ This page covers the main methods of the SDK. For every method and option, see t
 
 - Perl 5.14 or later
 - A machine identity that uses [Universal Auth](/documentation/platform/identities/universal-auth), and its client ID and client secret
-- The machine identity added to your project with a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) that can read secrets, such as **Viewer** (or **Member**, if your application creates or updates secrets)
+- The machine identity added to your project with a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) that can read secrets, such as **Viewer** (or **Member**, if your application creates, updates, or deletes secrets)
 
 ## Installation
 
@@ -66,7 +66,7 @@ If a request changes a secret, the SDK retries the request only if it never reac
 The client's methods are in two groups:
 
 - `auth`: logs the client in
-- `secrets`: creates, updates, fetches, and lists secrets (to delete a secret, call the secrets [Delete](/api-reference/endpoints/secrets/delete) endpoint)
+- `secrets`: creates, updates, fetches, lists, and deletes secrets
 
 Every method takes named arguments. Argument names are in snake case, such as `project_id`. If you pass an argument that the method doesn't take, such as `projectId`, the method throws an error and sends nothing to Infisical.
 
@@ -112,53 +112,21 @@ For the full reference of these methods, see [Infisical::SDK::Secrets](https://m
 
 ```perl
 my @secrets = $client->secrets->list(
-    project_id      => '<project-id>',
-    environment     => 'dev',
-    secret_path     => '/backend', # Optional
-    recursive       => 1,          # Optional
-    include_imports => 1,          # Optional
+    project_id  => '<project-id>',
+    environment => 'dev',
+    secret_path => '/backend', # Optional
+    recursive   => 1,          # Optional
 );
 ```
 
 **Parameters:**
 - `recursive` (boolean, optional): whether to also list the secrets in every subfolder of `secret_path` (defaults to false)
-- `include_imports` (boolean, optional): whether to include the secrets that the folder gets through [secret imports](/documentation/platform/secret-reference#secret-imports) (defaults to true)
 - `view_secret_value` (boolean, optional): whether to return the secrets' values (defaults to true; if false, each secret's `secret_value_hidden` is true and its value is a placeholder)
 - `tag_slugs` (array reference, optional): tag slugs, to list only the secrets that have at least one of these tags
 - `attach_to_env` (boolean, optional): whether to also [load the secrets into `%ENV`](#load-secrets-into-environment-variables) (defaults to false)
 
 **Returns:**
 - A list of `Infisical::SDK::Secret` objects, or the number of secrets if you call `list` in scalar context
-
-`list` returns one secret for each name:
-
-- If the folder and a secret import both have a secret with the same name, `list` returns the folder's secret
-- If two secret imports have a secret with the same name, `list` returns the secret from the import that was added later
-- If `recursive` is true and several folders have a secret with the same name, `list` returns the secret from the folder closest to `secret_path` (between folders at the same depth, it picks the folder whose path sorts first, so it picks `/app/api` over `/app/worker`)
-
-#### Load secrets into environment variables
-
-If you set `attach_to_env`, `list` also stores each secret that it returns in `%ENV`. Programs that your application starts after the call inherit the secrets as environment variables.
-
-```perl
-{
-    local %ENV = %ENV; # Restores %ENV at the end of the block
-
-    $client->secrets->list(
-        project_id    => '<project-id>',
-        environment   => 'prod',
-        secret_path   => '/backend',
-        recursive     => 1,
-        attach_to_env => 1,
-    );
-
-    system 'bin/migrate';
-}
-```
-
-- If `%ENV` already has a variable with the same name as a secret, the secret's value replaces the variable's value
-- If the machine identity can see a secret but can't read its value, `list` throws an error and doesn't change `%ENV`
-- You can't combine `attach_to_env` with `view_secret_value => 0`
 
 #### Get secret by name
 
@@ -177,13 +145,10 @@ print $secret->secret_value;
 **Parameters:**
 - `secret_name` (string): the name of the secret
 - `version` (integer, optional): the version of the secret to fetch (defaults to the latest version)
-- `include_imports` (boolean, optional): whether to look for the secret in the folder's secret imports if the folder doesn't have it (defaults to true)
 - `view_secret_value` (boolean, optional): whether to return the secret's value (defaults to true)
 
 **Returns:**
 - `Infisical::SDK::Secret`: the secret
-
-If Infisical can't find the secret, `get` throws an `Infisical::SDK::Error::Request` error whose `status_code` is `404`.
 
 #### Create secret
 
@@ -211,8 +176,6 @@ my $secret = $client->secrets->create(
 **Returns:**
 - `Infisical::SDK::Secret`: the new secret, without its tags and metadata (call `get` for the full secret)
 
-If the secret already exists, `create` throws an `Infisical::SDK::Error::Request` error whose `status_code` is `400`.
-
 #### Update secret
 
 ```perl
@@ -231,14 +194,29 @@ my $secret = $client->secrets->update(
 - `new_secret_name` (string, optional): a new name for the secret
 - `secret_value`, `secret_comment`, `tag_ids`, `secret_metadata`, and `skip_multiline_encoding` (optional): the new values, in the same format as for [`create`](#create-secret)
 
-`update` changes only the fields that you pass, and you need to pass at least one of them.
-
 **Returns:**
 - `Infisical::SDK::Secret`: the new version of the secret, in which `secret_value` and `secret_comment` hold only the values that this call sent, and tags and metadata are empty (call `get` for the full secret)
 
+#### Delete secret
+
+```perl
+my $deleted = $client->secrets->delete(
+    project_id  => '<project-id>',
+    environment => 'dev',
+    secret_path => '/backend', # Optional
+    secret_name => 'STRIPE_SECRET_KEY',
+);
+```
+
+**Parameters:**
+- `secret_name` (string): the name of the secret
+
+**Returns:**
+- `Infisical::SDK::Secret`: the deleted secret, with the values it had before the delete
+
 ### Secret objects
 
-`list`, `get`, `create`, and `update` return `Infisical::SDK::Secret` objects. Each field has a read-only method of the same name:
+`list`, `get`, `create`, `update`, and `delete` return `Infisical::SDK::Secret` objects. Each field has a read-only method of the same name:
 
 | Method | Value |
 | --- | --- |
