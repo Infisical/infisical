@@ -24,7 +24,6 @@ export type TSentinelOneDeviceFacts = {
   activeThreats: number | null;
   operationalState: string | null;
   encrypted: boolean | null;
-  lastCheckInAt: string | null;
 };
 
 // Facts per connection, or the reason the provider couldn't be read
@@ -78,8 +77,7 @@ export const toSentinelOneDeviceFacts = ({
       infected: null,
       activeThreats: null,
       operationalState: null,
-      encrypted: null,
-      lastCheckInAt: null
+      encrypted: null
     };
   }
 
@@ -95,8 +93,7 @@ export const toSentinelOneDeviceFacts = ({
     infected: agent.infected,
     activeThreats: agent.activeThreats,
     operationalState: agent.operationalState,
-    encrypted: agent.encryptedApplications,
-    lastCheckInAt: agent.lastActiveDate
+    encrypted: agent.encryptedApplications
   };
 };
 
@@ -108,14 +105,6 @@ export const compareVersions = (a: string, b: string) => {
     if (diff !== 0) return diff;
   }
   return 0;
-};
-
-const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"} ago`;
-
-const formatAgo = (hours: number) => {
-  if (hours < 1) return plural(Math.max(1, Math.round(hours * 60)), "minute");
-  if (hours < 48) return plural(Math.round(hours), "hour");
-  return plural(Math.round(hours / 24), "day");
 };
 
 const encryptionName = (platform: string | null) => {
@@ -167,8 +156,7 @@ const protectedDeviceCheck = (facts: TSentinelOneDeviceFacts) => {
 
 export const evaluateSentinelOneChecks = (
   config: TPamSentinelOnePostureProvider,
-  facts: TSentinelOneDeviceFacts,
-  now = new Date()
+  facts: TSentinelOneDeviceFacts
 ): TPamDevicePostureCheckResult[] => {
   const baseline = protectedDeviceCheck(facts);
   if (!baseline.passed) return [baseline];
@@ -206,32 +194,12 @@ export const evaluateSentinelOneChecks = (
     results.push(check(provider, PamDevicePostureCheck.MinimumOsVersion, passed, detail));
   }
 
-  const checkIn = checks[PamDevicePostureCheck.RecentCheckIn];
-  if (checkIn) {
-    const lastCheckIn = facts.lastCheckInAt ? new Date(facts.lastCheckInAt) : null;
-    const hoursAgo =
-      lastCheckIn && !Number.isNaN(lastCheckIn.getTime())
-        ? Math.max(0, (now.getTime() - lastCheckIn.getTime()) / 3_600_000)
-        : null;
-    let detail = "SentinelOne has no check-in for this device.";
-    if (hoursAgo !== null) {
-      detail =
-        hoursAgo <= checkIn.maxHours
-          ? `Last check-in ${formatAgo(hoursAgo)}.`
-          : `Last check-in ${formatAgo(hoursAgo)}, more than ${checkIn.maxHours} hours.`;
-    }
-    results.push(
-      check(provider, PamDevicePostureCheck.RecentCheckIn, hoursAgo !== null && hoursAgo <= checkIn.maxHours, detail)
-    );
-  }
-
   return results;
 };
 
 export const evaluateDevicePosture = (
   policy: TPamDevicePosturePolicy,
-  facts: TDevicePostureFacts,
-  now = new Date()
+  facts: TDevicePostureFacts
 ): { passed: boolean; checks: TPamDevicePostureCheckResult[]; error: string | null } => {
   const checks: TPamDevicePostureCheckResult[] = [];
   let error: string | null = null;
@@ -251,7 +219,7 @@ export const evaluateDevicePosture = (
       return;
     }
     if (config.provider === PamDevicePostureProvider.SentinelOne) {
-      checks.push(...evaluateSentinelOneChecks(config, entry.facts, now));
+      checks.push(...evaluateSentinelOneChecks(config, entry.facts));
     }
   });
 

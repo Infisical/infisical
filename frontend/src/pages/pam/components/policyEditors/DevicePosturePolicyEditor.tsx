@@ -1,14 +1,20 @@
-import { ReactNode, useId } from "react";
+import { ReactNode, useId, useState } from "react";
+import { PlusIcon, XIcon } from "lucide-react";
 
 import {
   Badge,
-  Checkbox,
+  Button,
   Combobox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Field,
   FieldContent,
   FieldDescription,
   FieldLabel,
   FieldTitle,
+  IconButton,
   Input,
   Toggle
 } from "@app/components/v3";
@@ -25,11 +31,8 @@ import {
 } from "@app/hooks/api/pam";
 import { useOrgConnectionCreation } from "@app/pages/organization/AppConnections/AppConnectionsPage/components/useOrgConnectionCreation";
 
-import { ConnectionIcon } from "../auto-approval/AutoApprovalLabels";
+import { ConnectionIcon, DisabledReason } from "../auto-approval/AutoApprovalLabels";
 import { PolicyEditorProps } from "./types";
-
-const DEFAULT_CHECK_IN_HOURS = 24;
-const MAX_CHECK_IN_HOURS = 720;
 
 enum ProviderKind {
   Edr = "EDR"
@@ -54,8 +57,7 @@ const PROVIDERS: Record<
       connectionId: "",
       checks: {
         [PamDevicePostureCheck.DiskEncrypted]: true,
-        [PamDevicePostureCheck.MinimumOsVersion]: null,
-        [PamDevicePostureCheck.RecentCheckIn]: { maxHours: DEFAULT_CHECK_IN_HOURS }
+        [PamDevicePostureCheck.MinimumOsVersion]: null
       }
     })
   }
@@ -82,58 +84,22 @@ const CheckRow = ({
   onCheckedChange?: (checked: boolean) => void;
   children?: ReactNode;
 }) => (
-  <Field orientation="horizontal">
-    <Checkbox
-      id={id}
-      isChecked={isChecked}
-      onCheckedChange={(checked) => onCheckedChange?.(checked === true)}
-    />
-    <FieldContent>
-      <FieldLabel htmlFor={id}>{title}</FieldLabel>
-      <FieldDescription>{description}</FieldDescription>
-      {isChecked && children && <div className="pt-2">{children}</div>}
-    </FieldContent>
-  </Field>
-);
-
-const RecentCheckInRow = ({
-  id,
-  description,
-  value,
-  onChange
-}: {
-  id: string;
-  description: string;
-  value: { maxHours: number } | null;
-  onChange: (next: { maxHours: number } | null) => void;
-}) => (
-  <CheckRow
-    id={id}
-    title="Recent Check-In"
-    description={description}
-    isChecked={value !== null}
-    onCheckedChange={(checked) => onChange(checked ? { maxHours: DEFAULT_CHECK_IN_HOURS } : null)}
-  >
-    <Field orientation="horizontal" className="items-center! gap-2">
-      <FieldLabel htmlFor={`${id}-hours`} className="shrink-0">
-        Within
-      </FieldLabel>
-      <Input
-        id={`${id}-hours`}
-        type="number"
-        min={1}
-        max={MAX_CHECK_IN_HOURS}
-        className="w-24"
-        value={value?.maxHours ?? DEFAULT_CHECK_IN_HOURS}
-        onChange={(e) =>
-          onChange({
-            maxHours: Math.min(MAX_CHECK_IN_HOURS, Number(e.target.value) || DEFAULT_CHECK_IN_HOURS)
-          })
-        }
+  <div className="flex flex-col gap-3">
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldTitle>{title}</FieldTitle>
+        <FieldDescription>{description}</FieldDescription>
+      </FieldContent>
+      <Toggle
+        id={id}
+        aria-label={title}
+        variant="pam"
+        checked={isChecked}
+        onCheckedChange={(checked) => onCheckedChange?.(checked)}
       />
-      <span className="text-sm text-muted">hours</span>
     </Field>
-  </CheckRow>
+    {isChecked && children}
+  </div>
 );
 
 const SentinelOneChecks = ({
@@ -154,7 +120,7 @@ const SentinelOneChecks = ({
       <CheckRow
         id={`${idPrefix}-sentinelone-disk-encrypted`}
         title="Disk Encrypted"
-        description="FileVault or BitLocker is on."
+        description="SentinelOne reports the disk as encrypted (FileVault on macOS, BitLocker on Windows)."
         isChecked={config.checks[PamDevicePostureCheck.DiskEncrypted]}
         onCheckedChange={(checked) =>
           updateChecks({ [PamDevicePostureCheck.DiskEncrypted]: checked })
@@ -200,22 +166,18 @@ const SentinelOneChecks = ({
           </Field>
         </div>
       </CheckRow>
-      <RecentCheckInRow
-        id={`${idPrefix}-sentinelone-check-in`}
-        description="The device reported to SentinelOne recently, so its status is current."
-        value={config.checks[PamDevicePostureCheck.RecentCheckIn]}
-        onChange={(next) => updateChecks({ [PamDevicePostureCheck.RecentCheckIn]: next })}
-      />
     </>
   );
 };
 
 const ProviderCard = ({
   config,
-  onChange
+  onChange,
+  onRemove
 }: {
   config: TPamDevicePostureProviderConfig;
   onChange: (next: TPamDevicePostureProviderConfig) => void;
+  onRemove: () => void;
 }) => {
   const idPrefix = useId();
   const { app, kind, requirement } = PROVIDERS[config.provider];
@@ -232,6 +194,15 @@ const ProviderCard = ({
           <ConnectionIcon app={app} className="size-5" />
           <span className="text-sm font-medium text-foreground">{name}</span>
           <Badge variant="outline">{kind}</Badge>
+          <IconButton
+            variant="ghost"
+            size="xs"
+            aria-label={`Remove ${name}`}
+            className="ml-auto text-muted hover:text-danger"
+            onClick={onRemove}
+          >
+            <XIcon className="size-4" />
+          </IconButton>
         </div>
         <FieldDescription>{requirement}</FieldDescription>
       </div>
@@ -256,36 +227,56 @@ const ProviderCard = ({
         </FieldDescription>
       </Field>
 
-      <Field>
-        <FieldLabel>Checks</FieldLabel>
-        <div className="flex flex-col gap-4">
-          <SentinelOneChecks idPrefix={idPrefix} config={config} onChange={onChange} />
-        </div>
-      </Field>
+      {config.connectionId && (
+        <Field>
+          <FieldLabel>Checks</FieldLabel>
+          <div className="flex flex-col gap-4">
+            <SentinelOneChecks idPrefix={idPrefix} config={config} onChange={onChange} />
+          </div>
+        </Field>
+      )}
     </div>
   );
 };
 
-const createDevicePostureProviders = (): TPamDevicePostureProviderConfig[] =>
-  Object.values(PROVIDERS).map((provider) => provider.create());
-
-const DevicePostureProviderList = ({
+const AddProviderMenu = ({
   providers,
-  onChange
+  onAdd
 }: {
   providers: TPamDevicePostureProviderConfig[];
-  onChange: (next: TPamDevicePostureProviderConfig[]) => void;
-}) => (
-  <div className="flex flex-col gap-3">
-    {providers.map((config, index) => (
-      <ProviderCard
-        key={config.provider}
-        config={config}
-        onChange={(next) => onChange(providers.map((p, i) => (i === index ? next : p)))}
-      />
-    ))}
-  </div>
-);
+  onAdd: (config: TPamDevicePostureProviderConfig) => void;
+}) => {
+  const available = Object.values(PamDevicePostureProvider).filter(
+    (provider) => !providers.some((p) => p.provider === provider)
+  );
+
+  return (
+    <DisabledReason
+      reason={available.length === 0 ? "Every available provider is already added." : undefined}
+    >
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild disabled={available.length === 0}>
+          <Button type="button" variant="outline" size="sm">
+            <PlusIcon />
+            Add Provider
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {available.map((provider) => {
+            const { app, kind } = PROVIDERS[provider];
+            return (
+              <DropdownMenuItem key={provider} onClick={() => onAdd(PROVIDERS[provider].create())}>
+                <ConnectionIcon app={app} className="size-4" />
+                {APP_CONNECTION_MAP[app].name}
+                <span className="ml-auto text-xs text-muted">{kind}</span>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </DisabledReason>
+  );
+};
 
 export const DevicePosturePolicyEditor = ({
   label,
@@ -294,7 +285,13 @@ export const DevicePosturePolicyEditor = ({
   onChange
 }: PolicyEditorProps) => {
   const providers = parseValue(value)?.providers ?? [];
-  const isEnabled = providers.length > 0;
+  const [isPicking, setIsPicking] = useState(false);
+  const isEnabled = providers.length > 0 || isPicking;
+
+  const setProviders = (next: TPamDevicePostureProviderConfig[]) => {
+    setIsPicking(false);
+    onChange(next.length > 0 ? { providers: next } : null);
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -306,16 +303,41 @@ export const DevicePosturePolicyEditor = ({
         <Toggle
           checked={isEnabled}
           variant="pam"
-          onCheckedChange={(checked) =>
-            onChange(checked ? { providers: createDevicePostureProviders() } : null)
-          }
+          onCheckedChange={(checked) => {
+            setIsPicking(checked);
+            if (!checked) onChange(null);
+          }}
         />
       </Field>
       {isEnabled && (
-        <DevicePostureProviderList
-          providers={providers}
-          onChange={(next) => onChange({ providers: next })}
-        />
+        <Field>
+          <div className="flex items-center justify-between gap-4">
+            <FieldLabel>Providers</FieldLabel>
+            <AddProviderMenu
+              providers={providers}
+              onAdd={(config) => setProviders([...providers, config])}
+            />
+          </div>
+          {providers.length === 0 ? (
+            <div className="rounded-md border border-border p-8 text-center text-sm text-muted">
+              No device posture providers added.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {providers.map((config, index) => (
+                <ProviderCard
+                  key={config.provider}
+                  config={config}
+                  onChange={(next) =>
+                    setProviders(providers.map((p, i) => (i === index ? next : p)))
+                  }
+                  onRemove={() => setProviders(providers.filter((_, i) => i !== index))}
+                />
+              ))}
+            </div>
+          )}
+          <FieldDescription>The device must pass the checks of every provider.</FieldDescription>
+        </Field>
       )}
     </div>
   );

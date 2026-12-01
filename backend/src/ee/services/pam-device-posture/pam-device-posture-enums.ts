@@ -8,7 +8,6 @@ export enum PamDevicePostureCheck {
   ProtectedDevice = "protected-device",
   DiskEncrypted = "disk-encrypted",
   MinimumOsVersion = "minimum-os-version",
-  RecentCheckIn = "recent-check-in",
   ApprovedDevice = "approved-device"
 }
 
@@ -48,11 +47,8 @@ export const PAM_DEVICE_POSTURE_CHECK_LABELS: Record<PamDevicePostureCheck, stri
   [PamDevicePostureCheck.ProtectedDevice]: "Protected Device",
   [PamDevicePostureCheck.DiskEncrypted]: "Disk Encrypted",
   [PamDevicePostureCheck.MinimumOsVersion]: "Minimum OS Version",
-  [PamDevicePostureCheck.RecentCheckIn]: "Recent Check-In",
   [PamDevicePostureCheck.ApprovedDevice]: "Approved Device"
 };
 
 export const PAM_DEVICE_VERIFICATION_CODE_TTL_MS = 5 * 60 * 1000;
 export const PAM_DEVICE_VERIFICATION_VALIDITY_MS = 5 * 60 * 1000;
-export const PAM_DEVICE_POSTURE_MAX_CHECK_IN_HOURS = 720;
-export const PAM_DEVICE_POSTURE_DEFAULT_CHECK_IN_HOURS = 24;

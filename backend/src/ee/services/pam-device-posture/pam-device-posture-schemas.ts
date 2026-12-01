@@ -2,7 +2,6 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import {
-  PAM_DEVICE_POSTURE_MAX_CHECK_IN_HOURS,
   PamDevicePlatform,
   PamDevicePostureCheck,
   PamDevicePostureProvider,
@@ -37,11 +36,7 @@ export const PamSentinelOnePostureProviderSchema = z.object({
       .object({ macos: MinimumVersionSchema, windows: WindowsMinimumVersionSchema })
       .nullable()
       .default(null)
-      .transform((value) => (value && (value.macos || value.windows) ? value : null)),
-    [PamDevicePostureCheck.RecentCheckIn]: z
-      .object({ maxHours: z.number().int().min(1).max(PAM_DEVICE_POSTURE_MAX_CHECK_IN_HOURS) })
-      .nullable()
-      .default(null)
+      .transform((value) => (value && (value.macos || value.windows) ? value : null))
   })
 });
 

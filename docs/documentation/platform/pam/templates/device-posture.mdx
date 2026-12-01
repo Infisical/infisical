@@ -51,7 +51,7 @@ The [Infisical CLI](/cli/overview) reads the computer's hardware serial number, 
     Under **Connection**, choose your SentinelOne connection. If you haven't created one yet, you can create it from the same list.
   </Step>
   <Step>
-    Under **Checks**, choose the [SentinelOne checks](#sentinelone-checks) the device must pass. **Disk Encrypted** and **Recent Check-In** start selected.
+    Under **Checks**, turn on the [SentinelOne checks](#sentinelone-checks) the device must pass. **Disk Encrypted** starts on.
   </Step>
   <Step>
     Select **Save Changes**.
@@ -73,9 +73,8 @@ You can add these checks:
 
 | Check | Passes when |
 | --- | --- |
-| **Disk Encrypted** | SentinelOne reports the disk as encrypted, such as with FileVault or BitLocker |
+| **Disk Encrypted** | SentinelOne reports the disk as encrypted, such as with FileVault on macOS or BitLocker on Windows |
 | **Minimum OS Version** | The device's OS version is at least the minimum you enter for its platform. macOS and Windows have separate minimums, such as `15.0` and `10.0.22631`. If you leave a platform empty, any version passes. The check doesn't apply to Linux devices |
-| **Recent Check-In** | The agent reported to SentinelOne within the number of hours you enter (1 to 720, default 24) |
 
 If Infisical can't reach SentinelOne, or SentinelOne rejects the connection's token, the device check fails.
 

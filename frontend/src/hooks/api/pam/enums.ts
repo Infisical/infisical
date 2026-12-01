@@ -241,7 +241,6 @@ export enum PamDevicePostureCheck {
   ProtectedDevice = "protected-device",
   DiskEncrypted = "disk-encrypted",
   MinimumOsVersion = "minimum-os-version",
-  RecentCheckIn = "recent-check-in",
   ApprovedDevice = "approved-device"
 }
 
@@ -251,7 +250,6 @@ export type TPamSentinelOnePostureProvider = {
   checks: {
     [PamDevicePostureCheck.DiskEncrypted]: boolean;
     [PamDevicePostureCheck.MinimumOsVersion]: { macos?: string; windows?: string } | null;
-    [PamDevicePostureCheck.RecentCheckIn]: { maxHours: number } | null;
   };
 };
 

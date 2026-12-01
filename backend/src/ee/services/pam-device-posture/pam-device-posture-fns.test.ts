@@ -9,7 +9,6 @@ import {
 } from "./pam-device-posture-fns";
 import { PamDevicePosturePolicySchema, TPamSentinelOnePostureProvider } from "./pam-device-posture-schemas";
 
-const NOW = new Date("2026-11-27T12:00:00Z");
 const CONNECTION_ID = "6c3f6a8e-1b1a-4a55-9a8a-0b4f2a2f3c11";
 
 const agent = (overrides: Record<string, unknown> = {}) => ({
@@ -32,7 +31,6 @@ const config = (checks: Partial<TPamSentinelOnePostureProvider["checks"]> = {}):
   checks: {
     [PamDevicePostureCheck.DiskEncrypted]: true,
     [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0", windows: "10.0.22631" },
-    [PamDevicePostureCheck.RecentCheckIn]: { maxHours: 24 },
     ...checks
   }
 });
@@ -42,17 +40,16 @@ const facts = (overrides?: Record<string, unknown>) =>
 
 describe("evaluateSentinelOneChecks", () => {
   test("passes a protected, compliant device", () => {
-    const results = evaluateSentinelOneChecks(config(), facts(), NOW);
+    const results = evaluateSentinelOneChecks(config(), facts());
     expect(results.map((r) => [r.check, r.passed])).toEqual([
       [PamDevicePostureCheck.ProtectedDevice, true],
       [PamDevicePostureCheck.DiskEncrypted, true],
-      [PamDevicePostureCheck.MinimumOsVersion, true],
-      [PamDevicePostureCheck.RecentCheckIn, true]
+      [PamDevicePostureCheck.MinimumOsVersion, true]
     ]);
   });
 
   test("stops at the protected device check when the serial has no agent", () => {
-    const results = evaluateSentinelOneChecks(config(), toSentinelOneDeviceFacts({ serial: "C02X", agent: null }), NOW);
+    const results = evaluateSentinelOneChecks(config(), toSentinelOneDeviceFacts({ serial: "C02X", agent: null }));
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ check: PamDevicePostureCheck.ProtectedDevice, passed: false });
   });
@@ -66,21 +63,16 @@ describe("evaluateSentinelOneChecks", () => {
     ["protection is disabled", { operationalState: "fully_disabled" }],
     ["protection state isn't reported", { operationalState: null }]
   ])("fails the protected device check when %s", (_, overrides) => {
-    const results = evaluateSentinelOneChecks(config(), facts(overrides), NOW);
+    const results = evaluateSentinelOneChecks(config(), facts(overrides));
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ check: PamDevicePostureCheck.ProtectedDevice, passed: false });
   });
 
   test("fails each optional check on its own fact", () => {
-    const results = evaluateSentinelOneChecks(
-      config(),
-      facts({ encryptedApplications: false, osRevision: "14.6.1", lastActiveDate: "2026-11-18T12:00:00Z" }),
-      NOW
-    );
+    const results = evaluateSentinelOneChecks(config(), facts({ encryptedApplications: false, osRevision: "14.6.1" }));
     expect(results.filter((r) => !r.passed).map((r) => r.check)).toEqual([
       PamDevicePostureCheck.DiskEncrypted,
-      PamDevicePostureCheck.MinimumOsVersion,
-      PamDevicePostureCheck.RecentCheckIn
+      PamDevicePostureCheck.MinimumOsVersion
     ]);
   });
 
@@ -88,11 +80,9 @@ describe("evaluateSentinelOneChecks", () => {
     const results = evaluateSentinelOneChecks(
       config({
         [PamDevicePostureCheck.DiskEncrypted]: false,
-        [PamDevicePostureCheck.MinimumOsVersion]: null,
-        [PamDevicePostureCheck.RecentCheckIn]: null
+        [PamDevicePostureCheck.MinimumOsVersion]: null
       }),
-      facts({ encryptedApplications: false }),
-      NOW
+      facts({ encryptedApplications: false })
     );
     expect(results.map((r) => [r.check, r.passed])).toEqual([[PamDevicePostureCheck.ProtectedDevice, true]]);
   });
@@ -100,24 +90,22 @@ describe("evaluateSentinelOneChecks", () => {
   test("reads a Windows build number as a 10.0 version", () => {
     const pass = evaluateSentinelOneChecks(
       config(),
-      facts({ osType: "windows", osName: "Windows 11 Pro", osRevision: "22631" }),
-      NOW
+      facts({ osType: "windows", osName: "Windows 11 Pro", osRevision: "22631" })
     );
     expect(pass.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: true });
-    const fail = evaluateSentinelOneChecks(config(), facts({ osType: "windows", osRevision: "19045" }), NOW);
+    const fail = evaluateSentinelOneChecks(config(), facts({ osType: "windows", osRevision: "19045" }));
     expect(fail.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: false });
   });
 
   test("fails the minimum version when SentinelOne reports no OS version", () => {
-    const results = evaluateSentinelOneChecks(config(), facts({ osRevision: null }), NOW);
+    const results = evaluateSentinelOneChecks(config(), facts({ osRevision: null }));
     expect(results.find((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toMatchObject({ passed: false });
   });
 
   test("skips a minimum version not set for the device's platform", () => {
     const results = evaluateSentinelOneChecks(
       config({ [PamDevicePostureCheck.MinimumOsVersion]: { windows: "10.0.22631" } }),
-      facts(),
-      NOW
+      facts()
     );
     expect(results.some((r) => r.check === PamDevicePostureCheck.MinimumOsVersion)).toBe(false);
   });
@@ -127,16 +115,16 @@ describe("evaluateDevicePosture", () => {
   const policy = { providers: [config()] };
 
   test("reports the provider's error and fails closed", () => {
-    const result = evaluateDevicePosture(policy, { [CONNECTION_ID]: { error: "Couldn't reach SentinelOne" } }, NOW);
+    const result = evaluateDevicePosture(policy, { [CONNECTION_ID]: { error: "Couldn't reach SentinelOne" } });
     expect(result).toMatchObject({ passed: false, error: "Couldn't reach SentinelOne" });
   });
 
   test("fails closed when the connection wasn't looked up", () => {
-    expect(evaluateDevicePosture(policy, {}, NOW).passed).toBe(false);
+    expect(evaluateDevicePosture(policy, {}).passed).toBe(false);
   });
 
   test("passes when every check passes", () => {
-    expect(evaluateDevicePosture(policy, { [CONNECTION_ID]: { facts: facts() } }, NOW).passed).toBe(true);
+    expect(evaluateDevicePosture(policy, { [CONNECTION_ID]: { facts: facts() } }).passed).toBe(true);
   });
 });
 

@@ -426,8 +426,7 @@ describe("device posture conditions", () => {
           connectionId: CONNECTION_ID,
           checks: {
             [PamDevicePostureCheck.DiskEncrypted]: true,
-            [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" },
-            [PamDevicePostureCheck.RecentCheckIn]: null
+            [PamDevicePostureCheck.MinimumOsVersion]: { macos: "15.0" }
           }
         }
       ]

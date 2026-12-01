@@ -1,5 +1,6 @@
 import { Fragment, ReactNode, useId } from "react";
 import {
+  InfoIcon,
   Laptop,
   Pencil,
   Plus,
@@ -23,7 +24,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  IconButton
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import {
@@ -235,11 +239,19 @@ const ConditionRow = ({
           Device
         </Badge>
         <span className="text-sm text-foreground">passes the posture checks</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <IconButton variant="ghost" size="xs" aria-label="About this check" className="-ml-2">
+              <InfoIcon className="text-muted" />
+            </IconButton>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64">
+            Uses the checks in the account template&apos;s Require Device Posture policy. Access
+            this rule approves only works from the device that was checked.
+          </TooltipContent>
+        </Tooltip>
       </>,
-      <p className="px-1.5 text-xs text-muted">
-        Uses the checks in the account template&apos;s Require Device Posture policy. Access this
-        rule approves can only be used from the device that was checked.
-      </p>
+      null
     );
   }
 

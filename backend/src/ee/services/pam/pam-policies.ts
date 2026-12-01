@@ -147,17 +147,17 @@ export const PAM_POLICY_DEFINITIONS: Record<PamPolicyType, TPamPolicyDefinition>
     appliesTo: "all",
     schema: z.boolean()
   },
-  [PamPolicyType.DevicePosture]: {
-    label: "Require Device Posture",
-    description: "Users must connect from a company device that passes the checks you choose.",
-    appliesTo: "all",
-    schema: PamDevicePosturePolicySchema
-  },
   [PamPolicyType.RequireReason]: {
     label: "Require Reason",
     description: "Users must provide a reason before accessing.",
     appliesTo: "all",
     schema: z.boolean()
+  },
+  [PamPolicyType.DevicePosture]: {
+    label: "Require Device Posture",
+    description: "Users must connect from a company device that passes the checks you choose.",
+    appliesTo: "all",
+    schema: PamDevicePosturePolicySchema
   },
   [PamPolicyType.MaxSessionDuration]: {
     label: "Max Session Duration",

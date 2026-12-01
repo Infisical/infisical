@@ -57,8 +57,7 @@ describe("enforceDevicePosture", () => {
         connectionId: CONNECTION_ID,
         checks: {
           [PamDevicePostureCheck.DiskEncrypted]: true,
-          [PamDevicePostureCheck.MinimumOsVersion]: null,
-          [PamDevicePostureCheck.RecentCheckIn]: null
+          [PamDevicePostureCheck.MinimumOsVersion]: null
         }
       }
     ]
@@ -77,8 +76,7 @@ describe("enforceDevicePosture", () => {
         infected: false,
         activeThreats: 0,
         operationalState: "na",
-        encrypted,
-        lastCheckInAt: new Date().toISOString()
+        encrypted
       }
     }
   });
