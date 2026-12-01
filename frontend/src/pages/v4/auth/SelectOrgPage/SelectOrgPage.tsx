@@ -10,6 +10,7 @@ import { addSeconds, format, formatISO } from "date-fns";
 
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
+import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
@@ -256,6 +257,7 @@ const LiveSelectOrg = () => {
         userAgent: callbackPort ? UserAgentType.CLI : undefined
       });
     } catch (error: any) {
+      if (isAccountBlockedError(error)) return;
       if (error?.response?.data?.error === "SmtpError") {
         await handleLogout();
         return;
