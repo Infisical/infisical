@@ -1,3 +1,4 @@
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -16,7 +17,6 @@ import { TCertificateApprovalService } from "@app/services/certificate-v3/certif
 import { TCertificateRenewalServiceFactory } from "@app/services/certificate-v3/certificate-renewal-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";

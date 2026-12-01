@@ -147,7 +147,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
 
   const { mutateAsync: createMutateAsync, isPending: createIsLoading } = useCreateOIDCConfig();
   const { mutateAsync: updateMutateAsync, isPending: updateIsLoading } = useUpdateOIDCConfig();
-  const { mutateAsync: deleteMutateAsync } = useDeleteOIDCConfig();
+  const { mutateAsync: deleteMutateAsync, isPending: deleteIsLoading } = useDeleteOIDCConfig();
   const [isDeletePopupOpen, setIsDeletePopupOpen] = useToggle(false);
   const [isClientSecretRevealed, setIsClientSecretRevealed] = useState(false);
   const [amrValueTagError, setAmrValueTagError] = useState<string | null>(null);
@@ -168,6 +168,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
   const handleOidcDelete = async () => {
     if (!currentOrg) return;
     await deleteMutateAsync({ organizationId: currentOrg.id });
+    setIsDeletePopupOpen.off();
     reset();
     handlePopUpClose("addOIDC");
 
@@ -281,7 +282,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
     });
   };
 
-  const isPending = createIsLoading || updateIsLoading;
+  const isPending = createIsLoading || updateIsLoading || deleteIsLoading;
   const isMfaSignalInUse = currentOrg?.ssoMfaTrust === SsoMfaTrust.Signal;
 
   const urlField = (
@@ -318,7 +319,7 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
           setIsClientSecretRevealed(false);
         }}
       >
-        <SheetContent className="sm:max-w-xl">
+        <SheetContent className="sm:max-w-xl" isPending={isPending}>
           <form onSubmit={handleSubmit(onOIDCModalSubmit)} className="flex h-full min-h-0 flex-col">
             <SheetHeader>
               <SheetTitle className="flex items-center gap-x-2">
@@ -594,7 +595,11 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
         </SheetContent>
       </Sheet>
 
-      <AlertDialog open={isDeletePopupOpen} onOpenChange={() => setIsDeletePopupOpen.toggle()}>
+      <AlertDialog
+        open={isDeletePopupOpen}
+        onOpenChange={() => setIsDeletePopupOpen.toggle()}
+        isPending={deleteIsLoading}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia>
@@ -609,7 +614,14 @@ export const OIDCModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={handleOidcDelete}>
+            <AlertDialogAction
+              variant="danger"
+              isPending={deleteIsLoading}
+              onClick={(event) => {
+                event.preventDefault();
+                handleOidcDelete().catch(() => undefined);
+              }}
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

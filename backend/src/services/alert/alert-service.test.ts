@@ -108,6 +108,7 @@ const buildService = (opts?: {
     );
   };
 
+  const detachedSlackMessageAlertIds: string[] = [];
   const service = alertServiceFactory({
     alertHistoryDAL: { findLatestByAlertIds: async () => [] },
     alertDAL: {
@@ -258,11 +259,17 @@ const buildService = (opts?: {
         decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob
       })
     },
-    alertProviderRegistry: registry
+    alertProviderRegistry: registry,
+    alertSlackMessageDAL: {
+      detachFromAlerts: async (alertIds: string[]) => {
+        detachedSlackMessageAlertIds.push(...alertIds);
+      }
+    }
   } as unknown as TAlertServiceFactoryDep);
 
   return {
     service,
+    detachedSlackMessageAlertIds,
     permissionCalls,
     gatedChannelTypeCalls,
     conditionScopeCalls,
@@ -760,6 +767,27 @@ describe("alert service", () => {
     await service.deleteAlert({ alertId: "alert-1", ...actor });
 
     expect(permissionCalls.map((call) => call.action)).toContain("delete");
+  });
+
+  test("drops the alert's Slack messages when an admin deletes the alert", async () => {
+    const { service, detachedSlackMessageAlertIds } = buildService();
+    await service.createAlert(validCreate);
+
+    await service.deleteAlert({ alertId: "alert-1", ...actor });
+
+    expect(detachedSlackMessageAlertIds).toEqual([]);
+  });
+
+  // The resource's deletion closes its requests, so their messages still get that update.
+  test("keeps the alert's Slack messages when its resource is deleted", async () => {
+    const { service, detachedSlackMessageAlertIds, alerts } = buildService();
+    await service.createAlert(validCreate);
+    const { resourceId } = alerts.get("alert-1") as { resourceId: string };
+
+    await service.deleteAlertsForDeletedResource({ resourceType: RESOURCE_TYPE, resourceId });
+
+    expect(alerts.size).toBe(0);
+    expect(detachedSlackMessageAlertIds).toEqual(["alert-1"]);
   });
 
   test("a concurrent duplicate create surfaces as a readable error, not a 500", async () => {

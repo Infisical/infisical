@@ -37,7 +37,6 @@ const testConnection = (url: string) =>
       principal: { type: ActorType.USER, id: "user-id", authMethod: null },
       org: { id: "org-id", rootOrgId: "org-id", parentOrgId: "org-id" }
     } as unknown as TActorContext,
-    orgId: "org-id",
     url,
     bindDN: "cn=admin",
     bindPass: "pw",

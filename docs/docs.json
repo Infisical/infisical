@@ -718,6 +718,7 @@
                   "documentation/platform/agent-vault/guides/modal",
                   "documentation/platform/agent-vault/guides/daytona",
                   "documentation/platform/agent-vault/guides/e2b",
+                  "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                   {
                     "group": "Kubernetes",
                     "icon": "/images/stack/kubernetes.png",
@@ -1151,6 +1152,7 @@
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
+                  "integrations/app-connections/linear",
                   "integrations/app-connections/litellm",
                   "integrations/app-connections/ssh",
                   "integrations/app-connections/mssql",
@@ -1535,7 +1537,19 @@
                     "pages": [
                       "api-reference/endpoints/organizations/ldap-sso/get-ldap-config",
                       "api-reference/endpoints/organizations/ldap-sso/update-ldap-config",
-                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config"
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-config",
+                      "api-reference/endpoints/organizations/ldap-sso/list-ldap-group-maps",
+                      "api-reference/endpoints/organizations/ldap-sso/create-ldap-group-map",
+                      "api-reference/endpoints/organizations/ldap-sso/delete-ldap-group-map",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/ldap-sso/get-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/update-ldap-config",
+                          "api-reference/endpoints/deprecated/ldap-sso/create-ldap-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -1543,7 +1557,16 @@
                     "pages": [
                       "api-reference/endpoints/organizations/saml-sso/get-saml-config",
                       "api-reference/endpoints/organizations/saml-sso/update-saml-config",
-                      "api-reference/endpoints/organizations/saml-sso/create-saml-config"
+                      "api-reference/endpoints/organizations/saml-sso/create-saml-config",
+                      "api-reference/endpoints/organizations/saml-sso/delete-saml-config",
+                      {
+                        "group": "Legacy",
+                        "pages": [
+                          "api-reference/endpoints/deprecated/saml-sso/get-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/update-saml-config",
+                          "api-reference/endpoints/deprecated/saml-sso/create-saml-config"
+                        ]
+                      }
                     ]
                   },
                   {
@@ -2322,6 +2345,18 @@
                           "api-reference/endpoints/app-connections/ldap/update",
                           "api-reference/endpoints/app-connections/ldap/delete",
                           "api-reference/endpoints/app-connections/ldap/list-groups"
+                        ]
+                      },
+                      {
+                        "group": "Linear",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/linear/list",
+                          "api-reference/endpoints/app-connections/linear/available",
+                          "api-reference/endpoints/app-connections/linear/get-by-id",
+                          "api-reference/endpoints/app-connections/linear/get-by-name",
+                          "api-reference/endpoints/app-connections/linear/create",
+                          "api-reference/endpoints/app-connections/linear/update",
+                          "api-reference/endpoints/app-connections/linear/delete"
                         ]
                       },
                       {

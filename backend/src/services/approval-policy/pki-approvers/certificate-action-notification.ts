@@ -1,6 +1,6 @@
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { ApprovalNotificationEvent } from "../approval-policy-enums";
