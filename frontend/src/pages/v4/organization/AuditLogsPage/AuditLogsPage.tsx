@@ -514,13 +514,10 @@ const LogsTable = ({
     ...(projectId
       ? {}
       : Object.fromEntries(
-          [...projectScopedFields].map((field) => [
-            field,
-            "Applies only with a project filter. Add a project to use it."
-          ])
+          [...projectScopedFields].map((field) => [field, "Ignored without a project filter."])
         )),
     ...(pickedActorId && !actorType && !pickedActorType
-      ? { actor_id: "Add an actor type filter so this ID matches the right actor." }
+      ? { actor_id: "Add an actor type filter to match this ID." }
       : {})
   };
 
