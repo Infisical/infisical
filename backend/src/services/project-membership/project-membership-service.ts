@@ -2,6 +2,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionMemberActions,
@@ -35,8 +36,6 @@ import {
   toBoundsTargets
 } from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { ApplicationMemberKind } from "../pki-application/pki-application-types";
 import { TProjectKeyDALFactory } from "../project-key/project-key-dal";
@@ -74,7 +73,7 @@ type TProjectMembershipServiceFactoryDep = {
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findOpenSecretChangeRequestsWhereSubjectIsApprover">;
   secretReminderRecipientsDAL: Pick<TSecretReminderRecipientsDALFactory, "delete">;
   groupProjectDAL: TGroupProjectDALFactory;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   applicationMembershipCleanupService: Pick<
     TApplicationMembershipCleanupServiceFactory,
     "cleanupActorApplicationMemberships" | "cleanupUsersApplicationMemberships"
@@ -95,7 +94,7 @@ export const projectMembershipServiceFactory = ({
   projectDAL,
   projectKeyDAL,
   secretReminderRecipientsDAL,
-  notificationService,
+  inAppNotificationService,
   additionalPrivilegeDAL,
   approvalPolicyDAL,
   approvalRequestDAL,
@@ -324,7 +323,7 @@ export const projectMembershipServiceFactory = ({
     });
 
     if (sendEmails) {
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         orgMembershipUsernames.map((member) => ({
           userId: member.id,
           orgId: actor.org.id,

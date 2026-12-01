@@ -124,6 +124,17 @@ export type TPlanFeatures = {
   enterprisePamAccount: boolean | null;
   crossProjectSecretSharing: boolean;
   secretsFolderRbac: boolean;
+  secretsProjectsPerOrgLimit?: number | null;
+  secretsTagsPerProjectLimit?: number | null;
+  secretsImportsPerFolderLimit?: number | null;
+  secretsSyncsPerProjectLimit?: number | null;
+  secretsRotationsPerProjectLimit?: number | null;
+  secretsWebhooksPerProjectLimit?: number | null;
+  secretsServiceTokensPerProjectLimit?: number | null;
+  secretsIntegrationAuthsPerProjectLimit?: number | null;
+  secretsApprovalPoliciesPerEnvironmentLimit?: number | null;
+  secretsProjectTemplatesPerOrgLimit?: number | null;
+  secretsValidationRulesPerEnvironmentLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -207,7 +218,18 @@ export enum PlanLimit {
   InternalCertificateAuthorities = "maxInternalCas",
   Certificates = "maxCertificates",
   WildcardCertificates = "maxWildcardCertificates",
-  SansPerCertificate = "maxSansPerCertificate"
+  SansPerCertificate = "maxSansPerCertificate",
+  SecretsProjectsPerOrg = "secretsProjectsPerOrgLimit",
+  SecretsTagsPerProject = "secretsTagsPerProjectLimit",
+  SecretsImportsPerFolder = "secretsImportsPerFolderLimit",
+  SecretsSyncsPerProject = "secretsSyncsPerProjectLimit",
+  SecretsRotationsPerProject = "secretsRotationsPerProjectLimit",
+  SecretsWebhooksPerProject = "secretsWebhooksPerProjectLimit",
+  SecretsServiceTokensPerProject = "secretsServiceTokensPerProjectLimit",
+  SecretsIntegrationAuthsPerProject = "secretsIntegrationAuthsPerProjectLimit",
+  SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
+  SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
+  SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {

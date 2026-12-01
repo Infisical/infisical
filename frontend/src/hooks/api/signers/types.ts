@@ -542,13 +542,31 @@ export type TListSigningOperationsDTO = {
 
 export type TGetSigningActivityTrendDTO = {
   range: "7d" | "30d" | "6m";
-  signerId?: string;
+  signerIds?: string[];
 };
 
 export type TSigningActivityPeriod = {
   period: string;
   success: number;
   failed: number;
+};
+
+export enum SigningActivityOrderBy {
+  Total = "total",
+  Failed = "failed"
+}
+
+export type TGetSigningActivityBySignerDTO = {
+  projectId: string;
+  range: TGetSigningActivityTrendDTO["range"];
+  signerIds?: string[];
+  orderBy?: SigningActivityOrderBy;
+  orderDirection?: OrderByDirection;
+};
+
+export type TSigningActivityBySigner = {
+  signerTotals: { signerId: string; signerName: string; success: number; failed: number }[];
+  periods: { period: string; signerCounts: Record<string, number>; otherCount: number }[];
 };
 
 export type TListSigningOperationsResponse = {

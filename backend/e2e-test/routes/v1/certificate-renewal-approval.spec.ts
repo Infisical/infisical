@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OrgMembershipRole, ProjectMembershipRole, ResourceMembershipRole, TableName } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import {
@@ -12,7 +13,6 @@ import {
 import { CaStatus } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateRequestStatus } from "@app/services/certificate-common/certificate-constants";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 
 import { certificateAutoRenewalJob } from "e2e-test/fakes/certificate-v3-queue";
 

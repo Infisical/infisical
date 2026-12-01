@@ -488,11 +488,11 @@ export const OauthConsentPage = () => {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-page px-4 py-10">
+    <div className="flex h-dvh flex-col items-center overflow-y-auto bg-page px-4 py-10">
       <PageTitle title="Authorize Application" />
       <link rel="icon" href="/infisical.ico" />
 
-      <Card className="w-full max-w-md gap-5 p-6 pt-7">
+      <Card className="my-auto w-full max-w-md shrink-0 gap-5 p-6 pt-7">
         {renderHeader()}
         {renderDetails()}
 

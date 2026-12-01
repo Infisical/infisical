@@ -68,7 +68,7 @@ const buildService = () => {
         decryptor: () => Buffer.from("")
       }))
     },
-    notificationService: {},
+    inAppNotificationService: {},
     projectMembershipDAL: {},
     projectDAL: {},
     pkiApplicationDAL: {}

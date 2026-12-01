@@ -1,11 +1,11 @@
 import { ResourceType } from "@app/db/schemas";
 import { RESOURCE_SCOPE } from "@app/db/schemas/models";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 

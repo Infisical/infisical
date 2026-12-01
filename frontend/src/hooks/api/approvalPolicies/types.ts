@@ -120,6 +120,7 @@ export type TAutoApprovalCatalogConstraint = {
   label: string;
   value: AutoApprovalConstraintValue;
   hasOptions: boolean;
+  requires?: { constraint: string; name: string; reason: string }[];
 };
 
 export type TAutoApprovalCatalogSubject = {

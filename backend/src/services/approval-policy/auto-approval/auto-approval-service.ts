@@ -71,7 +71,10 @@ const RESOLVE_TIMEOUT_MS = 20_000;
 const AI_EVALUATION_BUDGET_MS = 30_000;
 const AI_MIN_REMAINING_MS = 5_000;
 
-type TConstraintDefinition = Pick<TAutoApprovalConstraint<unknown, unknown>, "label" | "value" | "maxValues">;
+type TConstraintDefinition = Pick<
+  TAutoApprovalConstraint<unknown, unknown>,
+  "label" | "value" | "maxValues" | "requires"
+>;
 
 const UNUSED_CONSTRAINT: TConstraintDefinition = {
   label: AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
@@ -432,6 +435,22 @@ export const autoApprovalServiceFactory = ({
 
         const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
         const check = `${subject.label} ${constraint.label}`;
+
+        const missing = constraint.requires?.find(
+          (required) =>
+            !rule.conditions.some(
+              (other) =>
+                other.connectionId === condition.connectionId &&
+                other.subject === condition.subject &&
+                other.constraint === required.constraint
+            )
+        );
+        if (missing) {
+          const requiredLabel = getConstraintDefinition(subject, missing.constraint)?.label ?? missing.constraint;
+          throw new BadRequestError({
+            message: `Rule '${name}': '${check}' also needs '${subject.label} ${requiredLabel}' in the same rule. Without it, the check ${missing.reason}.`
+          });
+        }
 
         if (constraint.value === AutoApprovalConstraintValue.None && values.length) {
           throw new BadRequestError({ message: `Rule '${name}': '${check}' takes no values` });
@@ -951,10 +970,11 @@ export const autoApprovalServiceFactory = ({
                   id: constraintId,
                   label: constraint.label,
                   value: constraint.value,
-                  hasOptions: Boolean(constraint.listOptions)
+                  hasOptions: Boolean(constraint.listOptions),
+                  requires: constraint.requires ?? []
                 })),
                 ...(subject.input
-                  ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false }]
+                  ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false, requires: [] }]
                   : [])
               ]
             }))
