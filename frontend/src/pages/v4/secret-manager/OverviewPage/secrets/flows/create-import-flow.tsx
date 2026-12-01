@@ -39,10 +39,11 @@ export function CreateImportFlow({
   onOpenChange,
   scope,
   resources,
+  initial,
   onCreate,
   onError
 }: AddFlowProps) {
-  const destination = scope.visibleEnvironments[0].value;
+  const destination = initial?.environments?.[0] ?? scope.visibleEnvironments[0].value;
   const createBlock = useCreateBlock(
     scope.project,
     ProjectPermissionSub.SecretImports,
