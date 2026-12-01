@@ -70,7 +70,7 @@ const setup = () => {
     orgDAL: { findOne: vi.fn(async () => ({ name: "Acme" })) },
     userDAL: { findById: vi.fn(async () => ({ email: "requester@example.com", firstName: "R", lastName: "Q" })) },
     projectAccessRequestDAL: { upsertPendingRequest: vi.fn() },
-    notificationService: { createUserNotifications: vi.fn() },
+    inAppNotificationService: { createUserNotifications: vi.fn() },
     smtpService: { sendMail }
   } as unknown as Parameters<typeof projectServiceFactory>[0]);
   return { service, sendMail };

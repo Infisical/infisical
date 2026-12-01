@@ -169,7 +169,7 @@ export const secretSharingServiceFactory = ({
       });
     }
 
-    if (secretValue.length > 10_000) {
+    if (secretValue.length > 12_000) {
       throw new BadRequestError({ message: "Shared secret value is too long" });
     }
 
@@ -422,7 +422,7 @@ export const secretSharingServiceFactory = ({
       throw new BadRequestError({ message: "Secret request already has a value set" });
     }
 
-    if (secretValue.length > 10_000) {
+    if (secretValue.length > 12_000) {
       throw new BadRequestError({ message: "Shared secret value is too long" });
     }
 

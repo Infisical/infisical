@@ -220,7 +220,11 @@ The agent can still connect to services on the Docker host that listen on all of
 
 ### Isolation between containers
 
-Docker containers share the host's kernel. If an agent escapes its container, it can read the proxy token and the machine identity's credentials from the host. If the agent runs code you don't trust, run its container with a stronger runtime, such as [gVisor](https://gvisor.dev/docs/user_guide/quick_start/docker/), or run the agent in a sandbox, such as [Modal](/documentation/platform/agent-vault/guides/modal) or [Daytona](/documentation/platform/agent-vault/guides/daytona).
+Docker containers share the host's kernel. If an agent escapes its container, it can read the proxy token and the machine identity's credentials from the host. If the agent runs code you don't trust, give it a stronger boundary in one of these ways:
+
+- Run its container with a stronger runtime, such as [gVisor](https://gvisor.dev/docs/user_guide/quick_start/docker/)
+- Run it on Kubernetes with a [stronger isolation level](/documentation/platform/agent-vault/guides/kubernetes#choose-an-isolation-level)
+- Run it in a sandbox, such as [Modal](/documentation/platform/agent-vault/guides/modal), [Daytona](/documentation/platform/agent-vault/guides/daytona), or [AWS Nitro Sandboxes](/documentation/platform/agent-vault/guides/aws-nitro-sandboxes)
 
 ### Compromised hosts
 
