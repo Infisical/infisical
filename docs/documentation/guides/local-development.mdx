@@ -85,6 +85,8 @@ infisical secrets-manager secrets create <YOUR_SECRET_KEY>=<your-local-value> --
 
 Your next `infisical secrets-manager run` uses the override, and your teammates keep receiving the shared value. You can also create an override from the secret's row in the dashboard.
 
+To go back to the shared value, delete your override with [`infisical secrets-manager secrets delete <YOUR_SECRET_KEY>`](/cli/reference#secrets-manager-secrets-delete). Without `--type`, the command deletes only your personal secret.
+
 ## Export secrets to a file
 
 Some tools read secrets from a file and offer no way to accept them from the environment. For those cases, write the secrets to a file with [`infisical secrets-manager secrets export`](/cli/reference#secrets-manager-secrets-export):
