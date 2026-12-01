@@ -7,7 +7,8 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningDataSourceSettingsSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -33,7 +34,8 @@ export const GitLabDataSourceSchema = BaseSecretScanningDataSourceSchema({
   isConnectionRequired: true
 })
   .extend({
-    config: GitLabDataSourceConfigSchema
+    config: GitLabDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema
   })
   .describe(
     JSON.stringify({
@@ -46,7 +48,10 @@ export const CreateGitLabDataSourceSchema = BaseCreateSecretScanningDataSourceSc
   isConnectionRequired: true
 })
   .extend({
-    config: GitLabDataSourceConfigSchema
+    config: GitLabDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema.optional().describe(
+      SecretScanningDataSources.CREATE(SecretScanningDataSource.GitLab).settings
+    )
   })
   .describe(
     JSON.stringify({
@@ -56,7 +61,10 @@ export const CreateGitLabDataSourceSchema = BaseCreateSecretScanningDataSourceSc
 
 export const UpdateGitLabDataSourceSchema = BaseUpdateSecretScanningDataSourceSchema(SecretScanningDataSource.GitLab)
   .extend({
-    config: GitLabDataSourceConfigSchema.optional()
+    config: GitLabDataSourceConfigSchema.optional(),
+    settings: SecretScanningDataSourceSettingsSchema.partial()
+      .optional()
+      .describe(SecretScanningDataSources.UPDATE(SecretScanningDataSource.GitLab).settings)
   })
   .describe(
     JSON.stringify({

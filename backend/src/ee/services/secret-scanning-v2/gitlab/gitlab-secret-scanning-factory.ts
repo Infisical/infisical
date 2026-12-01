@@ -11,6 +11,7 @@ import {
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
+import { getSecretScanningDataSourceSettings } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
@@ -436,11 +437,12 @@ export const GitLabSecretScanningFactory = ({
     );
 
     const { commits, project } = payload;
+    const { isScanMergeCommitsEnabled } = getSecretScanningDataSourceSettings(dataSource);
 
     const allFindings: SecretMatch[] = [];
 
     for (const commit of commits) {
-      if (!dataSource.isScanMergeCommitsEnabled) {
+      if (!isScanMergeCommitsEnabled) {
         // A push payload doesn't list a commit's parents.
         // eslint-disable-next-line no-await-in-loop
         const { parent_ids: parentIds } = await client.Commits.show(project.id, commit.id);

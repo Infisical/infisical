@@ -9,6 +9,7 @@ import {
   assertProviderRepositorySizeWithinLimit,
   cloneRepository
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
+import { getSecretScanningDataSourceSettings } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetRealtimeScanReport,
@@ -160,7 +161,7 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     TGitHubDataSourceWithConnection,
     TQueueGitHubResourceDiffScan["payload"]
   > = async ({ dataSource, payload, resourceName, configPath }) => {
-    const skipMergeCommits = !dataSource.isScanMergeCommitsEnabled;
+    const skipMergeCommits = !getSecretScanningDataSourceSettings(dataSource).isScanMergeCommitsEnabled;
 
     if (isGitHubPullRequestScanPayload(payload)) {
       return scanGitHubPullRequest({ payload, resourceName, configPath, skipMergeCommits, instanceConfigService });

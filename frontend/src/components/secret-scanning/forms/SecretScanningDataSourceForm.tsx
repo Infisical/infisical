@@ -129,7 +129,7 @@ const getDefaultValues = (type: SecretScanningDataSource, projectId: string) =>
     type,
     isHistoricalScanEnabled: true,
     isScanNewCommitsEnabled: true,
-    isScanMergeCommitsEnabled: true,
+    settings: { isScanMergeCommitsEnabled: true },
     isDiscoveryEnabled: doesDataSourceSupportDiscovery({
       type,
       config: getDefaultConfig(type)
@@ -193,7 +193,7 @@ const getSteps = (type: SecretScanningDataSource, isEdit: boolean) => {
       fields: [
         "isHistoricalScanEnabled",
         "isScanNewCommitsEnabled",
-        "isScanMergeCommitsEnabled",
+        "settings.isScanMergeCommitsEnabled",
         "isDiscoveryEnabled"
       ] as TFormField[]
     },
@@ -441,7 +441,7 @@ const SecretScanningDataSourceFormContent = ({
         config: formData.config,
         isHistoricalScanEnabled: formData.isHistoricalScanEnabled,
         isScanNewCommitsEnabled: formData.isScanNewCommitsEnabled,
-        isScanMergeCommitsEnabled: formData.isScanMergeCommitsEnabled,
+        settings: formData.settings,
         isDiscoveryEnabled
       });
 

@@ -150,7 +150,9 @@ export const SecretScanningDataSourceReviewFields = (alertsProps: TAlertsReviewP
           <EnabledBadge isEnabled={form.isScanNewCommitsEnabled} />
         </ReviewDetail>
         <ReviewDetail label="Scan Merge Commits">
-          <EnabledBadge isEnabled={form.isScanNewCommitsEnabled && form.isScanMergeCommitsEnabled} />
+          <EnabledBadge
+            isEnabled={form.isScanNewCommitsEnabled && form.settings.isScanMergeCommitsEnabled}
+          />
         </ReviewDetail>
         <ReviewDetail label={`Discover New ${RESOURCE_DESCRIPTION_HELPER[form.type].pluralTitle}`}>
           {doesDataSourceSupportDiscovery(form) ? (

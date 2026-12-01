@@ -6,9 +6,10 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningDataSourceSettingsSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { SecretScanningFindings } from "@app/lib/api-docs";
+import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 // Which repositories are scanned is the data source's resources, so a GitHub data source has nothing to configure.
@@ -19,7 +20,8 @@ export const GitHubDataSourceSchema = BaseSecretScanningDataSourceSchema({
   isConnectionRequired: true
 })
   .extend({
-    config: GitHubDataSourceConfigSchema
+    config: GitHubDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema
   })
   .describe(
     JSON.stringify({
@@ -32,7 +34,10 @@ export const CreateGitHubDataSourceSchema = BaseCreateSecretScanningDataSourceSc
   isConnectionRequired: true
 })
   .extend({
-    config: GitHubDataSourceConfigSchema
+    config: GitHubDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema.optional().describe(
+      SecretScanningDataSources.CREATE(SecretScanningDataSource.GitHub).settings
+    )
   })
   .describe(
     JSON.stringify({
@@ -42,7 +47,10 @@ export const CreateGitHubDataSourceSchema = BaseCreateSecretScanningDataSourceSc
 
 export const UpdateGitHubDataSourceSchema = BaseUpdateSecretScanningDataSourceSchema(SecretScanningDataSource.GitHub)
   .extend({
-    config: GitHubDataSourceConfigSchema.optional()
+    config: GitHubDataSourceConfigSchema.optional(),
+    settings: SecretScanningDataSourceSettingsSchema.partial()
+      .optional()
+      .describe(SecretScanningDataSources.UPDATE(SecretScanningDataSource.GitHub).settings)
   })
   .describe(
     JSON.stringify({

@@ -6,7 +6,8 @@ import {
   BaseSecretScanningDataSourceSchema,
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
-  GitRepositoryScanFindingDetailsSchema
+  GitRepositoryScanFindingDetailsSchema,
+  SecretScanningDataSourceSettingsSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -24,7 +25,8 @@ export const BitbucketDataSourceSchema = BaseSecretScanningDataSourceSchema({
   isConnectionRequired: true
 })
   .extend({
-    config: BitbucketDataSourceConfigSchema
+    config: BitbucketDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema
   })
   .describe(
     JSON.stringify({
@@ -37,7 +39,10 @@ export const CreateBitbucketDataSourceSchema = BaseCreateSecretScanningDataSourc
   isConnectionRequired: true
 })
   .extend({
-    config: BitbucketDataSourceConfigSchema
+    config: BitbucketDataSourceConfigSchema,
+    settings: SecretScanningDataSourceSettingsSchema.optional().describe(
+      SecretScanningDataSources.CREATE(SecretScanningDataSource.Bitbucket).settings
+    )
   })
   .describe(
     JSON.stringify({
@@ -49,7 +54,10 @@ export const UpdateBitbucketDataSourceSchema = BaseUpdateSecretScanningDataSourc
   SecretScanningDataSource.Bitbucket
 )
   .extend({
-    config: BitbucketDataSourceConfigSchema.optional()
+    config: BitbucketDataSourceConfigSchema.optional(),
+    settings: SecretScanningDataSourceSettingsSchema.partial()
+      .optional()
+      .describe(SecretScanningDataSources.UPDATE(SecretScanningDataSource.Bitbucket).settings)
   })
   .describe(
     JSON.stringify({

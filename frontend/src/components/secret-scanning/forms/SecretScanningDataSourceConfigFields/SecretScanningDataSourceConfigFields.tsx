@@ -43,7 +43,7 @@ export const SecretScanningDataSourceConnectionFields = () => {
 type TScanToggleName =
   | "isHistoricalScanEnabled"
   | "isScanNewCommitsEnabled"
-  | "isScanMergeCommitsEnabled"
+  | "settings.isScanMergeCommitsEnabled"
   | "isDiscoveryEnabled";
 
 const ScanToggleField = ({
@@ -112,10 +112,10 @@ export const SecretScanningDataSourceScanFields = () => {
         description={`Trigger a diff scan on every new commit, across new and existing ${pluralNoun}.`}
       />
       <ScanToggleField
-        name="isScanMergeCommitsEnabled"
+        name="settings.isScanMergeCommitsEnabled"
         label="Scan Merge Commits"
         isDisabled={!isScanNewCommitsEnabled}
-        description={`Scan the changes merge commits bring in. Turn this off to make fewer ${platform} API requests. Changes made while resolving a merge conflict won't be scanned.`}
+        description="Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned."
       />
       <ScanToggleField
         name="isDiscoveryEnabled"

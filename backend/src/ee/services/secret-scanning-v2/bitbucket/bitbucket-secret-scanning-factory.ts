@@ -10,6 +10,7 @@ import {
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
+import { getSecretScanningDataSourceSettings } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
@@ -225,6 +226,7 @@ export const BitbucketSecretScanningFactory = () => {
     } = dataSource;
 
     const { push, repository } = payload;
+    const { isScanMergeCommitsEnabled } = getSecretScanningDataSourceSettings(dataSource);
 
     const allFindings: SecretMatch[] = [];
 
@@ -236,7 +238,7 @@ export const BitbucketSecretScanningFactory = () => {
           throw new Error("Invalid commit hash");
         }
 
-        if (!dataSource.isScanMergeCommitsEnabled) {
+        if (!isScanMergeCommitsEnabled) {
           // eslint-disable-next-line no-await-in-loop
           const { data: commitDetails } = await request.get<{ parents?: { hash: string }[] }>(
             `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(repository.full_name)}/commit/${commit.hash}`,

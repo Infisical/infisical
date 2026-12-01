@@ -22,6 +22,8 @@ export const BaseSecretScanningDataSourceSchema = ({ isConnectionRequired }: Sch
     isHistoricalScanEnabled: z.boolean(),
     isScanNewCommitsEnabled: z.boolean(),
     isDiscoveryEnabled: z.boolean(),
-    isScanMergeCommitsEnabled: z.boolean(),
+    settings: z.object({
+      isScanMergeCommitsEnabled: z.boolean()
+    }),
     id: z.string().uuid().optional()
   });

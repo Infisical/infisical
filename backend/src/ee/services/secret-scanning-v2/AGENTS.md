@@ -19,7 +19,12 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   else fails it, because re-running never changes those.
 - GitHub push scans skip commits the webhook marks `distinct: false`: they were pushed to another branch before
   and scanned then, and merging the default branch into a feature branch pushes every commit it brings in again.
-- `isScanMergeCommitsEnabled` off skips commits with more than one parent in every realtime scan. Check parents
+- Options for how a data source scans go in its `settings` (jsonb), not in new columns. The shared keys are
+  `SecretScanningDataSourceSettingsSchema`, which a type with options of its own extends in its provider schemas,
+  and every key needs a default. Read settings only through `getSecretScanningDataSourceSettings`: rows saved
+  before a key existed don't have it, and the typed `dataSource.settings` would claim they do. An update merges the
+  keys it sends into the saved settings.
+- `settings.isScanMergeCommitsEnabled` off skips commits with more than one parent in every realtime scan. Check parents
   before fetching a commit's diff (PR scans read them from the compare response; push payloads don't carry them,
   so GitHub reads the first `getCommit` page and GitLab and Bitbucket look the commit up), since a merge's diff
   against its first parent is everything the merged branch changed. A PR check reports skipped merges but never
