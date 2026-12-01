@@ -367,7 +367,7 @@ export const OverviewPage = () => {
   const [proxyMovedOpen, setProxyMovedOpen] = useState(false);
   const [addingEnvironment, setAddingEnvironment] = useState(false);
   const [externalImport, setExternalImport] = useState<{
-    source: ExternalImportSource;
+    source?: ExternalImportSource;
     environment: { value: string; label: string };
   }>();
   const [pending, setPending] = useState<PendingChange[]>([]);
@@ -2993,14 +2993,16 @@ export const OverviewPage = () => {
               </>
             );
           })()}
-          {externalImport && (
+          {visibleEnvironments.length > 0 && (
             <ExternalImportOverlay
-              source={externalImport.source}
+              source={externalImport?.source}
               connections={externalImports.connections}
               projectId={projectId}
-              environment={externalImport.environment}
+              environment={externalImport?.environment ?? visibleEnvironments[0]}
               path={path}
-              onClose={() => setExternalImport(undefined)}
+              onClose={() =>
+                setExternalImport((current) => current && { ...current, source: undefined })
+              }
             />
           )}
           <CreateSecretSyncSheet
