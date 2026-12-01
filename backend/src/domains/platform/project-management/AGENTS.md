@@ -18,7 +18,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   username among the org's members, groups by slug, identities by id), then calls
   `projectLifecycleService.within(tx).createProject`: the row through Projects Core, the template's roles copied as
   stored, its members and the creator's admin membership through Access Control. Keep those locks in that order: the
-  race test in `services/project-lifecycle/create-project.integration-test.ts` fails without them.
+  race test in `services/project-lifecycle/service.integration-test.ts` fails without them.
 - **Deleting a project:** `projectLifecycleService` decides; Projects Core writes the row. Legacy
   `projectService.deleteProject`, `restoreProject` and `permanentlyDeleteProject` keep the cross-pod
   `ProjectDeleteLock` and what a delete or restore does to other domains' rows (Cert Manager checks, cross-project
