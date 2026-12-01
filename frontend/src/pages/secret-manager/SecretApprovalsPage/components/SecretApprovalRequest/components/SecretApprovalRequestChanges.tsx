@@ -790,6 +790,13 @@ export const SecretApprovalRequestChanges = ({
                 </Card>
               )}
 
+              {autoApproval && (
+                <div className="flex shrink-0 flex-col gap-2">
+                  <span className="text-sm font-medium text-foreground">Auto-approval status</span>
+                  <AutoApprovalResults outcome={autoApproval} />
+                </div>
+              )}
+
               {reviewerRows.length > 0 && (
                 <div className="flex min-h-0 flex-col gap-2">
                   <span className="shrink-0 text-sm font-medium text-foreground">Reviewers</span>
@@ -868,12 +875,7 @@ export const SecretApprovalRequestChanges = ({
                   <AlertTitle>{changesStatusAlert.title}</AlertTitle>
                 </Alert>
               )}
-              {autoApproval && (
-                <div>
-                  <p className="mb-2 text-sm font-medium text-foreground">Auto-approval status</p>
-                  <AutoApprovalResults outcome={autoApproval} />
-                </div>
-              )}
+
               <div>
                 <div className="mb-3 flex items-center gap-2 border-b border-border pb-2">
                   <KeyRoundIcon className="size-4 text-accent" />
