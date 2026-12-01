@@ -362,6 +362,7 @@ export const certificateRequestServiceFactory = ({
         certificateRequest: {
           status: certificateRequest.status as CertificateRequestStatus,
           certificate: null,
+          certificateChain: null,
           certificateId: certificateRequest.certificate?.id ?? null,
           privateKey: null,
           serialNumber: certificateRequest.certificate?.serialNumber ?? null,
@@ -434,6 +435,7 @@ export const certificateRequestServiceFactory = ({
       certificateRequest: {
         status: certificateRequest.status as CertificateRequestStatus,
         certificate: certBody.certificate,
+        certificateChain: certBody.certificateChain ?? null,
         certificateId: certificateRequest.certificate.id,
         privateKey,
         serialNumber: certificateRequest.certificate.serialNumber,

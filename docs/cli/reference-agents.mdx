@@ -886,7 +886,7 @@ The sections below apply to the `applications` and `certificates` commands. The 
 
 ### Authentication
 
-The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead.
+The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead, and fail if you aren't logged in.
 
 ### Output for scripts
 
@@ -935,7 +935,7 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `certificate_not_written` | The certificate is in Infisical, but the CLI couldn't write the files you asked for. `next` has the command that downloads it again |
 | `invalid_argument` | The certificate ID or request ID isn't a valid ID |
 | `invalid_flag_value` | A flag is missing or has a value the command can't use, such as a `--status` that isn't in the list or a `--output-certificate-file` that already exists |
-| `service_token_not_supported` | `--token` holds a service token |
+| `service_token_not_supported` | A service token was passed with `--token`, or `INFISICAL_TOKEN` holds one and you aren't logged in |
 | `confirmation_required` | `certificates revoke` ran without a terminal and without `--yes` |
 | `confirmation_declined` | What you typed at the revocation question didn't match, or you cancelled the question |
 
@@ -1136,7 +1136,7 @@ infisical cert-manager certificates get <certificate-id> --application payments-
 infisical cert-manager certificates issue [flags]
 ```
 
-Issue a certificate from one of the application's profiles. If you leave out a flag, the certificate gets the profile's default for that field. Some CAs ignore some of these flags; see [Issuer limits](#issuer-limits).
+Issue a certificate from one of the application's profiles. If you leave out a flag, the certificate gets the profile's default for that field. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
 
 Without `--certificate-profile`, the command uses the application's only profile with API enrollment. If the application has none or several, the command fails with `profile_required`.
 
@@ -1206,7 +1206,7 @@ infisical cert-manager certificates renew <certificate-id> [flags]
 
 Renew a certificate. Which certificates you can renew, and what to do with the old one afterward, is in [Certificate renewal](/documentation/platform/pki/applications/certificate-renewal).
 
-Without `--csr`, Infisical generates a new private key, so save it with `--output-private-key-file` along with `--output-certificate-file`. The fields you don't pass a flag for carry over as described in [How a renewal is built](/documentation/platform/pki/applications/certificate-renewal#how-a-renewal-is-built). With `--csr`, the renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Some CAs ignore some of these flags; see [Issuer limits](#issuer-limits).
+Without `--csr`, Infisical generates a new private key, so save it with `--output-private-key-file` along with `--output-certificate-file`. The fields you don't pass a flag for carry over as described in [How a renewal is built](/documentation/platform/pki/applications/certificate-renewal#how-a-renewal-is-built). With `--csr`, the renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
 
 ### Arguments
 

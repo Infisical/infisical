@@ -660,7 +660,7 @@ The sections below apply to the `applications` and `certificates` commands. The 
 <br />
 <h3 id="authentication">Authentication</h3>
 
-The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead.
+The `applications` and `certificates` commands run as your logged-in user, or as a machine identity if you pass its access token with `--token` or set `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN` or `INFISICAL_TOKEN`. The commands act only in the applications the user or machine identity can access, and its role in each application decides which commands it can run there. The commands don't accept service tokens. If `INFISICAL_TOKEN` holds a service token, they use your login instead, and fail if you aren't logged in.
 
 <br />
 ### Output for scripts
@@ -699,9 +699,9 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `profile_not_found` | The profile isn't attached to the application (the message lists the profiles you can use) |
 | `profile_not_api_enabled` | The profile is attached to the application without API enrollment, so the CLI can't issue from it |
 | `profile_required` | `certificates issue` ran without `--certificate-profile`, and the application doesn't have exactly one profile with API enrollment |
-| `certificate_not_found` | The certificate doesn't exist, or it belongs to another application, so nothing was changed |
+| `certificate_not_found` | The certificate doesn't exist, or you can read it but it belongs to another application, so nothing was changed. When Infisical won't let you read it, the code is `permission_denied` |
 | `certificate_not_renewable` | Infisical can't renew the certificate, for example because it isn't linked to a certificate profile or wasn't issued through API enrollment (the message has the reason) |
-| `certificate_request_not_found` | The certificate request doesn't exist, or it belongs to another application |
+| `certificate_request_not_found` | The certificate request doesn't exist, or you can read it but it belongs to another application. When Infisical won't let you read it, the code is `permission_denied` |
 | `certificate_request_pending` | The certificate request isn't issued yet, so nothing was written |
 | `certificate_request_rejected` | The certificate request was rejected or failed (the message has the reason) |
 | `certificate_revocation_pending` | The CLI couldn't confirm the revocation before `--timeout`: the request is still waiting for approval, or it was approved and the certificate isn't revoked yet. The message says which. Check the certificate's status before you revoke it again |
@@ -711,7 +711,7 @@ Every failure exits with status `1`. For the errors in the table below, the comm
 | `certificate_not_written` | The certificate is in Infisical, but the CLI couldn't write the files you asked for. `next` has the command that downloads it again |
 | `invalid_argument` | The certificate ID or request ID isn't a valid ID |
 | `invalid_flag_value` | A flag is missing or has a value the command can't use, such as a `--status` that isn't in the list or a `--output-certificate-file` that already exists |
-| `service_token_not_supported` | `--token` holds a service token |
+| `service_token_not_supported` | A service token was passed with `--token`, or `INFISICAL_TOKEN` holds one and you aren't logged in |
 | `confirmation_required` | `certificates revoke` ran without a terminal and without `--yes` |
 | `confirmation_declined` | What you typed at the revocation question didn't match, or you cancelled the question |
 
@@ -927,7 +927,7 @@ With a certificate ID, the command shows the certificate and prints its PEM. To 
   ]}
 >
 
-Issue a certificate from one of the application's profiles. If you leave out a flag, the certificate gets the profile's default for that field. Some CAs ignore some of these flags; see [Issuer limits](#issuer-limits).
+Issue a certificate from one of the application's profiles. If you leave out a flag, the certificate gets the profile's default for that field. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
 
 Without `--certificate-profile`, the command uses the application's only profile with API enrollment. If the application has none or several, the command fails with `profile_required`.
 
@@ -982,7 +982,7 @@ Without the file flags, the command prints the certificate's PEM after the table
 
 Renew a certificate. Which certificates you can renew, and what to do with the old one afterward, is in [Certificate renewal](/documentation/platform/pki/applications/certificate-renewal).
 
-Without `--csr`, Infisical generates a new private key, so save it with `--output-private-key-file` along with `--output-certificate-file`. The fields you don't pass a flag for carry over as described in [How a renewal is built](/documentation/platform/pki/applications/certificate-renewal#how-a-renewal-is-built). With `--csr`, the renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Some CAs ignore some of these flags; see [Issuer limits](#issuer-limits).
+Without `--csr`, Infisical generates a new private key, so save it with `--output-private-key-file` along with `--output-certificate-file`. The fields you don't pass a flag for carry over as described in [How a renewal is built](/documentation/platform/pki/applications/certificate-renewal#how-a-renewal-is-built). With `--csr`, the renewed certificate is for the key in the CSR, and its subject and subject alternative names come from the CSR. Some CAs don't apply some of these flags; see [Issuer limits](#issuer-limits).
 
 </CLICommand>
 

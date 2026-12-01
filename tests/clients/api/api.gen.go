@@ -97599,6 +97599,7 @@ type GetCertificateRequestResponse struct {
 			PathLength *float32 `json:"pathLength,omitempty"`
 		} `json:"basicConstraints,omitempty"`
 		Certificate          *string    `json:"certificate"`
+		CertificateChain     *string    `json:"certificateChain"`
 		CertificateDeletedAt *time.Time `json:"certificateDeletedAt,omitempty"`
 		CertificateId        *string    `json:"certificateId"`
 		CommonName           *string    `json:"commonName,omitempty"`

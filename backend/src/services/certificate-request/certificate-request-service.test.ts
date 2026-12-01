@@ -285,7 +285,8 @@ describe("CertificateRequestService", () => {
         updatedAt: new Date()
       };
       const mockCertBody = {
-        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----"
+        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----"
       };
       const mockPrivateKey = {
         certPrivateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----"
@@ -313,6 +314,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440006",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----",
         privateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----",
         serialNumber: "123456",
         errorMessage: null,
@@ -409,6 +411,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.PENDING,
         certificateId: null,
         certificate: null,
+        certificateChain: null,
         privateKey: null,
         serialNumber: null,
         certificateDeletedAt: null,
@@ -479,6 +482,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440008",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -556,6 +560,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440009",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -607,6 +612,7 @@ describe("CertificateRequestService", () => {
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.FAILED,
         certificate: null,
+        certificateChain: null,
         certificateId: null,
         privateKey: null,
         serialNumber: null,
