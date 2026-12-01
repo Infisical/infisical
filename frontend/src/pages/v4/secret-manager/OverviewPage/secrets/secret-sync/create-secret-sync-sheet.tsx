@@ -67,6 +67,7 @@ import { useAlertMembers } from "../../../../cert-manager/SettingsPage/alert-mem
 import { useV4Adapter } from "../../../../data/adapters";
 import { useV4Session } from "../../../../data/session/contract";
 import { useUpgradeGate } from "../../../../license";
+import { initialSyncCopy } from "../../../IntegrationsPage/secret-syncs/model";
 import type { FlowFeedback, FlowScope } from "../flows";
 import { ProviderLogo } from "../flows/provider-logo";
 import {
@@ -471,27 +472,6 @@ function InitialSyncExample({
   );
 }
 
-const shortNameOf = (name: string) =>
-  name.startsWith("Digital Ocean") ? "Digital Ocean" : name.split(" ")[0];
-
-const behaviorCopy = (key: SecretSyncInitialSyncBehavior, destinationName: string) => {
-  const shortName = shortNameOf(destinationName);
-  if (key === SecretSyncInitialSyncBehavior.OverwriteDestination)
-    return {
-      title: `Overwrite ${destinationName}`,
-      description: `Infisical writes its secrets to ${destinationName} and imports nothing. Depending on your options, secrets in ${shortName} can be removed.`
-    };
-  if (key === SecretSyncInitialSyncBehavior.ImportPrioritizeSource)
-    return {
-      title: `Import from ${shortName}, prioritize Infisical`,
-      description: `Imports secrets from ${destinationName} first. Where a secret exists in both, the Infisical value is kept.`
-    };
-  return {
-    title: `Import from ${shortName}, prioritize ${shortName}`,
-    description: `Imports secrets from ${destinationName} first. Where a secret exists in both, the ${shortName} value overwrites Infisical.`
-  };
-};
-
 const BEHAVIOR_ORDER = [
   SecretSyncInitialSyncBehavior.OverwriteDestination,
   SecretSyncInitialSyncBehavior.ImportPrioritizeSource,
@@ -589,7 +569,7 @@ export function InitialSyncFields() {
               aria-label="Initial sync behavior"
             >
               {keys.map((key) => {
-                const { title, description } = behaviorCopy(key, destinationName);
+                const { title, description } = initialSyncCopy(key, destinationName);
                 const id = `initial-sync-${key}`;
                 return (
                   <label
@@ -616,7 +596,7 @@ export function InitialSyncFields() {
                 <span className={flowStyles.eyebrow}>Example</span>
                 <InitialSyncExample
                   rows={EXAMPLE[variantOf(field.value)]}
-                  title={behaviorCopy(field.value, destinationName).title}
+                  title={initialSyncCopy(field.value, destinationName).title}
                   destinationName={destinationName}
                 />
               </Stack>

@@ -331,8 +331,8 @@ const RequestDetail = ({
               ]
             : [])
         ] as DataListItem[])),
-    ...(request.justification
-      ? ([["Justification", request.justification]] as DataListItem[])
+    ...(request.justification || signingData?.justification
+      ? ([["Justification", request.justification || signingData?.justification]] as DataListItem[])
       : []),
     ...(request.expiresAt
       ? ([
