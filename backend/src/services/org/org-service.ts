@@ -8,6 +8,7 @@ import {
   OrgMembershipStatus,
   ProjectType,
   TableName,
+  TLdapConfigs,
   TOidcConfigs,
   TOrganizations,
   TSamlConfigs
@@ -676,7 +677,12 @@ export const orgServiceFactory = ({
       });
     }
 
-    if (authEnforced && !plan.has(PlanFeature.SamlSso) && !plan.has(PlanFeature.OidcSso)) {
+    if (
+      authEnforced &&
+      !plan.has(PlanFeature.SamlSso) &&
+      !plan.has(PlanFeature.OidcSso) &&
+      !plan.has(PlanFeature.Ldap)
+    ) {
       throw new BadRequestError({
         message: "Failed to enforce SSO due to plan restriction. Upgrade plan to enforce SSO."
       });
@@ -692,21 +698,23 @@ export const orgServiceFactory = ({
     const willEnforceGoogleSso = googleSsoAuthEnforced ?? currentOrg.googleSsoAuthEnforced;
     if (willEnforceSso && willEnforceGoogleSso && (authEnforced || googleSsoAuthEnforced)) {
       throw new BadRequestError({
-        message: "SAML/OIDC auth enforcement and Google SSO auth enforcement cannot be enabled at the same time."
+        message: "SSO enforcement and Google SSO enforcement cannot be enabled at the same time."
       });
     }
 
     let samlCfg: TSamlConfigs | undefined;
     let oidcCfg: TOidcConfigs | undefined;
+    let ldapCfg: TLdapConfigs | undefined;
     if (authEnforced || googleSsoAuthEnforced) {
       samlCfg = await samlConfigDAL.findOne({ orgId, isActive: true });
       oidcCfg = await oidcConfigDAL.findOne({ orgId, isActive: true });
+      ldapCfg = await ldapConfigDAL.findOne({ orgId, isActive: true });
     }
 
     if (authEnforced) {
-      if (!samlCfg && !oidcCfg) {
+      if (!samlCfg && !oidcCfg && !ldapCfg) {
         throw new BadRequestError({
-          message: "Cannot enforce SSO because the organization has no active SAML or OIDC configuration."
+          message: "Cannot enforce SSO because the organization has no active SAML, OIDC or LDAP configuration."
         });
       }
 
@@ -721,6 +729,13 @@ export const orgServiceFactory = ({
         throw new BadRequestError({
           message:
             "To apply the new OIDC auth enforcement, please log in via OIDC at least once. This step is required to enforce OIDC-based authentication."
+        });
+      }
+
+      if (ldapCfg && !ldapCfg.lastUsed) {
+        throw new BadRequestError({
+          message:
+            "To apply the new LDAP auth enforcement, please log in via LDAP at least once. This step is required to enforce LDAP-based authentication."
         });
       }
     }
@@ -740,7 +755,6 @@ export const orgServiceFactory = ({
         });
       }
 
-      const ldapCfg = await ldapConfigDAL.findOne({ orgId, isActive: true });
       if (ldapCfg) {
         throw new BadRequestError({
           message:

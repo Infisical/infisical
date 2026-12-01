@@ -4739,7 +4739,7 @@ export const OidcSSo = {
 export const ORG_SSO_SETTINGS = {
   orgId: "The ID of the organization the settings belong to.",
   authEnforced:
-    "Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.",
+    "Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.",
   googleSsoAuthEnforced:
     "Whether members must sign in with Google. Cannot be on at the same time as authEnforced, or while a SAML, OIDC or LDAP configuration is active.",
   bypassOrgAuthEnabled:

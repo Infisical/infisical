@@ -77,7 +77,7 @@ func TestOrganization_SsoSettings(t *testing.T) {
 		require.False(t, res.JSON200.SsoSettings.AuthEnforced)
 	})
 
-	t.Run("should refuse SSO enforcement without an active SAML or OIDC configuration", func(t *testing.T) {
+	t.Run("should refuse SSO enforcement without an active SAML, OIDC or LDAP configuration", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -88,7 +88,7 @@ func TestOrganization_SsoSettings(t *testing.T) {
 
 		// Assert
 		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
-		require.Equal(t, "Cannot enforce SSO because the organization has no active SAML or OIDC configuration.",
+		require.Equal(t, "Cannot enforce SSO because the organization has no active SAML, OIDC or LDAP configuration.",
 			apierr.Message(res.Body))
 		require.False(t, orgOf(t, tn).AuthEnforced)
 	})
