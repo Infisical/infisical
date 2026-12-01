@@ -361,6 +361,7 @@ export const ChangeRequests = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Change request filters"
+        editor="batched"
         fields={[
           {
             key: "environment",
