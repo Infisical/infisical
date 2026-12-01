@@ -4186,6 +4186,12 @@ const (
 	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersionN1 ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion = 1
 )
 
+// Defines values for ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation.
+const (
+	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperationIssuance ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation = "issuance"
+	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperationRenewal  ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation = "renewal"
+)
+
 // Defines values for ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion.
 const (
 	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersionN1 ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion = 1
@@ -4211,6 +4217,12 @@ const (
 // Defines values for CreateCertRequestApprovalPolicyJSONBodyBypassers1Type.
 const (
 	CreateCertRequestApprovalPolicyJSONBodyBypassers1TypeGroup CreateCertRequestApprovalPolicyJSONBodyBypassers1Type = "group"
+)
+
+// Defines values for CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation.
+const (
+	CreateCertRequestApprovalPolicyJSONBodyConstraintsOperationIssuance CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "issuance"
+	CreateCertRequestApprovalPolicyJSONBodyConstraintsOperationRenewal  CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "renewal"
 )
 
 // Defines values for CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel.
@@ -4246,6 +4258,12 @@ const (
 // Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
 const (
 	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
 )
 
 // Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
@@ -4900,6 +4918,12 @@ const (
 	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
 )
 
+// Defines values for GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
+)
+
 // Defines values for GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
 const (
 	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
@@ -4927,6 +4951,12 @@ const (
 	UpdateCertRequestApprovalPolicyJSONBodyBypassers1TypeGroup UpdateCertRequestApprovalPolicyJSONBodyBypassers1Type = "group"
 )
 
+// Defines values for UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation.
+const (
+	UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperationIssuance UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "issuance"
+	UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperationRenewal  UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "renewal"
+)
+
 // Defines values for UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel.
 const (
 	UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevelHard UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel = "hard"
@@ -4952,6 +4982,12 @@ const (
 // Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
 const (
 	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
 )
 
 // Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
@@ -33404,6 +33440,9 @@ type ListCertRequestApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item 
 // ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion defines parameters for ListCertRequestApprovalPolicies.
 type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion float32
 
+// ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation defines parameters for ListCertRequestApprovalPolicies.
+type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation string
+
 // ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion defines parameters for ListCertRequestApprovalPolicies.
 type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion float32
 
@@ -33458,7 +33497,10 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 	Conditions                 []struct {
 		ProfileNames []string `json:"profileNames"`
 	} `json:"conditions"`
-	Constraints      *map[string]interface{}                                  `json:"constraints,omitempty"`
+	Constraints *struct {
+		// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+		Operation *CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+	} `json:"constraints,omitempty"`
 	EnforcementLevel *CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
 	MaxRequestTtl    *string                                                  `json:"maxRequestTtl,omitempty"`
 	Name             string                                                   `json:"name"`
@@ -33498,6 +33540,9 @@ type CreateCertRequestApprovalPolicyJSONBody_Bypassers_Item struct {
 	union json.RawMessage
 }
 
+// CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation defines parameters for CreateCertRequestApprovalPolicy.
+type CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation string
+
 // CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel string
 
@@ -33532,6 +33577,9 @@ type CreateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item st
 
 // CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for CreateCertRequestApprovalPolicy.
+type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
 
 // CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
@@ -33736,6 +33784,9 @@ type GetCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struc
 // GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for GetCertRequestApprovalPolicy.
 type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
 
+// GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for GetCertRequestApprovalPolicy.
+type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
+
 // GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for GetCertRequestApprovalPolicy.
 type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
 
@@ -33790,7 +33841,10 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 	Conditions                 *[]struct {
 		ProfileNames []string `json:"profileNames"`
 	} `json:"conditions,omitempty"`
-	Constraints      *map[string]interface{}                                  `json:"constraints,omitempty"`
+	Constraints *struct {
+		// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. It's set when the policy is created and can't be changed. Omitted, the policy keeps its current value. Sending the current value changes nothing, and sending the other value is refused.
+		Operation *UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+	} `json:"constraints,omitempty"`
 	EnforcementLevel *UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
 	MaxRequestTtl    *string                                                  `json:"maxRequestTtl,omitempty"`
 	Name             *string                                                  `json:"name,omitempty"`
@@ -33828,6 +33882,9 @@ type UpdateCertRequestApprovalPolicyJSONBody_Bypassers_Item struct {
 	union json.RawMessage
 }
 
+// UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation defines parameters for UpdateCertRequestApprovalPolicy.
+type UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation string
+
 // UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel string
 
@@ -33859,6 +33916,9 @@ type UpdateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item st
 
 // UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for UpdateCertRequestApprovalPolicy.
+type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
 
 // UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
@@ -92426,8 +92486,11 @@ type ListCertRequestApprovalPoliciesResponse struct {
 				Version ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                       `json:"constraints"`
-				Version     ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                   `json:"createdAt"`
 			EnforcementLevel *ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -92499,8 +92562,11 @@ type CreateCertRequestApprovalPolicyResponse struct {
 				Version CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                     `json:"constraints"`
-				Version     CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                 `json:"createdAt"`
 			EnforcementLevel *CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -92662,12 +92728,16 @@ type ListCertRequestApprovalRequestsResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -92839,12 +92909,16 @@ type GetCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -93013,12 +93087,16 @@ type ApproveCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                    `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -93193,12 +93271,16 @@ type BreakGlassCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                       `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -93373,12 +93455,16 @@ type CancelCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -93547,12 +93633,16 @@ type RejectCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -93655,8 +93745,11 @@ type GetCertRequestApprovalPolicyResponse struct {
 				Version GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                  `json:"constraints"`
-				Version     GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                              `json:"createdAt"`
 			EnforcementLevel *GetCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -93725,8 +93818,11 @@ type UpdateCertRequestApprovalPolicyResponse struct {
 				Version UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                     `json:"constraints"`
-				Version     UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                 `json:"createdAt"`
 			EnforcementLevel *UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`

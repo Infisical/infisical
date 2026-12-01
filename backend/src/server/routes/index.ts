@@ -4095,6 +4095,62 @@ export const registerRoutes = async (
     caAutoRenewalQueue
   });
 
+  const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
+    projectPermissionService,
+    pamPermissionService,
+    pamFolderNotificationConfigDAL,
+    approvalPolicyDAL,
+    userGroupMembershipDAL,
+    approvalRequestDAL,
+    approvalRequestGrantsDAL,
+    pamAccountDAL,
+    pamAccountTemplateDAL,
+    pamFolderDAL,
+    pamSessionDAL,
+    membershipDAL,
+    membershipRoleDAL,
+    userDAL,
+    gatewayV2Service,
+    kmsDataKeyService
+  });
+
+  const approvalResources: TApprovalResourceRegistry = {
+    [ApprovalPolicyType.PamAccess]: pamAccessApprovalResource as TApprovalResourceRegistry[ApprovalPolicyType],
+    [ApprovalPolicyType.CertCodeSigning]: codeSigningApprovalResourceFactory({
+      approvalPolicyDAL,
+      approvalRequestGrantsDAL
+    }) as TApprovalResourceRegistry[ApprovalPolicyType]
+  };
+
+  const approvalPolicyService = approvalPolicyServiceFactory({
+    orgPermissionService,
+    projectPermissionService,
+    applicationPermissionService,
+    approvalPolicyDAL,
+    approvalPolicyStepsDAL,
+    approvalPolicyStepApproversDAL,
+    approvalPolicyBypassersDAL,
+    licenseService,
+    projectMembershipDAL,
+    membershipDAL,
+    pkiApplicationDAL,
+    approvalRequestDAL,
+    approvalRequestStepsDAL,
+    approvalRequestStepEligibleApproversDAL,
+    approvalRequestApprovalsDAL,
+    userGroupMembershipDAL,
+    inAppNotificationService,
+    approvalRequestGrantsDAL,
+    smtpService,
+    userDAL,
+    groupDAL,
+    slackIntegrationDAL,
+    kmsDataKeyService,
+    eventEmitter,
+    autoApprovalService,
+    resources: approvalResources
+  });
+
   const certificateAuthorityService = certificateAuthorityServiceFactory({
     projectPermissionService,
     oidcIssuerService,
@@ -4127,7 +4183,10 @@ export const registerRoutes = async (
     keyStore,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
-    auditLogService
+    auditLogService,
+    approvalRequestDAL,
+    approvalPolicyDAL,
+    approvalPolicyService
   });
 
   const certificateEstService = certificateEstServiceFactory({
@@ -4183,62 +4242,6 @@ export const registerRoutes = async (
     oidcIssuerService,
     gatewayV2Service,
     gatewayPoolService
-  });
-
-  const pamAccessApprovalResource = pamAccessApprovalResourceFactory({
-    projectPermissionService,
-    pamPermissionService,
-    pamFolderNotificationConfigDAL,
-    approvalPolicyDAL,
-    userGroupMembershipDAL,
-    approvalRequestDAL,
-    approvalRequestGrantsDAL,
-    pamAccountDAL,
-    pamAccountTemplateDAL,
-    pamFolderDAL,
-    pamSessionDAL,
-    membershipDAL,
-    membershipRoleDAL,
-    userDAL,
-    gatewayV2Service,
-    kmsDataKeyService
-  });
-
-  const approvalResources: TApprovalResourceRegistry = {
-    [ApprovalPolicyType.PamAccess]: pamAccessApprovalResource as TApprovalResourceRegistry[ApprovalPolicyType],
-    [ApprovalPolicyType.CertCodeSigning]: codeSigningApprovalResourceFactory({
-      approvalPolicyDAL,
-      approvalRequestGrantsDAL
-    }) as TApprovalResourceRegistry[ApprovalPolicyType]
-  };
-
-  const approvalPolicyService = approvalPolicyServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    applicationPermissionService,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalPolicyBypassersDAL,
-    licenseService,
-    projectMembershipDAL,
-    membershipDAL,
-    pkiApplicationDAL,
-    approvalRequestDAL,
-    approvalRequestStepsDAL,
-    approvalRequestStepEligibleApproversDAL,
-    approvalRequestApprovalsDAL,
-    userGroupMembershipDAL,
-    inAppNotificationService,
-    approvalRequestGrantsDAL,
-    smtpService,
-    userDAL,
-    groupDAL,
-    slackIntegrationDAL,
-    kmsDataKeyService,
-    eventEmitter,
-    autoApprovalService,
-    resources: approvalResources
   });
 
   // DAILY
@@ -4337,7 +4340,10 @@ export const registerRoutes = async (
     certificateProfileDAL,
     certificateAuthorityDAL,
     auditLogService,
-    digicertFns: digicertCaFns
+    digicertFns: digicertCaFns,
+    approvalRequestDAL,
+    approvalPolicyDAL,
+    approvalPolicyService
   });
 
   const certificateIssuanceQueue = certificateIssuanceQueueFactory({
@@ -4392,6 +4398,8 @@ export const registerRoutes = async (
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL,
     pkiSyncQueue,
+    pkiSyncDAL,
+    certificateSyncDAL,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     enrollmentPreSignHooks: {
@@ -4640,11 +4648,16 @@ export const registerRoutes = async (
 
   approvalResources[ApprovalPolicyType.CertRequest] = certRequestApprovalResourceFactory({
     approvalPolicyDAL,
+    approvalPolicyService,
+    auditLogService,
     certificateApprovalService,
     certificateRequestDAL,
     certificateRequestService,
     certificateRenewalService: certificateV3Service,
-    telemetryService
+    telemetryService,
+    membershipDAL,
+    membershipRoleDAL,
+    userGroupMembershipDAL
   }) as TApprovalResourceRegistry[ApprovalPolicyType];
 
   approvalResources[ApprovalPolicyType.CertRevocation] = certRevocationApprovalResourceFactory({
