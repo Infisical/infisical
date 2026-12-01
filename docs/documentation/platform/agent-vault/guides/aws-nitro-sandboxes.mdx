@@ -52,8 +52,8 @@ The proxy runs without a sandbox, because it runs no code that a prompt can infl
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
 - An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
 - An AWS account on a [paid plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) where you can create EKS clusters (on the free plan, AWS only launches instance types that can't run Nitro Sandboxes)
-- The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), [`eksctl`](https://eksctl.io/installation/), and [`kubectl`](https://kubernetes.io/docs/tasks/tools/)
-- [`curl`](https://curl.se), [`jq`](https://jqlang.org), and [`openssl`](https://openssl-library.org) on the machine where you run the script in Step 7
+- The [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), [`eksctl`](https://eksctl.io/installation/), [`kubectl`](https://kubernetes.io/docs/tasks/tools/), and [`jq`](https://jqlang.org)
+- [`curl`](https://curl.se) and [`openssl`](https://openssl-library.org) on the machine where you run the script in Step 7, if you use the Bash version
 
 ## Step 1: Create the cluster
 
@@ -261,7 +261,14 @@ spec:
 
 ### Store the proxy token
 
-Store the proxy token in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, under the key `INFISICAL_AGENT_VAULT_PROXY_TOKEN`. The proxy's pods start once the Secret exists.
+Store the proxy token in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, replacing `<proxy-token>`:
+
+```bash
+kubectl -n agent-vault create secret generic agent-vault-proxy \
+  --from-literal=INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
+```
+
+The proxy's pods start once the Secret exists.
 
 On the **Proxies** page of your Agent Vault project, the proxy's status changes to **Healthy** once it connects. Both replicas use the same token and certificate authority, and the Service spreads connections across them ([high availability](/documentation/platform/agent-vault/proxies#high-availability)).
 
@@ -447,6 +454,8 @@ Each of these scripts is a minimal orchestrator that runs one agent with its own
 
 <Tabs>
   <Tab title="Bash">
+    Save this script as `run-agent.sh` and run it with `bash run-agent.sh`:
+
     ```bash expandable
     set -euo pipefail
 
@@ -759,7 +768,12 @@ If your orchestrator is written in another language, have it do what these scrip
 
 ## Step 8: Verify it works
 
-While an agent runs, check its traffic as a cluster admin. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
+A short task can finish before you can check its pod, so start a test run whose pod waits for 10 minutes instead of running the agent:
+
+1. In `agent-pod.yaml`, replace the `args` list with `["sleep", "600"]`. The image's entrypoint still starts the command with `infisical agent-vault run`, so the pod gets its session the same way an agent does.
+2. Run your script from [Step 7](#start-the-agent-with-a-new-session).
+
+While the pod waits, run these checks as a cluster admin in another terminal. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
 
 ```bash
 # Through the proxy: returns the API's own status code, such as 200 or 401
@@ -780,7 +794,9 @@ To check that the pod runs in a Nitro Sandbox, count the CPUs the pod sees. A sa
 kubectl -n agents exec agent-<run-id> -- grep -c ^processor /proc/cpuinfo
 ```
 
-In your Agent Vault project, find the session under **Sessions** > **All Sessions** by its label, `eks run <run-id>`. It's **Active** while the agent runs and **Revoked** after the script exits. [View the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) to see each request the agent made.
+In your Agent Vault project, find the session under **Sessions** > **All Sessions** by its label, `eks run <run-id>`. It's **Active** while the pod runs. [View the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) to see the requests from your checks.
+
+When you're done, press Ctrl+C in the script's terminal. The script revokes the session and deletes the pod, and the session changes to **Revoked**. Then put the agent's `args` back in `agent-pod.yaml`.
 
 <Check>
   Your agents now run in Nitro Sandboxes that contain only a session token, can only connect to the proxy, and lose access when the session is revoked.

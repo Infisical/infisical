@@ -149,7 +149,14 @@ spec:
 
 ### Store the proxy token
 
-Store the proxy token in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, under the key `INFISICAL_AGENT_VAULT_PROXY_TOKEN`. The proxy's pods start once the Secret exists.
+Store the proxy token in a Secret named `agent-vault-proxy` in the `agent-vault` namespace, replacing `<proxy-token>`:
+
+```bash
+kubectl -n agent-vault create secret generic agent-vault-proxy \
+  --from-literal=INFISICAL_AGENT_VAULT_PROXY_TOKEN=<proxy-token>
+```
+
+The proxy's pods start once the Secret exists.
 
 On the **Proxies** page of your Agent Vault project, the proxy's status changes to **Healthy** once it connects. Both replicas use the same token and certificate authority, and the Service spreads connections across them ([high availability](/documentation/platform/agent-vault/proxies#high-availability)).
 
@@ -326,7 +333,7 @@ Remove the real API keys from your agent's configuration. If your agent or a too
 
 ### Start the agent with a new session
 
-This script is a minimal orchestrator that runs one agent with its own session. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<access-bundle-name>` with your access bundle's name, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud:
+This script is a minimal orchestrator that runs one agent with its own session. Replace `<project-id>` with the ID of your Agent Vault project ([find the project ID](/documentation/platform/agent-vault/projects#find-the-project-id)), `<access-bundle-name>` with your access bundle's name, and `https://app.infisical.com` with your instance's URL if you don't use US Cloud. Save the script as `run-agent.sh` and run it with `bash run-agent.sh`:
 
 ```bash expandable
 set -euo pipefail
@@ -400,7 +407,12 @@ Your own orchestrator can call the same endpoints in any language: the Universal
 
 ## Step 7: Verify it works
 
-While an agent runs, check its traffic as a cluster admin. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
+A short task can finish before you can check its pod, so start a test run whose pod waits for 10 minutes instead of running the agent:
+
+1. In `agent-pod.yaml`, replace the `args` list with `["sleep", "600"]`. The image's entrypoint still starts the command with `infisical agent-vault run`, so the pod gets its session the same way an agent does.
+2. Run the script from [Step 6](#start-the-agent-with-a-new-session).
+
+While the pod waits, run these checks as a cluster admin in another terminal. Replace `<run-id>` with the run ID the script printed, and `<api-host>` with a host in your access bundle:
 
 ```bash
 # Through the proxy: returns the API's own status code, such as 200 or 401
@@ -415,7 +427,9 @@ kubectl -n agents exec agent-<run-id> -- infisical agent-vault run -- \
 kubectl -n agents exec agent-<run-id> -- curl -s --max-time 5 https://example.com
 ```
 
-In your Agent Vault project, find the session under **Sessions** > **All Sessions** by its label, `kubernetes run <run-id>`. It's **Active** while the agent runs and **Revoked** after the script exits. [View the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) to see each request the agent made.
+In your Agent Vault project, find the session under **Sessions** > **All Sessions** by its label, `kubernetes run <run-id>`. It's **Active** while the pod runs. [View the session's logs](/documentation/platform/agent-vault/sessions#view-session-logs) to see the requests from your checks.
+
+When you're done, press Ctrl+C in the script's terminal. The script revokes the session and deletes the pod, and the session changes to **Revoked**. Then put the agent's `args` back in `agent-pod.yaml`.
 
 <Check>
   Your agents now run in pods that contain only a session token, can only connect to the proxy, and lose access when the session is revoked.
