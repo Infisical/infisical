@@ -534,6 +534,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
         connectionId: dto.connectionId,
         environment: envOf(dto.environment),
         path: dto.secretPath,
+        includeAllSubFolders: dto.includeAllSubFolders,
         status: null,
         isAutoSyncEnabled: Boolean(dto.isAutoSyncEnabled),
         destinationConfig: dto.destinationConfig,

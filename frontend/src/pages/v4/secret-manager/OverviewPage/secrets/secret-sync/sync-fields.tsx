@@ -70,7 +70,7 @@ export const useSyncOption = (destination?: SecretSync) =>
 export const useSourceConflicts = (projectId: string, values: FieldValues) => {
   const enabled =
     Boolean(values.destination) &&
-    Boolean(values.syncOptions?.includeAllSubFolders) &&
+    Boolean(values.includeAllSubFolders) &&
     Boolean(values.environment?.slug) &&
     Boolean(values.secretPath);
   const { data } = useV4Adapter("secrets").useSecretSyncRecursiveConflicts(

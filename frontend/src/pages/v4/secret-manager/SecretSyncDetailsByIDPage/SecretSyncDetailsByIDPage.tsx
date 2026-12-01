@@ -227,10 +227,7 @@ const SyncDetails = ({
   });
   const failure = messageOf(sync.syncStatus, sync.lastSyncMessage);
   const note = sync.syncStatus === SecretSyncStatus.Succeeded ? sync.lastSyncMessage : null;
-  const options = {
-    ...sync.syncOptions,
-    includeAllSubFolders: sync.includeAllSubFolders
-  } as Record<string, unknown>;
+  const options = sync.syncOptions as Record<string, unknown>;
   const sourceDeleted = !sync.folder || !sync.environment;
   const alerts = useV4Adapter("certManagerSettings").useAlerts({
     resourceType: AlertResourceType.SecretSync,

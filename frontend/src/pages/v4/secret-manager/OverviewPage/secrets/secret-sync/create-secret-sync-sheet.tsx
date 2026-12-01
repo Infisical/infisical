@@ -110,7 +110,7 @@ const formTabs = (destination: SecretSync, destinationName: string) => [
     fields:
       destination === SecretSync.AzureEntraIdScim
         ? ["secretPath", "environment", "syncOptions"]
-        : ["secretPath", "environment"]
+        : ["secretPath", "environment", "includeAllSubFolders"]
   },
   {
     name: "Destination",
@@ -271,7 +271,7 @@ export function SourceFields({
   environments: SyncEnvironment[];
   conflicts: { key: string; paths: string[] }[];
 }) {
-  const { destination, syncOptions } = useSyncValues();
+  const { destination, includeAllSubFolders } = useSyncValues();
   const Source = SYNC_VIEWS[destination as SecretSync]?.Source;
   const supportsFolderStructure = Boolean(
     useSyncOption(destination)?.supportsPreserveFolderStructure
@@ -303,7 +303,7 @@ export function SourceFields({
         <Source />
       ) : (
         <Controller
-          name="syncOptions.includeAllSubFolders"
+          name="includeAllSubFolders"
           render={({ field }) => (
             <Stack gap={12}>
               <IncludeSubfoldersSwitch
@@ -317,7 +317,7 @@ export function SourceFields({
                   Infisical, because there is no single folder to import them into.
                 </Alert>
               )}
-              {Boolean(syncOptions?.includeAllSubFolders) &&
+              {Boolean(includeAllSubFolders) &&
                 conflicts.length > 0 &&
                 (supportsFolderStructure ? (
                   <RecursiveConflictsAlert
@@ -500,7 +500,7 @@ export function InitialSyncFields() {
   const destination = values.destination as SecretSync;
   const destinationName = nameOf(destination);
   const vercelSensitive = isVercelSensitive(values);
-  const includeAllSubFolders = Boolean(values.syncOptions?.includeAllSubFolders);
+  const includeAllSubFolders = Boolean(values.includeAllSubFolders);
   const importable = canImport(destination);
   const current = values.syncOptions?.initialSyncBehavior;
   const keys =
@@ -864,7 +864,7 @@ function ReviewFields({
           ],
           ["Key schema", options.keySchema],
           ...(view?.optionsReview?.(options) ?? []),
-          ["Include all subfolders", enabledBadge(options.includeAllSubFolders)],
+          ["Include all subfolders", enabledBadge(values.includeAllSubFolders)],
           ["Secret deletion protection", enabledBadge(options.disableSecretDeletion)]
         ]}
       />
@@ -1093,6 +1093,7 @@ export function CreateSecretSyncSheet({
         project: scope.project,
         environment: environment.slug,
         path: data.secretPath,
+        includeAllSubFolders: Boolean(data.includeAllSubFolders),
         status: null,
         autoSync: data.isAutoSyncEnabled,
         connectionId: data.connection.id,

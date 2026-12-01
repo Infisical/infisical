@@ -84,7 +84,7 @@ function PreserveFolderStructureField({
   const { projectId } = use(SyncConnections);
   const values = useWatch({ control }) as FieldValues;
   const conflicts = useSourceConflicts(projectId, values);
-  if (!values.syncOptions?.includeAllSubFolders) return null;
+  if (!values.includeAllSubFolders) return null;
   const preserve = canPreserve && Boolean(values.syncOptions?.preserveFolderStructure);
   return (
     <>
@@ -1062,9 +1062,7 @@ const awsOptionsReview = (options: FieldValues, tagsLabel: string): ReviewItems 
     ...(options.syncSecretMetadataAsTags
       ? [["Sync secret metadata as resource tags", enabled] as const]
       : []),
-    ...(options.includeAllSubFolders && options.preserveFolderStructure
-      ? [["Preserve folder structure", enabled] as const]
-      : [])
+    ...(options.preserveFolderStructure ? [["Preserve folder structure", enabled] as const] : [])
   ];
 };
 

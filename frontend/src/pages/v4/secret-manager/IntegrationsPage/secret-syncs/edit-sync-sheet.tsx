@@ -65,7 +65,7 @@ const SECTION_TITLE: Record<EditSection, string> = {
 };
 
 const SECTION_FIELDS: Record<EditSection, string[]> = {
-  source: ["environment", "secretPath", "syncOptions"],
+  source: ["environment", "secretPath", "includeAllSubFolders", "syncOptions"],
   destination: ["connection", "destinationConfig"],
   options: ["syncOptions", "isAutoSyncEnabled"],
   details: ["name", "description"],
@@ -184,7 +184,7 @@ export const EditSyncSheet = ({
       environment: sync.environment ?? undefined,
       secretPath: sync.folder?.path,
       description: sync.description ?? "",
-      syncOptions: { ...sync.syncOptions, includeAllSubFolders: sync.includeAllSubFolders },
+      includeAllSubFolders: sync.includeAllSubFolders,
       ...failureAlertDefaults(sync.projectId, savedAlert)
     }
   });
@@ -241,7 +241,7 @@ export const EditSyncSheet = ({
           environment: data.environment?.slug,
           secretPath: data.secretPath,
           isAutoSyncEnabled: data.isAutoSyncEnabled,
-          includeAllSubFolders: Boolean(data.syncOptions?.includeAllSubFolders),
+          includeAllSubFolders: Boolean(data.includeAllSubFolders),
           destinationConfig: data.destinationConfig,
           syncOptions: data.syncOptions
         });

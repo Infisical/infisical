@@ -7,6 +7,7 @@ export type LocalSecretSync = {
   project: string;
   environment: string;
   path: string;
+  includeAllSubFolders?: boolean;
   status: "succeeded" | "failed" | "running" | "pending" | null;
   autoSync: boolean;
   lastSyncedAt?: string;
