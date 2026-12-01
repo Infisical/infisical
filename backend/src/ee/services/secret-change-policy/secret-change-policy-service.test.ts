@@ -32,6 +32,13 @@ import { TSecretChangePolicyRow } from "./secret-change-policy-dal";
 import { toSecretChangePolicy } from "./secret-change-policy-fns";
 import { secretChangePolicyServiceFactory } from "./secret-change-policy-service";
 
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/env")>()),
+  getConfig: () => mockConfig
+}));
+
 const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
 const ENV_DEV = { id: "env-dev", name: "Development", slug: "dev", projectId: PROJECT_ID };
@@ -87,14 +94,15 @@ type TFindFilter = { policyId?: string; projectId?: string; envId?: string; orga
 // unexpected reach shows up as a crash rather than a silent pass.
 const buildService = ({
   permission = allowCreate,
-  plan = { secretApproval: true },
+  plan = { secretApproval: true, secretsApprovalPoliciesPerEnvironmentLimit: 50 } as Partial<TPlanFeatures>,
   project = { id: PROJECT_ID, version: ProjectVersion.V3 } as { id: string; version: ProjectVersion } | null,
   envs = [ENV_DEV, ENV_PROD],
   users = [] as { id: string; username: string }[],
   existingPolicy = undefined as TExistingPolicy | undefined,
   memberships = [{ effectiveUserIds: ["user-1"], effectiveGroupIds: [] }] as TMembership[],
   rows = [buildRow()] as TSecretChangePolicyRow[],
-  storedAutoApproval = new Map<string, TStoredAutoApproval>()
+  storedAutoApproval = new Map<string, TStoredAutoApproval>(),
+  envPolicyCounts = {} as Record<string, number>
 } = {}) => {
   const findEffectiveProjectSubjectsMembership = vi.fn();
   memberships.forEach((membership) => findEffectiveProjectSubjectsMembership.mockResolvedValueOnce(membership));
@@ -134,7 +142,8 @@ const buildService = ({
     approvalPolicySecretEnvironmentDAL: {
       insertMany: vi.fn((rows_: unknown[]) => Promise.resolve(rows_)),
       delete: vi.fn().mockResolvedValue([]),
-      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy)
+      findSecretChangePolicyByEnvIdsAndSecretPath: vi.fn().mockResolvedValue(existingPolicy),
+      countPoliciesByEnvIds: vi.fn().mockResolvedValue(envPolicyCounts)
     },
     approvalRequestDAL: { update: vi.fn().mockResolvedValue([]) },
     secretChangePolicyDAL: {
@@ -439,6 +448,24 @@ describe("secretChangePolicy createSecretApprovalPolicy", () => {
     });
   });
 
+  test("refuses a policy past the Infisical Cloud cap on approval policies per environment", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({ envPolicyCounts: { "env-dev": 3, "env-prod": 50 } });
+
+      const result = create(service, { environment: undefined, environments: ["dev", "prod"] });
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(
+        ["env-dev", "env-prod"],
+        TX
+      );
+      expect(deps.approvalPolicyDAL.create).not.toHaveBeenCalled();
+    } finally {
+      mockConfig.isCloud = false;
+    }
+  });
+
   test("returns the policy re-read inside the transaction in the legacy shape", async () => {
     const row = buildRow({
       environments: [toPolicyEnv(ENV_DEV), toPolicyEnv(ENV_PROD)],
@@ -732,6 +759,44 @@ describe("secretChangePolicy updateSecretApprovalPolicy", () => {
       ],
       TX
     );
+  });
+
+  test("refuses moving a policy into an environment at the Infisical Cloud cap", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({
+        permission: allowEdit,
+        envPolicyCounts: { "env-prod": 50 }
+      });
+
+      const result = update(service, { environments: ["prod"], secretPath: "/other" });
+      await expect(result).rejects.toBeInstanceOf(BadRequestError);
+      await expect(result).rejects.toThrow("Environment 'prod' already has the maximum of 50 approval policies");
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).toHaveBeenCalledWith(["env-prod"], TX);
+      expect(deps.approvalPolicySecretEnvironmentDAL.delete).not.toHaveBeenCalled();
+    } finally {
+      mockConfig.isCloud = false;
+    }
+  });
+
+  test("keeps a policy editable in an environment already over the Infisical Cloud cap", async () => {
+    mockConfig.isCloud = true;
+    try {
+      const { service, deps } = buildService({
+        permission: allowEdit,
+        envPolicyCounts: { "env-dev": 80 }
+      });
+
+      await update(service, { environments: ["dev"], secretPath: "/moved" });
+
+      expect(deps.approvalPolicySecretEnvironmentDAL.countPoliciesByEnvIds).not.toHaveBeenCalled();
+      expect(deps.approvalPolicySecretEnvironmentDAL.insertMany).toHaveBeenCalledWith(
+        [{ policyId: "policy-1", envId: ENV_DEV.id, secretPath: "/moved" }],
+        TX
+      );
+    } finally {
+      mockConfig.isCloud = false;
+    }
   });
 
   test("recreates the approval step when the policy has none", async () => {

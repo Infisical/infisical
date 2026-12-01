@@ -72,7 +72,6 @@ import { registerIntegrationAuthRouter } from "./integration-auth-router";
 import { registerIntegrationRouter } from "./integration-router";
 import { registerInviteOrgRouter } from "./invite-org-router";
 import { registerMicrosoftTeamsRouter } from "./microsoft-teams-router";
-import { registerNotificationRouter } from "./notification-router";
 import { registerOAuthRouter } from "./oauth-router";
 import { registerOidcIssuerRouter } from "./oidc-issuer-router";
 import { registerOrgAdminRouter } from "./org-admin-router";
@@ -151,7 +150,6 @@ export const registerV1Routes = async (server: FastifyZodProvider) => {
   await server.register(registerInstanceRouter, { prefix: "/instance" });
   await server.register(registerOrgAdminRouter, { prefix: "/organization-admin" });
   await server.register(registerUserRouter, { prefix: "/user" });
-  await server.register(registerNotificationRouter, { prefix: "/notifications" });
   await server.register(registerAlertRouter, { prefix: "/alerts" });
   await server.register(registerAnnouncementRouter, { prefix: "/announcement" });
   await server.register(registerInviteOrgRouter, { prefix: "/invite-org" });

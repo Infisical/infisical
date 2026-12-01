@@ -8,6 +8,7 @@ import {
   TSecretChangeRequests,
   TUsers
 } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -30,8 +31,6 @@ import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approv
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TProjectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
@@ -94,7 +93,7 @@ type TSecretChangeRequestFnsFactoryDep = {
   projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
   microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
@@ -198,7 +197,7 @@ export const secretChangeRequestFnsFactory = ({
   projectMicrosoftTeamsConfigDAL,
   microsoftTeamsService,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   queueService,
   telemetryService
 }: TSecretChangeRequestFnsFactoryDep) => {
@@ -244,7 +243,7 @@ export const secretChangeRequestFnsFactory = ({
     const project = await projectDAL.findProjectWithOrg(projectId, tx);
     const approvalUrl = buildApprovalUrl(project.orgId, project.id, requestId);
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approvers.map((approver) => ({
         userId: approver.id,
         orgId: project.orgId,

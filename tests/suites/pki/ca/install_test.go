@@ -41,23 +41,23 @@ func createSigningConfig(t *testing.T, tn *harness.Tenant, ca pki.CA, config map
 	t.Helper()
 	raw, err := json.Marshal(config)
 	require.NoError(t, err)
-	res, err := tn.Admin.API.CreateCaSigningConfigWithBodyWithResponse(t.Context(), ca.ID.String(), "application/json", bytes.NewReader(raw))
+	res, err := tn.Admin.API.CreateCaSigningConfigWithBodyWithResponse(t.Context(), ca.ID, "application/json", bytes.NewReader(raw))
 	require.NoError(t, err)
 	require.Truef(t, res.StatusCode() < 300, "creating the signing configuration returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 }
 
 // requestInstall asks for a pending intermediate's certificate to be installed from its
 // external signer.
-func requestInstall(t *testing.T, ca pki.CA, install func(caID string, body *bytes.Reader) (int, []byte, error)) {
+func requestInstall(t *testing.T, ca pki.CA, install func(caID uuid.UUID, body *bytes.Reader) (int, []byte, error)) {
 	t.Helper()
-	status, body, err := install(ca.ID.String(), bytes.NewReader([]byte(`{}`)))
+	status, body, err := install(ca.ID, bytes.NewReader([]byte(`{}`)))
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusAccepted, status, "installing returned %d: %s", status, apierr.Body(body))
 }
 
 // installAzureADCS installs a pending intermediate's certificate from Azure AD CS.
-func installAzureADCS(t *testing.T, tn *harness.Tenant) func(caID string, body *bytes.Reader) (int, []byte, error) {
-	return func(caID string, body *bytes.Reader) (int, []byte, error) {
+func installAzureADCS(t *testing.T, tn *harness.Tenant) func(caID uuid.UUID, body *bytes.Reader) (int, []byte, error) {
+	return func(caID uuid.UUID, body *bytes.Reader) (int, []byte, error) {
 		res, err := tn.Admin.API.InstallCaCertificateAdcsWithBodyWithResponse(t.Context(), caID, "application/json", body)
 		if err != nil {
 			return 0, nil, err
@@ -68,7 +68,7 @@ func installAzureADCS(t *testing.T, tn *harness.Tenant) func(caID string, body *
 
 // signThrough points a pending intermediate's signing configuration at an external
 // signer and asks for the certificate to be installed.
-func signThrough(t *testing.T, tn *harness.Tenant, ca pki.CA, config map[string]any, install func(caID string, body *bytes.Reader) (int, []byte, error)) {
+func signThrough(t *testing.T, tn *harness.Tenant, ca pki.CA, config map[string]any, install func(caID uuid.UUID, body *bytes.Reader) (int, []byte, error)) {
 	t.Helper()
 	createSigningConfig(t, tn, ca, config)
 	requestInstall(t, ca, install)
@@ -77,9 +77,9 @@ func signThrough(t *testing.T, tn *harness.Tenant, ca pki.CA, config map[string]
 func waitActive(t *testing.T, tn *harness.Tenant, ca pki.CA) {
 	t.Helper()
 	pki.Poll(t, "reading the intermediate CA", func(ctx context.Context) (*api.GetInternalCertificateAuthorityV1Response, int, []byte, error) {
-		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return tn.Admin.API.GetInternalCertificateAuthorityV1(ctx, ca.ID.String())
-		}, api.ParseGetInternalCertificateAuthorityV1Response)
+		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*api.GetInternalCertificateAuthorityV1Response, error) {
+			return tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(ctx, ca.ID)
+		})
 		if err == nil && status == http.StatusOK && res.JSON200 == nil {
 			err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 		}
@@ -134,7 +134,7 @@ func TestIntermediateCA_InstallExternal(t *testing.T) {
 		// Action
 		signThrough(t, tn, ca, map[string]any{"type": "venafi", "appConnectionId": conn.ID,
 			"destinationConfig": map[string]any{"applicationId": app, "issuingTemplateId": tmpl}},
-			func(caID string, body *bytes.Reader) (int, []byte, error) {
+			func(caID uuid.UUID, body *bytes.Reader) (int, []byte, error) {
 				res, err := tn.Admin.API.InstallCaCertificateVenafiWithBodyWithResponse(t.Context(), caID, "application/json", body)
 				if err != nil {
 					return 0, nil, err

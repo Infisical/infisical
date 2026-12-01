@@ -83,7 +83,7 @@ const AI_MIN_REMAINING_MS = 5_000;
 
 type TConstraintDefinition = Pick<
   TAutoApprovalConstraint<unknown, unknown>,
-  "label" | "value" | "maxValues" | "policyTypes"
+  "label" | "value" | "maxValues" | "policyTypes" | "requires"
 >;
 
 const isOfferedToPolicyType = (
@@ -122,9 +122,12 @@ const getCatalogSubjects = (
           id: constraintId,
           label: constraint.label,
           value: constraint.value,
-          hasOptions: Boolean(constraint.listOptions)
+          hasOptions: Boolean(constraint.listOptions),
+          requires: constraint.requires ?? []
         })),
-      ...(subject.input ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false }] : [])
+      ...(subject.input
+        ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false, requires: [] }]
+        : [])
     ].filter((constraint) => isAutoApprovalConstraintAvailable(availability, app, subjectId, constraint.id));
     if (!constraints.length) return [];
 
@@ -579,6 +582,22 @@ export const autoApprovalServiceFactory = ({
                 : `Rule '${name}' checks the ${subject.label} from ${appName}, which can't be used for auto-approval on this type of policy`
             });
           }
+        }
+
+        const missing = constraint.requires?.find(
+          (required) =>
+            !rule.conditions.some(
+              (other) =>
+                other.connectionId === condition.connectionId &&
+                other.subject === condition.subject &&
+                other.constraint === required.constraint
+            )
+        );
+        if (missing) {
+          const requiredLabel = getConstraintDefinition(subject, missing.constraint)?.label ?? missing.constraint;
+          throw new BadRequestError({
+            message: `Rule '${name}': '${check}' also needs '${subject.label} ${requiredLabel}' in the same rule. Without it, the check ${missing.reason}.`
+          });
         }
 
         if (constraint.value === AutoApprovalConstraintValue.None && values.length) {

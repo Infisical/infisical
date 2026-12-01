@@ -49,6 +49,20 @@ vi.mock("./auto-approval-providers", () => ({
           }
         }
       },
+      ticket: {
+        label: "Ticket",
+        input: { label: "Ticket", placeholder: "T-1", parse: (value: string) => value },
+        resolve: async () => ({}),
+        constraints: {
+          status: { label: "has status", value: AutoApprovalConstraintValue.Many, test: () => ({ pass: true }) },
+          "set-by": {
+            label: "had its status set by",
+            value: AutoApprovalConstraintValue.Many,
+            requires: [{ constraint: "status", name: "status", reason: "passes for any status" }],
+            test: () => ({ pass: true })
+          }
+        }
+      },
       [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
         label: "Requester",
         resolve: async () => ({ status: "Approved" }),
@@ -695,6 +709,7 @@ describe("autoApprovalService catalog availability", () => {
     ]);
     expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual([
       "submitted-ticket",
+      "ticket",
       AUTO_APPROVAL_REQUESTER_SUBJECT
     ]);
     expect(catalog.connections[0].subjects[0].constraints.map((constraint) => constraint.id)).toEqual([
@@ -802,5 +817,53 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
     expect(service.hasRuleWithoutInputs(stored([rule([])]))).toBe(false);
     expect(service.hasRuleWithoutInputs(stored([]))).toBe(false);
     expect(service.hasRuleWithoutInputs(undefined)).toBe(false);
+  });
+});
+
+describe("autoApprovalService checks that need another check", () => {
+  const service = autoApprovalServiceFactory({
+    approvalPolicyAutoApprovalDAL: {} as never,
+    appConnectionDAL: {} as never,
+    appConnectionService: {
+      validateAppConnectionUsageById: async () => ({ app: "jira", name: "Jira" })
+    } as never,
+    aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
+    kmsDataKeyService: {} as never,
+    gatewayV2Service: {} as never,
+    gatewayPoolService: {} as never,
+    membershipDAL: {} as never,
+    userDAL: {} as never,
+    groupDAL: {} as never,
+    userGroupMembershipDAL: {} as never,
+    identityDAL: {} as never,
+    identityGroupMembershipDAL: {} as never
+  });
+
+  const validate = (constraints: string[]) =>
+    service.validateConfig({
+      projectId: "project-1",
+      actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
+      policyType: ApprovalPolicyType.PamAccess,
+      config: {
+        inputs: [{ connectionId: "connection-1", subject: "ticket" }],
+        rules: [
+          {
+            name: "Lead sign-off",
+            conditions: constraints.map((constraint) => ({
+              connectionId: "connection-1",
+              subject: "ticket",
+              constraint,
+              values: ["x"]
+            }))
+          }
+        ]
+      }
+    });
+
+  test("refuses a rule missing the check another check requires, and saves it once the check is there", async () => {
+    await expect(validate(["set-by"])).rejects.toThrow(
+      "Rule 'Lead sign-off': 'Ticket had its status set by' also needs 'Ticket has status' in the same rule. Without it, the check passes for any status."
+    );
+    await expect(validate(["set-by", "status"])).resolves.toMatchObject({ rules: [{ name: "Lead sign-off" }] });
   });
 });

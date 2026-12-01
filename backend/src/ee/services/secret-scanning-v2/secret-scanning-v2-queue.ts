@@ -7,6 +7,7 @@ import {
   TSecretScanningResources,
   TSecretScanningResourcesInsert
 } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -37,8 +38,6 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { createOrgSecretBlindIndexer } from "@app/services/secret-v2-bridge/secret-blind-index-fns";
@@ -80,7 +79,7 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   eventEmitter: TEventEmitter;
 };
@@ -121,7 +120,7 @@ export const secretScanningV2QueueServiceFactory = ({
   auditLogService,
   keyStore,
   appConnectionDAL,
-  notificationService,
+  inAppNotificationService,
   telemetryService,
   eventEmitter
 }: TSecretRotationV2QueueServiceFactoryDep) => {
@@ -1017,7 +1016,7 @@ export const secretScanningV2QueueServiceFactory = ({
           ? "Incident Alert: Secret(s) Leaked"
           : `Secret Scanning Failed`;
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         recipients.map((member) => ({
           userId: member.userId,
           orgId: project.orgId,
