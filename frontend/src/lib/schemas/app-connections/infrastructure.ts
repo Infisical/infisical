@@ -124,7 +124,10 @@ export const paloAltoNetworksConnectionFormSchema = z.discriminatedUnion("method
         .refine((val) => !val.includes("/") && !val.includes("@") && !val.includes("?"), {
           message: "Hostname must not contain /, @, or ? characters"
         }),
-      port: z.coerce.number().int().min(1).max(65535).optional(),
+      port: z
+        .union([z.coerce.number().int().min(1).max(65535), z.literal("")])
+        .optional()
+        .transform((val) => (val === "" ? undefined : val)),
       username: z
         .string()
         .trim()

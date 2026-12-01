@@ -72,6 +72,11 @@ export const AppConnectionCallbackPage = () => {
       );
       return;
     }
+    const refusal = redirect.refuse?.(callback);
+    if (refusal) {
+      fail(refusal, pending.returnTo);
+      return;
+    }
     const credentials = redirect.credentials({
       callback,
       stored: { ...stateValues(state), ...pending.credentials }

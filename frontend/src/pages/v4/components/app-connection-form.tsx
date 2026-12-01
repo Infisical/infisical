@@ -29,8 +29,10 @@ export type AppConnectionFieldPreset = {
   options?: readonly SelectOption[];
   /** Show the field only while this returns true for the current values. */
   visible?: (values: FieldValues) => boolean;
-  /** Left out of edit mode, for a choice the server fixes when it creates the connection. */
+  /** A choice the server fixes when it creates the connection: left out of edit mode, locked in Edit credentials. */
   createOnly?: boolean;
+  /** Rewrites a typed value when the field loses focus, as main does for some inputs. */
+  normalize?: (value: string) => string;
 };
 
 export type AppConnectionRedirectPreset = {
@@ -40,6 +42,8 @@ export type AppConnectionRedirectPreset = {
   href: (input: { values: FieldValues; option?: Record<string, unknown> }) => string | undefined;
   /** Shown instead of redirecting while href is undefined. */
   unconfigured: string;
+  /** Why the provider's callback can't complete the connection, checked before credentials. */
+  refuse?: (callback: Record<string, string | undefined>) => string | undefined;
   /** Builds the create credentials from the provider's callback parameters and the stored ones. */
   credentials: (input: {
     callback: Record<string, string | undefined>;
@@ -70,6 +74,8 @@ export type AppConnectionPreset = {
   schema: ZodType;
   /** Extra root values the schema expects, for example gatewayId: null. */
   values?: Record<string, unknown>;
+  /** Label of the method select when the app names it differently, for example Token type. */
+  methodLabel?: string;
 };
 
 export type AppConnectionFormValues = FieldValues & { app: string; method: string; name: string };
@@ -110,6 +116,9 @@ export type AppConnectionFormProps = {
   onSubmitLabelChange?: (label: string) => void;
   /** Called when the person picks another method. */
   onMethodChange?: (method: string) => void;
+  /** Whether the app's gateway field shows for the current values; changes go to onGatewayVisibleChange. */
+  gatewayVisible?: (values: FieldValues) => boolean;
+  onGatewayVisibleChange?: (visible: boolean) => void;
   /**
    * Edits the credentials of a stored connection. The method is fixed and only its fields show;
    * values are the stored root values, such as name, description and credentials.
@@ -171,6 +180,8 @@ export function AppConnectionForm({
   onPendingChange,
   onSubmitLabelChange,
   onMethodChange,
+  gatewayVisible,
+  onGatewayVisibleChange,
   edit,
   initialValues,
   handleRef
@@ -211,6 +222,11 @@ export function AppConnectionForm({
       : "Update credentials";
   React.useEffect(() => onSubmitLabelChange?.(submitLabel), [submitLabel, onSubmitLabelChange]);
   React.useEffect(() => onPendingChange?.(pending), [pending, onPendingChange]);
+  React.useEffect(() => {
+    if (!gatewayVisible || !onGatewayVisibleChange) return undefined;
+    const subscription = form.watch((next) => onGatewayVisibleChange(gatewayVisible(next)));
+    return () => subscription.unsubscribe();
+  }, [form, gatewayVisible, onGatewayVisibleChange]);
   const submit = form.handleSubmit(async (submitted) => {
     setFailure("");
     if (method.redirect) {
@@ -304,7 +320,10 @@ export function AppConnectionForm({
               mono={spec.mono}
               value={text}
               onChange={field.onChange}
-              onBlur={field.onBlur}
+              onBlur={() => {
+                if (spec.normalize) field.onChange(spec.normalize(text));
+                field.onBlur();
+              }}
               invalid={Boolean(error)}
               placeholder={spec.placeholder}
             />
@@ -324,7 +343,7 @@ export function AppConnectionForm({
   );
   return (
     <form id={id} noValidate data-slot="app-connection-form" onSubmit={submit}>
-      <FieldSet disabled={pending}>
+      <FieldSet disabled={pending} className="min-w-0">
         {!editing &&
           renderField({
             name: "name",
@@ -337,9 +356,9 @@ export function AppConnectionForm({
             control={control}
             name="method"
             render={({ field }) => (
-              <Field label="Method" description={method.description}>
+              <Field label={preset.methodLabel ?? "Method"} description={method.description}>
                 <Select
-                  label="Method"
+                  label={preset.methodLabel ?? "Method"}
                   options={methods.map((entry) => ({
                     value: entry.value,
                     label: entry.label

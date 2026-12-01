@@ -142,7 +142,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             placeholder: "ns.example.com"
           },
           { ...portField, placeholder: "443" },
-          { name: "credentials.username", label: "Username", mono: true },
+          { name: "credentials.username", label: "Username", mono: true, placeholder: "nsroot" },
           { name: "credentials.password", label: "Password", kind: "secret" },
           ...sslFields
         ]
@@ -170,12 +170,33 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.hostname",
             label: "Hostname",
             mono: true,
-            placeholder: "firewall.example.com"
+            placeholder: "firewall.example.com",
+            description: "The management interface of the firewall or Panorama."
           },
-          { ...portField, placeholder: "443" },
-          { name: "credentials.username", label: "Username", mono: true, placeholder: "admin" },
-          { name: "credentials.password", label: "Password", kind: "secret" },
-          ...sslFields
+          {
+            ...portField,
+            placeholder: "443",
+            description: "The HTTPS port of the management interface. Defaults to 443."
+          },
+          {
+            name: "credentials.username",
+            label: "Username",
+            mono: true,
+            placeholder: "admin",
+            description:
+              "A PAN-OS administrator with XML API access to configuration, operational requests, commit, and import. Use an account dedicated to Infisical."
+          },
+          {
+            name: "credentials.password",
+            label: "Password",
+            kind: "secret"
+          },
+          sslFields[0],
+          {
+            ...sslFields[1],
+            description:
+              "When on, Infisical connects only if the management interface presents a trusted certificate. PAN-OS uses a self-signed certificate by default, so add its CA certificate above or turn this off."
+          }
         ]
       }
     ]
@@ -205,7 +226,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             placeholder: "lm.example.com"
           },
           { ...portField, placeholder: "8443" },
-          { name: "credentials.username", label: "Username", mono: true },
+          { name: "credentials.username", label: "Username", mono: true, placeholder: "bal" },
           { name: "credentials.password", label: "Password", kind: "secret" },
           ...sslFields
         ]
@@ -227,6 +248,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.apiId",
             label: "API ID",
             mono: true,
+            placeholder: "12345",
             description:
               "Found in the Imperva Cloud Security Console under Account Management > User Management > My Profile."
           },
@@ -242,6 +264,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             label: "Account ID",
             mono: true,
             optional: true,
+            placeholder: "678901",
             description:
               "Set this to manage websites that belong to a sub-account. Defaults to the account the API key belongs to."
           }
@@ -338,7 +361,8 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.apiKey",
             label: "API key",
             kind: "secret",
-            description: "A 32-character lowercase hexadecimal string."
+            description:
+              "A Nutanix API key with permission to manage SSL certificates, as a 32-character lowercase hexadecimal string."
           },
           ...sslFields
         ]
@@ -388,9 +412,15 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
             name: "credentials.clientId",
             label: "Client ID",
             mono: true,
+            placeholder: "my-infisical-integration",
             description: "The OAuth client ID registered in the Venafi TPP API integration."
           },
-          { name: "credentials.username", label: "Username", mono: true, placeholder: "admin" },
+          {
+            name: "credentials.username",
+            label: "Username",
+            mono: true,
+            placeholder: "admin@domain.com"
+          },
           { name: "credentials.password", label: "Password", kind: "secret" }
         ]
       }
@@ -432,7 +462,7 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
         fields: [
           {
             name: "credentials.region",
-            label: "Region",
+            label: "CertCentral region",
             kind: "select",
             description:
               "The CertCentral tenant your API key was issued in. US and EU keys do not work across regions.",
@@ -486,12 +516,21 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
           environment: UltraDNSEnvironment.Production
         },
         fields: [
-          { name: "credentials.username", label: "Username", mono: true },
+          {
+            name: "credentials.username",
+            label: "Username",
+            mono: true,
+            placeholder: "infisical-api",
+            description:
+              "UltraDNS blocks API access for users with Two Factor Mobile Authentication turned on, so use a user that has it off."
+          },
           { name: "credentials.password", label: "Password", kind: "secret" },
           {
             name: "credentials.environment",
             label: "Environment",
             kind: "select",
+            description:
+              "Which UltraDNS API to connect to. Use Test for the UltraDNS customer test environment, which has its own accounts and zones.",
             options: [
               { value: UltraDNSEnvironment.Production, label: "Production" },
               { value: UltraDNSEnvironment.Test, label: "Test" }
@@ -615,7 +654,9 @@ export const INFRASTRUCTURE_PRESETS: Partial<Record<AppConnection, AppConnection
           {
             name: "credentials.machineIdentityClientId",
             label: "Machine identity client ID",
-            mono: true
+            mono: true,
+            description:
+              "The client ID of a machine identity with Universal Auth configured on the external Infisical instance."
           },
           {
             name: "credentials.machineIdentityClientSecret",

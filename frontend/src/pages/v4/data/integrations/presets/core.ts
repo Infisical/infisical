@@ -6,6 +6,7 @@ import {
   buildGitHubAppUrl,
   buildGitHubHostUrl
 } from "@app/helpers/appConnections";
+import { isInfisicalCloud } from "@app/helpers/platform";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { GitLabAccessTokenType } from "@app/hooks/api/appConnections/gitlab/types";
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
@@ -31,34 +32,40 @@ import type {
 import { platformManagedField } from "./databases";
 import { methodLabel } from "./shared";
 
+const isGitHubServer = (values: FieldValues) => values.credentials?.instanceType === "server";
+
+const gitHubHostField: AppConnectionFieldPreset = {
+  name: "credentials.host",
+  label: "Instance hostname",
+  mono: true,
+  placeholder: "github.mycompany.com"
+};
+
 const gitHubInstanceFields: AppConnectionFieldPreset[] = [
   {
     name: "credentials.instanceType",
-    label: "Instance",
+    label: "Instance type",
     kind: "select",
     options: [
       { value: "cloud", label: "GitHub Cloud" },
       { value: "server", label: "GitHub Enterprise Server" }
     ]
   },
+  { ...gitHubHostField, visible: isGitHubServer },
   {
-    name: "credentials.host",
-    label: "Host",
-    mono: true,
-    placeholder: "github.example.com",
-    visible: (values) => values.credentials?.instanceType === "server"
+    ...gitHubHostField,
+    optional: true,
+    description: "Leave empty for github.com.",
+    visible: (values) => !isGitHubServer(values)
   }
 ];
 
-const gitHubHost = (values: FieldValues) =>
-  values.credentials?.instanceType === "server"
-    ? (values.credentials?.host as string | undefined)
-    : undefined;
+const gitHubHost = (values: FieldValues) => values.credentials?.host as string | undefined;
 
-const gitHubInstance = (stored: Record<string, unknown>) => {
-  const server = stored.instanceType === "server" && typeof stored.host === "string";
-  return server ? { instanceType: "server", host: stored.host } : { instanceType: "cloud" };
-};
+const gitHubInstance = (stored: Record<string, unknown>) => ({
+  instanceType: stored.instanceType === "server" ? "server" : "cloud",
+  ...(typeof stored.host === "string" && stored.host && { host: stored.host })
+});
 
 /** Select value for the instance's shared GitHub App, which has no id. */
 export const INSTANCE_GITHUB_APP = "instance";
@@ -83,11 +90,26 @@ export const gitHubPreset = (apps: readonly TGitHubApp[] = []): AppConnectionPre
   return {
     app: AppConnection.GitHub,
     name: APP_CONNECTION_MAP[AppConnection.GitHub].name,
-    schema: apps.length
+    schema: (apps.length
       ? gitHubConnectionFormSchema.and(
           z.object({ credentials: z.object({ gitHubAppId: z.string().optional() }) })
         )
-      : gitHubConnectionFormSchema,
+      : gitHubConnectionFormSchema
+    ).superRefine((values, ctx) => {
+      const host = (values.credentials as { host?: string }).host?.trim().toLowerCase();
+      if (
+        isInfisicalCloud() &&
+        values.method !== GitHubConnectionMethod.Pat &&
+        host &&
+        host !== "github.com"
+      )
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["credentials", "host"],
+          message:
+            "GitHub App and OAuth with a custom host are only supported on self-hosted Infisical."
+        });
+    }),
     values: { gatewayId: null, gatewayPoolId: null },
     methods: [
       {
@@ -99,6 +121,12 @@ export const gitHubPreset = (apps: readonly TGitHubApp[] = []): AppConnectionPre
           ...(apps.length > 0 && { gitHubAppId: shared ? INSTANCE_GITHUB_APP : apps[0].id })
         },
         fields: apps.length ? [appField, ...gitHubInstanceFields] : gitHubInstanceFields,
+        ...(apps.length > 0 && {
+          fromStored: (stored) => ({
+            ...stored,
+            gitHubAppId: stored.gitHubAppId ?? INSTANCE_GITHUB_APP
+          })
+        }),
         redirect: {
           submitLabel: "Connect to GitHub",
           href: ({ values, option }) => {
@@ -110,6 +138,10 @@ export const gitHubPreset = (apps: readonly TGitHubApp[] = []): AppConnectionPre
               : undefined;
           },
           unconfigured: "This server has no GitHub App configured.",
+          refuse: (callback) =>
+            callback.installation_id
+              ? undefined
+              : "The GitHub App was not installed. If you requested it on an organization, an owner may need to approve the installation first. Complete the installation and try again.",
           credentials: ({ callback, stored }) => ({
             code: callback.code ?? "",
             installationId: callback.installation_id ?? "",
@@ -155,11 +187,28 @@ export const gitHubPreset = (apps: readonly TGitHubApp[] = []): AppConnectionPre
             label: "Personal access token",
             kind: "secret"
           }
-        ]
+        ],
+        toPayload: ({ host, ...credentials }) => ({ ...credentials, ...(host ? { host } : {}) })
       }
     ]
   };
 };
+
+/** Main's assume role hint in Agent Vault projects, which send the project ID as the External ID. */
+export const withAwsExternalId = (preset: AppConnectionPreset, projectId: string) => ({
+  ...preset,
+  methods: preset.methods.map((method) => ({
+    ...method,
+    fields: method.fields.map((spec) =>
+      spec.name === "credentials.roleArn"
+        ? {
+            ...spec,
+            description: `Infisical sends this project's ID, ${projectId}, as the External ID when it assumes this role. Require it in the role's trust policy with the sts:ExternalId condition.`
+          }
+        : spec
+    )
+  }))
+});
 
 export const CORE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> = {
   [AppConnection.GitHub]: gitHubPreset(),
@@ -210,8 +259,9 @@ export const CORE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> =
             label: "STS endpoint",
             mono: true,
             optional: true,
-            placeholder: "https://sts.us-east-1.amazonaws.com",
-            description: "Leave empty to use the global endpoint."
+            placeholder: "https://sts.amazonaws.com",
+            description:
+              "Overrides the AWS STS endpoint Infisical calls to assume the role, for example for VPC (PrivateLink), GovCloud, China, FIPS or region-pinned endpoints. Leave empty to use the default."
           }
         ]
       },
@@ -269,6 +319,7 @@ export const CORE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> =
             name: "credentials.accessTokenType",
             label: "Token type",
             kind: "select",
+            createOnly: true,
             options: [
               { value: GitLabAccessTokenType.Personal, label: "Personal" },
               { value: GitLabAccessTokenType.Group, label: "Group" },
@@ -346,6 +397,8 @@ export const CORE_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> =
             name: "credentials.sslRejectUnauthorized",
             label: "Reject unauthorized certificates",
             kind: "switch",
+            description:
+              "Infisical only connects when the server has a valid, trusted SSL certificate.",
             visible: (values) => Boolean(values.credentials?.sslEnabled)
           },
           {

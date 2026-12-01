@@ -64,7 +64,11 @@ import {
   POPULAR_APP_CONNECTIONS
 } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
+import type {
+  TAppConnection,
+  TCreateAppConnectionDTO,
+  TUpdateAppConnectionDTO
+} from "@app/hooks/api/appConnections/types";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
 import { AppConnectionCredentialRotationStatus } from "@app/hooks/api/appConnections/types/root-connection-enums";
 import type { ProjectType } from "@app/hooks/api/projects/types";
@@ -122,15 +126,16 @@ const scopesPayload = (scopes: string[]) => (scopes.length ? { scopes } : {});
 const NO_GATEWAY: GatewayPickerValue = { gatewayId: null, gatewayPoolId: null };
 const GATEWAY_REQUIRED = "Select a gateway";
 
-/** The gateway field for an app whose v3 form offers one, while the plan includes gateways. */
-const useGatewaySupport = (app?: AppConnection) => {
+/** The gateway field for an app whose main form offers one, shown where main shows it. */
+const useGatewaySupport = (app?: AppConnection, visible = true) => {
   const orgId = useOrgId();
   const { data: subscription } = useV4Adapter("networking").useSubscription(orgId);
   const { permission } = useOrgPermission();
-  const mode = app ? CONNECTION_GATEWAYS[app] : undefined;
-  if (!mode || !subscription?.gateway) return undefined;
+  const gateway = app ? CONNECTION_GATEWAYS[app] : undefined;
+  if (!gateway || !visible || (gateway.planGated && !subscription?.gateway)) return undefined;
   return {
-    required: mode === "required",
+    required: Boolean(gateway.required),
+    description: gateway.description,
     disabledReason: permission.can(
       OrgGatewayPermissionActions.AttachGateways,
       OrgPermissionSubjects.Gateway
@@ -155,7 +160,7 @@ const GatewayField = ({
   disabled?: boolean;
   error?: string;
 }) => (
-  <Field label="Gateway" description={support.disabledReason} error={error}>
+  <Field label="Gateway" description={support.disabledReason ?? support.description} error={error}>
     <GatewayPicker
       label="Gateway"
       value={value}
@@ -460,8 +465,13 @@ const PresetStep = ({
     next.gatewayPoolId !== initialGateway.gatewayPoolId;
   const [gatewayError, setGatewayError] = useState<string>();
   const [scopes, setScopes] = useState<string[]>([]);
+  const gatewayVisible = CONNECTION_GATEWAYS[app]?.visible;
+  const [gatewayShown, setGatewayShown] = useState(
+    () =>
+      gatewayVisible?.(resumed?.values ?? { credentials: preset.methods[0]?.credentials }) ?? true
+  );
   const creation = usePresetCreation(projectId);
-  const gatewaySupport = useGatewaySupport(app);
+  const gatewaySupport = useGatewaySupport(app, gatewayShown);
   const createGitHubApp = useGitHubAppCreation({
     formHandle,
     gateway: gatewaySupport ? gateway : undefined,
@@ -490,6 +500,8 @@ const PresetStep = ({
         onPendingChange={onPendingChange}
         onSubmitLabelChange={onSubmitLabelChange}
         onMethodChange={setMethod}
+        gatewayVisible={gatewayVisible}
+        onGatewayVisibleChange={setGatewayShown}
         onSubmit={async (values: AppConnectionFormValues) => {
           const connection = await creation.create({
             name: preset.name,
@@ -577,7 +589,7 @@ export const AddConnectionSheet = ({
   const [submitLabel, setSubmitLabel] = useState("Create connection");
   const discardAction = useRef<() => void>(() => undefined);
   const [created, setCreated] = useState<TAppConnection>();
-  const { preset, loading } = useConnectionPreset(selected, projectId);
+  const { preset, loading } = useConnectionPreset(selected, projectId, projectType);
   const option = options.find((entry) => entry.app === selected);
 
   const pick = (next: AppConnection | undefined) => {
@@ -852,6 +864,9 @@ const CredentialField = ({
             value={text}
             onValueChange={field.onChange}
             invalid={Boolean(error)}
+            disabledReason={
+              spec.createOnly ? "Can't be changed after the connection is created." : undefined
+            }
           />
         );
       else
@@ -862,7 +877,10 @@ const CredentialField = ({
             mono={spec.mono}
             value={text}
             onChange={field.onChange}
-            onBlur={field.onBlur}
+            onBlur={() => {
+              if (spec.normalize) field.onChange(spec.normalize(text));
+              field.onBlur();
+            }}
             invalid={Boolean(error)}
             placeholder={spec.placeholder}
           />
@@ -923,6 +941,8 @@ const credentialsDefaults = ({
         .map((spec) => spec.name.slice("credentials.".length))
     ])
   },
+  ...("configuration" in connection &&
+    connection.configuration && { configuration: connection.configuration }),
   ...(hasRotation && {
     isAutoRotationEnabled: connection.isAutoRotationEnabled ?? false,
     rotation: schedule,
@@ -1016,7 +1036,6 @@ const CredentialsForm = ({
   };
   const [gateway, setGateway] = useState(initialGateway);
   const [gatewayError, setGatewayError] = useState<string>();
-  const gatewaySupport = useGatewaySupport(connection.app);
   const gatewayDirty =
     gateway.gatewayId !== initialGateway.gatewayId ||
     gateway.gatewayPoolId !== initialGateway.gatewayPoolId;
@@ -1024,7 +1043,12 @@ const CredentialsForm = ({
   const [scopes, setScopes] = useState(initialScopes);
   const scopesDirty = scopes.join() !== initialScopes.join();
   const rotation = useRotationConfirmation();
-  const hasRotation = method.fields.some((spec) => spec.name === "isAutoRotationEnabled");
+  const platformManaged = usePlatformManagedConfirmation();
+  const hasRotation = Boolean(preset.values && "isAutoRotationEnabled" in preset.values);
+  const hasPlatformManaged = method.fields.some(
+    (spec) => spec.name === "isPlatformManagedCredentials"
+  );
+  const hasConfiguration = method.fields.some((spec) => spec.name.startsWith("configuration."));
   const schedule = {
     rotationInterval: connection.rotation?.rotationInterval ?? 30,
     rotateAtUtc: connection.rotation?.rotateAtUtc ?? { hours: 0, minutes: 0 }
@@ -1032,10 +1056,7 @@ const CredentialsForm = ({
   const initialRotateAt = rotateAtLocal(schedule.rotateAtUtc);
   const federated = isFederatedAppConnection(connection);
   const fields = method.fields
-    .filter(
-      (spec) =>
-        spec.name !== "isPlatformManagedCredentials" && spec.name !== "credentials.gitHubAppId"
-    )
+    .filter((spec) => spec.name !== "credentials.gitHubAppId")
     .map((spec) =>
       spec.name === "rotateAt" ? { ...spec, options: rotateAtOptions(initialRotateAt) } : spec
     );
@@ -1051,6 +1072,9 @@ const CredentialsForm = ({
     })
   });
   const values = useWatch({ control: form.control });
+  const gatewayVisible = CONNECTION_GATEWAYS[connection.app]?.visible;
+  const gatewayShown = gatewayVisible?.(values) ?? true;
+  const gatewaySupport = useGatewaySupport(connection.app, gatewayShown);
   const { redirect } = method;
   const redirectHref = redirect?.href({ values, option });
   const pending = form.formState.isSubmitting || redirecting;
@@ -1064,7 +1088,9 @@ const CredentialsForm = ({
       setGatewayError(GATEWAY_REQUIRED);
       return;
     }
-    const gatewayValues = gatewaySupport ? gateway : {};
+    let gatewayValues: GatewayPickerValue | Record<string, never> = {};
+    if (gatewaySupport) gatewayValues = gateway;
+    else if (!gatewayShown) gatewayValues = NO_GATEWAY;
     if (redirect) {
       const reconnectFailure = startReconnect({
         connection,
@@ -1085,6 +1111,7 @@ const CredentialsForm = ({
       !(await rotation.confirm())
     )
       return;
+    if (submitted.isPlatformManagedCredentials && !(await platformManaged.confirm())) return;
     try {
       await updateConnection.mutateAsync({
         connectionId: connection.id,
@@ -1097,8 +1124,12 @@ const CredentialsForm = ({
         ...(hasRotation && {
           isAutoRotationEnabled: submitted.isAutoRotationEnabled,
           rotation: submitted.rotation
-        })
-      });
+        }),
+        ...(hasPlatformManaged && {
+          isPlatformManagedCredentials: submitted.isPlatformManagedCredentials
+        }),
+        ...(hasConfiguration && { configuration: submitted.configuration })
+      } as TUpdateAppConnectionDTO);
       saved(federated ? `${connection.name} verified` : `${connection.name} credentials updated`);
       onClose();
     } catch (error) {
@@ -1119,7 +1150,7 @@ const CredentialsForm = ({
           </SheetHeader>
           <SheetBody>
             <form id={formId} noValidate onSubmit={submit}>
-              <FieldSet disabled={pending}>
+              <FieldSet disabled={pending} className="min-w-0">
                 {fields
                   .filter((spec) => spec.visible?.(values) ?? true)
                   .map((spec) => (
@@ -1173,6 +1204,7 @@ const CredentialsForm = ({
         description="Your changes to these credentials will be lost."
       />
       {rotation.dialog}
+      {platformManaged.dialog}
     </>
   );
 };
@@ -1250,7 +1282,8 @@ export const ConnectionCredentialsSheet = ({
 }) => {
   const { preset, loading } = useConnectionPreset(
     connection.isPlatformManagedCredentials ? undefined : connection.app,
-    connection.projectId
+    connection.projectId,
+    connection.project?.type ?? reconnect.projectType
   );
   if (connection.isPlatformManagedCredentials)
     return <ViewCredentialsSheet connection={connection} onClose={onClose} />;

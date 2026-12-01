@@ -65,9 +65,7 @@ const CreateGitHubApp = ({
   pending: boolean;
 }) => {
   const name = useWatch({ control, name: "name" });
-  const hostName = buildGitHubHostUrl(
-    instance.instanceType === "server" ? instance.host : undefined
-  ).replace("https://", "");
+  const hostName = buildGitHubHostUrl(instance.host).replace("https://", "");
   const slug = `${NAME_PREFIX}${name.trim() ? slugify(name, { lowercase: true }) : "your-app"}`;
   return (
     <FieldSet disabled={pending}>
