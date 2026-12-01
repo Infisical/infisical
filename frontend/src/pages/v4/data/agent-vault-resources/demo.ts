@@ -506,7 +506,7 @@ const skillFiles = (name: string, description: string, extra: TAgentVaultSkillFi
     path: "SKILL.md",
     mode: "0644" as const,
     contentBase64: text(
-      `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nFollow these steps when the agent is asked to ${description.toLowerCase()}.\n`
+      `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nFollow these steps when the agent is asked to ${description.toLowerCase()}.\n${extra.length ? `\n## Files\n\n${extra.map((file) => `- [${file.path}](${file.path})`).join("\n")}\n` : ""}`
     )
   },
   ...extra

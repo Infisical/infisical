@@ -4,7 +4,6 @@ import { HuePortal } from "@infisical/cipher/scope";
 import type { BreadcrumbCrumb } from "@infisical/cipher/ui/breadcrumb";
 import { Button } from "@infisical/cipher/ui/button";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Inline } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { Popover, PopoverAnchor } from "@infisical/cipher/ui/popover";
 import { Sidebar } from "@infisical/cipher/ui/sidebar";
@@ -271,15 +270,8 @@ export const V4Shell = ({
     }
   };
   const productCrumb: BreadcrumbCrumb | undefined = product && {
-    label:
-      product.type === ProjectType.AgentVault && at.projectId ? (
-        <Inline gap={8} align="center" wrap={false}>
-          {product.label}
-          <PreviewBadge />
-        </Inline>
-      ) : (
-        product.label
-      ),
+    label: product.label,
+    badges: product.type === ProjectType.AgentVault && at.projectId ? <PreviewBadge /> : undefined,
     media: <Icon name={product.icon} />,
     href: resolve(`${base}${productHome(product)}`),
     switcher: {
