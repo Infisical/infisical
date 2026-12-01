@@ -78,6 +78,7 @@ export const SlackApproverSettings = ({
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
   const [isReconnecting, setIsReconnecting] = useState(false);
+  const [isShowingAllUnmatched, setIsShowingAllUnmatched] = useState(false);
   const canReconnect = permission.can(OrgPermissionActions.Create, OrgPermissionSubjects.Settings);
 
   const { data: integrations = [] } = useGetWorkflowIntegrations(currentOrg.id);
@@ -232,6 +233,26 @@ export const SlackApproverSettings = ({
                     } only. `}
                   {isCheckPartial &&
                     "Large groups were only partly checked. Members without a Slack account still get the other notifications."}
+                  {unmatchedApprovers.length > MAX_NAMED_UNMATCHED && (
+                    <>
+                      {isShowingAllUnmatched && (
+                        <ul className="max-h-48 list-disc overflow-y-auto pl-4">
+                          {unmatchedApprovers.map((approver) => (
+                            <li key={approver}>{approver}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <Button
+                        variant="link"
+                        size="xs"
+                        onClick={() => setIsShowingAllUnmatched((isShowing) => !isShowing)}
+                      >
+                        {isShowingAllUnmatched
+                          ? "Show less"
+                          : `Show all ${unmatchedApprovers.length}`}
+                      </Button>
+                    </>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
