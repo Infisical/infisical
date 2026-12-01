@@ -1,3 +1,10 @@
+## 1.12.8
+Changes:
+* Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.
+
+Upgrade notes:
+* Encryption key rollback (`v0.167.18`): After rotating to a newly generated 256-bit ENCRYPTION_KEY, older versions cannot start with that key. Rollback behavior now depends on whether the previous key was retained or a pre-rotation backup exists. If you may roll back to an older version, do not rotate ENCRYPTION_KEY before upgrading. If startup fails after rollback, restore the previous key before retrying.
+
 ## 1.12.7
 Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.16` to `v0.167.17`.

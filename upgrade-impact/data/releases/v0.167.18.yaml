@@ -1,0 +1,49 @@
+version: v0.167.18
+releasedAt: 2026-12-01T00:34:27-03:00
+sourceTag: v0.167.18
+previousTag: v0.167.17
+impactLevel: medium
+summary: Adds an organization MCP column and changes encryption key rotation
+  behavior for older-version rollbacks.
+requiresDbMigration: true
+breakingChanges:
+  - title: Encryption key rollback
+    description: After rotating to a newly generated 256-bit ENCRYPTION_KEY, older
+      versions cannot start with that key. Rollback behavior now depends on
+      whether the previous key was retained or a pre-rotation backup exists.
+    action: If you may roll back to an older version, do not rotate ENCRYPTION_KEY
+      before upgrading. If startup fails after rollback, restore the previous
+      key before retrying.
+    confidence: high
+    evidence:
+      - type: file
+        ref: docs/self-hosting/guides/rotating-the-encryption-key.mdx
+        path: docs/self-hosting/guides/rotating-the-encryption-key.mdx
+        description: Rollback section covers older-version limits
+      - type: pr
+        ref: "#10071"
+        url: https://github.com/Infisical/infisical/pull/10071
+        description: PR says older versions cannot read rotated key
+dbSchemaChanges:
+  - title: Organization MCP setting
+    description: Organizations gain a non-null mcpEnabled column with a default of
+      true. Existing rows are backfilled by the database default when the column
+      is added.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261127120000_org-mcp-enabled.ts
+        path: backend/src/db/migrations/20261127120000_org-mcp-enabled.ts
+        description: Adds mcpEnabled boolean default true
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "1"
+  model: gpt-5.4
+  generatedAt: 2026-12-01T04:20:38.639Z
+  sourceRange:
+    from: v0.167.17
+    to: v0.167.18
