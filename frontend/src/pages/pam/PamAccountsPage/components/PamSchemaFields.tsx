@@ -75,8 +75,8 @@ const FieldTooltip = ({ text }: { text?: string }) => {
   const resolved = resolveOrgPlaceholders(text, currentOrg.id);
   return (
     <Tooltip>
-      <TooltipTrigger>
-        <Info className="text-muted-foreground ml-1 inline h-3.5 w-3.5" />
+      <TooltipTrigger asChild>
+        <Info />
       </TooltipTrigger>
       <TooltipContent className="max-w-xs whitespace-pre-line">{resolved}</TooltipContent>
     </Tooltip>
