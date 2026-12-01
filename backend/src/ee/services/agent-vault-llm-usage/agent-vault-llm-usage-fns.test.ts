@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { logger } from "@app/lib/logger";
 
 import {
-  AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION,
+  AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION,
   AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION,
   capSessionLlmUnknownRows,
   capSessionLlmUsageRows,
@@ -32,34 +32,42 @@ const entry = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("priceChunkLlmUsage", () => {
-  test("prices each band separately before summing a model's row", () => {
+  test("keeps a row per pricing input, so each band keeps its own price", () => {
     const { rows } = priceChunkLlmUsage({
       calls: [entry(), entry({ promptBand: "up_to_200k", requests: 2 })],
       unknown: []
     });
     expect(rows).toEqual([
       expect.objectContaining({
-        provider: "anthropic",
         model: "claude-haiku-5-5",
-        requests: 3,
-        inputTokens: 2 * MILLION,
-        // $0.10 for the small prompts plus $0.50 for the large ones.
-        estimatedCostNanoUsd: 600_000_000,
-        unpricedRequests: 0
+        promptBand: "up_to_100k",
+        requests: 1,
+        estimatedCostNanoUsd: 100_000_000
+      }),
+      expect.objectContaining({
+        model: "claude-haiku-5-5",
+        promptBand: "up_to_200k",
+        requests: 2,
+        estimatedCostNanoUsd: 500_000_000
       })
     ]);
   });
 
+  test("merges calls with the same pricing inputs into one row", () => {
+    const { rows } = priceChunkLlmUsage({ calls: [entry(), entry({ requests: 2 })], unknown: [] });
+    expect(rows).toEqual([
+      expect.objectContaining({ requests: 3, inputTokens: 2 * MILLION, speed: "", serviceTier: "" })
+    ]);
+  });
+
   test("keeps the tokens of calls it can't price and counts them as unpriced", () => {
-    const { rows } = priceChunkLlmUsage({
-      calls: [entry({ speed: "fast", requests: 4 }), entry()],
-      unknown: []
-    });
+    const { rows } = priceChunkLlmUsage({ calls: [entry({ speed: "fast", requests: 4 })], unknown: [] });
     expect(rows[0]).toMatchObject({
-      requests: 5,
-      inputTokens: 2 * MILLION,
+      speed: "fast",
+      requests: 4,
+      inputTokens: MILLION,
       unpricedRequests: 4,
-      estimatedCostNanoUsd: 100_000_000
+      estimatedCostNanoUsd: 0
     });
   });
 
@@ -92,6 +100,22 @@ describe("priceChunkLlmUsage", () => {
 describe("toSessionLlmUsageView", () => {
   test("is null for a session with no LLM requests", () => {
     expect(toSessionLlmUsageView([], [])).toBeNull();
+  });
+
+  test("shows one entry per model, summing its rows across prompt bands", () => {
+    const { rows } = priceChunkLlmUsage({
+      calls: [entry(), entry({ promptBand: "over_272k", requests: 2 })],
+      unknown: []
+    });
+    const view = toSessionLlmUsageView(rows, []);
+    expect(view?.models).toEqual([
+      expect.objectContaining({
+        model: "claude-haiku-5-5",
+        requests: 3,
+        inputTokens: 2 * MILLION,
+        estimatedCostUsd: 0.6
+      })
+    ]);
   });
 
   test("totals the models, counts unknown requests and lists the most expensive model first", () => {
@@ -144,6 +168,10 @@ describe("capSessionLlmUsageRows", () => {
   const row = (model: string, requests = 1) => ({
     provider: "anthropic",
     model,
+    speed: "",
+    serviceTier: "",
+    inferenceGeo: "",
+    promptBand: "up_to_100k",
     requests,
     inputTokens: 10,
     outputTokens: 5,
@@ -155,33 +183,40 @@ describe("capSessionLlmUsageRows", () => {
     unpricedRequests: 0
   });
   const keysFor = (count: number) =>
-    new Set(Array.from({ length: count }, (_, index) => llmUsageRowKey("anthropic", `existing-${index}`)));
+    new Set(Array.from({ length: count }, (_, index) => llmUsageRowKey(row(`existing-${index}`))));
 
-  test("keeps every model while the session is under its limit", () => {
+  test("keeps every row while the session is under its limit", () => {
     const capped = capSessionLlmUsageRows([row("a"), row("b")], keysFor(3));
     expect(capped.map((capRow) => capRow.model)).toEqual(["a", "b"]);
   });
 
-  test("a model the session already has never moves to the shared row", () => {
-    const existing = keysFor(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION);
-    existing.add(llmUsageRowKey("anthropic", "known"));
+  test("a row the session already has never moves to the shared row", () => {
+    const existing = keysFor(AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION);
+    existing.add(llmUsageRowKey(row("known")));
     expect(capSessionLlmUsageRows([row("known")], existing)).toEqual([row("known")]);
   });
 
-  test("past the limit, new models share one row that keeps their tokens and cost", () => {
+  test("past the limit, new rows share one row that keeps their tokens and cost", () => {
     const capped = capSessionLlmUsageRows(
       [row("new-1", 2), row("new-2", 3)],
-      keysFor(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION - 1)
+      keysFor(AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION - 1)
     );
     expect(capped).toEqual([
-      { ...row("", 5), provider: "other", inputTokens: 20, outputTokens: 10, estimatedCostNanoUsd: 200 }
+      {
+        ...row("", 5),
+        provider: "other",
+        promptBand: "",
+        inputTokens: 20,
+        outputTokens: 10,
+        estimatedCostNanoUsd: 200
+      }
     ]);
   });
 
   test("a burst of made-up models from one chunk never takes the session past its limit", () => {
     const burst = Array.from({ length: 500 }, (_, index) => row(`made-up-${index}`));
     const capped = capSessionLlmUsageRows(burst, new Set());
-    expect(capped).toHaveLength(AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION);
+    expect(capped).toHaveLength(AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION);
     expect(capped.reduce((total, capRow) => total + capRow.requests, 0)).toBe(500);
   });
 });

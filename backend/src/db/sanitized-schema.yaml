@@ -177,6 +177,10 @@ tables:
       - sessionId
       - provider
       - model
+      - speed
+      - serviceTier
+      - inferenceGeo
+      - promptBand
       - requests
       - inputTokens
       - outputTokens

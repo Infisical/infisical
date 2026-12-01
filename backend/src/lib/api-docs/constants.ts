@@ -5852,9 +5852,9 @@ export const AGENT_VAULT = {
       "Requests whose tokens the proxy couldn't read, so they are left out of the token counts and the estimated cost.",
     llmModels: "Usage per provider and model, most expensive first.",
     llmProvider:
-      "The LLM provider, such as `anthropic` or `openai`. `other` holds the models and reasons past the session's limit (50 models, 16 reasons).",
+      "The LLM provider, such as `anthropic` or `openai`. `other` holds the usage past the session's limits (100 usage entries, 16 reasons).",
     llmModel:
-      "The model, as the provider named it. Null when the provider's response didn't name one, and for the `other` entry, which holds models past the session's limit of 50.",
+      "The model, as the provider named it. Null when the provider's response didn't name one, and for the `other` entry, which holds the usage past the session's limit.",
     llmUnknown: "Requests whose tokens the proxy couldn't read, per provider and reason.",
     llmUnknownReason:
       "Why the proxy couldn't read the tokens: `stream_without_usage` (an OpenAI Chat Completions stream sent without `stream_options.include_usage`), `incomplete` (the response ended before the provider reported usage), `compressed` (the response was compressed in a format the proxy can't read) or `unrecognized` (the response had no usage the proxy recognizes).",

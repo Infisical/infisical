@@ -1218,19 +1218,20 @@ input: nothing it sends may erase or hide its own records, so the proxy logs eve
   and a write to `agent_vault_sessions` would move the `updatedAt` that retires an orphaned session. `brokered` goes
   null for good once a chunk comes without a split (CLIs before 0.45.5). A link asked for again counts its chunk again;
   fine for a display number, not for billing.
-- **LLM usage rides the same upload link, into its own tables** (`agent_vault_session_llm_usage` per provider and
-  model, `agent_vault_session_llm_unknown_usage` per reason). The proxy reads usage from Anthropic and OpenAI
+- **LLM usage rides the same upload link, into its own tables** (`agent_vault_session_llm_usage` per provider, model,
+  speed, service tier, region and prompt band, `agent_vault_session_llm_unknown_usage` per reason). The proxy reads usage from Anthropic and OpenAI
   responses and sums it per chunk; `priceChunkLlmUsage` prices each call when it arrives, from the list prices in
   `agent-vault-llm-pricing.ts`, so a price change never rewrites a session's history and air-gapped installs estimate
-  the same way. Change prices by pull request, copied from the providers' pricing pages, never from memory. The
+  the same way. Rows keep every pricing input, so a wrong price can be fixed by recomputing the rows it priced; keep
+  any new pricing input in the key for the same reason. Change prices by pull request, copied from the providers' pricing pages, never from memory. The
   estimate is list price only; every surface that shows it says so (`ESTIMATED_COST_NOTE` in the frontend).
 - **Usage never costs a chunk.** `AgentVaultSessionLogLlmUsageSchema` drops usage that fails validation instead of
   refusing the upload, and takes providers, prompt bands and reasons this server doesn't know yet as plain bounded
   strings, which then read as unpriced. A request whose tokens the proxy couldn't read is never counted as zero: it is
   stored with its reason, and the UI says what each reason means and how to fix it.
-- **A session keeps at most 50 model rows and 16 reason rows** (`capSessionLlmUsageRows`, under the
+- **A session keeps at most 100 usage rows and 16 reason rows** (`capSessionLlmUsageRows`, under the
   `AgentVaultSessionLlmUsage` advisory lock), since the proxy names them and a hostile one could grow them without
-  bound. Past the cap, new names share one `other` row that keeps their tokens, cost and counts.
+  bound. Past the cap, new rows fold into one `other` row that keeps their tokens, cost and counts.
 - **The settings body is `{ enabled: false }` or `{ enabled: true, storage }`.** Turning on always names the
   storage, so nothing guesses which one an `enabled: true` meant after an off cleared it.
 - **External storage uses the generic `/app-connections/aws` routes with the project's `projectId`.**

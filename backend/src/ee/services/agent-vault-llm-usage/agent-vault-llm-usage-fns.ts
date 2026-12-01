@@ -1,9 +1,7 @@
 import { estimateLlmCallCostNanoUsd } from "./agent-vault-llm-pricing";
 import { TAgentVaultSessionLogLlmUsage, TAgentVaultSessionLlmUsageView } from "./agent-vault-llm-usage-schemas";
 
-export type TLlmUsageRowDelta = {
-  provider: string;
-  model: string;
+export type TLlmUsageCounters = {
   requests: number;
   inputTokens: number;
   outputTokens: number;
@@ -15,15 +13,34 @@ export type TLlmUsageRowDelta = {
   unpricedRequests: number;
 };
 
+// A stored row keeps everything its price depended on, so a wrong price in the table can be corrected by recomputing
+// the rows it priced. Empty strings, not nulls, so the unique key still merges rows that lack one.
+export const AGENT_VAULT_LLM_USAGE_KEY_COLUMNS = [
+  "provider",
+  "model",
+  "speed",
+  "serviceTier",
+  "inferenceGeo",
+  "promptBand"
+] as const;
+
+export type TLlmUsageRowKey = Record<(typeof AGENT_VAULT_LLM_USAGE_KEY_COLUMNS)[number], string>;
+
+export type TLlmUsageRowDelta = TLlmUsageRowKey & TLlmUsageCounters;
+
 export type TLlmUnknownUsageRowDelta = { provider: string; reason: string; requests: number };
 
 // The proxy names the models and reasons, so a hostile one could grow a session's rows without bound. Past these caps
-// new names share one row, keeping their tokens, cost and counts but not the name.
-export const AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION = 50;
+// new rows fold into one shared row per table, keeping their tokens, cost and counts but not their names.
+export const AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION = 100;
 export const AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION = 16;
 export const AGENT_VAULT_LLM_USAGE_OTHER = "other";
 
-export const llmUsageRowKey = (provider: string, name: string) => `${provider}\u0000${name}`;
+export const llmUsageRowKey = (row: TLlmUsageRowKey) =>
+  AGENT_VAULT_LLM_USAGE_KEY_COLUMNS.map((column) => row[column]).join("\u0000");
+
+export const llmUnknownRowKey = (row: Pick<TLlmUnknownUsageRowDelta, "provider" | "reason">) =>
+  `${row.provider}\u0000${row.reason}`;
 
 export const AGENT_VAULT_LLM_USAGE_COUNTERS = [
   "requests",
@@ -69,36 +86,49 @@ const capRows = <T extends { provider: string; requests: number }>(
 
 export const capSessionLlmUsageRows = (rows: TLlmUsageRowDelta[], existingKeys: Set<string>) =>
   capRows(rows, existingKeys, {
-    max: AGENT_VAULT_LLM_USAGE_MAX_MODELS_PER_SESSION,
-    keyOf: (row) => llmUsageRowKey(row.provider, row.model),
-    toOther: (row) => ({ ...row, provider: AGENT_VAULT_LLM_USAGE_OTHER, model: "" }),
+    max: AGENT_VAULT_LLM_USAGE_MAX_ROWS_PER_SESSION,
+    keyOf: llmUsageRowKey,
+    toOther: (row) => ({
+      ...row,
+      provider: AGENT_VAULT_LLM_USAGE_OTHER,
+      model: "",
+      speed: "",
+      serviceTier: "",
+      inferenceGeo: "",
+      promptBand: ""
+    }),
     add: (a, b) => ({
       ...a,
-      ...(Object.fromEntries(AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, a[column] + b[column]])) as Pick<
-        TLlmUsageRowDelta,
-        (typeof AGENT_VAULT_LLM_USAGE_COUNTERS)[number]
-      >)
+      ...(Object.fromEntries(
+        AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, a[column] + b[column]])
+      ) as TLlmUsageCounters)
     })
   });
 
 export const capSessionLlmUnknownRows = (rows: TLlmUnknownUsageRowDelta[], existingKeys: Set<string>) =>
   capRows(rows, existingKeys, {
     max: AGENT_VAULT_LLM_USAGE_MAX_REASONS_PER_SESSION,
-    keyOf: (row) => llmUsageRowKey(row.provider, row.reason),
+    keyOf: llmUnknownRowKey,
     toOther: (row) => ({ ...row, provider: AGENT_VAULT_LLM_USAGE_OTHER, reason: AGENT_VAULT_LLM_USAGE_OTHER }),
     add: (a, b) => ({ ...a, requests: a.requests + b.requests })
   });
 
-// Prices each call on its own (speed, tier, region and prompt band all change the price), then sums per stored row.
-// Sorted so concurrent chunks for one session take the rows' locks in the same order.
+// Prices each call on its own, since speed, tier, region and prompt band all change the price. Sorted so concurrent
+// chunks for one session take the rows' locks in the same order.
 export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
   const rows = new Map<string, TLlmUsageRowDelta>();
   for (const call of usage.calls) {
-    const model = call.model ?? "";
-    const key = llmUsageRowKey(call.provider, model);
-    const row = rows.get(key) ?? {
+    const rowKey: TLlmUsageRowKey = {
       provider: call.provider,
-      model,
+      model: call.model ?? "",
+      speed: call.speed ?? "",
+      serviceTier: call.serviceTier ?? "",
+      inferenceGeo: call.inferenceGeo ?? "",
+      promptBand: call.promptBand
+    };
+    const key = llmUsageRowKey(rowKey);
+    const row = rows.get(key) ?? {
+      ...rowKey,
       requests: 0,
       inputTokens: 0,
       outputTokens: 0,
@@ -128,7 +158,7 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
 
   const unknown = new Map<string, TLlmUnknownUsageRowDelta>();
   for (const entry of usage.unknown) {
-    const key = llmUsageRowKey(entry.provider, entry.reason);
+    const key = llmUnknownRowKey(entry);
     const row = unknown.get(key) ?? { provider: entry.provider, reason: entry.reason, requests: 0 };
     row.requests += entry.requests;
     unknown.set(key, row);
@@ -141,13 +171,33 @@ export const priceChunkLlmUsage = (usage: TAgentVaultSessionLogLlmUsage) => {
 
 const toUsd = (nanoUsd: number) => nanoUsd / 1e9;
 
+type TStoredLlmUsageRow = Pick<TLlmUsageRowDelta, "provider" | "model"> & TLlmUsageCounters;
+
 export const toSessionLlmUsageView = (
-  rows: TLlmUsageRowDelta[],
+  rows: TStoredLlmUsageRow[],
   unknownRows: TLlmUnknownUsageRowDelta[]
 ): TAgentVaultSessionLlmUsageView | null => {
   if (!rows.length && !unknownRows.length) return null;
 
-  const models = rows
+  // Stored rows split each model by speed, tier, region and prompt band; the view shows one entry per model.
+  const perModel = new Map<string, TStoredLlmUsageRow>();
+  for (const row of rows) {
+    const key = `${row.provider}\u0000${row.model}`;
+    const existing = perModel.get(key);
+    perModel.set(
+      key,
+      existing
+        ? {
+            ...existing,
+            ...(Object.fromEntries(
+              AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, existing[column] + row[column]])
+            ) as TLlmUsageCounters)
+          }
+        : { ...row }
+    );
+  }
+
+  const models = [...perModel.values()]
     .map((row) => ({
       provider: row.provider,
       model: row.model || null,

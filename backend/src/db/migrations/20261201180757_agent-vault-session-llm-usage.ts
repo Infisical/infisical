@@ -10,9 +10,14 @@ export async function up(knex: Knex): Promise<void> {
       t.uuid("sessionId").notNullable();
       t.foreign("sessionId").references("id").inTable(TableName.AgentVaultSession).onDelete("CASCADE");
 
+      // One row per pricing input, so a wrong list price can be corrected by recomputing the rows it priced. Empty, not
+      // null, when the proxy didn't report one, so the unique key still merges those rows.
       t.string("provider", 32).notNullable();
-      // Empty, not null, when the provider's response named no model, so the unique key still merges those rows.
       t.string("model", 128).notNullable().defaultTo("");
+      t.string("speed", 32).notNullable().defaultTo("");
+      t.string("serviceTier", 32).notNullable().defaultTo("");
+      t.string("inferenceGeo", 32).notNullable().defaultTo("");
+      t.string("promptBand", 32).notNullable().defaultTo("");
 
       t.bigint("requests").notNullable().defaultTo(0);
       t.bigint("inputTokens").notNullable().defaultTo(0);
@@ -27,7 +32,9 @@ export async function up(knex: Knex): Promise<void> {
 
       t.timestamps(true, true, true);
 
-      t.unique(["sessionId", "provider", "model"]);
+      t.unique(["sessionId", "provider", "model", "speed", "serviceTier", "inferenceGeo", "promptBand"], {
+        indexName: "agent_vault_session_llm_usage_key_unique"
+      });
     });
 
     await createOnUpdateTrigger(knex, TableName.AgentVaultSessionLlmUsage);

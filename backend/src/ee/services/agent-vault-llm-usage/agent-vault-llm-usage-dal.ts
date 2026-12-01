@@ -7,11 +7,15 @@ import { DatabaseError } from "@app/lib/errors";
 
 import {
   AGENT_VAULT_LLM_USAGE_COUNTERS,
+  AGENT_VAULT_LLM_USAGE_KEY_COLUMNS,
   capSessionLlmUnknownRows,
   capSessionLlmUsageRows,
+  llmUnknownRowKey,
   llmUsageRowKey,
   TLlmUnknownUsageRowDelta,
-  TLlmUsageRowDelta
+  TLlmUsageCounters,
+  TLlmUsageRowDelta,
+  TLlmUsageRowKey
 } from "./agent-vault-llm-usage-fns";
 
 export type TAgentVaultLlmUsageDALFactory = ReturnType<typeof agentVaultLlmUsageDALFactory>;
@@ -33,14 +37,11 @@ export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
         if (rows.length) {
           const existing = (await tx(TableName.AgentVaultSessionLlmUsage)
             .where({ sessionId })
-            .select("provider", "model")) as { provider: string; model: string }[];
-          const capped = capSessionLlmUsageRows(
-            rows,
-            new Set(existing.map((row) => llmUsageRowKey(row.provider, row.model)))
-          );
+            .select(...AGENT_VAULT_LLM_USAGE_KEY_COLUMNS)) as TLlmUsageRowKey[];
+          const capped = capSessionLlmUsageRows(rows, new Set(existing.map(llmUsageRowKey)));
           await tx(TableName.AgentVaultSessionLlmUsage)
             .insert(capped.map((row) => ({ sessionId, ...row })))
-            .onConflict(["sessionId", "provider", "model"])
+            .onConflict(["sessionId", ...AGENT_VAULT_LLM_USAGE_KEY_COLUMNS])
             .merge(addExcluded(tx, TableName.AgentVaultSessionLlmUsage, AGENT_VAULT_LLM_USAGE_COUNTERS));
         }
 
@@ -48,10 +49,7 @@ export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
           const existing = (await tx(TableName.AgentVaultSessionLlmUnknownUsage)
             .where({ sessionId })
             .select("provider", "reason")) as { provider: string; reason: string }[];
-          const capped = capSessionLlmUnknownRows(
-            unknownRows,
-            new Set(existing.map((row) => llmUsageRowKey(row.provider, row.reason)))
-          );
+          const capped = capSessionLlmUnknownRows(unknownRows, new Set(existing.map(llmUnknownRowKey)));
           await tx(TableName.AgentVaultSessionLlmUnknownUsage)
             .insert(capped.map((row) => ({ sessionId, ...row })))
             .onConflict(["sessionId", "provider", "reason"])
@@ -79,10 +77,9 @@ export const agentVaultLlmUsageDALFactory = (db: TDbClient) => {
           sessionId: row.sessionId,
           provider: row.provider,
           model: row.model,
-          ...(Object.fromEntries(AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, Number(row[column])])) as Pick<
-            TLlmUsageRowDelta,
-            (typeof AGENT_VAULT_LLM_USAGE_COUNTERS)[number]
-          >)
+          ...(Object.fromEntries(
+            AGENT_VAULT_LLM_USAGE_COUNTERS.map((column) => [column, Number(row[column])])
+          ) as TLlmUsageCounters)
         })),
         unknownRows: (unknownRows as Record<string, string>[]).map((row) => ({
           sessionId: row.sessionId,
