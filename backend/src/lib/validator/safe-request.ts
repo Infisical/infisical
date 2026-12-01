@@ -125,10 +125,13 @@ const pickPreferredEntry = (entries: LookupAddress[]): LookupAddress =>
 
 // dns.lookup-shaped function that always returns the pre-validated IPs.
 // Installed on an http(s).Agent so connect-time DNS cannot land on a different
-// IP than the one validation approved.
-const makePinnedLookup = ({ hostname: validatedHostname, entries }: TValidatedHost): LookupFunction =>
+// IP than the one validation approved. With answerEveryName, every name gets them.
+const makePinnedLookup = (
+  { hostname: validatedHostname, entries }: TValidatedHost,
+  answerEveryName = false
+): LookupFunction =>
   ((hostname: string, optionsOrCb: unknown, maybeCb?: unknown) => {
-    if ((hostname.endsWith(".") ? hostname.slice(0, -1) : hostname) !== validatedHostname) {
+    if (!answerEveryName && (hostname.endsWith(".") ? hostname.slice(0, -1) : hostname) !== validatedHostname) {
       (dnsLookup as (...args: unknown[]) => void)(hostname, optionsOrCb, maybeCb);
       return;
     }
@@ -210,6 +213,29 @@ export const ssrfSafeLookup = ((hostname: string, optionsOrCb: unknown, maybeCb?
     );
   });
 }) as LookupFunction;
+
+// Answers a driver's address request with the addresses a host check returned, so the driver connects to those
+// addresses. makePinnedLookup puts IPv4 first; this keeps the order the check returned, which is the order the driver
+// tried them in before.
+export const lookupFromCheckedAddresses = (addresses: string[]): LookupFunction =>
+  ((hostname: string, optionsOrCb: unknown, maybeCb?: unknown) => {
+    const callback = (typeof optionsOrCb === "function" ? optionsOrCb : maybeCb) as TLookupOneCallback &
+      TLookupAllCallback;
+    const opts = (typeof optionsOrCb === "function" ? {} : (optionsOrCb ?? {})) as { all?: boolean; family?: number };
+    const entries = addresses
+      .map((address) => ({ address, family: isIP(address) }))
+      .filter((entry) => !opts.family || entry.family === opts.family);
+
+    if (entries.length === 0) {
+      callback(notFoundError(hostname), null as never, 0 as never);
+      return;
+    }
+    if (opts.all) {
+      callback(null, entries);
+      return;
+    }
+    callback(null, entries[0].address, entries[0].family);
+  }) as LookupFunction;
 
 type TBuildAgentOptions = {
   addressFamily?: 4 | 6;
@@ -422,7 +448,8 @@ const pickReachableEntry = (validated: TValidatedHost, port: number) =>
     const socket = net.connect({
       host: validated.hostname,
       port,
-      lookup: makePinnedLookup(validated),
+      // The reachability probe connects only to the checked addresses
+      lookup: makePinnedLookup(validated, true),
       autoSelectFamily: true
     });
     let timer: NodeJS.Timeout | undefined;
@@ -436,13 +463,20 @@ const pickReachableEntry = (validated: TValidatedHost, port: number) =>
     socket.once("error", () => finish(fallback));
   });
 
+// For clients that take the host name and, separately, the address to connect to (smbclient and rpcclient take -I):
+// one of the validated addresses, preferring one that answers on the port when there are several.
+export const pickValidatedAddress = async (validated: TValidatedHost, port: number): Promise<string> => {
+  const entry =
+    validated.entries.length > 1 ? await pickReachableEntry(validated, port) : pickPreferredEntry(validated.entries);
+  return entry.address;
+};
+
 // For clients that resolve the URL's host themselves when they connect and accept no lookup function or agent
 // (ldapjs): put one of the validated IPs in the URL, so a second DNS answer cannot redirect the connection.
 // The certificate is still checked against the original name through checkServerIdentity. servername is left
 // alone on purpose: setting it would start sending SNI on connections that send none today.
-export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedOptions): Promise<TSsrfSafeUrl> => {
-  const validated = await validateAndPinUrl(url, options);
-  if (!validated || isIP(validated.hostname)) return { url };
+export const buildUrlForValidatedHost = async (url: string, validated: TValidatedHost): Promise<TSsrfSafeUrl> => {
+  if (isIP(validated.hostname) || !validated.entries.length) return { url };
 
   const pinnedUrl = new URL(url);
   const port = Number(pinnedUrl.port) || DEFAULT_PORTS[pinnedUrl.protocol];
@@ -457,6 +491,11 @@ export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedO
     url: pinnedUrl.toString(),
     checkServerIdentity: (_host, cert) => tls.checkServerIdentity(hostname, cert)
   };
+};
+
+export const buildSsrfSafeUrl = async (url: string, options?: SafeRequestSharedOptions): Promise<TSsrfSafeUrl> => {
+  const validated = await validateAndPinUrl(url, options);
+  return validated ? buildUrlForValidatedHost(url, validated) : { url };
 };
 
 type TSharedHttpsAgentOptions = {

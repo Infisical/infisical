@@ -32,7 +32,7 @@ func TestCrlRotationJob(t *testing.T) {
 		before := currentCRL(t, tn, g.CA)
 
 		// Action
-		runJob(t, h, api.CaCrlRotation)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCaCrlRotation)
 
 		// Assert
 		after := currentCRL(t, tn, g.CA)
@@ -48,7 +48,7 @@ func TestCrlRotationJob(t *testing.T) {
 		before := currentCRL(t, tn, ca)
 
 		// Action
-		runJob(t, h, api.CaCrlRotation)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCaCrlRotation)
 
 		// Assert
 		require.Equal(t, before.Number, currentCRL(t, tn, ca).Number)
