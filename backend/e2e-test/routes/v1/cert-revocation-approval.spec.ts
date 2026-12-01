@@ -17,6 +17,7 @@ import {
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { NotificationType } from "@app/services/notification/notification-types";
 
+import { spyOnAuditLogs } from "../../testUtils/audit-logs";
 import {
   addApplicationGroup,
   addApplicationUsers,
@@ -324,11 +325,7 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       authToken: adminToken
     });
 
-    const auditSpy = vi.spyOn(
-      (globalThis as unknown as { testServices: { auditLog: { createAuditLog: (dto: unknown) => Promise<void> } } })
-        .testServices.auditLog,
-      "createAuditLog"
-    );
+    const auditLogs = spyOnAuditLogs();
     try {
       const approved = await decideApprovalRequest({
         policyType: ApprovalPolicyType.CertRevocation,
@@ -339,14 +336,12 @@ describe("Revocation approval when a saved approver's access changes", { timeout
 
       expect(approved.status).toBe("approved");
       expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
-      const failures = auditSpy.mock.calls
-        .map(([dto]) => dto as { event: { type: EventType; metadata: Record<string, unknown> } })
-        .filter(({ event }) => event.type === EventType.CERT_REVOCATION_FAILED);
+      const failures = auditLogs.events(EventType.CERT_REVOCATION_FAILED);
       expect(failures.map(({ event }) => event.metadata.error)).toEqual([
         `'other-approver' can no longer request revocation of certificates in Application '${fixture.application.name}', so the approved revocation didn't run. Someone who can still request it has to request it again.`
       ]);
     } finally {
-      auditSpy.mockRestore();
+      auditLogs.restore();
     }
   });
 

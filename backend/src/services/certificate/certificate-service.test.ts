@@ -343,7 +343,8 @@ type TApprovedCertificateActionCase = {
     approve: (requester?: Record<string, unknown>) => Promise<void>;
     acted: () => boolean;
     markAlreadyDone: () => void;
-    orgDAL: { findById: TMock; findActorsWithActiveOrgAccess: TMock };
+    failCertificateRead: () => void;
+    orgDAL: { findById: TMock; findMembership: TMock; findActorsWithActiveOrgAccess: TMock };
     applicationPermissionService: { getApplicationPermission: TMock };
     userDAL: { findById: TMock };
     actorContextService: { forPrincipal: TMock };
@@ -454,20 +455,53 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
     });
 
     const noOrgAccess = (requester: string) =>
-      `'${requester}' no longer has active access to the organization, so the approved ${c.noun} didn't run. Someone who can still request it has to request it again.`;
+      `'${requester}' can no longer sign in to the organization, so the approved ${c.noun} didn't run. Someone who can still request it has to request it again.`;
 
     it("refuses a requester deactivated in the organization, though their Application role is unchanged", async () => {
       const ctx = c.build();
-      ctx.orgDAL.findActorsWithActiveOrgAccess.mockResolvedValue({ userIds: new Set(), identityIds: new Set() });
+      ctx.orgDAL.findMembership.mockResolvedValue([{ actorUserId: "user-1", isActive: false, status: "accepted" }]);
 
       await ctx.approve();
 
       expectRefused(ctx, noOrgAccess("Ada Lovelace"));
-      expect(ctx.orgDAL.findActorsWithActiveOrgAccess).toHaveBeenCalledWith({
-        orgId: "org-1",
-        userIds: ["user-1"],
-        identityIds: []
+    });
+
+    it("refuses a machine identity requester deactivated in the organization", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findActorsWithActiveOrgAccess.mockResolvedValue({ userIds: new Set(), identityIds: new Set() });
+
+      await ctx.approve({
+        requesterId: null,
+        requesterEmail: "",
+        requesterName: "deploy-bot",
+        machineIdentityId: "identity-1"
       });
+
+      expectRefused(ctx, noOrgAccess("deploy-bot"));
+    });
+
+    it("refuses, rather than acting unchecked, when the requester's org access can't be read", async () => {
+      const ctx = c.build();
+      ctx.orgDAL.findMembership.mockRejectedValue(new Error("connection terminated"));
+
+      await ctx.approve();
+
+      expectRefused(
+        ctx,
+        `Infisical couldn't check that 'Ada Lovelace' can still request this ${c.noun}, so the approved ${c.noun} didn't run. Request it again.`
+      );
+    });
+
+    it("keeps the refusal when the certificate's state can't be read to see whether the action was done", async () => {
+      const ctx = c.build();
+      ctx.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+        Permission.fromRules({ rules: [{ action: ["read", "list"], subject: "certificates" }] })
+      );
+      ctx.failCertificateRead();
+
+      await ctx.approve();
+
+      expectRefused(ctx, noLongerAllowed("Ada Lovelace"));
     });
 
     it("refuses a sub-organization user deactivated in its root organization", async () => {
@@ -630,6 +664,11 @@ describe("certificate deletion behind an approval policy", () => {
 
     const orgDAL = {
       findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      findMembership: vi
+        .fn()
+        .mockImplementation(async ({ $in }: { $in: { actorUserId: string[] } }) =>
+          $in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
+        ),
       findActorsWithActiveOrgAccess: vi
         .fn()
         .mockImplementation(async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
@@ -645,7 +684,8 @@ describe("certificate deletion behind an approval policy", () => {
       }))
     };
     const userDAL = {
-      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" })
+      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }),
+      find: vi.fn().mockResolvedValue([])
     };
     const applicationPermissionService = {
       getApplicationPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: applicationPermissions }))
@@ -957,9 +997,23 @@ describe("certificate deletion behind an approval policy", () => {
           ctx.service.deleteApprovedCertificate({ ...approvedDeletion, ...requester } as unknown as TApprovalRequest),
         acted: () => Boolean(ctx.storedCertificate().deletedAt),
         markAlreadyDone: () =>
-          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), deletedAt: new Date() })
+          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), deletedAt: new Date() }),
+        failCertificateRead: () => ctx.certificateDAL.findById.mockRejectedValue(new Error("connection terminated"))
       };
     }
+  });
+
+  it("records nothing for a refused requester when the certificate no longer exists", async () => {
+    const ctx = buildDeletionService();
+    ctx.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+      Permission.fromRules({ rules: [{ action: ["read", "list"], subject: "certificates" }] })
+    );
+    ctx.certificateDAL.findById.mockResolvedValue(undefined);
+
+    await ctx.service.deleteApprovedCertificate(approvedDeletion);
+
+    expect(ctx.auditEvents()).toEqual([]);
+    expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
   });
 
   describe("deleteApprovedCertificate", () => {
@@ -1890,6 +1944,11 @@ describe("certificate revocation behind an approval policy", () => {
 
     const orgDAL = {
       findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      findMembership: vi
+        .fn()
+        .mockImplementation(async ({ $in }: { $in: { actorUserId: string[] } }) =>
+          $in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
+        ),
       findActorsWithActiveOrgAccess: vi
         .fn()
         .mockImplementation(async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
@@ -1905,7 +1964,8 @@ describe("certificate revocation behind an approval policy", () => {
       }))
     };
     const userDAL = {
-      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" })
+      findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }),
+      find: vi.fn().mockResolvedValue([])
     };
     const applicationPermissionService = {
       getApplicationPermission: vi.fn().mockResolvedValue(Permission.fromRules({ rules: applicationPermissions }))
@@ -2493,9 +2553,25 @@ describe("certificate revocation behind an approval policy", () => {
           ctx.service.revokeApprovedCertificate({ ...approvedRevocation, ...requester } as unknown as TApprovalRequest),
         acted: () => ctx.storedCertificate().status === CertStatus.REVOKED,
         markAlreadyDone: () =>
-          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), status: CertStatus.REVOKED })
+          ctx.certificateDAL.findById.mockResolvedValue({ ...ctx.storedCertificate(), status: CertStatus.REVOKED }),
+        failCertificateRead: () => ctx.certificateDAL.findById.mockRejectedValue(new Error("connection terminated"))
       };
     }
+  });
+
+  it("says the certificate no longer exists, not that the requester lost access, when its row is gone", async () => {
+    const ctx = buildRevocationService();
+    ctx.applicationPermissionService.getApplicationPermission.mockResolvedValue(
+      Permission.fromRules({ rules: [{ action: ["read", "list"], subject: "certificates" }] })
+    );
+    ctx.certificateDAL.findById.mockResolvedValue(undefined);
+
+    await ctx.service.revokeApprovedCertificate(approvedRevocation);
+
+    expect(ctx.approvalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringMatching(/^Certificate '.+' no longer exists\.$/)
+    );
   });
 
   describe("revokeApprovedCertificate", () => {

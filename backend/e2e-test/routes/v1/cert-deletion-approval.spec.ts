@@ -6,6 +6,7 @@ import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/
 import { CertificateDeletionStatus } from "@app/services/certificate/certificate-types";
 import { NotificationType } from "@app/services/notification/notification-types";
 
+import { spyOnAuditLogs } from "../../testUtils/audit-logs";
 import {
   addApplicationUsers,
   attachApiProfile,
@@ -33,12 +34,6 @@ import { createProjectMemberUser, deactivateOrgMembership, deleteUsers } from ".
 const COMMON_NAME = "delete-me.example.com";
 
 type TUser = { userId: string; username: string; token: string; orgMembershipId: string };
-type TAuditCall = { actor: { type: string }; event: { type: EventType; metadata: Record<string, unknown> } };
-
-const auditLogService = () =>
-  (globalThis as unknown as { testServices: { auditLog: { createAuditLog: (dto: unknown) => Promise<void> } } })
-    .testServices.auditLog;
-
 describe("Certificate deletion approval", { timeout: 60_000 }, () => {
   let restoreLicense: () => void;
   let cleanupOrg: () => Promise<void>;
@@ -47,7 +42,7 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
   let projectId = "";
   let caId = "";
   const createdUserIds: string[] = [];
-  let auditSpy: ReturnType<typeof vi.spyOn>;
+  let auditLogs: ReturnType<typeof spyOnAuditLogs>;
 
   beforeAll(async () => {
     restoreLicense = overrideLicenseFeatures({ pkiApprovals: true, maxCas: 100, maxInternalCas: 100 });
@@ -61,11 +56,11 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
 
   beforeEach(() => {
     // Recorded at the call: the e2e plan keeps no audit logs, so none reach the audit_logs table.
-    auditSpy = vi.spyOn(auditLogService(), "createAuditLog");
+    auditLogs = spyOnAuditLogs();
   });
 
   afterEach(() => {
-    auditSpy.mockRestore();
+    auditLogs.restore();
   });
 
   afterAll(async () => {
@@ -126,8 +121,7 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
       .where({ id: certificateId })
       .first<{ serialNumber: string; deletedAt: Date | null; deletedByActorType: string; deletedByActorId: string }>();
 
-  const auditEvents = (type: EventType) =>
-    auditSpy.mock.calls.map(([dto]) => dto as TAuditCall).filter(({ event }) => event.type === type);
+  const auditEvents = (type: EventType) => auditLogs.events(type);
 
   test("a covered certificate waits for approval, and approving it deletes the certificate as the requester", async () => {
     const { covered, approver, operator, issue } = await setUp();
@@ -243,7 +237,7 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
       (_applicationId: string, user: TUser) =>
         deactivateOrgMembership({ orgId, membershipId: user.orgMembershipId, authToken: adminToken }),
       () =>
-        "'operator' no longer has active access to the organization, so the approved deletion didn't run. Someone who can still request it has to request it again."
+        "'operator' can no longer sign in to the organization, so the approved deletion didn't run. Someone who can still request it has to request it again."
     ]
   ])("a requester %s before the approval doesn't get the certificate deleted", async (_label, loseAccess, reason) => {
     const { application, covered, approver, operator, issue } = await setUp();
