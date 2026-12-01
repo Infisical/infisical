@@ -37,11 +37,19 @@ jobs:
       && !startsWith(github.event.pull_request.head.ref, 'snyk-upgrade-')
       && (github.event.action != 'edited' || github.event.changes.body)
     steps:
-      - name: Checkout
+      # The base branch's copy of the tooling runs, with the secret, and reads the PR only through
+      # git. Checking out the PR head would let it change the script, its dependencies or a .env
+      # that points the model client somewhere else.
+      - name: Checkout base
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
+
+      - name: Fetch PR head
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags origin "$HEAD_SHA"
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
