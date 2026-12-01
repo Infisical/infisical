@@ -4,7 +4,7 @@ sidebarTitle: "Device posture"
 description: "Require users to have a company device protected by SentinelOne that passes the checks you choose before they reach PAM accounts."
 ---
 
-Device posture checks require users to have a company computer that your endpoint security service protects before they reach sensitive [accounts](/documentation/platform/pam/accounts/overview). For example, you can require that users have a laptop with an active SentinelOne agent, no active threats, and an encrypted disk before they reach a production database. The checks rely on the serial number the user's computer reports, so they confirm the user has a compliant company device, not which computer the request came from. See [Device identification](#device-identification).
+Device posture checks require users to have a company computer that your endpoint security service protects before they reach sensitive [accounts](/documentation/platform/pam/accounts/overview). For example, you can require that users have a laptop with an active SentinelOne agent, no active threats, and an encrypted disk before they reach a production database.
 
 To turn the checks on, a [Product Admin](/documentation/platform/pam/concepts/access-control#product-membership) adds the **Require Device Posture** policy to an [account template](/documentation/platform/pam/templates/overview). The policy then applies to every account that uses the template.
 
