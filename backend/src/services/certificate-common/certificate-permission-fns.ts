@@ -180,7 +180,8 @@ const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificate
 };
 
 // The same rule as assertCanActOrRequestApproval, answered without throwing, for an actor checked outside their own
-// request (the requester of an approved action). Someone who is no longer a member of the project can't ask.
+// request (the requester of an approved action). Leaving the org or the Application is refused as a
+// PermissionDeniedError, which means they can't ask; any other error is the caller's to handle.
 export const canActOrRequestCertificateAction = async ({
   actor,
   projectId,
@@ -198,7 +199,7 @@ export const canActOrRequestCertificateAction = async ({
   try {
     permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
   } catch (error) {
-    if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") return false;
+    if (error instanceof PermissionDeniedError) return false;
     throw error;
   }
   return (

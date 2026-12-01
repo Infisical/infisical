@@ -394,13 +394,13 @@ const describeApprovedCertificateActionRequesterChecks = (c: TApprovedCertificat
       expect(ctx.approvalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
 
-    it("refuses a requester who is no longer a member of the project", async () => {
+    it.each([
+      ["the Application", "You are not a member of this certificate-application."],
+      ["the organization", "You are not a member of this organization."]
+    ])("refuses a requester who is no longer a member of %s", async (_label, message) => {
       const ctx = c.build();
       ctx.applicationPermissionService.getApplicationPermission.mockRejectedValue(
-        new PermissionDeniedError({
-          name: "ProjectMembershipNotFound",
-          message: "You are not a member of this project"
-        })
+        new PermissionDeniedError({ message })
       );
 
       await ctx.approve();
