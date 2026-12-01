@@ -333,6 +333,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     db: deps.db,
     orgPermissionService: organizations.orgPermissionService,
     projectPermissionService,
+    projectsService,
     licenseService: license.licenseService,
     kmsDataKeyService: kmsCore.kmsDataKeyService,
     kmsKeyService: kmsCore.kmsKeyService,
@@ -365,8 +366,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     active_certs: certManager.usageCounters.active_certs,
     wildcard_certs: certManager.usageCounters.wildcard_certs
   });
-  // Project Management checks member and privilege changes against the project permission folder grants add to,
-  // which Secrets resolves.
 
   const auditLogEe = new AuditLogEeModule({
     db: deps.auditLogDb ?? deps.db,

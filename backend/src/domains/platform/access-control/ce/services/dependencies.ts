@@ -117,32 +117,6 @@ export type TMembershipStore = {
     filter: { actorType?: ActorRef["type"] },
     options?: TReadOptions
   ): Promise<Membership[]>;
-  insert(membership: Membership): Promise<void>;
-  // Writes isActive, status and replaces the role assignments.
-  save(membership: Membership): Promise<void>;
-  deleteByIds(ids: string[]): Promise<void>;
-  // The actors' project memberships in any project of these orgs, with their roles. Returns what it deleted.
-  deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
-  // The actors' resource memberships under any resource of these projects. Returns what it deleted.
-  deleteResourceMembershipsInProjects(input: TProjectResourceActors): Promise<Membership[]>;
-  // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
-  lockByIds(ids: string[]): Promise<string[]>;
-};
-
-// Users and identities across one or more orgs, for an org exit.
-export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
-
-// Actors whose resource memberships under these projects go when they leave the projects.
-export type TProjectResourceActors = {
-  projectIds: string[];
-  userIds?: string[];
-  identityIds?: string[];
-  groupIds?: string[];
-};
-
-export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
-
-export type TMembershipQueryStore = {
   // Org: active users holding the built-in role permanently (groups and identities don't keep an org administered).
   // Project: any active actor holding it permanently or until a future end time.
   countLiveRoleHolders(
@@ -168,17 +142,42 @@ export type TMembershipQueryStore = {
     input: { actor: TGrantActor; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Set<string>>;
+  listGroupMemberships(
+    scope: TGroupMembershipScope,
+    filter: TGroupMembershipFilter,
+    options?: TReadOptions
+  ): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
+  findGroupMembership(
+    scope: TGroupMembershipScope,
+    groupId: string,
+    options?: TReadOptions
+  ): Promise<TGroupMembershipView | null>;
+  insert(membership: Membership): Promise<void>;
+  // Writes isActive, status and replaces the role assignments.
+  save(membership: Membership): Promise<void>;
+  deleteByIds(ids: string[]): Promise<void>;
+  // The actors' project memberships in any project of these orgs, with their roles. Returns what it deleted.
+  deleteProjectMembershipsInOrgs(input: TOrgActors): Promise<Membership[]>;
+  // The actors' resource memberships under any resource of these projects. Returns what it deleted.
+  deleteResourceMembershipsInProjects(input: TProjectResourceActors): Promise<Membership[]>;
+  // FOR UPDATE in id order, so a grant and a removal can't deadlock on two rows. Returns the ids still present.
+  lockByIds(ids: string[]): Promise<string[]>;
 };
+
+// Users and identities across one or more orgs, for an org exit.
+export type TOrgActors = { orgIds: string[]; userIds: string[]; identityIds: string[] };
+
+// Actors whose resource memberships under these projects go when they leave the projects.
+export type TProjectResourceActors = {
+  projectIds: string[];
+  userIds?: string[];
+  identityIds?: string[];
+  groupIds?: string[];
+};
+
+export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
 
 export type TReachableProject = { projectId: string; isDirect: boolean };
-
-export type TPrivilegeWriteStore = {
-  // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
-  // the approval grants behind them. Returns how many were deleted.
-  deleteForActorInScope(input: { scope: TMembershipScope; actor: ActorRef }): Promise<number>;
-  // The actors' privileges in these projects, folder grants included, revoking their approval grants.
-  deleteForActorsInProjects(input: { projectIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
-};
 
 // A user's or identity's additional privileges in one project. Folder grants live in the same table but are the
 // folder-permission service's, so none of these find, change or delete one.
@@ -213,20 +212,20 @@ export type TPrivilegeStore = {
   save(privilege: Privilege): Promise<Privilege>;
   // Also revokes the approval grant behind it while active (the grantId foreign key only nulls itself).
   deleteById(id: string): Promise<Privilege | null>;
+  // Deletes the actor's additional privileges held at the scope (project: the project's, org: the org's) and revokes
+  // the approval grants behind them. Returns how many were deleted.
+  deleteForActorInScope(input: { scope: TMembershipScope; actor: ActorRef }): Promise<number>;
+  // The actors' privileges in these projects, folder grants included, revoking their approval grants.
+  deleteForActorsInProjects(input: { projectIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
 };
 
-export type TPrivilegeStores = {
-  privilegeStore: TPrivilegeStore;
-  locks: TStoreLocks;
-};
-
-export type TGroupMemberWriteStore = {
+export type TGroupMemberStore = {
   // Only groups these orgs own: a root org's group linked into a sub-org is the root's to manage.
   removeFromGroupsOwnedByOrgs(input: TOrgActors): Promise<void>;
 };
 
 // identity_metadata: the attributes a user or identity holds in one org.
-export type TIdentityAttributeWriteStore = {
+export type TIdentityAttributeStore = {
   replace(input: { orgId: string; actor: ActorRef; attributes: { key: string; value: string }[] }): Promise<void>;
   deleteForActor(input: { orgId: string; actor: ActorRef }): Promise<void>;
 };
@@ -278,19 +277,6 @@ export type TGroupMembershipView = {
   roles: TGroupMembershipRoleView[];
 };
 
-export type TGroupMembershipReadStore = {
-  listGroupMemberships(
-    scope: TGroupMembershipScope,
-    filter: TGroupMembershipFilter,
-    options?: TReadOptions
-  ): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }>;
-  findGroupMembership(
-    scope: TGroupMembershipScope,
-    groupId: string,
-    options?: TReadOptions
-  ): Promise<TGroupMembershipView | null>;
-};
-
 // A group's role in its org as group management reads it: the slug for a built-in role, or "custom" with the role.
 export type TOrgGroupRole = {
   id: string;
@@ -330,10 +316,9 @@ export type TGroupManagementService = {
 
 export type TAccessControlStores = {
   membershipStore: TMembershipStore;
-  membershipQueryStore: TMembershipQueryStore;
-  privilegeWriteStore: TPrivilegeWriteStore;
-  groupMemberWriteStore: TGroupMemberWriteStore;
-  identityAttributeWriteStore: TIdentityAttributeWriteStore;
+  privilegeStore: TPrivilegeStore;
+  groupMemberStore: TGroupMemberStore;
+  identityAttributeStore: TIdentityAttributeStore;
   grantStore: TGrantStore;
   roleStore: TRoleStore;
   accessControlLocks: TAccessControlLocks;

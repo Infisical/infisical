@@ -1,27 +1,28 @@
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 
 import { ProjectMemberRules } from "./project-member-rules";
+import { ProjectProductPolicy } from "./project-product-policies";
 
-describe("ProjectMemberRules.assertProductAllowsRoles", () => {
+describe("ProjectProductPolicy.assertAllowsRoles", () => {
   test.each([[ProjectType.AgentVault], [ProjectType.PAM], [ProjectType.CertificateManager]])(
     "should refuse a viewer role or a custom slug on %s",
     (type) => {
-      expect(() => ProjectMemberRules.assertProductAllowsRoles(type, [{ role: ProjectMembershipRole.Viewer }])).toThrow(
-        "only supports Admin and Member roles."
-      );
-      expect(() => ProjectMemberRules.assertProductAllowsRoles(type, [{ role: "some-custom-role" }])).toThrow(
+      expect(() =>
+        ProjectProductPolicy.forType(type).assertAllowsRoles([{ role: ProjectMembershipRole.Viewer }])
+      ).toThrow("only supports Admin and Member roles.");
+      expect(() => ProjectProductPolicy.forType(type).assertAllowsRoles([{ role: "some-custom-role" }])).toThrow(
         "only supports Admin and Member roles."
       );
     }
   );
 
   test.each([[ProjectMembershipRole.Admin], [ProjectMembershipRole.Member]])("should allow %s alone", (role) => {
-    expect(() => ProjectMemberRules.assertProductAllowsRoles(ProjectType.AgentVault, [{ role }])).not.toThrow();
+    expect(() => ProjectProductPolicy.forType(ProjectType.AgentVault).assertAllowsRoles([{ role }])).not.toThrow();
   });
 
   test("should not apply to Secrets Management", () => {
     expect(() =>
-      ProjectMemberRules.assertProductAllowsRoles(ProjectType.SecretManager, [
+      ProjectProductPolicy.forType(ProjectType.SecretManager).assertAllowsRoles([
         { role: ProjectMembershipRole.Viewer },
         { role: "some-custom-role" }
       ])

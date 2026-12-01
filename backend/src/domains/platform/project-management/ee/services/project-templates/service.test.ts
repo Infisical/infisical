@@ -15,7 +15,7 @@ import {
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
 import { InMemoryProjectTemplateStore } from "../../testing/in-memory-project-template-store";
-import { TProjectTemplateStores } from "../dependencies";
+import { TProjectManagementEeStores } from "../dependencies";
 import { ProjectTemplateService, TCreateProjectTemplateInput } from "./service";
 
 const LEGACY_NAME = "legacy​bot";
@@ -41,7 +41,7 @@ const arrange = async ({
     roles: [{ role }]
   });
   const store = new InMemoryProjectTemplateStore();
-  const runner = new InMemoryTransactionRunner<TProjectTemplateStores>(
+  const runner = new InMemoryTransactionRunner<TProjectManagementEeStores>(
     {
       snapshot: () => store.snapshot(),
       restore: (snapshot) => store.restoreSnapshot(snapshot as ReturnType<InMemoryProjectTemplateStore["snapshot"]>)

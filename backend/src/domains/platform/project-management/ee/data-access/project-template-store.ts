@@ -162,11 +162,11 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
   }
 
   // Mirrors the legacy org member list: any status, ghost users excluded, matched on username case-insensitively.
-  async findOrgUserMemberships({ orgId, usernames }: { orgId: string; usernames: string[] }) {
+  async findOrgUserMemberships({ orgId, usernames }: { orgId: string; usernames: string[] }, options?: TReadOptions) {
     if (!usernames.length) return [];
     try {
       const rows = (await this.connection
-        .reader()(TableName.Membership)
+        .reader(options)(TableName.Membership)
         .where(`${TableName.Membership}.scopeOrgId`, orgId)
         .where(`${TableName.Membership}.scope`, AccessScope.Organization)
         .whereNotNull(`${TableName.Membership}.actorUserId`)
@@ -183,11 +183,11 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     }
   }
 
-  async findOrgGroups({ orgId, slugs }: { orgId: string; slugs: string[] }) {
+  async findOrgGroups({ orgId, slugs }: { orgId: string; slugs: string[] }, options?: TReadOptions) {
     if (!slugs.length) return [];
     try {
       return (await this.connection
-        .reader()(TableName.Groups)
+        .reader(options)(TableName.Groups)
         .where({ orgId })
         .whereIn("slug", slugs)
         .select("id", "slug")) as { id: string; slug: string }[];
@@ -196,11 +196,11 @@ export class ProjectTemplateStore implements TProjectTemplateStore {
     }
   }
 
-  async findOrgIdentities({ orgId, identityIds }: { orgId: string; identityIds: string[] }) {
+  async findOrgIdentities({ orgId, identityIds }: { orgId: string; identityIds: string[] }, options?: TReadOptions) {
     if (!identityIds.length) return [];
     try {
       return (await this.connection
-        .reader()(TableName.Identity)
+        .reader(options)(TableName.Identity)
         .where({ orgId })
         .whereIn("id", identityIds)
         .select("id")) as { id: string }[];

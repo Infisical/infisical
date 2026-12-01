@@ -37,7 +37,7 @@ const arrange = () => {
 describe("ProjectReadsService.listProjects", () => {
   test("should list the projects reached directly or through a group, by name, with their environments", async () => {
     // Setup
-    const { service, actor, project, joinProject, seed, org, userId, environmentStore } = arrange();
+    const { service, actor, project, joinProject, seed, org, userId, secretsEnvironmentService } = arrange();
     const direct = project("bravo");
     const viaGroup = project("alpha");
     project("not mine");
@@ -45,7 +45,7 @@ describe("ProjectReadsService.listProjects", () => {
     await seed.groupMember({ groupId: group.id, userId });
     await joinProject(direct.id);
     await joinProject(viaGroup.id, { groupId: group.id });
-    environmentStore.live.push({ projectId: direct.id, id: "env-1", slug: "dev", name: "Development" });
+    secretsEnvironmentService.live.set(direct.id, [{ id: "env-1", slug: "dev", name: "Development" }]);
 
     // Action
     const { projects, totalCount } = await service.listProjects({ actor: actor(), includeRoles: false });
@@ -125,11 +125,11 @@ describe("ProjectReadsService.getProject", () => {
 
   test("should find a member's project by slug with its live and deleted environments", async () => {
     // Setup
-    const { service, actor, project, joinProject, org, environmentStore } = arrange();
+    const { service, actor, project, joinProject, org, secretsEnvironmentService } = arrange();
     const mine = project("mine");
     await joinProject(mine.id);
-    environmentStore.live.push({ projectId: mine.id, id: "env-1", slug: "prod", name: "Production" });
-    environmentStore.deleted.set(mine.id, [
+    secretsEnvironmentService.live.set(mine.id, [{ id: "env-1", slug: "prod", name: "Production" }]);
+    secretsEnvironmentService.deleted.set(mine.id, [
       {
         id: "env-2",
         slug: "old",
@@ -195,9 +195,11 @@ describe("ProjectReadsService.searchProjects", () => {
 describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
   test("should include the org and the sub-orgs where the user's membership is active, nothing else", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, org, userId, userOrgTrees } = arrange();
+    const { service, project, joinProject, joinOrg, org, userId, orgDetailsService } = arrange();
     const [activeSub, inactiveSub] = [randomUUID(), randomUUID()];
-    userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: activeSub }, { id: inactiveSub }] }]);
+    orgDetailsService.userOrgTrees.set(userId, [
+      { id: org.id, subOrganizations: [{ id: activeSub }, { id: inactiveSub }] } as never
+    ]);
     await joinOrg(org.id);
     await joinOrg(activeSub);
     await joinOrg(inactiveSub, { isActive: false });
@@ -222,9 +224,9 @@ describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
 
   test("should keep a sub-org reached through an active group membership", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, seed, org, userId, userOrgTrees } = arrange();
+    const { service, project, joinProject, joinOrg, seed, org, userId, orgDetailsService } = arrange();
     const sub = randomUUID();
-    userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: sub }] }]);
+    orgDetailsService.userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: sub }] } as never]);
     await joinOrg(org.id);
     const group = await seed.group({ orgId: sub });
     await seed.groupMember({ groupId: group.id, userId });
@@ -241,9 +243,11 @@ describe("ProjectReadsService.listAccessibleWithSubOrgs", () => {
 
   test("should not widen a sub-org session to its root or siblings", async () => {
     // Setup
-    const { service, project, joinProject, joinOrg, org, userId, userOrgTrees } = arrange();
+    const { service, project, joinProject, joinOrg, org, userId, orgDetailsService } = arrange();
     const [sub, sibling] = [randomUUID(), randomUUID()];
-    userOrgTrees.set(userId, [{ id: org.id, subOrganizations: [{ id: sub }, { id: sibling }] }]);
+    orgDetailsService.userOrgTrees.set(userId, [
+      { id: org.id, subOrganizations: [{ id: sub }, { id: sibling }] } as never
+    ]);
     await Promise.all([joinOrg(org.id), joinOrg(sub), joinOrg(sibling)]);
     const [inRoot, inSub, inSibling] = [
       project("root", { orgId: org.id }),

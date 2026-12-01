@@ -2,9 +2,9 @@ import {
   TGrantStore,
   TGroup,
   TGroupMembershipFilter,
-  TGroupMembershipReadStore,
   TGroupMembershipScope,
-  TGroupMembershipView
+  TGroupMembershipView,
+  TMembershipStore
 } from "../dependencies";
 
 export type TGroupService = {
@@ -20,7 +20,7 @@ export type TGroupService = {
 export class GroupService implements TGroupService {
   constructor(
     private readonly grantStore: TGrantStore,
-    private readonly groupMembershipReadStore: TGroupMembershipReadStore
+    private readonly membershipStore: TMembershipStore
   ) {}
 
   findGroupsByIds({ ids }: { ids: string[] }) {
@@ -28,10 +28,10 @@ export class GroupService implements TGroupService {
   }
 
   listGroupMemberships(scope: TGroupMembershipScope, filter: TGroupMembershipFilter) {
-    return this.groupMembershipReadStore.listGroupMemberships(scope, filter);
+    return this.membershipStore.listGroupMemberships(scope, filter);
   }
 
   findGroupMembership(scope: TGroupMembershipScope, groupId: string) {
-    return this.groupMembershipReadStore.findGroupMembership(scope, groupId);
+    return this.membershipStore.findGroupMembership(scope, groupId);
   }
 }

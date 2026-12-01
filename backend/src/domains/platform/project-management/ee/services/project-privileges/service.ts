@@ -14,10 +14,12 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
-import type { ProjectPermission, TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import type {
+  ProjectPermission,
+  TProjectPermissionService,
+  TProjectsService
+} from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
-import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
 import { memberActorContext, TPrivilegeTarget } from "./member-actor-context";
@@ -95,11 +97,12 @@ const noMembership = () => new RuleViolationError({ message: "Actor doesn't have
 // folder access.
 export class ProjectPrivilegeService implements TProjectPrivilegeService {
   constructor(
-    private readonly projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">,
-    private readonly actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">,
-    private readonly membershipService: Pick<TMembershipService, "hasDirectMembershipInProject" | "getMemberById">,
+    private readonly projectPermissionService: TProjectPermissionService,
+    private readonly projectsService: TProjectsService,
+    private readonly actorContextService: TActorContextService,
+    private readonly membershipService: TMembershipService,
     private readonly privilegeService: TPrivilegeService,
-    private readonly lookupStore: TProjectPrivilegeLookupStore
+    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore
   ) {}
 
   async createPrivilege({
@@ -113,7 +116,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
     permission.assert(editOf(target));
 
-    const project = await this.lookupStore.findProject(projectId);
+    const project = await this.projectsService.findProject(projectId);
     if (!project) throw new EntityNotFoundError({ message: `Project with ID '${projectId}' not found` });
     if (!project.allowsAdditionalPrivileges) {
       throw new RuleViolationError({
@@ -233,8 +236,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
   }
 
   async findProjectIdBySlug({ orgId, slug }: { orgId: string; slug: string }): Promise<string> {
-    const project = await this.lookupStore.findProjectBySlug({ orgId, slug });
-    if (!project) throw new EntityNotFoundError({ message: `Project with slug ${slug} not found` });
+    const project = await this.projectsService.getProjectBySlug({ orgId, slug });
     return project.id;
   }
 
@@ -305,10 +307,14 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     message: string;
   }) {
     const usesNewPrivilegeSystem = actor.org.shouldUseNewPrivilegeSystem;
-    const targetActor = await memberActorContext(this.actorContextService, this.lookupStore, {
-      requester: actor,
-      target
-    });
+    const { actor: targetActor, userEmail } = await memberActorContext(
+      this.actorContextService,
+      this.projectPrivilegeLookupStore,
+      {
+        requester: actor,
+        target
+      }
+    );
     const targetPermission = await this.projectPermissionService.getProjectPermission({
       actor: targetActor,
       projectId
@@ -316,14 +322,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
 
     let targetIdentifier: string | undefined;
     if (usesNewPrivilegeSystem) {
-      if (target.type === ActorType.USER) {
-        const user = await requestMemoize(`${requestMemoKeys.userFindById(target.id)}:privilege-profile`, () =>
-          this.lookupStore.findUser(target.id)
-        );
-        targetIdentifier = user?.email ?? undefined;
-      } else {
-        targetIdentifier = target.id;
-      }
+      targetIdentifier = target.type === ActorType.USER ? userEmail : target.id;
     }
 
     assertPrivilegeWithinBounds({

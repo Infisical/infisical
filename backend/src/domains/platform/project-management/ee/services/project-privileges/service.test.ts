@@ -1,18 +1,21 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 
-import { AccessScope, RESOURCE_SCOPE } from "@app/db/schemas";
+import { AccessScope, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { ActorPermission, ActorRef } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
+import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermission,
   ProjectPermissionIdentityActions,
   ProjectPermissionMemberActions,
   ProjectPermissionSecretActions,
   ProjectPermissionSet,
-  ProjectPermissionSub
+  ProjectPermissionSub,
+  TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { InMemoryProjectPrivilegeLookupStore } from "../../testing/in-memory-project-privilege-lookup-store";
@@ -64,14 +67,16 @@ const setup = ({
   allowsAdditionalPrivileges = true
 }: { actorRules?: Rule[]; targetIsMember?: boolean; allowsAdditionalPrivileges?: boolean } = {}) => {
   const accessControl = buildAccessControl();
-  const lookupStore = new InMemoryProjectPrivilegeLookupStore();
-  lookupStore.addProject({
+  const projectsService = new FakeProjectsService();
+  projectsService.rows.set(PROJECT_ID, {
     id: PROJECT_ID,
     orgId: ORG_ID,
     name: "Payments",
     slug: "payments",
-    allowsAdditionalPrivileges
+    type: ProjectType.SecretManager,
+    isLegacyAdditionalPrivilegesEnabled: allowsAdditionalPrivileges
   });
+  const lookupStore = new InMemoryProjectPrivilegeLookupStore();
   lookupStore.addUser(TARGET_ID, { username: "target", email: "target@example.com", superAdmin: false });
   lookupStore.addIdentity(IDENTITY_ID, { name: "deployer" });
 
@@ -86,16 +91,17 @@ const setup = ({
   const projectPermissionService = {
     getProjectPermission: async ({ actor }: { actor: TActorContext }) =>
       actor.principal.id === ACTOR_ID ? actorPermission : targetPermission
-  };
+  } as unknown as TProjectPermissionService;
   const actorContextService = {
     forPrincipal: async ({ principal }: { principal: unknown }) =>
       ({ principal, org: { id: ORG_ID } }) as unknown as TActorContext,
     forSession: async ({ principal }: { principal: unknown }) =>
       ({ principal, org: { id: ORG_ID } }) as unknown as TActorContext
-  };
+  } as unknown as TActorContextService;
 
   const service = new ProjectPrivilegeService(
     projectPermissionService,
+    projectsService,
     actorContextService,
     accessControl.membershipService,
     accessControl.privilegeService,

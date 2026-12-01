@@ -38,7 +38,7 @@ import {
   TProjectReadsService
 } from "@app/domains/platform/project-management/ce/module";
 import {
-  ProjectDeletion,
+  Project,
   TProjectsService,
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
@@ -699,7 +699,7 @@ export const projectServiceFactory = ({
 
   const restoreProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
     const project = await projectLifecycleService.findDeletedProject({ actor: dto.actor, projectId });
-    ProjectDeletion.assertRestorable(project);
+    Project.restore(project).assertRestorable();
 
     // The hard-delete worker holds this lock while it purges, so a restore can't land mid-purge.
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;

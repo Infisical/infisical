@@ -4,9 +4,8 @@ import { randomId, setupIntegration } from "@app/domains/lib/testing/integration
 
 import { KnexGrantSeeder } from "../testing/knex-grant-seeder";
 import { describeMembershipStoreContract, TMembershipStoreFixture } from "../testing/membership-store-contract";
-import { MembershipQueryStore } from "./membership-query-store";
 import { MembershipStore } from "./membership-store";
-import { PrivilegeWriteStore } from "./privilege-write-store";
+import { PrivilegeStore } from "./privilege-store";
 
 describe("Membership stores on Postgres", () => {
   const h = setupIntegration();
@@ -15,8 +14,7 @@ describe("Membership stores on Postgres", () => {
     const connection = poolStoreConnection(h.db, () => h.db);
     return {
       membershipStore: new MembershipStore(connection),
-      membershipQueryStore: new MembershipQueryStore(connection),
-      privilegeWriteStore: new PrivilegeWriteStore(connection),
+      privilegeStore: new PrivilegeStore(connection),
       seed: new KnexGrantSeeder(h.db),
       newOrg: async () => (await h.factories.organization()).id,
       newProject: async (orgId) => (await h.factories.project({ orgId, environments: [] })).project.id,

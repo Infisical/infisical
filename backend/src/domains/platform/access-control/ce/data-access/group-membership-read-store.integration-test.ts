@@ -3,13 +3,13 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { describeGroupMembershipReadStoreContract } from "../testing/group-membership-read-store-contract";
 import { KnexGrantSeeder } from "../testing/knex-grant-seeder";
-import { GroupMembershipReadStore } from "./group-membership-read-store";
+import { MembershipStore } from "./membership-store";
 
-describe("GroupMembershipReadStore on Postgres", () => {
+describe("MembershipStore group membership reads on Postgres", () => {
   const h = setupIntegration();
 
   describeGroupMembershipReadStoreContract("postgres", async () => ({
-    store: new GroupMembershipReadStore(poolStoreConnection(h.db)),
+    store: new MembershipStore(poolStoreConnection(h.db)),
     seed: new KnexGrantSeeder(h.db),
     newOrg: async () => (await h.factories.organization()).id,
     newProject: async (orgId) => (await h.factories.project({ orgId, environments: [] })).project.id

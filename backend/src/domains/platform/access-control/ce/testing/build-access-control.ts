@@ -12,13 +12,10 @@ import { RoleService } from "../services/roles/service";
 import { InMemoryAccessControlLocks } from "./in-memory-access-control-locks";
 import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
 import { inMemoryGrantTransactions, InMemoryGrantStore, TInMemoryGrantRows } from "./in-memory-grant-store";
-import { InMemoryGroupMemberWriteStore } from "./in-memory-group-member-write-store";
-import { InMemoryGroupMembershipReadStore } from "./in-memory-group-membership-read-store";
-import { InMemoryIdentityAttributeWriteStore } from "./in-memory-identity-attribute-write-store";
-import { InMemoryMembershipQueryStore } from "./in-memory-membership-query-store";
+import { InMemoryGroupMemberStore } from "./in-memory-group-member-store";
+import { InMemoryIdentityAttributeStore } from "./in-memory-identity-attribute-store";
 import { InMemoryMembershipStore } from "./in-memory-membership-store";
 import { InMemoryPrivilegeStore } from "./in-memory-privilege-store";
-import { InMemoryPrivilegeWriteStore } from "./in-memory-privilege-write-store";
 import { InMemoryRoleStore } from "./in-memory-role-store";
 
 const copyRows = (rows: TInMemoryGrantRows): TInMemoryGrantRows =>
@@ -34,7 +31,7 @@ const copyRows = (rows: TInMemoryGrantRows): TInMemoryGrantRows =>
 export const buildAccessControl = () => {
   const grantStore = new InMemoryGrantStore();
   const eventEmitterService = new FakeEventEmitterService();
-  const privilegeWriteStore = new InMemoryPrivilegeWriteStore(grantStore);
+  const membershipStore = new InMemoryMembershipStore(grantStore);
   const privilegeStore = new InMemoryPrivilegeStore(grantStore);
   const lockLog: InMemoryAccessControlLocks[] = [];
   const transactionRunner = new InMemoryTransactionRunner<TAccessControlStores>(
@@ -52,11 +49,10 @@ export const buildAccessControl = () => {
       const accessControlLocks = new InMemoryAccessControlLocks(locks);
       lockLog.push(accessControlLocks);
       return {
-        membershipStore: new InMemoryMembershipStore(grantStore),
-        membershipQueryStore: new InMemoryMembershipQueryStore(grantStore),
-        privilegeWriteStore,
-        groupMemberWriteStore: new InMemoryGroupMemberWriteStore(grantStore),
-        identityAttributeWriteStore: new InMemoryIdentityAttributeWriteStore(grantStore),
+        membershipStore,
+        privilegeStore,
+        groupMemberStore: new InMemoryGroupMemberStore(grantStore),
+        identityAttributeStore: new InMemoryIdentityAttributeStore(grantStore),
         grantStore,
         roleStore: new InMemoryRoleStore(grantStore),
         accessControlLocks,
@@ -72,20 +68,10 @@ export const buildAccessControl = () => {
       inMemoryGrantTransactions(grantStore)
     ),
     roleService: new RoleService(grantStore, new InMemoryRoleStore(grantStore)),
-    groupService: new GroupService(grantStore, new InMemoryGroupMembershipReadStore(grantStore)),
-    membershipService: new MembershipService(
-      new InMemoryMembershipStore(grantStore),
-      grantStore,
-      transactionRunner,
-      eventEmitterService,
-      new InMemoryMembershipQueryStore(grantStore)
-    ),
-    privilegeService: new PrivilegeService(
-      privilegeStore,
-      new InMemoryTransactionRunner({ snapshot: () => null, restore: () => {} }, (locks) => ({ privilegeStore, locks }))
-    ),
+    groupService: new GroupService(grantStore, membershipStore),
+    membershipService: new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService),
+    privilegeService: new PrivilegeService(privilegeStore, transactionRunner),
     eventEmitterService,
-    privilegeWriteStore,
     privilegeStore,
     // For tests that open the transaction a within(tx) call joins.
     transactionRunner,

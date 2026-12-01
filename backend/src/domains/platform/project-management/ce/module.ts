@@ -10,11 +10,12 @@ import type {
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
 
+import { ProjectProductPolicy } from "./models/project-product-policies";
+import { TProjectManagementStores } from "./services/dependencies";
 import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
 import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
 import { ProjectReadsService, TProjectReadsService } from "./services/project-reads/service";
 import { ProjectRoleService, TProjectRoleService } from "./services/project-roles/service";
-import { TProjectManagementStores } from "./services/stores";
 
 export { ProjectDeletedEventV1 } from "./services/helpers/project-events";
 export { ProjectMemberKind, ProjectMemberRules } from "./models/project-member-rules";
@@ -45,7 +46,10 @@ export type {
   TUpdateProjectRoleInput
 } from "./services/project-roles/service";
 export type { TProjectAccessNotifier } from "./services/dependencies";
-export { PROJECT_PRODUCT_POLICIES, projectProductPolicy } from "./models/project-product-policies";
+export { ProjectProductPolicy } from "./models/project-product-policies";
+export const PROJECT_PRODUCT_POLICIES = ProjectProductPolicy.byType;
+export const projectProductPolicy = (projectType: string | null | undefined) =>
+  ProjectProductPolicy.forType(projectType);
 export type { TProjectProductPolicy } from "./models/project-product-policies";
 export { ProjectsAuditEvent } from "./router/audit";
 export type { TProjectsAuditLog } from "./router/audit";
@@ -70,10 +74,10 @@ export type TProjectManagementDeps = {
   membershipService: TMembershipService;
   roleService: TRoleService;
   eventEmitterService: TEventEmitterService;
-  licenseService: Pick<TLicenseService, "getPlan">;
-  orgDetailsService: Pick<TOrgDetailsService, "listUserOrganizationsWithSubOrgs">;
+  licenseService: TLicenseService;
+  orgDetailsService: TOrgDetailsService;
   secretsEnvironmentService: TSecretsEnvironmentService;
-  secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">;
+  secretsPermissionService: TSecretsPermissionService;
 };
 
 // The project admin plane: what only routes, workers and legacy orchestrators call, never a product. Built after the

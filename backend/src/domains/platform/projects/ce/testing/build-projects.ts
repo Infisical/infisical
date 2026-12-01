@@ -9,12 +9,10 @@ import { ProjectPermissionService } from "../services/project-permission/service
 import { ProjectResourcePermissionService } from "../services/project-resource-permission/service";
 import { ProjectsService } from "../services/projects/service";
 import { InMemoryProjectCache } from "./in-memory-project-cache";
-import { InMemoryProjectLifecycleStore } from "./in-memory-project-lifecycle-store";
 import { InMemoryProjectStore } from "./in-memory-project-store";
 
-// In-memory projects and Access Control, deleted projects on their own in-memory rows (`projectLifecycleStore.add`),
-// plus the real org permission service on the same grants. `seed` writes memberships, roles and privileges;
-// `projectStore.add` writes projects.
+// In-memory projects and Access Control, plus the real org permission service on the same grants. `seed` writes
+// memberships, roles and privileges; `projectStore.add` writes projects.
 export const buildProjects = ({
   projectRoles = [],
   onProjectAccess
@@ -41,15 +39,13 @@ export const buildProjects = ({
     orgPermissionService,
     accessControl.actorGrantsService
   );
-  const projectLifecycleStore = new InMemoryProjectLifecycleStore();
   const notModeled = async () => {
     throw new Error("Project identity counts are not modeled in memory");
   };
   const transactionRunner = new InMemoryTransactionRunner<TProjectsStores>(
-    { snapshot: () => projectLifecycleStore.snapshot(), restore: (s) => projectLifecycleStore.restoreSnapshot(s) },
+    { snapshot: () => projectStore.snapshot(), restore: (s) => projectStore.restoreSnapshot(s) },
     (locks) => ({
       projectStore,
-      projectLifecycleStore,
       projectIdentityStore: {
         countProjectIdentities: notModeled,
         countProjectIdentitiesByKind: notModeled,
@@ -65,13 +61,11 @@ export const buildProjects = ({
       countProjectIdentitiesByKind: notModeled,
       getProjectIdentityOwnershipBreakdown: notModeled
     },
-    projectLifecycleStore,
     transactionRunner
   );
   return {
     ...accessControl,
     projectsService,
-    projectLifecycleStore,
     projectsTransactionRunner: transactionRunner,
     projectStore,
     projectCache,

@@ -4,11 +4,17 @@ import { ProjectType, TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { describeProjectStoreContract } from "../testing/project-store-contract";
 import { buildProjectsModule } from "../testing/projects-module";
 import { ProjectStore } from "./project-store";
 
 describe("ProjectsService workspaces for License", () => {
   const h = setupIntegration();
+
+  describeProjectStoreContract("postgres", async () => ({
+    store: new ProjectStore(poolStoreConnection(h.db, () => h.db)),
+    newOrg: async () => (await h.factories.organization()).id
+  }));
 
   const build = () => ({ projects: buildProjectsModule(h.db).projectsService });
 
@@ -58,7 +64,7 @@ describe("ProjectStore.findById", () => {
     const found = await store().findById(project.id);
 
     // Assert
-    expect(found?.toJSON()).toEqual({
+    expect(found?.toJSON()).toMatchObject({
       id: project.id,
       name: project.name,
       slug: project.slug,

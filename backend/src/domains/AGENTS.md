@@ -17,12 +17,14 @@ src/domains/
 │   ├── audit-log/
 │   ├── license/
 │   ├── billing/                # ee/ only
+│   ├── blocklist/              # ee/ only
 │   ├── kms-core/
 │   ├── instance-config-core/
 │   ├── access-control/
 │   ├── organizations/
 │   ├── projects/
-│   └── in-app-notifications/
+│   ├── in-app-notifications/
+│   └── project-management/     # admin plane above products; no domain imports it
 ├── secrets-manager/secrets/    # <product-area>/<domain>
 ├── pam/pam/
 ├── agent-vault/agent-vault/

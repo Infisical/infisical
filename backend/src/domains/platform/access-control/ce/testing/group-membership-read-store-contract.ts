@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
 import { OrderByDirection } from "@app/lib/types";
 
-import { GroupMembershipOrderBy, TGroupMembershipReadStore } from "../services/dependencies";
+import { GroupMembershipOrderBy, TMembershipStore } from "../services/dependencies";
 import { TGrantSeeder } from "./grant-fixture";
 import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
-import { InMemoryGroupMembershipReadStore } from "./in-memory-group-membership-read-store";
+import { InMemoryMembershipStore } from "./in-memory-membership-store";
 
 export type TGroupMembershipReadStoreFixture = {
-  store: TGroupMembershipReadStore;
+  store: TMembershipStore;
   seed: TGrantSeeder;
   newOrg: () => Promise<string>;
   newProject: (orgId: string) => Promise<string>;
@@ -19,7 +19,7 @@ export type TGroupMembershipReadStoreFixture = {
 export const inMemoryGroupMembershipReadStoreFixture = async (): Promise<TGroupMembershipReadStoreFixture> => {
   const grantStore = new InMemoryGrantStore();
   return {
-    store: new InMemoryGroupMembershipReadStore(grantStore),
+    store: new InMemoryMembershipStore(grantStore),
     seed: new InMemoryGrantSeeder(grantStore),
     newOrg: async () => randomUUID(),
     newProject: async () => randomUUID()

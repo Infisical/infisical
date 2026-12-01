@@ -2,37 +2,40 @@ import { ProjectType } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
-import { ProjectDeletion } from "../models/project-deletion";
-import { ProjectLifecycleStore } from "./project-lifecycle-store";
+import { Project } from "../models/project";
+import { ProjectStore } from "./project-store";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-describe("ProjectLifecycleStore on Postgres", () => {
+describe("ProjectStore lifecycle on Postgres", () => {
   const h = setupIntegration();
 
-  const store = () => new ProjectLifecycleStore(poolStoreConnection(h.db, () => h.db));
+  const store = () => new ProjectStore(poolStoreConnection(h.db, () => h.db));
 
   test("should soft delete a live project once, restore it in its grace period, then expire it", async () => {
     // Setup
     const org = await h.factories.organization();
     const user = await h.factories.user();
-    const { project } = await h.factories.project({ orgId: org.id, slug: "payments" });
-    const { changes } = ProjectDeletion.plan(project, {
+    const { project: row } = await h.factories.project({ orgId: org.id, slug: "payments" });
+    const project = Project.restore(row);
+    project.softDelete({
       hardDelete: false,
       gracePeriod: true,
       deletedBy: { type: "user", id: user.id }
     });
 
     // Action
-    const deleted = await store().softDelete(project.id, changes);
-    const deletedAgain = await store().softDelete(project.id, changes);
+    const deleted = await store().softDelete(project);
+    const deletedAgain = await store().softDelete(project);
     const restored = await store().restore(project.id, new Date());
-    const expiredLive = await store().expire(project.id, { slug: "del-x", now: new Date() });
+    const liveProject = Project.restore(row);
+    liveProject.expire(new Date());
+    const expiredLive = await store().expire(liveProject);
 
     // Assert
-    expect(deleted).toMatchObject({ slug: "payments", deletedByActorId: user.id });
+    expect(deleted?.toJSON()).toMatchObject({ slug: "payments", deletedByActorId: user.id });
     expect(deletedAgain).toBeNull();
-    expect(restored).toMatchObject({ deleteAfter: null, softDeletedAt: null, deletedByActorId: null });
+    expect(restored?.toJSON()).toMatchObject({ deleteAfter: null, softDeletedAt: null, deletedByActorId: null });
     expect(expiredLive).toBeNull();
   });
 

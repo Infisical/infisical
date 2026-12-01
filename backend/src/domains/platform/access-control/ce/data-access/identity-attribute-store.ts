@@ -4,12 +4,12 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
 import { ActorRef } from "../models/actor-ref";
-import { TIdentityAttributeWriteStore } from "../services/dependencies";
+import { TIdentityAttributeStore } from "../services/dependencies";
 
 const ownerColumn = (actor: ActorRef) => (actor.type === ActorType.USER ? "userId" : "identityId");
 
 // Writes identity_metadata, the attributes a user or identity holds in one org.
-export class IdentityAttributeWriteStore implements TIdentityAttributeWriteStore {
+export class IdentityAttributeStore implements TIdentityAttributeStore {
   constructor(private readonly connection: TStoreConnection) {}
 
   async replace({

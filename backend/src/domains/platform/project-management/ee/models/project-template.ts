@@ -40,7 +40,6 @@ type TPackedRole = { slug: string; name: string; permissions: unknown[] };
 
 export type TProjectTemplateRecord = TProjectTemplates;
 
-// JSON columns hold parsed values here; the store serializes them.
 // The view every endpoint returns: the type's built-in roles first, then the template's own, unpacked.
 export type TProjectTemplateView = Omit<TProjectTemplates, "roles" | "environments" | "projectManagedIdentities"> & {
   environments: TProjectTemplateEnvironment[] | null;
@@ -117,7 +116,18 @@ const plural = (count: number, singular: string, pluralForm: string) =>
 export type TProjectTemplateEnvironmentLimit = { exceeds: (count: number) => boolean; limit: number | null };
 
 export class ProjectTemplate {
-  private constructor(private record: TProjectTemplateRecord) {}
+  private constructor(
+    private readonly idValue: string,
+    private readonly orgIdValue: string,
+    private nameValue: string,
+    private descriptionValue: string | null,
+    private readonly typeValue: ProjectType,
+    private rolesValue: TPackedRole[],
+    private environmentsValue: TProjectTemplateEnvironment[] | null,
+    private projectManagedIdentitiesValue: TProjectTemplateProjectManagedIdentity[] | null,
+    private readonly createdAtValue: Date,
+    private updatedAtValue: Date
+  ) {}
 
   // The rules on what a template holds, checked before anything is looked up, in the order callers have always seen.
   static assertValidContent(
@@ -186,22 +196,35 @@ export class ProjectTemplate {
       type === ProjectType.SecretManager && environments === undefined
         ? PROJECT_TEMPLATE_DEFAULT_ENVIRONMENTS
         : environments;
-    return new ProjectTemplate({
-      id: randomUUID(),
+    return new ProjectTemplate(
+      randomUUID(),
       orgId,
       name,
-      description: description ?? null,
+      description ?? null,
       type,
-      roles: ProjectTemplate.pack(roles),
-      environments: templateEnvironments ?? null,
-      projectManagedIdentities: projectManagedIdentities?.length ? projectManagedIdentities : null,
-      createdAt: now,
-      updatedAt: now
-    } as TProjectTemplateRecord);
+      ProjectTemplate.pack(roles),
+      templateEnvironments ?? null,
+      projectManagedIdentities?.length ? structuredClone(projectManagedIdentities) : null,
+      now,
+      now
+    );
   }
 
   static restore(record: TProjectTemplateRecord): ProjectTemplate {
-    return new ProjectTemplate(record);
+    return new ProjectTemplate(
+      record.id,
+      record.orgId,
+      record.name,
+      record.description ?? null,
+      record.type as ProjectType,
+      structuredClone((record.roles as TPackedRole[]) ?? []),
+      record.environments ? structuredClone(record.environments as TProjectTemplateEnvironment[]) : null,
+      record.projectManagedIdentities
+        ? structuredClone(record.projectManagedIdentities as TProjectTemplateProjectManagedIdentity[])
+        : null,
+      record.createdAt,
+      record.updatedAt
+    );
   }
 
   private static pack(roles: TProjectTemplateRoleInput[]): TPackedRole[] {
@@ -212,34 +235,34 @@ export class ProjectTemplate {
   }
 
   get id(): string {
-    return this.record.id;
+    return this.idValue;
   }
 
   get orgId(): string {
-    return this.record.orgId;
+    return this.orgIdValue;
   }
 
   get name(): string {
-    return this.record.name;
+    return this.nameValue;
   }
 
   get type(): ProjectType {
-    return this.record.type as ProjectType;
+    return this.typeValue;
   }
 
   // As stored, with permissions packed: what a project made from the template copies.
   get packedRoles(): TPackedRole[] {
-    return (this.record.roles as TPackedRole[]) ?? [];
+    return structuredClone(this.rolesValue);
   }
 
   get projectManagedIdentities(): TProjectTemplateProjectManagedIdentity[] {
-    return (this.record.projectManagedIdentities as TProjectTemplateProjectManagedIdentity[]) || [];
+    return this.projectManagedIdentitiesValue ? structuredClone(this.projectManagedIdentitiesValue) : [];
   }
 
   // A role the template drops can't still be given to a member: the members would reference a role that's gone.
   assertRemovableRoles(newRoles: TProjectTemplateRoleInput[], members: TProjectTemplateMembers): void {
     const kept = new Set(newRoles.map((role) => role.slug));
-    const removed = this.packedRoles.filter((role) => !kept.has(role.slug)).map((role) => role.slug);
+    const removed = this.rolesValue.filter((role) => !kept.has(role.slug)).map((role) => role.slug);
     for (const roleSlug of removed) {
       const users = members.users.filter((u) => u.roles.includes(roleSlug)).length;
       const groups = members.groups.filter((g) => g.roles.includes(roleSlug)).length;
@@ -271,26 +294,30 @@ export class ProjectTemplate {
   ): boolean {
     const { name, description, roles, environments, projectManagedIdentities } = changes;
     if (!Object.values(changes).some((value) => value !== undefined)) return false;
-    this.record = {
-      ...this.record,
-      ...(name !== undefined ? { name } : {}),
-      ...(description !== undefined ? { description } : {}),
-      ...(roles ? { roles: ProjectTemplate.pack(roles) } : {}),
-      ...(environments ? { environments } : {}),
-      ...(projectManagedIdentities !== undefined ? { projectManagedIdentities } : {}),
-      updatedAt: now
-    };
+    if (name !== undefined) this.nameValue = name;
+    if (description !== undefined) this.descriptionValue = description;
+    if (roles) this.rolesValue = ProjectTemplate.pack(roles);
+    if (environments) this.environmentsValue = structuredClone(environments);
+    if (projectManagedIdentities !== undefined) {
+      this.projectManagedIdentitiesValue = projectManagedIdentities ? structuredClone(projectManagedIdentities) : null;
+    }
+    this.updatedAtValue = now;
     return true;
   }
 
   toView(members: TProjectTemplateMembers): TProjectTemplateView {
-    const { roles, environments, projectManagedIdentities, ...rest } = this.record;
     return {
-      ...rest,
-      environments: environments as TProjectTemplateEnvironment[] | null,
+      id: this.idValue,
+      orgId: this.orgIdValue,
+      name: this.nameValue,
+      description: this.descriptionValue,
+      type: this.typeValue,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue,
+      environments: this.environmentsValue ? structuredClone(this.environmentsValue) : null,
       roles: [
-        ...builtInRoles(this.type),
-        ...(roles as TPackedRole[]).map((role) => ({ ...role, permissions: unpackPermissions(role.permissions) }))
+        ...builtInRoles(this.typeValue),
+        ...this.rolesValue.map((role) => ({ ...role, permissions: unpackPermissions(role.permissions) }))
       ],
       users: members.users.map(({ username, roles: userRoles }) => ({ username, roles: userRoles })),
       groups: members.groups.map(({ groupSlug, roles: groupRoles }) => ({ groupSlug, roles: groupRoles })),
@@ -299,12 +326,27 @@ export class ProjectTemplate {
         identityName,
         roles: identityRoles
       })),
-      projectManagedIdentities: (projectManagedIdentities as TProjectTemplateProjectManagedIdentity[]) || null
+      projectManagedIdentities: this.projectManagedIdentitiesValue
+        ? structuredClone(this.projectManagedIdentitiesValue)
+        : null
     };
   }
 
   toJSON(): TProjectTemplateRecord {
-    return this.record;
+    return {
+      id: this.idValue,
+      orgId: this.orgIdValue,
+      name: this.nameValue,
+      description: this.descriptionValue,
+      type: this.typeValue,
+      roles: structuredClone(this.rolesValue),
+      environments: this.environmentsValue ? structuredClone(this.environmentsValue) : null,
+      projectManagedIdentities: this.projectManagedIdentitiesValue
+        ? structuredClone(this.projectManagedIdentitiesValue)
+        : null,
+      createdAt: this.createdAtValue,
+      updatedAt: this.updatedAtValue
+    } as TProjectTemplateRecord;
   }
 
   // Infisical's built-in template for a type, which isn't stored.

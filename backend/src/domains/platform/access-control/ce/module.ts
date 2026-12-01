@@ -7,16 +7,13 @@ import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { PostgresAccessControlLocks } from "./data-access/access-control-locks";
 import { ActorGrantsCache } from "./data-access/actor-grants-cache";
 import { GrantStore } from "./data-access/grant-store";
-import { GroupMemberWriteStore } from "./data-access/group-member-write-store";
-import { GroupMembershipReadStore } from "./data-access/group-membership-read-store";
-import { IdentityAttributeWriteStore } from "./data-access/identity-attribute-write-store";
-import { MembershipQueryStore } from "./data-access/membership-query-store";
+import { GroupMemberStore } from "./data-access/group-member-store";
+import { IdentityAttributeStore } from "./data-access/identity-attribute-store";
 import { MembershipStore } from "./data-access/membership-store";
 import { PrivilegeStore } from "./data-access/privilege-store";
-import { PrivilegeWriteStore } from "./data-access/privilege-write-store";
 import { RoleStore } from "./data-access/role-store";
 import { ActorGrantsService, TActorGrantsService } from "./services/actor-grants/service";
-import { TAccessControlStores, TPrivilegeStores } from "./services/dependencies";
+import { TAccessControlStores } from "./services/dependencies";
 import { GroupService, TGroupService } from "./services/groups/service";
 import { MembershipService, TMembershipService } from "./services/memberships/service";
 import { PrivilegeService, TPrivilegeService } from "./services/privileges/service";
@@ -107,39 +104,28 @@ export class AccessControlModule {
   constructor({ db, keyStore, eventEmitterService, cacheMarkerTtlSeconds }: TAccessControlDeps) {
     const connection = poolStoreConnection(db);
     const grantStore = new GrantStore(connection);
+    const membershipStore = new MembershipStore(connection);
+    const transactionRunner = new TransactionRunner<TAccessControlStores>(db, (trx, locks) => {
+      const single = singleStoreConnection(trx);
+      return {
+        membershipStore: new MembershipStore(single),
+        privilegeStore: new PrivilegeStore(single),
+        groupMemberStore: new GroupMemberStore(single),
+        identityAttributeStore: new IdentityAttributeStore(single),
+        grantStore: new GrantStore(single),
+        roleStore: new RoleStore(single),
+        accessControlLocks: new PostgresAccessControlLocks(trx),
+        locks
+      };
+    });
     this.actorGrantsService = new ActorGrantsService(
       grantStore,
       new ActorGrantsCache(keyStore, cacheMarkerTtlSeconds),
-      new TransactionRunner(db, (trx) => ({ grantStore: new GrantStore(singleStoreConnection(trx)) }))
+      transactionRunner
     );
     this.roleService = new RoleService(grantStore, new RoleStore(connection));
-    this.groupService = new GroupService(grantStore, new GroupMembershipReadStore(connection));
-    this.privilegeService = new PrivilegeService(
-      new PrivilegeStore(connection),
-      new TransactionRunner<TPrivilegeStores>(db, (trx, locks) => ({
-        privilegeStore: new PrivilegeStore(singleStoreConnection(trx)),
-        locks
-      }))
-    );
-    this.membershipService = new MembershipService(
-      new MembershipStore(connection),
-      grantStore,
-      new TransactionRunner<TAccessControlStores>(db, (trx, locks) => {
-        const single = singleStoreConnection(trx);
-        return {
-          membershipStore: new MembershipStore(single),
-          membershipQueryStore: new MembershipQueryStore(single),
-          privilegeWriteStore: new PrivilegeWriteStore(single),
-          groupMemberWriteStore: new GroupMemberWriteStore(single),
-          identityAttributeWriteStore: new IdentityAttributeWriteStore(single),
-          grantStore: new GrantStore(single),
-          roleStore: new RoleStore(single),
-          accessControlLocks: new PostgresAccessControlLocks(trx),
-          locks
-        };
-      }),
-      eventEmitterService,
-      new MembershipQueryStore(connection)
-    );
+    this.groupService = new GroupService(grantStore, membershipStore);
+    this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
+    this.membershipService = new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService);
   }
 }

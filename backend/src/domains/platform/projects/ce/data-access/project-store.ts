@@ -5,9 +5,14 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 
-import { NewProject } from "../models/new-project";
 import { Project } from "../models/project";
-import { TOrgProjectPage, TProjectName, TProjectSearch, TProjectStore } from "../services/dependencies";
+import {
+  TDeletedProjectView,
+  TOrgProjectPage,
+  TProjectName,
+  TProjectSearch,
+  TProjectStore
+} from "../services/dependencies";
 
 const UNCOUNTED_WORKSPACE_TYPES = [
   ProjectType.CertificateManager,
@@ -18,6 +23,38 @@ const UNCOUNTED_WORKSPACE_TYPES = [
   "ssh",
   "ai"
 ];
+
+type TDeletedProjectRow = {
+  id: string;
+  name: string;
+  type: string;
+  deleteAfter: Date;
+  softDeletedAt: Date;
+  deletedByUserId: string | null;
+  deletedByIdentityId: string | null;
+  deletedByUserEmail: string | null;
+  deletedByUserUsername: string | null;
+  deletedByUserFirstName: string | null;
+  deletedByUserLastName: string | null;
+  deletedByIdentityName: string | null;
+};
+
+const toDeletedBy = (row: TDeletedProjectRow): TDeletedProjectView["deletedBy"] => {
+  if (row.deletedByUserId) {
+    return {
+      type: "user",
+      id: row.deletedByUserId,
+      email: row.deletedByUserEmail,
+      username: row.deletedByUserUsername,
+      firstName: row.deletedByUserFirstName,
+      lastName: row.deletedByUserLastName
+    };
+  }
+  if (row.deletedByIdentityId) {
+    return { type: "identity", id: row.deletedByIdentityId, name: row.deletedByIdentityName ?? "" };
+  }
+  return null;
+};
 
 // Reads tables a future domain will own; see ../../AGENTS.md.
 export class ProjectStore implements TProjectStore {
@@ -54,19 +91,11 @@ export class ProjectStore implements TProjectStore {
 
   async findById(projectId: string, options?: TReadOptions): Promise<Project | null> {
     try {
-      const row = await this.connection
+      const row = (await this.connection
         .reader(options)(TableName.Project)
         .where({ id: projectId })
         .whereNull("deleteAfter")
-        .first(
-          "id",
-          "name",
-          "slug",
-          "orgId",
-          "type",
-          "enforceEncryptedSecretManagerSecretMetadata",
-          "auditLogsRetentionDays"
-        );
+        .first("*")) as TProjects | undefined;
       return row ? Project.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project" });
@@ -75,14 +104,25 @@ export class ProjectStore implements TProjectStore {
 
   async findBySlug(orgId: string, slug: string, options?: TReadOptions): Promise<Project | null> {
     try {
-      const row = await this.connection
+      const row = (await this.connection
         .reader(options)(TableName.Project)
         .where({ orgId, slug })
         .whereNull("deleteAfter")
-        .first("id", "name", "slug", "orgId", "type", "enforceEncryptedSecretManagerSecretMetadata");
+        .first("*")) as TProjects | undefined;
       return row ? Project.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project by slug" });
+    }
+  }
+
+  async findIncludingDeleted(projectId: string, options?: TReadOptions): Promise<Project | null> {
+    try {
+      const row = (await this.connection.reader(options)(TableName.Project).where({ id: projectId }).first("*")) as
+        | TProjects
+        | undefined;
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project including deleted" });
     }
   }
 
@@ -120,8 +160,8 @@ export class ProjectStore implements TProjectStore {
       if (offset) void query.offset(offset);
       const rows = (await query) as (TProjects & { count: string })[];
       // A page past the end has no rows to carry the count, so it reads 0.
-      const count = rows[0]?.count ? parseInt(rows[0].count, 10) : 0;
-      return { projects: rows.map(({ count: _count, ...project }) => project), count };
+      const count = toCount(rows[0]?.count);
+      return { projects: rows.map(({ count: _count, ...project }) => Project.restore(project)), count };
     } catch (error) {
       throw new DatabaseError({ error, name: "List org projects" });
     }
@@ -143,13 +183,27 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
-  async insert(project: NewProject): Promise<TProjects> {
+  async insert(project: Project): Promise<Project> {
     try {
+      const record = project.toJSON();
       const [row] = (await this.connection
         .writer()(TableName.Project)
-        .insert(project.toJSON())
+        .insert({
+          id: record.id,
+          name: record.name,
+          description: record.description,
+          orgId: record.orgId,
+          slug: record.slug,
+          type: record.type,
+          kmsSecretManagerKeyId: record.kmsSecretManagerKeyId,
+          version: record.version,
+          pitVersionLimit: record.pitVersionLimit,
+          hasDeleteProtection: record.hasDeleteProtection,
+          createdAt: record.createdAt,
+          updatedAt: record.updatedAt
+        } as never)
         .returning("*")) as TProjects[];
-      return row;
+      return Project.restore(row);
     } catch (error) {
       const code = (error as { code?: string })?.code;
       if (code === DatabaseErrorCode.UniqueViolation) {
@@ -175,7 +229,7 @@ export class ProjectStore implements TProjectStore {
       offset = 0
     }: { projectIds: string[]; orgIds: string[]; type?: ProjectType; limit?: number; offset?: number },
     options?: TReadOptions
-  ): Promise<{ projects: TProjects[]; totalCount: number }> {
+  ): Promise<{ projects: Project[]; totalCount: number }> {
     if (!projectIds.length || !orgIds.length) return { projects: [], totalCount: 0 };
     try {
       const knex = this.connection.reader(options);
@@ -192,7 +246,7 @@ export class ProjectStore implements TProjectStore {
           .select("*")
           .orderByRaw("lower(??) asc", ["name"])
           .orderBy("id", "asc")) as TProjects[];
-        return { projects, totalCount: projects.length };
+        return { projects: projects.map((row) => Project.restore(row)), totalCount: projects.length };
       }
       const page = matching()
         .select("*", knex.raw(`count(*) over () as "totalCount"`))
@@ -203,8 +257,8 @@ export class ProjectStore implements TProjectStore {
       const rows = (await page) as (TProjects & { totalCount: string })[];
       if (rows.length) {
         return {
-          projects: rows.map(({ totalCount: _count, ...project }) => project),
-          totalCount: Number(rows[0].totalCount)
+          projects: rows.map(({ totalCount: _count, ...project }) => Project.restore(project)),
+          totalCount: toCount(rows[0].totalCount)
         };
       }
       // A page past the end carries no count, so count separately.
@@ -215,25 +269,10 @@ export class ProjectStore implements TProjectStore {
     }
   }
 
-  async findRow(
-    filter: { projectId: string } | { orgId: string; slug: string },
-    options?: TReadOptions
-  ): Promise<TProjects | null> {
-    try {
-      const query = this.connection.reader(options)(TableName.Project).whereNull("deleteAfter");
-      if ("projectId" in filter) void query.where({ id: filter.projectId });
-      else void query.where({ orgId: filter.orgId, slug: filter.slug });
-      const row = (await query.first("*")) as TProjects | undefined;
-      return row ?? null;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find project row" });
-    }
-  }
-
   async search(
     { orgId, name, type, projectIds, sortBy, sortDir, limit, offset }: TProjectSearch,
     options?: TReadOptions
-  ): Promise<{ projects: TProjects[]; totalCount: number }> {
+  ): Promise<{ projects: Project[]; totalCount: number }> {
     try {
       const knex = this.connection.reader(options);
       const query = knex(TableName.Project)
@@ -250,11 +289,112 @@ export class ProjectStore implements TProjectStore {
       if (projectIds?.length) void query.whereIn(`${TableName.Project}.id`, projectIds);
       const rows = (await query) as (TProjects & { count: string })[];
       return {
-        projects: rows.map(({ count: _count, ...project }) => project),
-        totalCount: Number(rows[0]?.count ?? 0)
+        projects: rows.map(({ count: _count, ...project }) => Project.restore(project)),
+        totalCount: toCount(rows[0]?.count)
       };
     } catch (error) {
       throw new DatabaseError({ error, name: "Search projects" });
+    }
+  }
+
+  async listDeleted(orgId: string, type?: string, options?: TReadOptions): Promise<TDeletedProjectView[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Project)
+        .leftJoin(TableName.Users, `${TableName.Project}.deletedByActorId`, `${TableName.Users}.id`)
+        .leftJoin(TableName.Identity, `${TableName.Project}.deletedByActorId`, `${TableName.Identity}.id`)
+        .where(`${TableName.Project}.orgId`, orgId)
+        .where(`${TableName.Project}.deleteAfter`, ">", new Date())
+        .whereNotNull(`${TableName.Project}.softDeletedAt`)
+        .select(
+          `${TableName.Project}.id`,
+          `${TableName.Project}.name`,
+          `${TableName.Project}.type`,
+          `${TableName.Project}.deleteAfter`,
+          `${TableName.Project}.softDeletedAt`,
+          knex.ref("id").withSchema(TableName.Users).as("deletedByUserId"),
+          knex.ref("id").withSchema(TableName.Identity).as("deletedByIdentityId"),
+          knex.ref("email").withSchema(TableName.Users).as("deletedByUserEmail"),
+          knex.ref("username").withSchema(TableName.Users).as("deletedByUserUsername"),
+          knex.ref("firstName").withSchema(TableName.Users).as("deletedByUserFirstName"),
+          knex.ref("lastName").withSchema(TableName.Users).as("deletedByUserLastName"),
+          knex.ref("name").withSchema(TableName.Identity).as("deletedByIdentityName")
+        )
+        .orderBy(`${TableName.Project}.deleteAfter`, "asc");
+      if (type) void query.where(`${TableName.Project}.type`, type);
+      const rows = (await query) as TDeletedProjectRow[];
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        type: row.type,
+        deleteAfter: row.deleteAfter,
+        softDeletedAt: row.softDeletedAt,
+        deletedBy: toDeletedBy(row)
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find deleted projects" });
+    }
+  }
+
+  async softDelete(project: Project): Promise<Project | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .where({ id: project.id })
+        .whereNull("deleteAfter")
+        .update({
+          deleteAfter: project.deleteAfter,
+          softDeletedAt: project.softDeletedAt,
+          deletedByActorType: project.deletedByActorType,
+          deletedByActorId: project.deletedByActorId,
+          slug: project.slug
+        })
+        .returning("*")) as TProjects[];
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Soft delete project" });
+    }
+  }
+
+  async expire(project: Project): Promise<Project | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .where({ id: project.id })
+        .whereNotNull("deleteAfter")
+        .update({ deleteAfter: project.deleteAfter, slug: project.slug })
+        .returning("*")) as TProjects[];
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Expire soft-deleted project" });
+    }
+  }
+
+  async restore(projectId: string, now: Date): Promise<Project | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .where({ id: projectId })
+        .whereNotNull("deleteAfter")
+        .andWhere("deleteAfter", ">", now)
+        .update({ deleteAfter: null, softDeletedAt: null, deletedByActorType: null, deletedByActorId: null })
+        .returning("*")) as TProjects[];
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Restore project" });
+    }
+  }
+
+  async deleteById(projectId: string): Promise<Project | null> {
+    try {
+      const [row] = (await this.connection
+        .writer()(TableName.Project)
+        .where({ id: projectId })
+        .delete()
+        .returning("*")) as TProjects[];
+      return row ? Project.restore(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete project" });
     }
   }
 }

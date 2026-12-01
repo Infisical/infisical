@@ -5,10 +5,8 @@ import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions"
 import {
   ActorRef,
   Membership,
-  TCustomRoleIds,
   TMembershipPlanFlags,
   TMembershipService,
-  TRetainRole,
   TRoleInput
 } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, PlanProduct, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -27,7 +25,18 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ProjectMemberKind, ProjectMemberRules } from "../../models/project-member-rules";
-import { TProjectManagementStores } from "../stores";
+import { ProjectProductPolicy } from "../../models/project-product-policies";
+import { TProjectManagementStores } from "../dependencies";
+import {
+  ProjectMembershipTransaction,
+  TProjectMemberAddition,
+  TProjectMemberChange,
+  TProjectMemberRemoval,
+  TProjectMembershipTransaction,
+  TProjectScope
+} from "./project-membership-transaction";
+
+export type { TProjectMemberAddition, TProjectMemberChange, TProjectMemberRemoval, TProjectMembershipTransaction };
 
 export type TGrantAdminAccessResult = {
   project: Pick<TProjects, "id" | "name" | "orgId">;
@@ -65,47 +74,6 @@ export type TAuthorizeProjectMemberUpdateInput = TProjectMemberInput & {
 export type TAuthorizeProjectMemberRemovalInput = TProjectMemberInput & {
   member: ActorRef;
   checkTarget: TTargetCheck;
-};
-
-type TProjectScope = { scope: AccessScope.Project; orgId: string; projectId: string };
-
-// An authorized addition, written in the caller's transaction (TProjectMembershipTransaction.addMembers).
-export type TProjectMemberAddition = {
-  scope: TProjectScope;
-  rootOrgId: string;
-  roles: TRoleInput[];
-  customRoleIds: TCustomRoleIds;
-};
-
-export type TProjectMemberChange = {
-  membershipId: string;
-  roles: { roles: TRoleInput[]; customRoleIds: TCustomRoleIds };
-  isActive?: boolean;
-  retainAdmin?: TRetainRole;
-};
-
-export type TProjectMemberRemoval = {
-  scope: TProjectScope;
-  membershipId: string;
-  retainAdmin?: TRetainRole;
-};
-
-export type TProjectMembershipTransaction = {
-  // Users and identities must still hold active org access, checked under the org-access locks.
-  addMembers(input: {
-    addition: TProjectMemberAddition;
-    actors: ActorRef[];
-    ifAlreadyMember: "skip" | "refuse";
-  }): Promise<Membership[]>;
-  applyChange(change: TProjectMemberChange): Promise<Membership>;
-  // Takes the membership's privileges in the project with it. Returns nothing when the row was already gone.
-  removeMembers(input: {
-    scope: TProjectScope;
-    membershipIds: string[];
-    retainAdmin?: TRetainRole;
-  }): Promise<Membership[]>;
-  // The rule a removal or change must keep for this project, for a caller that removes without authorizing here.
-  retainAdminFor(projectId: string): Promise<TRetainRole | undefined>;
 };
 
 // Project memberships, managed by Projects for every actor kind.
@@ -152,13 +120,10 @@ export class ProjectMembershipService implements TProjectMembershipService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly membershipService: TMembershipService,
-    private readonly projectsService: Pick<TProjectsService, "findProject" | "listOrgProjects" | "within">,
+    private readonly projectsService: TProjectsService,
     private readonly transactionRunner: TTransactionRunner<TProjectManagementStores>,
-    private readonly projectPermissionService: Pick<
-      TProjectPermissionService,
-      "getProjectPermission" | "getProjectPermissionByRoles"
-    >,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">
+    private readonly projectPermissionService: TProjectPermissionService,
+    private readonly licenseService: TLicenseService
   ) {}
 
   async listOrgProjects({
@@ -229,7 +194,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     await beforeRoleRules?.();
 
     const project = await this.findProject(projectId);
-    ProjectMemberRules.assertProductAllowsRoles(project.type, roles);
+    ProjectProductPolicy.forType(project.type).assertAllowsRoles(roles);
     const targets = await checkTargets();
 
     const requested = await this.projectPermissionService.getProjectPermissionByRoles({
@@ -274,7 +239,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     permission.assert({ action: rules.actions.edit as TAction, subject, fields: this.subjectFields(member) });
 
     const project = await this.findProject(projectId);
-    ProjectMemberRules.assertProductAllowsRoles(project.type, roles);
+    ProjectProductPolicy.forType(project.type).assertAllowsRoles(roles);
     const fields = await checkTarget();
 
     const scope = this.scopeOf(project);
@@ -365,38 +330,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
   }
 
   within(tx: TTransaction): TProjectMembershipTransaction {
-    const memberships = this.membershipService.within(tx);
-    const projects = this.projectsService.within(tx);
-    return {
-      addMembers: async ({ addition: { scope, rootOrgId, roles, customRoleIds }, actors, ifAlreadyMember }) => {
-        const { added } = await memberships.addMembers({
-          scope,
-          actors,
-          roles,
-          customRoleIds,
-          ifAlreadyMember,
-          parentAccess: { rootOrgId }
-        });
-        return added;
-      },
-      applyChange: async ({ membershipId, roles, isActive, retainAdmin }) => {
-        const { membership } = await memberships.changeMembership({
-          membershipId,
-          roles,
-          isActive,
-          mustRetainRole: retainAdmin
-        });
-        return membership;
-      },
-      removeMembers: async ({ scope, membershipIds, retainAdmin }) => {
-        const { removed } = await memberships.removeMembers({ scope, membershipIds, mustRetainRole: retainAdmin });
-        return removed;
-      },
-      retainAdminFor: async (projectId) => {
-        const project = await projects.findProject(projectId);
-        return project ? ProjectMemberRules.retainAdminIn(project) : undefined;
-      }
-    };
+    return new ProjectMembershipTransaction(this.membershipService, this.projectsService, tx);
   }
 
   private static refOf(kind: ProjectMemberKind): ActorRef {
@@ -425,7 +359,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
   private async assertTemporaryAccess(projectId: string, roles: TRoleInput[]) {
     if (!roles.some((role) => role.isTemporary)) return;
     const project = await this.findProject(projectId);
-    if (!ProjectMemberRules.temporaryAccessNeedsPlan(project.type)) return;
+    if (!ProjectProductPolicy.forType(project.type).temporaryAccessNeedsPlan) return;
     const plan = await this.licenseService.getPlan(project.orgId);
     if (!plan.allows(PlanProduct.SecretsTemporaryAccess)) {
       throw new RuleViolationError({

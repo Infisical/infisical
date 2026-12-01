@@ -24,20 +24,19 @@ export type TProjectTemplateStore = {
   deleteById(id: string): Promise<ProjectTemplate | null>;
   // Lookups of the org's own users, groups and identities a template names. These tables belong to User Accounts,
   // Access Control and Machine Identities; read here until those domains expose them.
-  findOrgUserMemberships(input: {
-    orgId: string;
-    usernames: string[];
-  }): Promise<{ membershipId: string; username: string }[]>;
-  findOrgGroups(input: { orgId: string; slugs: string[] }): Promise<{ id: string; slug: string }[]>;
-  findOrgIdentities(input: { orgId: string; identityIds: string[] }): Promise<{ id: string }[]>;
+  findOrgUserMemberships(
+    input: { orgId: string; usernames: string[] },
+    options?: TReadOptions
+  ): Promise<{ membershipId: string; username: string }[]>;
+  findOrgGroups(
+    input: { orgId: string; slugs: string[] },
+    options?: TReadOptions
+  ): Promise<{ id: string; slug: string }[]>;
+  findOrgIdentities(input: { orgId: string; identityIds: string[] }, options?: TReadOptions): Promise<{ id: string }[]>;
 };
 
-export type TPrivilegeProject = { id: string; orgId: string; name: string; allowsAdditionalPrivileges: boolean };
-
-// Reads an additional privilege's checks need from tables no domain owns yet (projects, users, identities).
+// Reads an additional privilege's checks need from tables no domain owns yet (users, identities).
 export type TProjectPrivilegeLookupStore = {
-  findProject(projectId: string, options?: TReadOptions): Promise<TPrivilegeProject | null>;
-  findProjectBySlug(input: { orgId: string; slug: string }, options?: TReadOptions): Promise<TPrivilegeProject | null>;
   findUser(
     userId: string,
     options?: TReadOptions
@@ -51,7 +50,7 @@ export type TProjectPrivilegeLookupStore = {
   findIdentity(identityId: string, options?: TReadOptions): Promise<{ name: string } | null>;
 };
 
-export type TProjectTemplateStores = {
+export type TProjectManagementEeStores = {
   projectTemplateStore: TProjectTemplateStore;
   locks: TStoreLocks;
 };

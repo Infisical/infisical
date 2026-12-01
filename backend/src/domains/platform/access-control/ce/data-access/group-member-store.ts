@@ -2,10 +2,10 @@ import { TableName } from "@app/db/schemas";
 import { TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import { TGroupMemberWriteStore, TOrgActors } from "../services/dependencies";
+import { TGroupMemberStore, TOrgActors } from "../services/dependencies";
 
 // Writes user_group_membership and identity_group_membership.
-export class GroupMemberWriteStore implements TGroupMemberWriteStore {
+export class GroupMemberStore implements TGroupMemberStore {
   constructor(private readonly connection: TStoreConnection) {}
 
   async removeFromGroupsOwnedByOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<void> {

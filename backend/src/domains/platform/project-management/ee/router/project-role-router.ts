@@ -17,7 +17,7 @@ import { ProjectsEeAuditEvent, ProjectsEeTelemetryEvent, TProjectsEeAuditLog, TP
 
 export type TProjectRoleRouterDeps = {
   projectRoleService: TProjectRoleService;
-  projectsService: Pick<TProjectsService, "getProjectBySlug">;
+  projectsService: TProjectsService;
   auditLog: TProjectsEeAuditLog;
   telemetry: TProjectsEeTelemetry;
 };

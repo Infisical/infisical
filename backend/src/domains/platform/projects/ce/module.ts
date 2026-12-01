@@ -8,9 +8,8 @@ import type { TOrgPermissionService } from "@app/domains/platform/organizations/
 
 import { ProjectCache } from "./data-access/project-cache";
 import { ProjectIdentityStore } from "./data-access/project-identity-store";
-import { ProjectLifecycleStore } from "./data-access/project-lifecycle-store";
 import { ProjectStore } from "./data-access/project-store";
-import { TProjectRoles } from "./models/standard-project-roles";
+import { StandardProjectRoles, TProjectRoles } from "./models/standard-project-roles";
 import { TProjectAccessListener, TProjectsStores } from "./services/dependencies";
 import { ProjectPermissionService, TProjectPermissionService } from "./services/project-permission/service";
 import {
@@ -20,8 +19,6 @@ import {
 import { ProjectsService, TProjectsService } from "./services/projects/service";
 
 export * from "./models/project";
-export * from "./models/project-deletion";
-export * from "./models/new-project";
 export * from "./models/project-access";
 export * from "./models/permissions/project-oauth-scopes";
 export * from "./models/project-permission";
@@ -29,7 +26,8 @@ export * from "./models/permissions/project-permission-set";
 export * from "./models/project-resource-permission";
 export * from "./models/permissions/project-roles";
 export * from "./models/standard-project-roles";
-export { getPredefinedProjectRoles } from "./models/predefined-project-roles";
+export const getPredefinedProjectRoles = (input: Parameters<typeof StandardProjectRoles.predefinedFor>[0]) =>
+  StandardProjectRoles.predefinedFor(input);
 export type {
   TGetProjectPermissionInput,
   TProjectPermissionAuditSource,
@@ -103,15 +101,9 @@ export class ProjectsModule {
     );
     const transactionRunner = new TransactionRunner<TProjectsStores>(db, (trx, locks) => ({
       projectStore: new ProjectStore(singleStoreConnection(trx)),
-      projectLifecycleStore: new ProjectLifecycleStore(singleStoreConnection(trx)),
       projectIdentityStore: new ProjectIdentityStore(singleStoreConnection(trx)),
       locks
     }));
-    this.projectsService = new ProjectsService(
-      projectStore,
-      new ProjectIdentityStore(connection),
-      new ProjectLifecycleStore(connection),
-      transactionRunner
-    );
+    this.projectsService = new ProjectsService(projectStore, new ProjectIdentityStore(connection), transactionRunner);
   }
 }

@@ -1,14 +1,16 @@
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { FakeOrgDetailsService } from "@app/domains/platform/organizations/ce/testing/fake-org-details-service";
 import { TProjectAccessListener, TProjectRoles } from "@app/domains/platform/projects/ce/module";
 import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-projects";
-import { buildInMemorySecretsEnvironmentService } from "@app/domains/secrets-manager/secrets/ce/testing/build-environment-service";
+import { FakeSecretsEnvironmentService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-environment-service";
 import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
+import { TProjectManagementStores } from "../services/dependencies";
 import { ProjectLifecycleService } from "../services/project-lifecycle/service";
 import { ProjectMembershipService } from "../services/project-membership/service";
 import { ProjectReadsService } from "../services/project-reads/service";
-import { TProjectManagementStores } from "../services/stores";
+import { ProjectRoleService } from "../services/project-roles/service";
 
 // Projects Core and Access Control in memory (see buildProjects), plus Project Management's services on top of them.
 export const buildProjectManagement = ({
@@ -23,8 +25,8 @@ export const buildProjectManagement = ({
   const projects = buildProjects({ projectRoles, onProjectAccess });
   const transactionRunner = new InMemoryTransactionRunner<TProjectManagementStores>(
     {
-      snapshot: () => projects.projectLifecycleStore.snapshot(),
-      restore: (s) => projects.projectLifecycleStore.restoreSnapshot(s)
+      snapshot: () => projects.projectStore.snapshot(),
+      restore: (s) => projects.projectStore.restoreSnapshot(s)
     },
     (locks) => ({ locks })
   );
@@ -43,28 +45,32 @@ export const buildProjectManagement = ({
     projects.projectPermissionService,
     licenseService
   );
-  const environments = buildInMemorySecretsEnvironmentService();
-  // A user's orgs and their sub-orgs, as Organizations lists them; a test sets the entries it needs.
-  const userOrgTrees = new Map<string, { id: string; subOrganizations: { id: string }[] }[]>();
+  const orgDetailsService = new FakeOrgDetailsService();
+  const secretsEnvironmentService = new FakeSecretsEnvironmentService();
   const projectReadsService = new ProjectReadsService(
     projects.projectsService,
     projects.membershipService,
     projects.orgPermissionService,
-    {
-      listUserOrganizationsWithSubOrgs: async (userId: string) => (userOrgTrees.get(userId) ?? []) as never
-    },
+    orgDetailsService,
     projects.projectPermissionService,
     projects.roleService,
-    environments.secretsEnvironmentService,
+    secretsEnvironmentService,
     new FakeSecretsPermissionService()
+  );
+  const projectRoleService = new ProjectRoleService(
+    projects.projectPermissionService,
+    licenseService,
+    projects.roleService,
+    projects.projectsService
   );
   return {
     ...projects,
     licenseService,
+    orgDetailsService,
+    secretsEnvironmentService,
     projectLifecycleService,
     projectMembershipService,
     projectReadsService,
-    environmentStore: environments.store,
-    userOrgTrees
+    projectRoleService
   };
 };

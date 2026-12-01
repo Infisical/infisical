@@ -22,15 +22,15 @@ delete, memberships, roles, privileges, templates, KMS settings) are Project Man
   admin, nothing for a delegated OAuth token, and the legacy refusal for anyone else.
 - **Caching:** the project row in `ProjectCache` (fingerprint: its deletion state) and the actor's grants in Access
   Control's cache, both read per request through `ActorContextMemo`.
-- **Reads:** `findProject` reads a project for a caller that need not be a member; `getProjectBySlug`,
-  `findProjectNames`, `listOrgProjects`; the full rows behind Project Management's project listings
-  (`listProjectsByIds`, `findProjectRow`, `searchProjects`), which never check access: the caller picks the ids or
-  checks the actor first; the workspace count (`countWorkspaces`) and the per-project-type user and
-  identity counts the product meters bill.
-- **Row writes, no rules:** `projectsService` holds the project row's deletion state (`softDeleteProject`,
+- **Reads:** `findProject` and `findProjectBySlug` read a live `Project` for a caller that need not be a member;
+  `getProjectBySlug`, `findProjectNames`, `listOrgProjects`; the projects behind Project Management's listings
+  (`listProjectsByIds`, `searchProjects`), which never check access: the caller picks the ids or checks the actor
+  first; the workspace count (`countWorkspaces`) and the per-project-type user and identity counts the product meters
+  bill.
+- **Row writes, no rules:** `projectsService` holds the project's deletion state (`softDeleteProject`,
   `expireDeletedProject`, `findIncludingDeleted`, `listDeletedProjects`) and `within(tx)` the row writes that join a
   caller's transaction: `lockAndCountWorkspaces` (the limit check that must be atomic with the write it guards),
-  `insertProject` (a chosen slug a project scheduled for deletion holds is refused, `ProjectDeletion.assertSlugFree`),
+  `insertProject` (a chosen slug a project scheduled for deletion holds is refused, `Project.assertSlugFree`),
   `restoreProject`, `deleteProject`. Each write changes nothing and returns null when the row isn't in the state it
   starts from. When to call them, and what else happens around them, is Project Management's.
 - **No product knowledge:** Projects Core never imports a product or takes one as a dependency. Folder grants are

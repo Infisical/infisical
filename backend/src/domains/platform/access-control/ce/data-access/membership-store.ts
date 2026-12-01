@@ -1,13 +1,150 @@
 import { Knex } from "knex";
 
-import { AccessScope, RESOURCE_SCOPE, TableName, TMembershipRoles, TMemberships } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import {
+  AccessScope,
+  OrgMembershipStatus,
+  RESOURCE_SCOPE,
+  TableName,
+  TMembershipRoles,
+  TMemberships
+} from "@app/db/schemas";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
+import { sanitizeSqlLikeString } from "@app/lib/fn";
+import { OrderByDirection } from "@app/lib/types";
 
+import { ActiveOrgMemberships } from "../models/active-org-memberships";
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TMembershipStore, TOrgActors, TProjectResourceActors } from "../services/dependencies";
+import {
+  GroupMembershipOrderBy,
+  TAdminCountScope,
+  TGrantActor,
+  TGroupMembershipFilter,
+  TGroupMembershipRoleView,
+  TGroupMembershipScope,
+  TGroupMembershipView,
+  TMembershipStore,
+  TOrgActors,
+  TProjectResourceActors,
+  TReachableProject
+} from "../services/dependencies";
+
+type TGroupMembershipRow = {
+  id: string;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  groupId: string;
+  groupName: string;
+  groupSlug: string;
+  groupOrgId: string | null;
+  roleSlug: string | null;
+  roleName: string | null;
+  membershipRoleId: string;
+  membershipRole: string;
+  membershipRoleTemporaryMode: string | null;
+  membershipRoleIsTemporary: boolean;
+  membershipRoleTemporaryRange: string | null;
+  membershipRoleTemporaryAccessStartTime: Date | null;
+  membershipRoleTemporaryAccessEndTime: Date | null;
+  membershipRoleCreatedAt: Date;
+  membershipRoleUpdatedAt: Date;
+};
+
+const actorColumns = (actor: TGrantActor) =>
+  actor.type === ActorType.USER
+    ? ({ actorColumn: "actorUserId", groupTable: TableName.UserGroupMembership, groupActorColumn: "userId" } as const)
+    : ({
+        actorColumn: "actorIdentityId",
+        groupTable: TableName.IdentityGroupMembership,
+        groupActorColumn: "identityId"
+      } as const);
+
+const joinedGroupMemberships = (knex: Knex, scope: TGroupMembershipScope) =>
+  knex(TableName.Membership)
+    .whereNotNull(`${TableName.Membership}.actorGroupId`)
+    .join(TableName.Groups, `${TableName.Groups}.id`, `${TableName.Membership}.actorGroupId`)
+    .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+    .leftJoin(TableName.Role, `${TableName.MembershipRole}.customRoleId`, `${TableName.Role}.id`)
+    .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+    .where((qb) => {
+      if (scope.scope === AccessScope.Organization) {
+        void qb.where(`${TableName.Membership}.scope`, AccessScope.Organization);
+      } else {
+        void qb
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, scope.projectId);
+      }
+    });
+
+const selectGroupView = (query: Knex.QueryBuilder, knex: Knex) =>
+  query.select(
+    knex.ref("id").withSchema(TableName.Membership),
+    knex.ref("isActive").withSchema(TableName.Membership),
+    knex.ref("createdAt").withSchema(TableName.Membership),
+    knex.ref("updatedAt").withSchema(TableName.Membership),
+    knex.ref("id").withSchema(TableName.Groups).as("groupId"),
+    knex.ref("name").withSchema(TableName.Groups).as("groupName"),
+    knex.ref("slug").withSchema(TableName.Groups).as("groupSlug"),
+    knex.ref("orgId").withSchema(TableName.Groups).as("groupOrgId"),
+    knex.ref("slug").withSchema(TableName.Role).as("roleSlug"),
+    knex.ref("name").withSchema(TableName.Role).as("roleName"),
+    knex.ref("id").withSchema(TableName.MembershipRole).as("membershipRoleId"),
+    knex.ref("role").withSchema(TableName.MembershipRole).as("membershipRole"),
+    knex.ref("temporaryMode").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryMode"),
+    knex.ref("isTemporary").withSchema(TableName.MembershipRole).as("membershipRoleIsTemporary"),
+    knex.ref("temporaryRange").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryRange"),
+    knex
+      .ref("temporaryAccessStartTime")
+      .withSchema(TableName.MembershipRole)
+      .as("membershipRoleTemporaryAccessStartTime"),
+    knex.ref("temporaryAccessEndTime").withSchema(TableName.MembershipRole).as("membershipRoleTemporaryAccessEndTime"),
+    knex.ref("createdAt").withSchema(TableName.MembershipRole).as("membershipRoleCreatedAt"),
+    knex.ref("updatedAt").withSchema(TableName.MembershipRole).as("membershipRoleUpdatedAt")
+  );
+
+const toGroupRoleView = (row: TGroupMembershipRow): TGroupMembershipRoleView => ({
+  id: row.membershipRoleId,
+  role: row.membershipRole,
+  customRoleSlug: row.roleSlug,
+  customRoleName: row.roleName,
+  isTemporary: row.membershipRoleIsTemporary,
+  temporaryMode: row.membershipRoleTemporaryMode,
+  temporaryRange: row.membershipRoleTemporaryRange,
+  temporaryAccessStartTime: row.membershipRoleTemporaryAccessStartTime,
+  temporaryAccessEndTime: row.membershipRoleTemporaryAccessEndTime,
+  createdAt: row.membershipRoleCreatedAt,
+  updatedAt: row.membershipRoleUpdatedAt
+});
+
+const foldGroupRows = (rows: TGroupMembershipRow[]): TGroupMembershipView[] => {
+  const byId = new Map<string, TGroupMembershipView>();
+  rows.forEach((row) => {
+    let view = byId.get(row.id);
+    if (!view) {
+      view = {
+        id: row.id,
+        groupId: row.groupId,
+        isActive: row.isActive,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        group: {
+          id: row.groupId,
+          name: row.groupName,
+          slug: row.groupSlug,
+          ...(row.groupOrgId != null && { orgId: row.groupOrgId })
+        },
+        roles: []
+      };
+      byId.set(row.id, view);
+    }
+    if (!view.roles.some((role) => role.id === row.membershipRoleId)) view.roles.push(toGroupRoleView(row));
+  });
+  return [...byId.values()];
+};
 
 const scopeFilter = (knex: Knex, scope: TMembershipScope) => {
   const query = knex(TableName.Membership)
@@ -210,6 +347,282 @@ export class MembershipStore implements TMembershipStore {
     } catch (error) {
       throw new DatabaseError({ error, name: "Lock memberships by id" });
     }
+  }
+
+  async countLiveRoleHolders(
+    {
+      scope,
+      role,
+      excludeMembershipIds = [],
+      onlyMembershipIds
+    }: { scope: TAdminCountScope; role: string; excludeMembershipIds?: string[]; onlyMembershipIds?: string[] },
+    options?: TReadOptions
+  ): Promise<number> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(TableName.Membership)
+        .join(TableName.MembershipRole, `${TableName.Membership}.id`, `${TableName.MembershipRole}.membershipId`)
+        .where(`${TableName.Membership}.isActive`, true)
+        .where(`${TableName.MembershipRole}.role`, role);
+      if (scope.scope === "org") {
+        void query
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.scopeOrgId`, scope.orgId)
+          .whereNotNull(`${TableName.Membership}.actorUserId`)
+          .where(`${TableName.MembershipRole}.isTemporary`, false);
+      } else {
+        void query
+          .where(`${TableName.Membership}.scope`, AccessScope.Project)
+          .where(`${TableName.Membership}.scopeProjectId`, scope.projectId)
+          .where((qb) => {
+            void qb
+              .where(`${TableName.MembershipRole}.isTemporary`, false)
+              .orWhere(`${TableName.MembershipRole}.temporaryAccessEndTime`, ">", new Date());
+          });
+      }
+      if (excludeMembershipIds.length) void query.whereNotIn(`${TableName.Membership}.id`, excludeMembershipIds);
+      if (onlyMembershipIds) void query.whereIn(`${TableName.Membership}.id`, onlyMembershipIds);
+      const result = (await query.countDistinct(`${TableName.Membership}.id as count`).first()) as
+        | { count: string | number }
+        | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count live role holders" });
+    }
+  }
+
+  async findActorsWithActiveOrgAccess(
+    { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }> {
+    try {
+      const knex = this.connection.reader(options);
+      return {
+        userIds: await MembershipStore.activeOrgActors(knex, orgId, userIds, "actorUserId", "user"),
+        identityIds: await MembershipStore.activeOrgActors(knex, orgId, identityIds, "actorIdentityId", "identity")
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find actors with active org access" });
+    }
+  }
+
+  async findActorsWithOrgAccess(
+    { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
+    options?: TReadOptions
+  ): Promise<{ userIds: Set<string>; identityIds: Set<string> }> {
+    try {
+      const knex = this.connection.reader(options);
+      return {
+        userIds: await MembershipStore.reachingOrgActors(knex, orgId, userIds, "actorUserId", "user"),
+        identityIds: await MembershipStore.reachingOrgActors(knex, orgId, identityIds, "actorIdentityId", "identity")
+      };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find actors with org access" });
+    }
+  }
+
+  async findReachableProjects(actor: TGrantActor, options?: TReadOptions): Promise<TReachableProject[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const rows = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Project)
+        .whereNotNull(`${TableName.Membership}.scopeProjectId`)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        })
+        .select(
+          knex.ref("scopeProjectId").withSchema(TableName.Membership).as("projectId"),
+          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
+        )) as { projectId: string; directActorId: string | null }[];
+      const reachable = new Map<string, boolean>();
+      rows.forEach(({ projectId, directActorId }) => {
+        reachable.set(projectId, Boolean(reachable.get(projectId)) || directActorId === actor.id);
+      });
+      return [...reachable].map(([projectId, isDirect]) => ({ projectId, isDirect }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find reachable projects" });
+    }
+  }
+
+  async findOrgsWithActiveMembership(
+    { actor, orgIds }: { actor: TGrantActor; orgIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!orgIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const { actorColumn, groupTable, groupActorColumn } = actorColumns(actor);
+      const rows = (await knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .whereIn(`${TableName.Membership}.scopeOrgId`, orgIds)
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.status`, OrgMembershipStatus.Accepted)
+            .orWhereNull(`${TableName.Membership}.status`);
+        })
+        .where((qb) => {
+          void qb
+            .where(`${TableName.Membership}.${actorColumn}`, actor.id)
+            .orWhereIn(
+              `${TableName.Membership}.actorGroupId`,
+              knex(groupTable).where(`${groupTable}.${groupActorColumn}`, actor.id).select(`${groupTable}.groupId`)
+            );
+        })
+        .select(
+          knex.ref("scopeOrgId").withSchema(TableName.Membership).as("orgId"),
+          knex.ref("isActive").withSchema(TableName.Membership),
+          knex.ref(actorColumn).withSchema(TableName.Membership).as("directActorId")
+        )) as { orgId: string; isActive: boolean; directActorId: string | null }[];
+      return ActiveOrgMemberships.fromRows(rows, actor.id).toSet();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find orgs with active membership" });
+    }
+  }
+
+  async findGroupMembership(
+    scope: TGroupMembershipScope,
+    groupId: string,
+    options?: TReadOptions
+  ): Promise<TGroupMembershipView | null> {
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await selectGroupView(
+        joinedGroupMemberships(knex, scope).where(`${TableName.Membership}.actorGroupId`, groupId),
+        knex
+      )) as TGroupMembershipRow[];
+      return foldGroupRows(rows)[0] ?? null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find group membership" });
+    }
+  }
+
+  async listGroupMemberships(
+    scope: TGroupMembershipScope,
+    filter: TGroupMembershipFilter,
+    options?: TReadOptions
+  ): Promise<{ memberships: TGroupMembershipView[]; totalCount: number }> {
+    try {
+      const knex = this.connection.reader(options);
+      const filtered = joinedGroupMemberships(knex, scope);
+      if (filter.search) {
+        void filtered.whereILike(`${TableName.Groups}.name`, `%${sanitizeSqlLikeString(filter.search)}%`);
+      }
+      const { roles } = filter;
+      if (roles?.length) {
+        void filtered.where((qb) => {
+          void qb.whereIn(`${TableName.Role}.slug`, roles).orWhereIn(`${TableName.MembershipRole}.role`, roles);
+        });
+      }
+
+      const [countRow] = (await filtered.clone().countDistinct(`${TableName.Membership}.id as count`)) as [
+        { count: string | number }?
+      ];
+      const totalCount = toCount(countRow?.count);
+
+      const dir = filter.orderDirection === OrderByDirection.DESC ? "DESC" : "ASC";
+      const pageGroupBy = [`${TableName.Membership}.id`, `${TableName.Groups}.name`];
+      let pageOrderBy: string;
+      let rowOrderBy: string;
+      switch (filter.orderBy) {
+        case GroupMembershipOrderBy.Slug:
+          pageGroupBy.push(`${TableName.Groups}.slug`);
+          pageOrderBy = `LOWER("${TableName.Groups}"."slug") ${dir}`;
+          rowOrderBy = pageOrderBy;
+          break;
+        case GroupMembershipOrderBy.Role:
+          pageOrderBy = `MIN(LOWER(COALESCE("${TableName.Role}"."slug", "${TableName.MembershipRole}"."role"))) ${dir}`;
+          rowOrderBy = `LOWER(COALESCE("${TableName.Role}"."slug", "${TableName.MembershipRole}"."role")) ${dir}`;
+          break;
+        default:
+          pageOrderBy = `LOWER("${TableName.Groups}"."name") ${dir}`;
+          rowOrderBy = pageOrderBy;
+      }
+
+      const pageIds = filtered
+        .clone()
+        .clearSelect()
+        .select(`${TableName.Membership}.id`)
+        .groupBy(...pageGroupBy)
+        .orderByRaw(pageOrderBy)
+        .orderBy(`${TableName.Membership}.id`, "asc");
+      if (filter.limit) void pageIds.limit(filter.limit);
+      if (filter.offset) void pageIds.offset(filter.offset);
+
+      const rows = (await selectGroupView(
+        joinedGroupMemberships(knex, scope)
+          .whereIn(`${TableName.Membership}.id`, pageIds)
+          .orderByRaw(rowOrderBy)
+          .orderBy(`${TableName.Membership}.id`, "asc"),
+        knex
+      )) as TGroupMembershipRow[];
+      return { memberships: foldGroupRows(rows), totalCount };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List group memberships" });
+    }
+  }
+
+  private static async reachingOrgActors(
+    knex: Knex,
+    orgId: string,
+    ids: string[],
+    actorColumn: "actorUserId" | "actorIdentityId",
+    kind: "user" | "identity"
+  ): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const groupTable = kind === "user" ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
+    const groupActorColumn = kind === "user" ? "userId" : "identityId";
+    const orgRows = () =>
+      knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId);
+    const direct = (await orgRows()
+      .whereIn(`${TableName.Membership}.${actorColumn}`, ids)
+      .select(knex.ref(actorColumn).withSchema(TableName.Membership).as("actorId"))) as { actorId: string }[];
+    const viaGroup = (await orgRows()
+      .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
+      .whereIn(`${groupTable}.${groupActorColumn}`, ids)
+      .select(knex.ref(groupActorColumn).withSchema(groupTable).as("actorId"))) as { actorId: string }[];
+    return new Set([...direct, ...viaGroup].map((row) => row.actorId));
+  }
+
+  private static async activeOrgActors(
+    knex: Knex,
+    orgId: string,
+    ids: string[],
+    actorColumn: "actorUserId" | "actorIdentityId",
+    kind: "user" | "identity"
+  ): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const groupTable = kind === "user" ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
+    const groupActorColumn = kind === "user" ? "userId" : "identityId";
+    const orgRows = () =>
+      knex(TableName.Membership)
+        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+        .where(`${TableName.Membership}.scopeOrgId`, orgId);
+
+    const direct = (await orgRows()
+      .whereIn(`${TableName.Membership}.${actorColumn}`, ids)
+      .select(
+        knex.ref(actorColumn).withSchema(TableName.Membership).as("actorId"),
+        knex.ref("isActive").withSchema(TableName.Membership)
+      )) as { actorId: string; isActive: boolean }[];
+    const withDirectRow = new Set(direct.map((row) => row.actorId));
+    const viaGroup = (await orgRows()
+      .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
+      .whereIn(`${groupTable}.${groupActorColumn}`, ids)
+      .where(`${TableName.Membership}.isActive`, true)
+      .select(knex.ref(groupActorColumn).withSchema(groupTable).as("actorId"))) as { actorId: string }[];
+
+    return new Set([
+      ...direct.filter((row) => row.isActive).map((row) => row.actorId),
+      ...viaGroup.map((row) => row.actorId).filter((actorId) => !withDirectRow.has(actorId))
+    ]);
   }
 
   private static async withRoles(knex: Knex, rows: TMemberships[]): Promise<Membership[]> {

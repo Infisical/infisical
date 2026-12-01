@@ -2,7 +2,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
 import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
-import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore, TPrivilegeStores } from "../dependencies";
+import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
 
 export type TPrivilegeService = {
   createPrivilege(input: TNewPrivilege): Promise<Privilege>;
@@ -32,7 +32,7 @@ const notFoundById = (privilegeId: string) =>
 export class PrivilegeService implements TPrivilegeService {
   constructor(
     private readonly privilegeStore: TPrivilegeStore,
-    private readonly transactionRunner: TTransactionRunner<TPrivilegeStores>
+    private readonly transactionRunner: TTransactionRunner<TAccessControlStores>
   ) {}
 
   async createPrivilege(input: TNewPrivilege): Promise<Privilege> {

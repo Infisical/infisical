@@ -72,7 +72,7 @@ export const assertParentAccess = async (
   if (!userIds.length && !identityIds.length) return;
 
   await stores.accessControlLocks.orgAccess({ rootOrgId, actorIds: [...userIds, ...identityIds] });
-  const withAccess = await stores.membershipQueryStore.findActorsWithActiveOrgAccess({
+  const withAccess = await stores.membershipStore.findActorsWithActiveOrgAccess({
     orgId: scope.orgId,
     userIds,
     identityIds
@@ -92,14 +92,14 @@ const assertWillRetainRole = async (
   changingMembershipIds: string[]
 ) => {
   await stores.accessControlLocks.lastAdmin(scope.scope, scope.scope === "org" ? scope.orgId : scope.projectId);
-  const remaining = await stores.membershipQueryStore.countLiveRoleHolders({
+  const remaining = await stores.membershipStore.countLiveRoleHolders({
     scope,
     role,
     excludeMembershipIds: changingMembershipIds
   });
   if (remaining > 0) return;
   if (scope.scope === "project") {
-    const changing = await stores.membershipQueryStore.countLiveRoleHolders({
+    const changing = await stores.membershipStore.countLiveRoleHolders({
       scope,
       role,
       onlyMembershipIds: changingMembershipIds
@@ -218,7 +218,7 @@ export const removeMembers = async (
   const removed = memberships.filter((membership) => present.has(membership.id));
   for (const membership of removed) {
     // eslint-disable-next-line no-await-in-loop
-    await stores.privilegeWriteStore.deleteForActorInScope({ scope, actor: membership.actorRef });
+    await stores.privilegeStore.deleteForActorInScope({ scope, actor: membership.actorRef });
   }
   await stores.membershipStore.deleteByIds(removed.map((membership) => membership.id));
 
@@ -234,7 +234,7 @@ export const revokeProjectAccessInOrgs = async (
   { orgIds, projectIds, userIds, identityIds }: TRevokeProjectAccessInput
 ): Promise<TRemoveMembersResult> => {
   const removed = await stores.membershipStore.deleteProjectMembershipsInOrgs({ orgIds, userIds, identityIds });
-  await stores.privilegeWriteStore.deleteForActorsInProjects({ projectIds, userIds, identityIds });
+  await stores.privilegeStore.deleteForActorsInProjects({ projectIds, userIds, identityIds });
   return { removed };
 };
 
@@ -250,5 +250,5 @@ export const lockAndFindActorsWithOrgAccess = async (
   }: { orgId: string; rootOrgId: string; userIds: string[]; identityIds: string[] }
 ) => {
   await stores.accessControlLocks.orgAccess({ rootOrgId, actorIds: [...userIds, ...identityIds] });
-  return stores.membershipQueryStore.findActorsWithOrgAccess({ orgId, userIds, identityIds });
+  return stores.membershipStore.findActorsWithOrgAccess({ orgId, userIds, identityIds });
 };

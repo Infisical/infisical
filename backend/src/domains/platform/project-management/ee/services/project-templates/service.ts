@@ -1,5 +1,6 @@
 import { ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -20,7 +21,7 @@ import {
   TProjectTemplateUserInput,
   TProjectTemplateView
 } from "../../models/project-template";
-import { TProjectTemplateMemberWrites, TProjectTemplateStore, TProjectTemplateStores } from "../dependencies";
+import { TProjectManagementEeStores, TProjectTemplateMemberWrites, TProjectTemplateStore } from "../dependencies";
 
 export type TCreateProjectTemplateInput = {
   name: string;
@@ -72,7 +73,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
     private readonly orgPermissionService: TOrgPermissionService,
     private readonly licenseService: TLicenseService,
     private readonly projectTemplateStore: TProjectTemplateStore,
-    private readonly transactionRunner: TTransactionRunner<TProjectTemplateStores>
+    private readonly transactionRunner: TTransactionRunner<TProjectManagementEeStores>
   ) {}
 
   async listTemplates({ actor, type }: { actor: TActorContext; type?: ProjectType }) {
@@ -125,7 +126,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
       await stores.projectTemplateStore.replaceMembers(stored.id, members);
       return stored;
     });
-    return created.toView(await this.projectTemplateStore.findMembers(created.id));
+    return created.toView(await this.projectTemplateStore.findMembers(created.id, { readFrom: ReadFrom.Primary }));
   }
 
   async updateTemplate({
@@ -173,7 +174,7 @@ export class ProjectTemplateService implements TProjectTemplateService {
       await stores.projectTemplateStore.replaceMembers(templateId, members);
       return stored;
     });
-    return updated.toView(await this.projectTemplateStore.findMembers(templateId));
+    return updated.toView(await this.projectTemplateStore.findMembers(templateId, { readFrom: ReadFrom.Primary }));
   }
 
   async deleteTemplate({ actor, templateId }: { actor: TActorContext; templateId: string }) {

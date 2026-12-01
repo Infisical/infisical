@@ -7,7 +7,7 @@ import {
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import { PROJECT_SOFT_DELETE_GRACE_MS } from "@app/domains/platform/projects/ce/module";
+import { Project } from "@app/domains/platform/projects/ce/module";
 
 import { buildProjectManagement } from "../../testing/build-project-management";
 
@@ -16,14 +16,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const arrange = ({ type = ProjectType.SecretManager }: { type?: ProjectType } = {}) => {
   const projects = buildProjectManagement();
   const org = actorOrg();
-  const project = projects.projectStore.add({ orgId: org.id, type });
-  const row = projects.projectLifecycleStore.add({
-    id: project.id,
-    orgId: org.id,
-    name: project.name,
-    slug: "payments",
-    type
-  });
+  const project = projects.projectStore.add({ orgId: org.id, slug: "payments", type });
+  const row = project.toJSON();
   const userId = randomUUID();
   const actor = (orgId = org.id) =>
     actorContext({ principal: userPrincipal({ id: userId }), org: actorOrg({ ...org, id: orgId }) });
@@ -39,17 +33,19 @@ const arrange = ({ type = ProjectType.SecretManager }: { type?: ProjectType } = 
     projects.seed.membership({ scope: AccessScope.Organization, orgId: org.id, actor: { userId }, roles: [{ role }] });
   // A project of the org deleted `ago` ms ago with the grace period it would have had.
   const deleted = (overrides: { deleteAfter?: Date; orgId?: string; type?: ProjectType; name?: string } = {}) =>
-    projects.projectLifecycleStore.add({
-      id: randomUUID(),
-      orgId: overrides.orgId ?? org.id,
-      name: overrides.name ?? "old",
-      slug: `old-${randomUUID()}`,
-      type: overrides.type ?? ProjectType.SecretManager,
-      softDeletedAt: new Date(),
-      deleteAfter: overrides.deleteAfter ?? new Date(Date.now() + DAY),
-      deletedByActorType: "user",
-      deletedByActorId: userId
-    });
+    projects.projectStore
+      .add({
+        id: randomUUID(),
+        orgId: overrides.orgId ?? org.id,
+        name: overrides.name ?? "old",
+        slug: `old-${randomUUID()}`,
+        type: overrides.type ?? ProjectType.SecretManager,
+        softDeletedAt: new Date(),
+        deleteAfter: overrides.deleteAfter ?? new Date(Date.now() + DAY),
+        deletedByActorType: "user",
+        deletedByActorId: userId
+      })
+      .toJSON();
   return {
     ...projects,
     service: projects.projectLifecycleService,
@@ -130,7 +126,7 @@ describe("ProjectLifecycleService.softDelete", () => {
     // Assert
     expect(result.hasGracePeriod).toBe(true);
     expect(result.project.slug).toBe("payments");
-    expect(result.project.deleteAfter!.getTime()).toBeGreaterThanOrEqual(before + PROJECT_SOFT_DELETE_GRACE_MS);
+    expect(result.project.deleteAfter!.getTime()).toBeGreaterThanOrEqual(before + Project.SOFT_DELETE_GRACE_MS);
     expect(result.project).toMatchObject({ deletedByActorType: "user", deletedByActorId: userId });
   });
 
@@ -157,7 +153,7 @@ describe("ProjectLifecycleService.softDelete", () => {
 
   test("should answer a project that is already deleted as not found and change nothing", async () => {
     // Setup
-    const { service, actor, project, projectLifecycleStore } = arrange();
+    const { service, actor, project, projectStore } = arrange();
     const first = await service.softDelete({ actor: actor(), project, hardDelete: false });
 
     // Action
@@ -167,7 +163,7 @@ describe("ProjectLifecycleService.softDelete", () => {
     await expect(again).rejects.toThrow(
       new EntityNotFoundError({ message: `Project with ID '${project.id}' not found` })
     );
-    expect((await projectLifecycleStore.findIncludingDeleted(project.id))?.slug).toBe(first.project.slug);
+    expect((await projectStore.findIncludingDeleted(project.id))?.slug).toBe(first.project.slug);
   });
 });
 
@@ -257,7 +253,7 @@ describe("ProjectLifecycleService deleted projects", () => {
 
   test("should refuse restoring once the grace period has ended, also when it ended after the caller checked", async () => {
     // Setup
-    const { service, deleted, projectsTransactionRunner, projectLifecycleStore } = arrange();
+    const { service, deleted, projectsTransactionRunner, projectStore } = arrange();
     const gone = deleted({ deleteAfter: new Date(Date.now() - 1) });
 
     // Action
@@ -267,7 +263,7 @@ describe("ProjectLifecycleService deleted projects", () => {
     await expect(result).rejects.toThrow(
       new RuleViolationError({ message: "Cannot restore project: its deletion grace period has already elapsed." })
     );
-    expect((await projectLifecycleStore.findIncludingDeleted(gone.id))?.deleteAfter).not.toBeNull();
+    expect((await projectStore.findIncludingDeleted(gone.id))?.deleteAfter).not.toBeNull();
   });
 });
 

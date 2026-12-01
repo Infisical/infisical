@@ -5,12 +5,12 @@ import type { TMembershipService, TPrivilegeService } from "@app/domains/platfor
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 
 import { ProjectPrivilegeLookupStore } from "./data-access/project-privilege-lookup-store";
 import { ProjectTemplateStore } from "./data-access/project-template-store";
-import { TProjectTemplateStores } from "./services/dependencies";
+import { TProjectManagementEeStores } from "./services/dependencies";
 import { ProjectEncryptionService, TProjectEncryptionService } from "./services/encryption/service";
 import { ProjectPermissionsService, TProjectPermissionsService } from "./services/project-permissions/service";
 import { ProjectPrivilegeService, TProjectPrivilegeService } from "./services/project-privileges/service";
@@ -41,6 +41,7 @@ export type TProjectManagementEeDeps = {
   db: TDbClient;
   orgPermissionService: TOrgPermissionService;
   projectPermissionService: TProjectPermissionService;
+  projectsService: TProjectsService;
   licenseService: TLicenseService;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -48,7 +49,7 @@ export type TProjectManagementEeDeps = {
   membershipService: TMembershipService;
   privilegeService: TPrivilegeService;
   // Folder grants, for GET /projects/:projectId/permissions only.
-  secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">;
+  secretsPermissionService: TSecretsPermissionService;
 };
 
 // Project Management's paid features: project templates, the project's own encryption key, and additional
@@ -66,6 +67,7 @@ export class ProjectManagementEeModule {
     db,
     orgPermissionService,
     projectPermissionService,
+    projectsService,
     licenseService,
     kmsDataKeyService,
     kmsKeyService,
@@ -74,15 +76,19 @@ export class ProjectManagementEeModule {
     privilegeService,
     secretsPermissionService
   }: TProjectManagementEeDeps) {
-    const lookupStore = new ProjectPrivilegeLookupStore(poolStoreConnection(db));
+    const projectPrivilegeLookupStore = new ProjectPrivilegeLookupStore(poolStoreConnection(db));
     this.projectPrivilegeService = new ProjectPrivilegeService(
       projectPermissionService,
+      projectsService,
       actorContextService,
       membershipService,
       privilegeService,
-      lookupStore
+      projectPrivilegeLookupStore
     );
-    this.projectPermissionsService = new ProjectPermissionsService(secretsPermissionService, lookupStore);
+    this.projectPermissionsService = new ProjectPermissionsService(
+      secretsPermissionService,
+      projectPrivilegeLookupStore
+    );
     this.projectEncryptionService = new ProjectEncryptionService(
       projectPermissionService,
       licenseService,
@@ -93,7 +99,7 @@ export class ProjectManagementEeModule {
       orgPermissionService,
       licenseService,
       new ProjectTemplateStore(poolStoreConnection(db)),
-      new TransactionRunner<TProjectTemplateStores>(db, (trx, locks) => ({
+      new TransactionRunner<TProjectManagementEeStores>(db, (trx, locks) => ({
         projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
         locks
       }))

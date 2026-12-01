@@ -44,7 +44,7 @@ export const registerOrgAdminProjectRouter = async (
         search: req.query.search,
         actor: req.actor
       });
-      return { projects, count };
+      return { projects: projects.map((project) => project.toJSON()), count };
     }
   });
 

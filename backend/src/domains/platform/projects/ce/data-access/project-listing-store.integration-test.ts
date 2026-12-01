@@ -58,19 +58,19 @@ describe("ProjectStore listings", () => {
     expect(projects.map((p) => p.id)).toEqual([kms.id]);
   });
 
-  test("should find a live project's full row by id or by org and slug, and never one being deleted", async () => {
+  test("should find a live project by id or by org and slug, and never one being deleted", async () => {
     // Setup
     const org = await h.factories.organization();
     const live = (await h.factories.project({ orgId: org.id, description: "kept" })).project;
     const deleting = (await h.factories.project({ orgId: org.id, deleteAfter: new Date() })).project;
 
     // Action
-    const byId = await store().findRow({ projectId: live.id });
-    const bySlug = await store().findRow({ orgId: org.id, slug: live.slug });
-    const gone = await store().findRow({ projectId: deleting.id });
+    const byId = await store().findById(live.id);
+    const bySlug = await store().findBySlug(org.id, live.slug);
+    const gone = await store().findById(deleting.id);
 
     // Assert
-    expect(byId).toMatchObject({ id: live.id, description: "kept" });
+    expect(byId?.toJSON()).toMatchObject({ id: live.id, description: "kept" });
     expect(bySlug?.id).toBe(live.id);
     expect(gone).toBeNull();
   });

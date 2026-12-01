@@ -96,31 +96,34 @@ export class ProjectReadsService implements TProjectReadsService {
     private readonly projectsService: TProjectsService,
     private readonly membershipService: TMembershipService,
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly orgDetailsService: Pick<TOrgDetailsService, "listUserOrganizationsWithSubOrgs">,
+    private readonly orgDetailsService: TOrgDetailsService,
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly roleService: TRoleService,
     private readonly secretsEnvironmentService: TSecretsEnvironmentService,
     // Service tokens only: their access comes from the token's scopes, which Secrets reads.
-    private readonly secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">
+    private readonly secretsPermissionService: TSecretsPermissionService
   ) {}
 
   async listProjects({ actor, includeRoles, type, limit, offset = 0 }: TListProjectsInput) {
     const reachable = await this.membershipService.findReachableProjects(memberOf(actor));
-    const { projects: rows, totalCount } = await this.projectsService.listProjectsByIds({
+    const { projects: found, totalCount } = await this.projectsService.listProjectsByIds({
       projectIds: reachable.map(({ projectId }) => projectId),
       orgIds: [actor.org.id],
       type,
       limit,
       offset
     });
-    const environments = await this.secretsEnvironmentService.findLiveEnvironments(rows.map(({ id }) => id));
-    const projects: TProjectListing[] = rows.map((row) => ({
-      ...row,
-      _id: row.id,
-      organization: row.orgId,
-      environments: environments.get(row.id) ?? [],
-      deletedEnvironments: []
-    }));
+    const environments = await this.secretsEnvironmentService.findLiveEnvironments(found.map(({ id }) => id));
+    const projects: TProjectListing[] = found.map((project) => {
+      const row = project.toJSON();
+      return {
+        ...row,
+        _id: row.id,
+        organization: row.orgId,
+        environments: environments.get(row.id) ?? [],
+        deletedEnvironments: []
+      };
+    });
     if (!includeRoles) return { projects, totalCount };
 
     // includeRoles is for org admins inviting users, so they get every project's roles in one call.
@@ -140,8 +143,11 @@ export class ProjectReadsService implements TProjectReadsService {
   }
 
   async getProject({ actor, filter }: { actor: TActorContext; filter: TProjectFilter }) {
-    const row = await this.projectsService.findProjectRow(filter);
-    if (!row) {
+    const project =
+      "projectId" in filter
+        ? await this.projectsService.findProject(filter.projectId)
+        : await this.projectsService.findProjectBySlug(filter);
+    if (!project) {
       throw new EntityNotFoundError({
         message:
           "projectId" in filter
@@ -150,15 +156,20 @@ export class ProjectReadsService implements TProjectReadsService {
       });
     }
     if (actor.principal.type === ActorType.SERVICE) {
-      await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId: row.id });
+      await this.secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId: project.id });
     } else {
-      await this.projectPermissionService.getProjectAccess({ actor, projectId: row.id });
+      await this.projectPermissionService.getProjectAccess({ actor, projectId: project.id });
     }
     const [environments, deletedEnvironments] = await Promise.all([
-      this.secretsEnvironmentService.findLiveEnvironments([row.id]),
-      this.secretsEnvironmentService.findDeletedEnvironments(row.id)
+      this.secretsEnvironmentService.findLiveEnvironments([project.id]),
+      this.secretsEnvironmentService.findDeletedEnvironments(project.id)
     ]);
-    return { ...row, _id: row.id, environments: environments.get(row.id) ?? [], deletedEnvironments };
+    return {
+      ...project.toJSON(),
+      _id: project.id,
+      environments: environments.get(project.id) ?? [],
+      deletedEnvironments
+    };
   }
 
   async searchProjects({
@@ -188,7 +199,7 @@ export class ProjectReadsService implements TProjectReadsService {
     });
     return {
       projects: projects.map((project) => ({
-        ...project,
+        ...project.toJSON(),
         isMember: member.has(project.id),
         isDirectMember: direct.has(project.id)
       })),

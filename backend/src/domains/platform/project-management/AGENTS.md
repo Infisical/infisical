@@ -47,16 +47,15 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   the plan's RBAC, and the built-in roles the project's type lists first; Access Control's `roleService` stores them.
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
   (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
-  take the service from their mount site. `GET /api/v1/projects/:projectId/permissions` stays in the legacy role
-  service for now.
+  take the service from their mount site.
 - **Project reads (`projectReadsService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
   `GET /accessible-with-sub-orgs`. Which projects an actor reaches comes from Access Control
   (`membershipService.findReachableProjects`, direct or through a group, and `findOrgsWithActiveMembership` for
-  sub-orgs); the rows from Projects Core (`listProjectsByIds`, `findProjectRow`, `searchProjects`); environments and
-  deleted environments from Secrets (`secretsEnvironmentService`, a constructor dependency). Get checks access with
-  Projects Core's `getProjectAccess`, or Secrets' permission for a service token, whose access is its scopes. The
-  deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP `list-projects` tool reach it through
-  `server.services.projectReads`.
+  sub-orgs); the projects from Projects Core (`listProjectsByIds`, `findProject`, `findProjectBySlug`,
+  `searchProjects`); environments and deleted environments from Secrets (`secretsEnvironmentService`, a constructor
+  dependency). Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
+  whose access is its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
+  `list-projects` tool reach it through `server.services.projectReads`.
 - **Routers:** `ce/router/` serves `/api/v1/organization-admin/projects*`, `GET /api/v1/projects/deleted` and the
   project reads (`project-read-router.ts`), with deps typed beside them and audit events mapped onto the catalog at
   the mount site (`server/routes/v1/index.ts`).
@@ -74,21 +73,21 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   routers mount from `server/routes/v1/projects-ee-routers.ts` and `server/routes/v2/index.ts`; the deprecated v1
   identity router stays in `ee/routes/v1/identity-project-additional-privilege-router.ts`, taking the service as a
   dep, because one refusal there answers 401, which a domain error can't express. `ProjectPrivilegeLookupStore` reads
-  `projects`, `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them.
-- **Per-product rules come from `ce/models/project-product-policies.ts`:** one `TProjectProductPolicy` per
-  `ProjectType` in `PROJECT_PRODUCT_POLICIES` (compile-checked, so a new type must declare its rules), read through
-  `projectProductPolicy(type)`. It holds what sets a product's projects apart (create, update and delete refusals,
-  templates, one per org, default environments, the plan's project limit, admin/member-only roles and who a
-  must-keep-an-admin refusal names, paid temporary access, the grace period), with the messages callers have always
-  seen. Never branch on `project.type` for these here or in legacy callers (`project-service`, `membership-fns`,
-  `identity-v2`); add a field instead. A rule that needs a query (Cert Manager's last or active project) stays a normal
-  check.
+  `users` and `identities` as a declared exception until User Accounts and Machine Identities expose them; project
+  lookups go through Projects Core's `projectsService`.
+- **Per-product rules come from `ProjectProductPolicy` (`ce/models/project-product-policies.ts`):** one instance per
+  `ProjectType` in `ProjectProductPolicy.byType` (compile-checked, so a new type must declare its rules), read through
+  `ProjectProductPolicy.forType(type)` (re-exported as `projectProductPolicy`). It holds what sets a product's projects
+  apart (create, update and delete refusals, templates, one per org, default environments, the plan's project limit,
+  admin/member-only roles and who a must-keep-an-admin refusal names, paid temporary access, the grace period), with
+  the messages callers have always seen. Never branch on `project.type` for these here or in legacy callers
+  (`project-service`, `membership-fns`, `identity-v2`); add a field instead. A rule that needs a query (Cert Manager's
+  last or active project) stays a normal check.
 - **Folder grants only in `projectPermissionsService` (EE):** `GET /api/v1/projects/:projectId/permissions` returns
   the actor's permission with Secrets' folder grants, for the frontend, taking `secretsPermissionService` as a
   constructor dependency. Folder roles only touch secret subjects, so member, role and privilege checks use Projects
   Core's `getProjectPermission`; never read folder grants anywhere else here.
-- **Still legacy:** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `/search` and `/accessible-with-sub-orgs`
-  stay in `projectService`; the project group membership routes stay legacy because `membership-group` runs
+- **Still legacy:** the project group membership routes stay legacy because `membership-group` runs
   approval-policy checks, resource and folder-grant cleanup, alert recipients and PAM termination inside their
   transaction.
 - Tests: service tests on in-memory stores (`ce/testing/build-project-management.ts`, on top of Projects Core's

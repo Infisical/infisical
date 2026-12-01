@@ -1,9 +1,6 @@
-import { TProjects } from "@app/db/schemas";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
-import { NewProject, TNewProjectInput } from "../../models/new-project";
-import { Project } from "../../models/project";
-import { ProjectDeletion } from "../../models/project-deletion";
+import { Project, TNewProjectInput } from "../../models/project";
 import { TProjectsStores } from "../dependencies";
 
 // The project row only, in the caller's transaction. Memberships, template roles and product setup are the caller's
@@ -13,14 +10,14 @@ export type TProjectsTransaction = {
   // reads on that tx (primary), so concurrent writers checking the same limit queue up and each sees the others' rows.
   lockAndCountWorkspaces(orgId: string): Promise<number>;
   // Refuses a chosen slug another project of the org holds, and fields longer than their columns.
-  insertProject(input: TNewProjectInput): Promise<TProjects>;
+  insertProject(input: TNewProjectInput): Promise<Project>;
   findProject(projectId: string): Promise<Project | null>;
   // Deleted projects too.
-  findIncludingDeleted(projectId: string): Promise<TProjects | null>;
+  findIncludingDeleted(projectId: string): Promise<Project | null>;
   // Only a deleted project still in its grace period; null otherwise.
-  restoreProject(projectId: string, now: Date): Promise<TProjects | null>;
+  restoreProject(projectId: string, now: Date): Promise<Project | null>;
   // The row and everything its foreign keys cascade to. Null when it is already gone.
-  deleteProject(projectId: string): Promise<TProjects | null>;
+  deleteProject(projectId: string): Promise<Project | null>;
 };
 
 const CountLocks = {
@@ -37,18 +34,15 @@ export class ProjectsTransaction implements TProjectsTransaction {
     });
   }
 
-  insertProject(input: TNewProjectInput): Promise<TProjects> {
+  insertProject(input: TNewProjectInput): Promise<Project> {
     return this.transactionRunner.run(async ({ stores }) => {
-      const newProject = NewProject.create(input);
+      const project = Project.create(input);
       // Checked first because a failed insert aborts the transaction. A generated slug carries a random suffix, so
       // only a chosen one is worth the lookup.
-      if (newProject.hasChosenSlug) {
-        ProjectDeletion.assertSlugFree(
-          newProject.slug,
-          await stores.projectStore.findSlugHolder(newProject.orgId, newProject.slug)
-        );
+      if (project.hasChosenSlug) {
+        Project.assertSlugFree(project.slug, await stores.projectStore.findSlugHolder(project.orgId, project.slug));
       }
-      return stores.projectStore.insert(newProject);
+      return stores.projectStore.insert(project);
     });
   }
 
@@ -56,15 +50,15 @@ export class ProjectsTransaction implements TProjectsTransaction {
     return this.transactionRunner.run(({ stores }) => stores.projectStore.findById(projectId));
   }
 
-  findIncludingDeleted(projectId: string): Promise<TProjects | null> {
-    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.findIncludingDeleted(projectId));
+  findIncludingDeleted(projectId: string): Promise<Project | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectStore.findIncludingDeleted(projectId));
   }
 
-  restoreProject(projectId: string, now: Date): Promise<TProjects | null> {
-    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.restore(projectId, now));
+  restoreProject(projectId: string, now: Date): Promise<Project | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectStore.restore(projectId, now));
   }
 
-  deleteProject(projectId: string): Promise<TProjects | null> {
-    return this.transactionRunner.run(({ stores }) => stores.projectLifecycleStore.deleteById(projectId));
+  deleteProject(projectId: string): Promise<Project | null> {
+    return this.transactionRunner.run(({ stores }) => stores.projectStore.deleteById(projectId));
   }
 }

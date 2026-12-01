@@ -30,8 +30,8 @@ const membershipRows = (memberships: Membership[]) =>
 // permission. Member, role and privilege checks use Projects Core's permission.
 export class ProjectPermissionsService implements TProjectPermissionsService {
   constructor(
-    private readonly secretsPermissionService: Pick<TSecretsPermissionService, "getProjectPermissionWithFolderGrants">,
-    private readonly lookupStore: Pick<TProjectPrivilegeLookupStore, "findUser" | "findIdentity">
+    private readonly secretsPermissionService: TSecretsPermissionService,
+    private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore
   ) {}
 
   async getMyPermissions({ actor, projectId }: { actor: TActorContext; projectId: string }) {
@@ -50,11 +50,11 @@ export class ProjectPermissionsService implements TProjectPermissionsService {
     if (!assumed || assumed.projectId !== projectId) return undefined;
 
     if (assumed.actorType === ActorType.IDENTITY) {
-      const identity = await this.lookupStore.findIdentity(assumed.actorId);
+      const identity = await this.projectPrivilegeLookupStore.findIdentity(assumed.actorId);
       if (!identity) throw new EntityNotFoundError({ message: `Identity with ID ${assumed.actorId} not found` });
       return { actorId: assumed.actorId, actorType: assumed.actorType, actorName: identity.name, actorEmail: "" };
     }
-    const user = await this.lookupStore.findUser(assumed.actorId);
+    const user = await this.projectPrivilegeLookupStore.findUser(assumed.actorId);
     if (!user) throw new EntityNotFoundError({ message: `User with ID ${assumed.actorId} not found` });
     return {
       actorId: assumed.actorId,

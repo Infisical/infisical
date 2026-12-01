@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ActorRef } from "../models/actor-ref";
-import { TIdentityAttributeWriteStore } from "../services/dependencies";
+import { TIdentityAttributeStore } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
-export class InMemoryIdentityAttributeWriteStore implements TIdentityAttributeWriteStore {
+export class InMemoryIdentityAttributeStore implements TIdentityAttributeStore {
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 
   async replace({

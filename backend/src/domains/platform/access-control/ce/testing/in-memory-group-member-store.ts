@@ -1,7 +1,7 @@
-import { TGroupMemberWriteStore, TOrgActors } from "../services/dependencies";
+import { TGroupMemberStore, TOrgActors } from "../services/dependencies";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
 
-export class InMemoryGroupMemberWriteStore implements TGroupMemberWriteStore {
+export class InMemoryGroupMemberStore implements TGroupMemberStore {
   constructor(private readonly grantStore: InMemoryGrantStore) {}
 
   async removeFromGroupsOwnedByOrgs({ orgIds, userIds, identityIds }: TOrgActors): Promise<void> {

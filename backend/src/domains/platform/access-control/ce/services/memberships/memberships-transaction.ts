@@ -108,15 +108,15 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   }
 
   removeFromOrgOwnedGroups(input: TOrgActors) {
-    return this.transactionRunner.run(({ stores }) => stores.groupMemberWriteStore.removeFromGroupsOwnedByOrgs(input));
+    return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.removeFromGroupsOwnedByOrgs(input));
   }
 
   replaceAttributes(input: { orgId: string; actor: ActorRef; attributes: { key: string; value: string }[] }) {
-    return this.transactionRunner.run(({ stores }) => stores.identityAttributeWriteStore.replace(input));
+    return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.replace(input));
   }
 
   deleteAttributes(input: { orgId: string; actor: ActorRef }) {
-    return this.transactionRunner.run(({ stores }) => stores.identityAttributeWriteStore.deleteForActor(input));
+    return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.deleteForActor(input));
   }
 
   removeAllInScope(scope: TMembershipScope) {

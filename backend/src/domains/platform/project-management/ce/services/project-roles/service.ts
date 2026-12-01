@@ -79,9 +79,9 @@ const builtInView = (role: ReturnType<typeof getPredefinedProjectRoles>[number])
 export class ProjectRoleService implements TProjectRoleService {
   constructor(
     private readonly projectPermissionService: TProjectPermissionService,
-    private readonly licenseService: Pick<TLicenseService, "getPlan">,
+    private readonly licenseService: TLicenseService,
     private readonly roleService: TRoleService,
-    private readonly projectsService: Pick<TProjectsService, "findProject">
+    private readonly projectsService: TProjectsService
   ) {}
 
   async createRole({ actor, projectId, slug, name, description, rules }: TCreateProjectRoleInput) {

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermission, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
+import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { InMemoryProjectPrivilegeLookupStore } from "../../testing/in-memory-project-privilege-lookup-store";
@@ -39,10 +40,12 @@ const setup = () => {
     ActorPermission.of<ProjectPermissionSet>({ rules: [folderGrantRule as never], usesNewPrivilegeSystem: true }),
     { memberships: [] }
   ) as unknown as ProjectPermission;
+  const secretsPermissionService = new FakeSecretsPermissionService();
   const getProjectPermissionWithFolderGrants = vi.fn().mockResolvedValue(permission);
+  secretsPermissionService.getProjectPermissionWithFolderGrants = getProjectPermissionWithFolderGrants;
   return {
     getProjectPermissionWithFolderGrants,
-    service: new ProjectPermissionsService({ getProjectPermissionWithFolderGrants }, lookupStore)
+    service: new ProjectPermissionsService(secretsPermissionService, lookupStore)
   };
 };
 

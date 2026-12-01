@@ -2,11 +2,46 @@ import { TableName } from "@app/db/schemas";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
+import { describeEnvironmentStoreContract } from "../testing/environment-store-contract";
 import { EnvironmentStore } from "./environment-store";
 
 describe("EnvironmentStore", () => {
   const h = setupIntegration();
-  const store = () => new EnvironmentStore(poolStoreConnection(h.db));
+  const store = () => new EnvironmentStore(poolStoreConnection(h.db, () => h.db));
+
+  describeEnvironmentStoreContract("postgres", async () => {
+    const org = await h.factories.organization();
+    return {
+      store: store(),
+      newProject: async () => (await h.factories.project({ orgId: org.id, environments: [] })).project.id,
+      addLive: async (env) => {
+        const [row] = await h
+          .db(TableName.Environment)
+          .insert({
+            projectId: env.projectId,
+            slug: env.slug,
+            name: env.name,
+            position: env.position
+          })
+          .returning("id");
+        return row.id;
+      },
+      addDeleted: async (env) => {
+        const [row] = await h
+          .db(TableName.Environment)
+          .insert({
+            projectId: env.projectId,
+            slug: env.slug,
+            name: env.name,
+            position: env.position,
+            deleteAfter: env.deleteAfter,
+            softDeletedAt: env.softDeletedAt
+          })
+          .returning("id");
+        return row.id;
+      }
+    };
+  });
 
   test("should list each project's live environments in position order, skipping one being deleted", async () => {
     // Setup

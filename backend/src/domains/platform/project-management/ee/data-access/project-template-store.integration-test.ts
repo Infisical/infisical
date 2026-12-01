@@ -4,7 +4,7 @@ import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 
 import { ProjectTemplate } from "../models/project-template";
-import { TProjectTemplateStores } from "../services/dependencies";
+import { TProjectManagementEeStores } from "../services/dependencies";
 import { projectTemplateStoreContract } from "../testing/project-template-store-contract";
 import { ProjectTemplateStore } from "./project-template-store";
 
@@ -39,7 +39,7 @@ describe("ProjectTemplateStore on Postgres", () => {
       type: ProjectType.SecretManager,
       roles: []
     });
-    const runner = new TransactionRunner<TProjectTemplateStores>(h.db, (trx, locks) => ({
+    const runner = new TransactionRunner<TProjectManagementEeStores>(h.db, (trx, locks) => ({
       projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
       locks
     }));

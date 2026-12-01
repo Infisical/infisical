@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 
-import { ProjectsSchema, ProjectType, TProjects } from "@app/db/schemas";
+import { ProjectsSchema, ProjectType } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
-import { NewProject } from "../models/new-project";
 import { Project, TProjectRecord } from "../models/project";
-import { TOrgProjectPage, TProjectName, TProjectSearch, TProjectStore } from "../services/dependencies";
+import {
+  TDeletedProjectView,
+  TOrgProjectPage,
+  TProjectName,
+  TProjectSearch,
+  TProjectStore
+} from "../services/dependencies";
 
 const UNCOUNTED_WORKSPACE_TYPES: string[] = [
   ProjectType.CertificateManager,
@@ -14,7 +19,7 @@ const UNCOUNTED_WORKSPACE_TYPES: string[] = [
   ProjectType.AgentVault
 ];
 
-type TStoredProject = TProjectRecord & { deleteAfter: Date | null; rootOrgId: string };
+type TStoredProject = TProjectRecord & { rootOrgId: string };
 
 // Like ProjectStore over the projects a test adds. Sub-orgs come from the root org id passed when adding.
 export class InMemoryProjectStore implements TProjectStore {
@@ -24,27 +29,43 @@ export class InMemoryProjectStore implements TProjectStore {
 
   add(
     record: Partial<TProjectRecord> & Pick<TProjectRecord, "orgId">,
-    { rootOrgId, deleteAfter = null }: { rootOrgId?: string; deleteAfter?: Date | null } = {}
+    { rootOrgId, deleteAfter }: { rootOrgId?: string; deleteAfter?: Date | null } = {}
   ): Project {
     const id = record.id ?? randomUUID();
-    const stored: TStoredProject = {
+    const now = new Date();
+    const parsed = ProjectsSchema.parse({
       id,
       name: `project-${id}`,
       slug: `project-${id}`,
       type: ProjectType.SecretManager,
       enforceEncryptedSecretManagerSecretMetadata: false,
+      createdAt: now,
+      updatedAt: now,
       ...record,
-      deleteAfter,
+      ...(deleteAfter !== undefined ? { deleteAfter } : {})
+    });
+    const stored: TStoredProject = {
+      ...parsed,
       rootOrgId: rootOrgId ?? record.orgId
     };
     this.projects.set(id, stored);
+    this.bumpVersion(id);
     return InMemoryProjectStore.toProject(stored);
   }
 
   scheduleDeletion(projectId: string, deleteAfter: Date): void {
     const stored = this.projects.get(projectId);
     if (stored) this.projects.set(projectId, { ...stored, deleteAfter });
-    this.versions.set(projectId, (this.versions.get(projectId) ?? 0) + 1);
+    this.bumpVersion(projectId);
+  }
+
+  snapshot() {
+    return new Map([...this.projects].map(([id, row]) => [id, structuredClone(row)]));
+  }
+
+  restoreSnapshot(snapshot: unknown) {
+    this.projects.clear();
+    (snapshot as Map<string, TStoredProject>).forEach((row, id) => this.projects.set(id, row));
   }
 
   async countWorkspaces(orgId: string): Promise<number> {
@@ -75,6 +96,11 @@ export class InMemoryProjectStore implements TProjectStore {
     return stored ? InMemoryProjectStore.toProject(stored) : null;
   }
 
+  async findIncludingDeleted(projectId: string): Promise<Project | null> {
+    const stored = this.projects.get(projectId);
+    return stored ? InMemoryProjectStore.toProject(stored) : null;
+  }
+
   // Counter stands in for updatedAt; every change through this store bumps it.
   async findVersion(projectId: string): Promise<string> {
     const stored = this.projects.get(projectId);
@@ -91,50 +117,25 @@ export class InMemoryProjectStore implements TProjectStore {
       .filter((project) => !search || project.name.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name));
     const page = matching.slice(offset, limit ? offset + limit : undefined);
-    const epoch = new Date(0);
     return {
-      projects: page.map(({ deleteAfter: _d, rootOrgId: _r, ...record }) =>
-        ProjectsSchema.parse({ ...record, createdAt: epoch, updatedAt: epoch })
-      ),
+      projects: page.map((stored) => InMemoryProjectStore.toProject(stored)),
       count: page.length ? matching.length : 0
     };
   }
 
   async findSlugHolder(orgId: string, slug: string): Promise<{ deleteAfter: Date | null } | null> {
     const holder = [...this.projects.values()].find((project) => project.orgId === orgId && project.slug === slug);
-    return holder ? { deleteAfter: holder.deleteAfter } : null;
+    return holder ? { deleteAfter: holder.deleteAfter ?? null } : null;
   }
 
-  async insert(project: NewProject): Promise<TProjects> {
+  async insert(project: Project): Promise<Project> {
     const record = project.toJSON();
     if ([...this.projects.values()].some((stored) => stored.orgId === record.orgId && stored.slug === record.slug)) {
       throw new RuleViolationError({
         message: `A project with the slug "${record.slug}" already exists in your organization. Please choose a different name or slug.`
       });
     }
-    this.add(
-      {
-        id: record.id,
-        name: record.name,
-        slug: record.slug,
-        orgId: record.orgId,
-        type: record.type,
-        enforceEncryptedSecretManagerSecretMetadata: false
-      },
-      // Tests pass root orgs here; a sub-org's projects are added with add() and their root org id.
-      { rootOrgId: record.orgId }
-    );
-    return ProjectsSchema.parse(record);
-  }
-
-  private static toRow({ deleteAfter: _d, rootOrgId: _r, ...record }: TStoredProject): TProjects {
-    const epoch = new Date(0);
-    return ProjectsSchema.parse({ ...record, createdAt: epoch, updatedAt: epoch });
-  }
-
-  private static byName(a: TStoredProject, b: TStoredProject): number {
-    const byLowerName = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-    return byLowerName || a.id.localeCompare(b.id);
+    return this.add(record, { rootOrgId: record.orgId });
   }
 
   async listByIds({
@@ -149,7 +150,8 @@ export class InMemoryProjectStore implements TProjectStore {
     type?: ProjectType;
     limit?: number;
     offset?: number;
-  }): Promise<{ projects: TProjects[]; totalCount: number }> {
+  }): Promise<{ projects: Project[]; totalCount: number }> {
+    if (!projectIds.length || !orgIds.length) return { projects: [], totalCount: 0 };
     const matching = [...this.projects.values()]
       .filter(
         (project) =>
@@ -160,18 +162,7 @@ export class InMemoryProjectStore implements TProjectStore {
       )
       .sort((a, b) => InMemoryProjectStore.byName(a, b));
     const page = matching.slice(offset, limit !== undefined ? offset + limit : undefined);
-    return { projects: page.map((project) => InMemoryProjectStore.toRow(project)), totalCount: matching.length };
-  }
-
-  async findRow(filter: { projectId: string } | { orgId: string; slug: string }): Promise<TProjects | null> {
-    const stored = [...this.projects.values()].find(
-      (project) =>
-        !project.deleteAfter &&
-        ("projectId" in filter
-          ? project.id === filter.projectId
-          : project.orgId === filter.orgId && project.slug === filter.slug)
-    );
-    return stored ? InMemoryProjectStore.toRow(stored) : null;
+    return { projects: page.map((project) => InMemoryProjectStore.toProject(project)), totalCount: matching.length };
   }
 
   async search({
@@ -181,7 +172,7 @@ export class InMemoryProjectStore implements TProjectStore {
     projectIds,
     limit,
     offset
-  }: TProjectSearch): Promise<{ projects: TProjects[]; totalCount: number }> {
+  }: TProjectSearch): Promise<{ projects: Project[]; totalCount: number }> {
     const matching = [...this.projects.values()]
       .filter(
         (project) =>
@@ -194,12 +185,95 @@ export class InMemoryProjectStore implements TProjectStore {
       .sort((a, b) => InMemoryProjectStore.byName(a, b));
     const page = matching.slice(offset, offset + limit);
     return {
-      projects: page.map((project) => InMemoryProjectStore.toRow(project)),
+      projects: page.map((project) => InMemoryProjectStore.toProject(project)),
       totalCount: page.length ? matching.length : 0
     };
   }
 
-  private static toProject({ deleteAfter: _deleteAfter, rootOrgId: _rootOrgId, ...record }: TStoredProject): Project {
-    return Project.restore(record);
+  async listDeleted(orgId: string, type?: string): Promise<TDeletedProjectView[]> {
+    const now = Date.now();
+    return [...this.projects.values()]
+      .filter((row) => row.orgId === orgId && row.softDeletedAt && row.deleteAfter && row.deleteAfter.getTime() > now)
+      .filter((row) => !type || row.type === type)
+      .sort((a, b) => (a.deleteAfter as Date).getTime() - (b.deleteAfter as Date).getTime())
+      .map((row) => {
+        let deletedBy: TDeletedProjectView["deletedBy"] = null;
+        if (row.deletedByActorId && row.deletedByActorType === "user") {
+          deletedBy = {
+            type: "user",
+            id: row.deletedByActorId,
+            email: null,
+            username: null,
+            firstName: null,
+            lastName: null
+          };
+        } else if (row.deletedByActorId && row.deletedByActorType === "identity") {
+          deletedBy = { type: "identity", id: row.deletedByActorId, name: "" };
+        }
+        return {
+          id: row.id,
+          name: row.name,
+          type: row.type,
+          deleteAfter: row.deleteAfter as Date,
+          softDeletedAt: row.softDeletedAt as Date,
+          deletedBy
+        };
+      });
+  }
+
+  async softDelete(project: Project): Promise<Project | null> {
+    return this.write(project.id, (row) => !row.deleteAfter, {
+      deleteAfter: project.deleteAfter,
+      softDeletedAt: project.softDeletedAt,
+      deletedByActorType: project.deletedByActorType,
+      deletedByActorId: project.deletedByActorId,
+      slug: project.slug
+    });
+  }
+
+  async expire(project: Project): Promise<Project | null> {
+    return this.write(project.id, (row) => Boolean(row.deleteAfter), {
+      deleteAfter: project.deleteAfter,
+      slug: project.slug
+    });
+  }
+
+  async restore(projectId: string, now: Date): Promise<Project | null> {
+    return this.write(projectId, (row) => Boolean(row.deleteAfter && row.deleteAfter.getTime() > now.getTime()), {
+      deleteAfter: null,
+      softDeletedAt: null,
+      deletedByActorType: null,
+      deletedByActorId: null
+    });
+  }
+
+  async deleteById(projectId: string): Promise<Project | null> {
+    const row = this.projects.get(projectId);
+    if (!row) return null;
+    this.projects.delete(projectId);
+    this.bumpVersion(projectId);
+    return InMemoryProjectStore.toProject(row);
+  }
+
+  private bumpVersion(projectId: string) {
+    this.versions.set(projectId, (this.versions.get(projectId) ?? 0) + 1);
+  }
+
+  private write(projectId: string, when: (row: TStoredProject) => boolean, changes: Partial<TProjectRecord>) {
+    const row = this.projects.get(projectId);
+    if (!row || !when(row)) return null;
+    const updated: TStoredProject = { ...row, ...changes, updatedAt: new Date() };
+    this.projects.set(projectId, updated);
+    this.bumpVersion(projectId);
+    return InMemoryProjectStore.toProject(updated);
+  }
+
+  private static byName(a: TStoredProject, b: TStoredProject): number {
+    const byLowerName = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    return byLowerName || a.id.localeCompare(b.id);
+  }
+
+  private static toProject({ rootOrgId: _rootOrgId, ...record }: TStoredProject): Project {
+    return Project.restore(structuredClone(record));
   }
 }

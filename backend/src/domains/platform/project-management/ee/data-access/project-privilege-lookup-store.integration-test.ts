@@ -11,21 +11,6 @@ describe("ProjectPrivilegeLookupStore on Postgres", () => {
   projectPrivilegeLookupStoreContract("ProjectPrivilegeLookupStore", async () => ({
     store: new ProjectPrivilegeLookupStore(poolStoreConnection(h.db, () => h.db)),
     newOrg: async () => (await h.factories.organization()).id,
-    addProject: async ({ orgId, name, slug, allowsAdditionalPrivileges }) =>
-      (
-        await h.factories.project({
-          orgId,
-          name,
-          slug,
-          isLegacyAdditionalPrivilegesEnabled: allowsAdditionalPrivileges
-        })
-      ).project.id,
-    scheduleDeletion: async (projectId) => {
-      await h
-        .db(TableName.Project)
-        .where({ id: projectId })
-        .update({ deleteAfter: new Date(Date.now() + 86_400_000) });
-    },
     addUser: async ({ username, email, superAdmin, firstName, lastName }) =>
       (await h.factories.user({ username, email, superAdmin, firstName, lastName })).id,
     addIdentity: async ({ orgId, name }) => {

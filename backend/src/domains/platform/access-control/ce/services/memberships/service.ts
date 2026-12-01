@@ -10,7 +10,6 @@ import {
   TAccessControlStores,
   TGrantActor,
   TGrantStore,
-  TMembershipQueryStore,
   TMembershipStore,
   TReachableProject,
   TRoleOwner
@@ -80,16 +79,15 @@ export class MembershipService implements TMembershipService {
     private readonly membershipStore: TMembershipStore,
     private readonly grantStore: TGrantStore,
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>,
-    private readonly eventEmitterService: TEventEmitterService,
-    private readonly membershipQueryStore: TMembershipQueryStore
+    private readonly eventEmitterService: TEventEmitterService
   ) {}
 
   findReachableProjects(actor: TGrantActor): Promise<TReachableProject[]> {
-    return this.membershipQueryStore.findReachableProjects(actor);
+    return this.membershipStore.findReachableProjects(actor);
   }
 
   findOrgsWithActiveMembership(input: { actor: TGrantActor; orgIds: string[] }): Promise<Set<string>> {
-    return this.membershipQueryStore.findOrgsWithActiveMembership(input);
+    return this.membershipStore.findOrgsWithActiveMembership(input);
   }
 
   async resolveRoles({

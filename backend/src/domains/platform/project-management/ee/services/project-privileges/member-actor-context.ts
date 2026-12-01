@@ -2,8 +2,6 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
-import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
-import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
 
@@ -12,17 +10,19 @@ export type TPrivilegeTarget = { type: ActorType.USER | ActorType.IDENTITY; id: 
 // The context a member's own permission is built from. The requester's delegated OAuth scopes carry over; for a user
 // target so does the requester's sign-in method, which is checked against the org's sign-in policy.
 export const memberActorContext = async (
-  actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">,
-  lookupStore: Pick<TProjectPrivilegeLookupStore, "findUser" | "findIdentity">,
+  actorContextService: TActorContextService,
+  projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
   { requester, target }: { requester: TActorContext; target: TPrivilegeTarget }
-): Promise<TActorContext> => {
-  if (requester.principal.type === target.type && requester.principal.id === target.id) return requester;
+): Promise<{ actor: TActorContext; userEmail?: string }> => {
+  if (requester.principal.type === target.type && requester.principal.id === target.id) {
+    const userEmail =
+      requester.principal.type === ActorType.USER ? (requester.principal.email ?? undefined) : undefined;
+    return { actor: requester, userEmail };
+  }
   const orgId = requester.org.id;
   const oauth = delegatedOauthOf(requester.principal);
   if (target.type === ActorType.USER) {
-    const user = await requestMemoize(`${requestMemoKeys.userFindById(target.id)}:privilege-profile`, () =>
-      lookupStore.findUser(target.id)
-    );
+    const user = await projectPrivilegeLookupStore.findUser(target.id);
     const authMethod = requester.principal.type === ActorType.USER ? requester.principal.authMethod : null;
     const principal = {
       type: ActorType.USER as const,
@@ -33,13 +33,15 @@ export const memberActorContext = async (
       isSuperAdmin: Boolean(user?.superAdmin),
       oauth
     };
-    return authMethod
-      ? actorContextService.forSession({ principal, orgId })
-      : actorContextService.forPrincipal({ principal, orgId });
+    const actor = authMethod
+      ? await actorContextService.forSession({ principal, orgId })
+      : await actorContextService.forPrincipal({ principal, orgId });
+    return { actor, userEmail: user?.email ?? undefined };
   }
-  const identity = await lookupStore.findIdentity(target.id);
-  return actorContextService.forPrincipal({
+  const identity = await projectPrivilegeLookupStore.findIdentity(target.id);
+  const actor = await actorContextService.forPrincipal({
     principal: { type: ActorType.IDENTITY, id: target.id, name: identity?.name ?? "", isInstanceAdmin: false, oauth },
     orgId
   });
+  return { actor };
 };
