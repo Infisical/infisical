@@ -1,4 +1,4 @@
-import { AccessScope } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { ForbiddenRequestError } from "@app/lib/errors";
 
 const PROJECT_ACTION_BY_ORG_ACTION = {
   [OrgPermissionIdentityActions.EditAuth]: ProjectPermissionIdentityActions.EditAuth,
@@ -63,6 +64,24 @@ export const assertIdentityAuthAccessAllowed = async (
       subject: ProjectPermissionSub.Identity,
       fields: { identityId }
     });
+
+    // In Agent Vault only an admin can make someone an admin, and logging in as an admin machine identity would get
+    // around that, so only an admin can manage such an identity's credentials or auth.
+    if (
+      permission.project.type === ProjectType.AgentVault &&
+      !permission.hasRole({ slug: ProjectMembershipRole.Admin })
+    ) {
+      const targetGrants = await actorGrantsService.getActorGrants({
+        actor: target,
+        scope: { scope: AccessScope.Project, orgId, projectId }
+      });
+      if (targetGrants.hasActiveRole(ProjectMembershipRole.Admin)) {
+        throw new ForbiddenRequestError({
+          message:
+            "Only an Agent Vault admin can manage the credentials or authentication of a machine identity that has the Admin role."
+        });
+      }
+    }
     if (shouldUseNewPrivilegeSystem) return;
 
     const [roleGrants, grants] = await Promise.all([

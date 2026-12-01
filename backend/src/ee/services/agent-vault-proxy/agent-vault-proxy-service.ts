@@ -1,13 +1,11 @@
 import { OrgMembershipStatus, ProjectType, TAgentVaultProxies, TAgentVaultSessions } from "@app/db/schemas";
-import {
-  TAccessBundlePermissionService,
-  TAgentVaultAccessService
-} from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService, TAgentVaultAccessService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
+  ProjectPermission,
   ProjectPermissionAgentVaultProxyActions,
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub,
@@ -73,7 +71,15 @@ import {
 } from "../agent-vault/agent-vault-enums";
 import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
-import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
+import {
+  agentVaultActorContext,
+  agentVaultSessionSubject,
+  deniesUseOnItsOwn,
+  intersectReach,
+  reachOf,
+  TAgentVaultReachKinds
+} from "../agent-vault/agent-vault-permission";
+import { TAgentVaultReachDALFactory } from "../agent-vault/agent-vault-reach-dal";
 import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import {
@@ -96,7 +102,6 @@ import {
   THeartbeatDTO,
   TListProxiesDTO,
   TProxyByIdDTO,
-  TRevokeProxyAccessDTO,
   TProxyRootCa,
   TRefreshCredentialDTO,
   TReportMissingScopesDTO,
@@ -151,15 +156,13 @@ type TAgentVaultProxyServiceFactoryDep = {
   >;
   agentVaultDelegationDAL: Pick<TAgentVaultDelegationDALFactory, "identityCoversUser">;
   agentVaultSessionLogConfigDAL: Pick<TAgentVaultSessionLogConfigDALFactory, "findOne" | "findByProjectIdFromPrimary">;
+  agentVaultReachDAL: Pick<TAgentVaultReachDALFactory, "findAccessBundleIds" | "findServiceIds" | "findSkillIds">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  accessBundlePermissionService: Pick<
-    TAccessBundlePermissionService,
-    "getAccessBundlePermission" | "intersectAccessBundleIds"
-  >;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
@@ -217,12 +220,13 @@ export const agentVaultProxyServiceFactory = ({
   agentVaultSessionInlineSkillDAL,
   agentVaultDelegationDAL,
   agentVaultSessionLogConfigDAL,
+  agentVaultReachDAL,
   orgDAL,
   projectDAL,
   userDAL,
   identityDAL,
   projectPermissionService,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   actorContextService,
   kmsDataKeyService,
   licenseService,
@@ -281,6 +285,31 @@ export const agentVaultProxyServiceFactory = ({
   const $findProxyOr404 = async ({ projectId, proxyId }: { projectId: string; proxyId: string }) => {
     const proxy = await agentVaultProxyDAL.findByIdInProject({ id: proxyId, projectId });
     if (!proxy) throw new NotFoundError({ message: `Proxy with ID '${proxyId}' not found` });
+    return proxy;
+  };
+
+  // By id, a caller without the action is refused with 403 only if they can see proxies; otherwise the proxy reads like
+  // a missing one, so a 403 never confirms that an id exists.
+  const $authorizeProxy = async (
+    scoped: TAgentVaultProxyScoped & { proxyId: string },
+    action: ProjectPermissionAgentVaultProxyActions
+  ) => {
+    const permission = await projectPermissionService.getProjectPermission({
+      actor: scoped.ctx,
+      projectId: scoped.projectId,
+      type: ProjectType.AgentVault
+    });
+    if (
+      permission.cannot({ action, subject: ProjectPermissionSub.AgentVaultProxies }) &&
+      permission.cannot({
+        action: ProjectPermissionAgentVaultProxyActions.Read,
+        subject: ProjectPermissionSub.AgentVaultProxies
+      })
+    ) {
+      throw new NotFoundError({ message: `Proxy with ID '${scoped.proxyId}' not found` });
+    }
+    const proxy = await $findProxyOr404(scoped);
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultProxies });
     return proxy;
   };
 
@@ -375,8 +404,7 @@ export const agentVaultProxyServiceFactory = ({
   // A proxy started with its own CA reports only that CA's fingerprint, so the certificate Infisical holds is not
   // the one it serves and can't be handed out as if it were.
   const getProxyCa = async ({ projectId, ctx, proxyId }: TProxyByIdDTO) => {
-    await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Read);
-    const proxy = await $findProxyOr404({ projectId, proxyId });
+    const proxy = await $authorizeProxy({ projectId, ctx, proxyId }, ProjectPermissionAgentVaultProxyActions.Read);
     const servesOwnCa = new ConflictError({
       message: `Proxy '${proxy.name}' serves its own certificate authority. Use the certificate you passed to it with --ca-cert.`
     });
@@ -455,8 +483,10 @@ export const agentVaultProxyServiceFactory = ({
   // One UPDATE bumps tokenVersion and swaps the CA, so no token ever pairs with the wrong CA. Two rotations at
   // once queue on the row lock, and each response carries the version and CA its own UPDATE returned.
   const rotateProxyToken = async ({ projectId, ctx, proxyId }: TProxyByIdDTO) => {
-    await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.IssueToken);
-    const proxy = await $findProxyOr404({ projectId, proxyId });
+    const proxy = await $authorizeProxy(
+      { projectId, ctx, proxyId },
+      ProjectPermissionAgentVaultProxyActions.IssueToken
+    );
 
     const { stored, reported } = await $newRootCa(proxy.projectId);
     // The fingerprint is the only record that a proxy serves its own CA, and its next start reports that CA again.
@@ -491,8 +521,7 @@ export const agentVaultProxyServiceFactory = ({
   };
 
   const updateProxy = async ({ projectId, ctx, proxyId, name, ...settings }: TUpdateProxyDTO) => {
-    await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Edit);
-    const proxy = await $findProxyOr404({ projectId, proxyId });
+    const proxy = await $authorizeProxy({ projectId, ctx, proxyId }, ProjectPermissionAgentVaultProxyActions.Edit);
 
     if (name && name !== proxy.name) {
       const existing = await agentVaultProxyDAL.findOne({ projectId, name });
@@ -513,15 +542,13 @@ export const agentVaultProxyServiceFactory = ({
   };
 
   const deleteProxy = async ({ projectId, ctx, proxyId }: TProxyByIdDTO) => {
-    await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Delete);
-    const proxy = await $findProxyOr404({ projectId, proxyId });
+    const proxy = await $authorizeProxy({ projectId, ctx, proxyId }, ProjectPermissionAgentVaultProxyActions.Delete);
     await agentVaultProxyDAL.deleteById(proxy.id);
     return { id: proxy.id, name: proxy.name };
   };
 
-  const revokeProxyAccess = async ({ projectId, ctx, proxyId }: TRevokeProxyAccessDTO) => {
-    await $authorize({ projectId, ctx }, ProjectPermissionAgentVaultProxyActions.Revoke);
-    const proxy = await $findProxyOr404({ projectId, proxyId });
+  const revokeProxyAccess = async ({ projectId, ctx, proxyId }: TProxyByIdDTO) => {
+    const proxy = await $authorizeProxy({ projectId, ctx, proxyId }, ProjectPermissionAgentVaultProxyActions.Revoke);
     await resourceAuthMethodService.revokeAccess({
       resource: { type: RESOURCE_TYPE_AGENT_VAULT_PROXY, id: proxy.id },
       actor: ctx
@@ -833,13 +860,15 @@ export const agentVaultProxyServiceFactory = ({
     projectId,
     orgId,
     identityId,
-    userId
+    userId,
+    kinds
   }: {
     projectId: string;
     orgId: string;
     identityId: string | null;
     userId: string | null;
-  }): Promise<string[] | null> => {
+    kinds: TAgentVaultReachKinds;
+  }) => {
     const refused = () =>
       new UnauthorizedError({
         message: "The machine identity that owns this session is no longer allowed to act on behalf of its user"
@@ -854,25 +883,24 @@ export const agentVaultProxyServiceFactory = ({
     });
     if (!orgMembership?.isActive) throw refused();
 
-    let reach: string[] | null;
+    let userPermission: ProjectPermission;
     try {
       const userCtx = await agentVaultActorContext(
         { actorContextService, userDAL, identityDAL },
         { actor: { type: ActorType.USER, id: userId }, orgId }
       );
-      const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
+      ({ permission: userPermission } = await agentVaultPermissionService.getAgentVaultPermission({
         actor: userCtx,
         projectId
-      });
+      }));
       if (
-        !permission.can({
+        !userPermission.can({
           action: ProjectPermissionAgentVaultSessionActions.Read,
-          subject: ProjectPermissionSub.AgentVaultSessions
+          ...agentVaultSessionSubject(userId)
         })
       ) {
         throw refused();
       }
-      reach = accessBundleIds;
     } catch (error) {
       if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") throw refused();
       throw error;
@@ -882,14 +910,17 @@ export const agentVaultProxyServiceFactory = ({
       throw refused();
     }
 
-    return reach;
+    return {
+      reach: await reachOf(userPermission, { agentVaultReachDAL }, projectId, undefined, kinds),
+      permission: userPermission
+    };
   };
 
-  // Shared by the proxy's session routes and the CLI's skills fetch, so none of them can reach a bundle resolve
-  // would not. Returns the bundles the session reaches now, null for every bundle: its owner's, and on a user's behalf
-  // only those the user reaches too. Also whether the owner may still send inline services and inline skills, which
-  // each need to be delivered.
-  const $authorizeSessionOwner = async (session: TAgentVaultSessions, orgId: string) => {
+  // Shared by the proxy's session routes and the CLI's skills fetch, so none of them can reach what resolve would not.
+  // Returns what the session reaches now, from its owner's roles, and on a user's behalf only what the user reaches
+  // too. Also whether the owner may still send inline services and inline skills, which each need to be delivered.
+  // kinds names the lists the caller reads, so resolve doesn't work out skills it never sends.
+  const $authorizeSessionOwner = async (session: TAgentVaultSessions, orgId: string, kinds: TAgentVaultReachKinds) => {
     if (session.revokedAt) throw new UnauthorizedError({ message: "This session has been revoked" });
     if (session.expiresAt && session.expiresAt <= new Date()) {
       throw new UnauthorizedError({ message: "This session has expired" });
@@ -903,14 +934,13 @@ export const agentVaultProxyServiceFactory = ({
     // The name marks an on-behalf-of session, even after deleting the user nulls its id.
     const onBehalfOf =
       session.onBehalfOfUserName != null
-        ? {
-            reach: await $getOnBehalfOfUserReach({
-              projectId: session.projectId,
-              orgId,
-              identityId: session.identityId ?? null,
-              userId: session.onBehalfOfUserId ?? null
-            })
-          }
+        ? await $getOnBehalfOfUserReach({
+            projectId: session.projectId,
+            orgId,
+            identityId: session.identityId ?? null,
+            userId: session.onBehalfOfUserId ?? null,
+            kinds
+          })
         : null;
 
     const actor = session.userId
@@ -933,24 +963,28 @@ export const agentVaultProxyServiceFactory = ({
     // The role is re-derived here, never trusted from mint, and it has to be a live role: a time-limited one
     // leaves its row behind when it lapses. No sign-in method here (the session row stores none), so the org's
     // sign-in policy isn't applied.
-    let actorReach: string[] | null;
+    let ownerPermission: ProjectPermission;
     let canUseInlineServices: boolean;
     let canUseInlineSkills: boolean;
     try {
       const actorCtx = await agentVaultActorContext({ actorContextService, userDAL, identityDAL }, { actor, orgId });
-      const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
+      const { permission } = await agentVaultPermissionService.getAgentVaultPermission({
         actor: actorCtx,
         projectId: session.projectId
       });
+      // A live role that can still read the actor's own sessions, the same check mint's on-behalf-of user passes.
       if (
         !permission.can({
           action: ProjectPermissionAgentVaultSessionActions.Read,
-          subject: ProjectPermissionSub.AgentVaultSessions
+          ...agentVaultSessionSubject(actor.id)
         })
       ) {
-        throw new UnauthorizedError({ message: "The role this session's actor held has expired" });
+        throw new UnauthorizedError({
+          message:
+            "Whoever started this session can no longer view their own sessions, and a session only works while they can."
+        });
       }
-      actorReach = accessBundleIds;
+      ownerPermission = permission;
       canUseInlineServices = permission.can({
         action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
         subject: ProjectPermissionSub.AgentVaultSessions
@@ -968,10 +1002,19 @@ export const agentVaultProxyServiceFactory = ({
       throw error;
     }
 
+    const actorReach = await reachOf(ownerPermission, { agentVaultReachDAL }, session.projectId, undefined, kinds);
+    // A bundle gives what it holds whatever a role says on the item, but a service or skill the session lists on its
+    // own stops while either side's role denies it, as minting it would be refused now.
+    const permissions = onBehalfOf ? [ownerPermission, onBehalfOf.permission] : [ownerPermission];
+    const reach = {
+      ...(onBehalfOf ? intersectReach(actorReach, onBehalfOf.reach) : actorReach),
+      isServiceDeniedOnItsOwn: (id: string) =>
+        permissions.some((permission) => deniesUseOnItsOwn(permission, "service", id)),
+      isSkillDeniedOnItsOwn: (id: string) =>
+        permissions.some((permission) => deniesUseOnItsOwn(permission, "skill", id))
+    };
     return {
-      accessBundleIds: onBehalfOf
-        ? accessBundlePermissionService.intersectAccessBundleIds(actorReach, onBehalfOf.reach)
-        : actorReach,
+      reach,
       ownerCanUseInlineServices: canUseInlineServices,
       ownerCanUseInlineSkills: canUseInlineSkills
     };
@@ -998,13 +1041,13 @@ export const agentVaultProxyServiceFactory = ({
       throw new NotFoundError({ message: "Session not found" });
     }
 
-    const { accessBundleIds, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, orgId);
-    return { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices };
+    const { reach, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, orgId, { skills: false });
+    return { session, onPrimary, proxy, reach, ownerCanUseInlineServices };
   };
 
   /** Resolve services and decrypt their credentials. The proxy's JWT authorizes; the session token is a selector. */
   const resolveSession = async ({ proxyId, orgId, sessionToken, hasSessionLogKey }: TResolveSessionDTO) => {
-    const { session, onPrimary, proxy, accessBundleIds, ownerCanUseInlineServices } = await $authorizeSession({
+    const { session, onPrimary, proxy, reach, ownerCanUseInlineServices } = await $authorizeSession({
       proxyId,
       orgId,
       sessionToken
@@ -1018,7 +1061,7 @@ export const agentVaultProxyServiceFactory = ({
       await agentVaultResolveDAL.findResolvableServices({
         sessionId: session.id,
         projectId: session.projectId,
-        accessBundleIds,
+        ...reach,
         onPrimary
       }),
       ownerCanUseInlineServices
@@ -1484,7 +1527,7 @@ export const agentVaultProxyServiceFactory = ({
     serviceId,
     hostPattern
   }: Pick<TRefreshCredentialDTO, "proxyId" | "orgId" | "sessionToken" | "serviceId" | "hostPattern">) => {
-    const { session, onPrimary, accessBundleIds, ownerCanUseInlineServices } = await $authorizeSession({
+    const { session, onPrimary, reach, ownerCanUseInlineServices } = await $authorizeSession({
       proxyId,
       orgId,
       sessionToken
@@ -1492,7 +1535,7 @@ export const agentVaultProxyServiceFactory = ({
     const [bundleRow] = await agentVaultResolveDAL.findResolvableServices({
       sessionId: session.id,
       projectId: session.projectId,
-      accessBundleIds,
+      ...reach,
       serviceId,
       onPrimary
     });
@@ -1578,14 +1621,16 @@ export const agentVaultProxyServiceFactory = ({
       throw new UnauthorizedError({ message: "This Agent Vault session token is not valid" });
     }
 
-    const { accessBundleIds, ownerCanUseInlineSkills } = await $authorizeSessionOwner(session, project.orgId);
+    const { reach, ownerCanUseInlineSkills } = await $authorizeSessionOwner(session, project.orgId, {
+      services: false
+    });
 
     // Sending inline skills takes its own permission, re-checked on every fetch like the one inline services take.
     const [projectRows, inlineRows] = await Promise.all([
       agentVaultResolveDAL.findSessionSkills({
         sessionId: session.id,
         projectId: session.projectId,
-        accessBundleIds
+        ...reach
       }),
       ownerCanUseInlineSkills ? agentVaultSessionInlineSkillDAL.findWithFilesBySessionId(session.id) : []
     ]);
@@ -1665,7 +1710,7 @@ export const agentVaultProxyServiceFactory = ({
     if (!session || !project) {
       throw new UnauthorizedError({ message: "This Agent Vault session token is not valid" });
     }
-    await $authorizeSessionOwner(session, project.orgId);
+    await $authorizeSessionOwner(session, project.orgId, { services: false, skills: false });
 
     return { fingerprints: await agentVaultProxyDAL.findCaFingerprintsByProjectId(session.projectId) };
   };
@@ -1680,9 +1725,11 @@ export const agentVaultProxyServiceFactory = ({
       throw new UnauthorizedError({ message: "This Agent Vault session token is not valid" });
     }
 
-    const { accessBundleIds, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, project.orgId);
+    const { reach, ownerCanUseInlineServices } = await $authorizeSessionOwner(session, project.orgId, {
+      skills: false
+    });
 
-    const scope = { sessionId: session.id, projectId: session.projectId, accessBundleIds, onPrimary };
+    const scope = { sessionId: session.id, projectId: session.projectId, ...reach, onPrimary };
     const [resolvableRows, bundles, sessionInlineRows] = await Promise.all([
       agentVaultResolveDAL.findResolvableServices(scope),
       agentVaultResolveDAL.findReachableBundles(scope),

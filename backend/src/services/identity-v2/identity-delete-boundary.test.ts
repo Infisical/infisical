@@ -108,7 +108,8 @@ const createProjectGuard = ({
           roles.map((role) => ({ permission: toPermission(projectAbilityByRole[role]) }))
         )
     } as never,
-    membershipIdentityDAL: { getIdentityById: vi.fn().mockResolvedValue({ roles: [{ role: targetRole }] }) } as never
+    membershipIdentityDAL: { getIdentityById: vi.fn().mockResolvedValue({ roles: [{ role: targetRole }] }) } as never,
+    projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-id", type: "secret-manager" }) } as never
   });
 
   return () =>

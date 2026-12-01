@@ -1,28 +1,39 @@
 import { OrgMembershipStatus } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
-import {
-  ProjectPermissionAgentVaultSessionActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
+import { ProjectPermissionAgentVaultSessionActions } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TOnBehalfOfUser } from "../agent-vault-session/agent-vault-session-types";
-import { agentVaultUserPrincipal } from "../agent-vault/agent-vault-permission";
+import {
+  agentVaultSessionSubject,
+  agentVaultUserPrincipal,
+  getAgentVaultReachability,
+  intersectReach,
+  REACHES_NOTHING,
+  TAgentVaultPermission,
+  TAgentVaultReach,
+  TAgentVaultReachDep
+} from "../agent-vault/agent-vault-permission";
 import { TAgentVaultDelegationDALFactory } from "./agent-vault-delegation-dal";
 
 export type TOnBehalfOfDeps = {
   agentVaultDelegationDAL: Pick<TAgentVaultDelegationDALFactory, "findForIdentity" | "coversUser">;
   userDAL: Pick<TUserDALFactory, "findOne">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
+  agentVaultReachDAL: TAgentVaultReachDep;
 };
+
+// Nothing at all: no bundle, service or skill. A caller who reaches nothing never gets as far as looking a user up.
+export const reachesNothing = (reach: TAgentVaultReach) =>
+  reach.accessBundleIds?.length === 0 && reach.serviceIds?.length === 0 && reach.skillIds?.length === 0;
 
 export const findCallerDelegation = async (
   { agentVaultDelegationDAL }: Pick<TOnBehalfOfDeps, "agentVaultDelegationDAL">,
@@ -44,7 +55,14 @@ export const findCallerDelegation = async (
 
 // A user who doesn't exist reads exactly like one the delegation doesn't cover.
 export const resolveOnBehalfOfUser = async (
-  { agentVaultDelegationDAL, userDAL, orgDAL, accessBundlePermissionService, actorContextService }: TOnBehalfOfDeps,
+  {
+    agentVaultDelegationDAL,
+    userDAL,
+    orgDAL,
+    agentVaultPermissionService,
+    actorContextService,
+    agentVaultReachDAL
+  }: TOnBehalfOfDeps,
   {
     projectId,
     ctx,
@@ -79,14 +97,17 @@ export const resolveOnBehalfOfUser = async (
 
   if (!(await agentVaultDelegationDAL.coversUser({ delegation, userId: user.id }))) throw notCovered();
 
-  // The user's own role and grants decide what they reach, not the delegate's.
-  let reachability: Awaited<ReturnType<TAccessBundlePermissionService["getAccessBundlePermission"]>>;
+  // The user's own roles decide what they reach, not the delegate's.
+  let reachability: Awaited<ReturnType<typeof getAgentVaultReachability>>;
   try {
     const userCtx = await actorContextService.forPrincipal({
       principal: agentVaultUserPrincipal(user, user.id),
       orgId: ctx.org.id
     });
-    reachability = await accessBundlePermissionService.getAccessBundlePermission({ actor: userCtx, projectId });
+    reachability = await getAgentVaultReachability(
+      { agentVaultPermissionService, agentVaultReachDAL },
+      { projectId, ctx: userCtx }
+    );
   } catch (error) {
     if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") {
       throw new BadRequestError({
@@ -95,12 +116,12 @@ export const resolveOnBehalfOfUser = async (
     }
     throw error;
   }
-  // Read, the check resolve repeats: the identity starts the session, so the user only needs a live Agent Vault role.
-  // Not thrown through CASL: the denial would be recorded against the identity making the request.
+  // Read on their own sessions, the check resolve repeats: the identity starts the session, so the user only needs a
+  // live Agent Vault role. Not thrown through CASL: the denial would be recorded against the identity making the request.
   if (
     !reachability.permission.can({
       action: ProjectPermissionAgentVaultSessionActions.Read,
-      subject: ProjectPermissionSub.AgentVaultSessions
+      ...agentVaultSessionSubject(user.id)
     })
   ) {
     throw new ForbiddenRequestError({
@@ -108,42 +129,42 @@ export const resolveOnBehalfOfUser = async (
     });
   }
 
-  return { user, identifier, accessBundleIds: reachability.accessBundleIds };
+  const { accessBundleIds, serviceIds, skillIds } = reachability;
+  const reach: TAgentVaultReach = { accessBundleIds, serviceIds, skillIds };
+  return { user, identifier, reach, permission: reachability.permission };
 };
 
-// What a session on the user's behalf could use: the bundles both the user and the caller reach. Like minting that
-// session, it checks the delegation and then the caller's own bundles before it looks the user up, so a caller granted
-// no bundle learns nothing about who is in the org. The lists that offer what such a session accepts share it.
+// What a session on the user's behalf could use: what both the user and the caller reach. Like minting that session, it
+// checks the delegation and then the caller's own reach before it looks the user up, so a caller that reaches nothing
+// learns nothing about who is in the org. The lists that offer what such a session accepts share it.
 export const findOnBehalfOfListScope = async (
-  deps: TOnBehalfOfDeps & {
-    accessBundlePermissionService: Pick<
-      TAccessBundlePermissionService,
-      "getAccessBundlePermission" | "intersectAccessBundleIds"
-    >;
-  },
+  deps: TOnBehalfOfDeps,
   {
     projectId,
     ctx,
     onBehalfOf,
-    callerAccessBundleIds
+    callerReach
   }: {
     projectId: string;
     ctx: TActorContext;
     onBehalfOf: TOnBehalfOfUser;
-    callerAccessBundleIds: string[] | null;
+    callerReach: TAgentVaultReach;
   }
-) => {
+): Promise<{
+  reach: TAgentVaultReach;
+  owner: { userId: string } | null;
+  // The user's permission, whose denies the session's lists also leave out, as mint does.
+  userPermission: TAgentVaultPermission["permission"] | null;
+}> => {
   const delegation = await findCallerDelegation(deps, { projectId, ctx });
-  if (callerAccessBundleIds?.length === 0) return { scopeIds: [] as string[], owner: null };
+  if (reachesNothing(callerReach)) {
+    return { reach: REACHES_NOTHING, owner: null, userPermission: null };
+  }
 
-  const { user, accessBundleIds: userAccessBundleIds } = await resolveOnBehalfOfUser(deps, {
-    projectId,
-    ctx,
-    onBehalfOf,
-    delegation
-  });
-  return {
-    scopeIds: deps.accessBundlePermissionService.intersectAccessBundleIds(userAccessBundleIds, callerAccessBundleIds),
-    owner: { userId: user.id }
-  };
+  const {
+    user,
+    reach: userReach,
+    permission: userPermission
+  } = await resolveOnBehalfOfUser(deps, { projectId, ctx, onBehalfOf, delegation });
+  return { reach: intersectReach(userReach, callerReach), owner: { userId: user.id }, userPermission };
 };

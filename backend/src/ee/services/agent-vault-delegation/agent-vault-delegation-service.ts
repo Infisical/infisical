@@ -1,15 +1,21 @@
 import { Knex } from "knex";
 
-import { AccessScope, RESOURCE_SCOPE, ResourceType, TMemberships } from "@app/db/schemas";
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { AccessScope, ProjectType, TMemberships } from "@app/db/schemas";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { Grant, Permission, TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
+  ProjectAccess,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
+  ProjectPermissionGroupActions,
   ProjectPermissionIdentityActions,
-  ProjectPermissionSub
+  ProjectPermissionMemberActions,
+  ProjectPermissionSet,
+  ProjectPermissionSub,
+  TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -17,16 +23,23 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { TRoleDALFactory } from "@app/services/role/role-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAgentVaultAccessBundleDALFactory } from "../agent-vault-access-bundle/agent-vault-access-bundle-dal";
 import { TAgentVaultMemberDALFactory } from "../agent-vault-member/agent-vault-member-dal";
+import { AgentVaultDelegationScope, AgentVaultMemberType } from "../agent-vault/agent-vault-enums";
 import {
-  AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE,
-  AgentVaultDelegationScope,
-  AgentVaultMemberType
-} from "../agent-vault/agent-vault-enums";
-import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
+  agentVaultAccessBundleSubject,
+  agentVaultActorContext,
+  getAgentVaultPermission,
+  getAgentVaultReachability,
+  intersectIds,
+  reachOf as reachOfPermission,
+  readableIdentityIdsOf,
+  TAgentVaultPermission
+} from "../agent-vault/agent-vault-permission";
+import { TAgentVaultReachDALFactory } from "../agent-vault/agent-vault-reach-dal";
 import {
   TAgentVaultDelegationDALFactory,
   TAgentVaultDelegationSubjectDALFactory,
@@ -52,6 +65,7 @@ type TAgentVaultDelegationServiceFactoryDep = {
     | "lockForIdentity"
     | "removeSubjectsByActors"
     | "findViews"
+    | "findIdentityIds"
     | "findForIdentity"
     | "delete"
     | "transaction"
@@ -60,13 +74,13 @@ type TAgentVaultDelegationServiceFactoryDep = {
   agentVaultDelegationSubjectDAL: Pick<TAgentVaultDelegationSubjectDALFactory, "find" | "delete" | "insertMany">;
   agentVaultAccessBundleDAL: Pick<TAgentVaultAccessBundleDALFactory, "find">;
   agentVaultMemberDAL: Pick<TAgentVaultMemberDALFactory, "findProductMembers">;
-  membershipDAL: Pick<TMembershipDALFactory, "find" | "findResourceMembershipsForActor">;
+  membershipDAL: Pick<TMembershipDALFactory, "find">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
+  roleDAL: Pick<TRoleDALFactory, "find">;
+  agentVaultReachDAL: Pick<TAgentVaultReachDALFactory, "findAccessBundleIds" | "findServiceIds" | "findSkillIds">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  accessBundlePermissionService: Pick<
-    TAccessBundlePermissionService,
-    "getAgentVaultPermission" | "getAccessBundlePermission"
-  >;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectRoles">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
@@ -88,6 +102,29 @@ const withNoMissingAccessBundles = (delegation: TAgentVaultDelegationView) => ({
 
 const quoted = (ids: string[]) => ids.map((id) => `'${id}'`).join(", ");
 
+const canReadUsers = (permission: TAgentVaultPermission["permission"]) =>
+  permission.can({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
+
+const canReadGroups = (permission: TAgentVaultPermission["permission"]) =>
+  permission.can({ action: ProjectPermissionGroupActions.Read, subject: ProjectPermissionSub.Groups });
+
+// The users a delegation covers show only to someone who can read members, and its groups only to someone who can read
+// groups, as in the member lists. The machine identity itself sees whom it acts for, so an orchestrator can check
+// before it acts.
+const withReadableSubjects = <T extends { machineIdentity: { id: string }; users: unknown[]; groups: unknown[] }>(
+  permission: TAgentVaultPermission["permission"],
+  ctx: TActorContext,
+  delegation: T
+): T => {
+  if (ctx.principal.type === ActorType.IDENTITY && ctx.principal.id === delegation.machineIdentity.id)
+    return delegation;
+  return {
+    ...delegation,
+    users: canReadUsers(permission) ? delegation.users : [],
+    groups: canReadGroups(permission) ? delegation.groups : []
+  };
+};
+
 type TLockedMembership = Pick<TMemberships, "id" | "actorIdentityId" | "actorUserId" | "actorGroupId">;
 
 // The Agent Vault memberships of the named users and groups, which is what a delegation's subject rows reference.
@@ -107,24 +144,38 @@ export const agentVaultDelegationServiceFactory = ({
   agentVaultMemberDAL,
   membershipDAL,
   membershipRoleDAL,
+  roleDAL,
+  agentVaultReachDAL,
   userGroupMembershipDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
+  projectPermissionService,
   actorContextService,
   identityDAL,
   userDAL
 }: TAgentVaultDelegationServiceFactoryDep) => {
-  // A delegation says whom an identity can act as, so managing one is managing the identity, which in Agent Vault only
-  // the admin role can do.
-  const checkIdentityPermission = async (
+  // A delegation says whom an identity can act as, so reading or changing one also takes reading or editing the
+  // identity. It has its own actions as well because a delegation's sessions send the covered users' personal values,
+  // which managing an identity alone must not reach.
+  const checkDelegationPermission = async (
     { projectId, ctx, machineIdentityId }: { projectId: string; ctx: TActorContext; machineIdentityId?: string },
-    action: ProjectPermissionIdentityActions
+    action: ProjectPermissionAgentVaultDelegationActions
   ) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
+    const identityAction =
+      action === ProjectPermissionAgentVaultDelegationActions.Read
+        ? ProjectPermissionIdentityActions.Read
+        : ProjectPermissionIdentityActions.Edit;
     permission.assert(
       machineIdentityId
-        ? { action, subject: ProjectPermissionSub.Identity, fields: { identityId: machineIdentityId } }
-        : { action, subject: ProjectPermissionSub.Identity }
+        ? {
+            action: identityAction,
+            subject: ProjectPermissionSub.Identity,
+            fields: { identityId: machineIdentityId.toLowerCase() }
+          }
+        : { action: identityAction, subject: ProjectPermissionSub.Identity }
     );
+    permission.assert({ action, subject: ProjectPermissionSub.AgentVaultDelegations });
+    return permission;
   };
 
   // Project-scoped, so an identity from another org is a 404 like one that doesn't exist.
@@ -230,10 +281,10 @@ export const agentVaultDelegationServiceFactory = ({
         { actorContextService, userDAL, identityDAL },
         { actor, orgId: requester.org.id, requester }
       );
-      const { accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-        actor: actorCtx,
-        projectId
-      });
+      const { accessBundleIds } = await getAgentVaultReachability(
+        { agentVaultPermissionService, agentVaultReachDAL },
+        { projectId, ctx: actorCtx }
+      );
       return accessBundleIds;
     } catch (error) {
       if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") return [];
@@ -241,45 +292,48 @@ export const agentVaultDelegationServiceFactory = ({
     }
   };
 
-  // A group reaches nothing without a live Agent Vault role, every bundle with the admin role, and otherwise the
-  // bundles granted to it, which is what a group's grants add to its members' reach.
+  // The bundles a group's live roles let it use, which is what the group adds to its members' reach. Built from the
+  // roles the way an actor's permission is, since a group has no permission of its own to load.
   const groupReachOf = async ({ projectId, groupIds }: { projectId: string; groupIds: string[] }) => {
     const reaches = new Map<string, string[] | null>();
     if (!groupIds.length) return reaches;
 
-    const [memberships, grants] = await Promise.all([
-      membershipDAL.find({ scope: AccessScope.Project, scopeProjectId: projectId, $in: { actorGroupId: groupIds } }),
-      membershipDAL.find({
-        scope: RESOURCE_SCOPE,
-        scopeProjectId: projectId,
-        scopeResourceType: ResourceType.AgentVaultAccessBundle,
-        $in: { actorGroupId: groupIds }
-      })
-    ]);
+    const memberships = await membershipDAL.find({
+      scope: AccessScope.Project,
+      scopeProjectId: projectId,
+      $in: { actorGroupId: groupIds }
+    });
     const roles = memberships.length
       ? await membershipRoleDAL.find({ $in: { membershipId: memberships.map((membership) => membership.id) } })
       : [];
+    const customRoleIds = [...new Set(roles.flatMap((role) => (role.customRoleId ? [role.customRoleId] : [])))];
+    const customRoles = customRoleIds.length ? await roleDAL.find({ $in: { id: customRoleIds } }) : [];
 
-    groupIds.forEach((groupId) => {
-      const membershipIds = new Set(
-        memberships.filter((m) => m.actorGroupId === groupId && m.isActive).map((membership) => membership.id)
-      );
-      const liveRoles = roles.filter(
-        (role) => membershipIds.has(role.membershipId) && TemporaryAccess.restore(role).isActive()
-      );
-      if (!liveRoles.length) {
-        reaches.set(groupId, []);
-      } else if (liveRoles.some((role) => AGENT_VAULT_ROLES_REACHING_EVERY_BUNDLE.includes(role.role))) {
-        reaches.set(groupId, null);
-      } else {
-        reaches.set(
-          groupId,
-          grants
-            .filter((grant) => grant.actorGroupId === groupId && grant.isActive)
-            .map((grant) => grant.scopeResourceId!)
+    const agentVaultRoles = projectPermissionService.getProjectRoles({ projectType: ProjectType.AgentVault });
+    await Promise.all(
+      groupIds.map(async (groupId) => {
+        const membershipIds = new Set(
+          memberships.filter((m) => m.actorGroupId === groupId && m.isActive).map((membership) => membership.id)
         );
-      }
-    });
+        const liveRoles = roles.filter(
+          (role) => membershipIds.has(role.membershipId) && TemporaryAccess.restore(role).isActive()
+        );
+        // Built the way a member's permission is (ProjectAccess.rulesOf), so a deny holds whatever order it was saved in.
+        const permission = Permission.fromRules<ProjectPermissionSet>({
+          rules: ProjectAccess.rulesOf(
+            liveRoles.map((role) =>
+              Grant.restore({
+                slug: role.role,
+                packedRules: customRoles.find((custom) => custom.id === role.customRoleId)?.permissions ?? []
+              })
+            ),
+            agentVaultRoles
+          )
+        });
+        const { accessBundleIds } = await reachOfPermission(permission, { agentVaultReachDAL }, projectId);
+        reaches.set(groupId, accessBundleIds);
+      })
+    );
     return reaches;
   };
 
@@ -289,12 +343,17 @@ export const agentVaultDelegationServiceFactory = ({
   const withMissingAccessBundles = async ({
     projectId,
     ctx,
-    delegation
+    delegation,
+    permission
   }: {
     projectId: string;
     ctx: TActorContext;
     delegation: TAgentVaultDelegationView;
+    // The caller's, when it is already loaded. Only the bundles it lets them see are listed.
+    permission?: Awaited<ReturnType<typeof getAgentVaultPermission>>["permission"];
   }) => {
+    const callerPermission =
+      permission ?? (await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx })).permission;
     const identityReach = await reachOf({
       projectId,
       requester: ctx,
@@ -304,7 +363,18 @@ export const agentVaultDelegationServiceFactory = ({
       identityReach === null
         ? []
         : (await agentVaultAccessBundleDAL.find({ projectId }, { sort: [["name", "asc"]] }))
-            .filter((bundle) => !identityReach.includes(bundle.id))
+            .filter(
+              (bundle) =>
+                !identityReach.includes(bundle.id) &&
+                (callerPermission.can({
+                  action: ProjectPermissionAgentVaultAccessBundleActions.Read,
+                  ...agentVaultAccessBundleSubject(bundle.id)
+                }) ||
+                  callerPermission.can({
+                    action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+                    ...agentVaultAccessBundleSubject(bundle.id)
+                  }))
+            )
             .map((bundle) => ({ id: bundle.id, name: bundle.name }));
     const missingFrom = (reach: string[] | null) =>
       reach === null ? lacking : lacking.filter((bundle) => reach.includes(bundle.id));
@@ -322,7 +392,7 @@ export const agentVaultDelegationServiceFactory = ({
 
     // Each reach ran getProjectPermission for someone else, and the audit log reads the caller's permission metadata
     // from the request context. Running the caller's check again, memoized so it costs no query, puts it back.
-    await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
 
     const users = delegation.users.map((user, index) => ({
       ...user,
@@ -339,23 +409,53 @@ export const agentVaultDelegationServiceFactory = ({
         ? lacking
         : lacking.filter((bundle) => missingIds.has(bundle.id));
 
-    return { ...toDelegation(delegation), users, groups, missingAccessBundles };
+    return withReadableSubjects(callerPermission, ctx, {
+      ...toDelegation(delegation),
+      users,
+      groups,
+      missingAccessBundles
+    });
   };
 
+  // For a response built from a delegation the audit log records in full.
+  const hideUnreadableSubjects = async ({
+    projectId,
+    ctx,
+    delegation
+  }: {
+    projectId: string;
+    ctx: TActorContext;
+    delegation: ReturnType<typeof toDelegation>;
+  }) => {
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
+    return withReadableSubjects(permission, ctx, delegation);
+  };
+
+  // Only the delegations of machine identities the caller can read, narrowed in the query so the page and its count
+  // agree.
   const listDelegations = async ({ projectId, ctx, machineIdentityIds, limit, offset }: TListDelegationsDTO) => {
-    await checkIdentityPermission({ projectId, ctx }, ProjectPermissionIdentityActions.Read);
+    const permission = await checkDelegationPermission(
+      { projectId, ctx },
+      ProjectPermissionAgentVaultDelegationActions.Read
+    );
+    const readableIds = await readableIdentityIdsOf(permission, () =>
+      agentVaultDelegationDAL.findIdentityIds(projectId)
+    );
     const { delegations, totalCount } = await agentVaultDelegationDAL.findViews({
       projectId,
-      identityIds: machineIdentityIds,
+      identityIds: intersectIds(machineIdentityIds ?? null, readableIds) ?? undefined,
       limit,
       offset
     });
-    return { delegations: delegations.map(toDelegation), totalCount };
+    return {
+      delegations: delegations.map((delegation) => withReadableSubjects(permission, ctx, toDelegation(delegation))),
+      totalCount
+    };
   };
 
   // An identity may read its own, so an orchestrator can check what it was allowed before it acts.
   const getDelegation = async ({ projectId, ctx, machineIdentityId }: TGetDelegationDTO) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
     const isSelf = ctx.principal.type === ActorType.IDENTITY && ctx.principal.id === machineIdentityId;
     if (!isSelf) {
       permission.assert({
@@ -363,27 +463,34 @@ export const agentVaultDelegationServiceFactory = ({
         subject: ProjectPermissionSub.Identity,
         fields: { identityId: machineIdentityId }
       });
+      permission.assert({
+        action: ProjectPermissionAgentVaultDelegationActions.Read,
+        subject: ProjectPermissionSub.AgentVaultDelegations
+      });
     }
 
     const {
       delegations: [delegation]
     } = await agentVaultDelegationDAL.findViews({ projectId, identityIds: [machineIdentityId] });
     if (!delegation) throw notFound(machineIdentityId);
-    // The missing bundles were never granted to the identity, so reading its own delegation can't reveal them. Only
-    // someone who can see every bundle's grants gets them.
+    // The missing bundles are ones the identity can't use, so reading its own delegation can't reveal them. Only someone
+    // who can read bundles gets them, and only the ones they can see.
     if (
       permission.cannot({
-        action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+        action: ProjectPermissionAgentVaultAccessBundleActions.Read,
         subject: ProjectPermissionSub.AgentVaultAccessBundles
       })
     ) {
-      return { delegation: withNoMissingAccessBundles(delegation) };
+      return { delegation: withReadableSubjects(permission, ctx, withNoMissingAccessBundles(delegation)) };
     }
-    return { delegation: await withMissingAccessBundles({ projectId, ctx, delegation }) };
+    return { delegation: await withMissingAccessBundles({ projectId, ctx, delegation, permission }) };
   };
 
   const setDelegation = async ({ projectId, ctx, machineIdentityId, scope, userIds, groupIds }: TSetDelegationDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     // A write replaces the whole list, so a subject left out is no longer covered.
     const wantedUserIds = scope === AgentVaultDelegationScope.Selected ? userIds : [];
@@ -444,7 +551,10 @@ export const agentVaultDelegationServiceFactory = ({
     userIds,
     groupIds
   }: TChangeDelegationSubjectsDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const refuseAllMembers = (scope?: string) => {
       if (scope === AgentVaultDelegationScope.AllMembers) {
@@ -501,7 +611,10 @@ export const agentVaultDelegationServiceFactory = ({
     userIds,
     groupIds
   }: TChangeDelegationSubjectsDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const changed = await agentVaultDelegationDAL.transaction(async (tx) => {
       await lockIdentityMembership(projectId, machineIdentityId, tx);
@@ -537,7 +650,22 @@ export const agentVaultDelegationServiceFactory = ({
     limit,
     offset
   }: TListAvailableDelegationSubjectsDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Read);
+    // The list is for adding to the delegation, so it takes what adding takes, and lists only the kinds of member the
+    // caller can read.
+    const permission = await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
+    const asked = actorType ? [actorType] : [AgentVaultMemberType.User, AgentVaultMemberType.Group];
+    const readable = asked.filter((type) =>
+      type === AgentVaultMemberType.User ? canReadUsers(permission) : canReadGroups(permission)
+    );
+    if (!readable.length) {
+      if (asked[0] === AgentVaultMemberType.User) {
+        permission.assert({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member });
+      }
+      permission.assert({ action: ProjectPermissionGroupActions.Read, subject: ProjectPermissionSub.Groups });
+    }
 
     const [identityMembership] = await membershipDAL.find({
       scope: AccessScope.Project,
@@ -550,7 +678,7 @@ export const agentVaultDelegationServiceFactory = ({
     return agentVaultMemberDAL.findProductMembers({
       projectId,
       orgId: ctx.org.id,
-      actorTypes: actorType ? [actorType] : [AgentVaultMemberType.User, AgentVaultMemberType.Group],
+      actorTypes: readable,
       search,
       limit,
       offset,
@@ -559,7 +687,10 @@ export const agentVaultDelegationServiceFactory = ({
   };
 
   const deleteDelegation = async ({ projectId, ctx, machineIdentityId }: TDeleteDelegationDTO) => {
-    await checkIdentityPermission({ projectId, ctx, machineIdentityId }, ProjectPermissionIdentityActions.Edit);
+    await checkDelegationPermission(
+      { projectId, ctx, machineIdentityId },
+      ProjectPermissionAgentVaultDelegationActions.Edit
+    );
 
     const deleted = await agentVaultDelegationDAL.transaction(async (tx) => {
       await lockIdentityMembership(projectId, machineIdentityId, tx);
@@ -588,6 +719,7 @@ export const agentVaultDelegationServiceFactory = ({
     removeDelegationSubjects,
     listAvailableDelegationSubjects,
     withMissingAccessBundles,
+    hideUnreadableSubjects,
     deleteDelegation
   };
 };

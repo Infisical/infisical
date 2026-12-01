@@ -1,4 +1,4 @@
-import { AccessScope, getAdminMemberOnlyProductLabel, ProjectMembershipRole } from "@app/db/schemas";
+import { AccessScope, getAdminMemberOnlyProductLabel, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import {
   isCustomProjectRole,
   ProjectPermissionGroupActions,
@@ -6,13 +6,20 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
+  assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
+  assertAgentVaultRoleLimits,
+  checkedRoleSlugsOf,
   filterRolesNeedingPrivilegeBoundary,
+  readTargetForAgentVaultRecheck,
   resolveMembershipRoleSlugs,
+  rolesGiveAdmin,
   toBoundsTargets
 } from "@app/services/membership/membership-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -23,7 +30,7 @@ import { TMembershipGroupScopeFactory } from "../membership-group-types";
 type TProjectMembershipGroupScopeFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   secretsPermissionService: TSecretsPermissionService;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "findOne" | "getGroupById">;
+  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "findOne" | "getGroupById" | "transaction">;
   groupDAL: Pick<TGroupDALFactory, "findById">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
 };
@@ -88,6 +95,14 @@ export const newProjectMembershipGroupFactory = ({
     if (!orgMembership)
       throw new BadRequestError({ message: `Group ${dto.data.groupId} is missing organization membership` });
 
+    assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: rolesGiveAdmin(dto.data.roles),
+      touchesAdmin: false
+    });
+
     const groupDetails = await groupDAL.findById(dto.data.groupId);
     if (!groupDetails) throw new BadRequestError({ message: "Group details not found" });
 
@@ -148,11 +163,18 @@ export const newProjectMembershipGroupFactory = ({
     const groupDetails = await groupDAL.findById(dto.selector.groupId);
     if (!groupDetails) throw new BadRequestError({ message: "Group details not found" });
 
-    const targetMembership = await membershipGroupDAL.getGroupById({
-      scopeData: dto.scopeData,
-      groupId: dto.selector.groupId
-    });
+    const isAgentVault = project?.type === ProjectType.AgentVault;
+    const targetMembership = await readTargetForAgentVaultRecheck(membershipGroupDAL, isAgentVault, (tx) =>
+      membershipGroupDAL.getGroupById({ scopeData: dto.scopeData, groupId: dto.selector.groupId, tx })
+    );
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: rolesGiveAdmin(dto.data.roles),
+      touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
+    });
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
       roles: targetRoles,
@@ -181,7 +203,10 @@ export const newProjectMembershipGroupFactory = ({
       });
     }
 
-    return { group: { id: groupDetails.id, name: groupDetails.name } };
+    return {
+      group: { id: groupDetails.id, name: groupDetails.name },
+      ...(isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : {})
+    };
   };
 
   const onDeleteMembershipGroupGuard: TMembershipGroupScopeFactory["onDeleteMembershipGroupGuard"] = async (dto) => {
@@ -196,11 +221,20 @@ export const newProjectMembershipGroupFactory = ({
     const groupDetails = await groupDAL.findById(dto.selector.groupId);
     if (!groupDetails) throw new BadRequestError({ message: "Group details not found" });
 
-    const targetMembership = await membershipGroupDAL.getGroupById({
-      scopeData: dto.scopeData,
-      groupId: dto.selector.groupId
-    });
+    const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
+      projectDAL.findById(scope.value)
+    );
+    const isAgentVault = project?.type === ProjectType.AgentVault;
+    const targetMembership = await readTargetForAgentVaultRecheck(membershipGroupDAL, isAgentVault, (tx) =>
+      membershipGroupDAL.getGroupById({ scopeData: dto.scopeData, groupId: dto.selector.groupId, tx })
+    );
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: false,
+      touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
+    });
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
       roles: targetRoles,
@@ -214,8 +248,19 @@ export const newProjectMembershipGroupFactory = ({
       targets: toBoundsTargets(targetPermissions),
       message: "Failed to remove a more privileged group from the project"
     });
+    assertAgentVaultRemovalBoundary({
+      project,
+      permission,
+      memberType: AgentVaultMemberType.Group,
+      fields: { groupName: groupDetails.name },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged group from the project"
+    });
 
-    return { group: { id: groupDetails.id, name: groupDetails.name } };
+    return {
+      group: { id: groupDetails.id, name: groupDetails.name },
+      ...(isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : {})
+    };
   };
 
   const onListMembershipGroupGuard: TMembershipGroupScopeFactory["onListMembershipGroupGuard"] = async (dto) => {

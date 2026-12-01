@@ -1,12 +1,14 @@
 import { packRules } from "@casl/ability/extra";
 
-import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { ProjectMembershipRole } from "@app/db/schemas";
 import { Grant, Permission } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionActions,
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultDelegationActions,
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionAgentVaultProxyActions,
+  ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionAgentVaultVariableActions,
@@ -21,7 +23,7 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 
 import { AgentVaultProjectRoles } from "./agent-vault-project-roles";
-import { agentVaultProjectAdminPermissions, agentVaultProjectMemberPermissions } from "./permissions/agent-vault-roles";
+import { agentVaultProjectAdminPermissions } from "./permissions/agent-vault-roles";
 
 const permissionFor = (slug: string, packedRules?: unknown) =>
   Permission.fromRules<ProjectPermissionSet>({
@@ -30,18 +32,34 @@ const permissionFor = (slug: string, packedRules?: unknown) =>
 
 type TAgentVaultPermission = ReturnType<typeof permissionFor>;
 
-const can = (permission: TAgentVaultPermission, action: string, subject: ProjectPermissionSub) =>
-  permission.can({ action, subject } as Parameters<TAgentVaultPermission["can"]>[0]);
+const can = (
+  permission: TAgentVaultPermission,
+  action: string,
+  subject: ProjectPermissionSub,
+  fields?: Record<string, unknown>
+) => permission.can({ action, subject, fields } as Parameters<TAgentVaultPermission["can"]>[0]);
+
+const OTHER_ACTOR_ID = "6f1c3a9e-2d4b-4c7a-8e1f-9b3d5a7c0e24";
 
 // Each of these replaced a check on the admin role, so the admin set has to hold every one and no other role any.
 const replacedRoleChecks = (permission: TAgentVaultPermission) =>
   Object.fromEntries([
     ...[
-      ProjectPermissionAgentVaultSessionActions.ReadAny,
-      ProjectPermissionAgentVaultSessionActions.EditAny,
-      ProjectPermissionAgentVaultSessionActions.RevokeAny,
-      ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices
-    ].map((action) => [`sessions ${action}`, can(permission, action, ProjectPermissionSub.AgentVaultSessions)]),
+      ProjectPermissionAgentVaultSessionActions.Read,
+      ProjectPermissionAgentVaultSessionActions.Edit,
+      ProjectPermissionAgentVaultSessionActions.Revoke
+    ].map((action) => [
+      `sessions ${action} another actor's`,
+      can(permission, action, ProjectPermissionSub.AgentVaultSessions, { actorId: OTHER_ACTOR_ID })
+    ]),
+    [
+      "sessions create-with-inline-services",
+      can(
+        permission,
+        ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
+        ProjectPermissionSub.AgentVaultSessions
+      )
+    ],
     ...Object.values(ProjectPermissionAgentVaultVariableActions).map((action) => [
       `variables ${action}`,
       can(permission, action, ProjectPermissionSub.AgentVaultVariables)
@@ -58,12 +76,12 @@ const replacedRoleChecks = (permission: TAgentVaultPermission) =>
       can(permission, ProjectPermissionAgentVaultProxyActions.Edit, ProjectPermissionSub.AgentVaultProxies)
     ],
     [
-      "bundles manage-members",
-      can(
-        permission,
-        ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      )
+      "bundles edit",
+      can(permission, ProjectPermissionAgentVaultAccessBundleActions.Edit, ProjectPermissionSub.AgentVaultAccessBundles)
+    ],
+    [
+      "services edit",
+      can(permission, ProjectPermissionAgentVaultServiceActions.Edit, ProjectPermissionSub.AgentVaultServices)
     ],
     ...[
       ProjectPermissionMemberActions.Create,
@@ -85,20 +103,14 @@ const replacedRoleChecks = (permission: TAgentVaultPermission) =>
 const allowed = (checks: Record<string, boolean>) => Object.keys(checks).filter((key) => checks[key]);
 
 describe("AgentVaultProjectRoles.rulesFor", () => {
-  test("should let the admin and a member send skills inline with a session", () => {
+  test("should give only the admin set the actions that replaced role checks", () => {
     // Setup
-    const check = {
-      action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
-      subject: ProjectPermissionSub.AgentVaultSessions
-    };
-
-    // Action
-    const granted = [ProjectMembershipRole.Admin, ProjectMembershipRole.Member].map((slug) =>
-      permissionFor(slug).can(check)
-    );
+    const adminChecks = replacedRoleChecks(permissionFor(ProjectMembershipRole.Admin));
+    const noAccessChecks = replacedRoleChecks(permissionFor(ProjectMembershipRole.NoAccess));
 
     // Assert
-    expect(granted).toEqual([true, true]);
+    expect(allowed(adminChecks)).toEqual(Object.keys(adminChecks));
+    expect(allowed(noAccessChecks)).toEqual([]);
   });
 
   test.each([
@@ -106,44 +118,12 @@ describe("AgentVaultProjectRoles.rulesFor", () => {
     ProjectMembershipRole.Viewer,
     ProjectMembershipRole.NoAccess,
     "removed-product-role"
-  ])("should read the slug %s as a member", (slug) => {
-    // Setup
-    const roles = new AgentVaultProjectRoles();
-
+  ])("should give the slug %s no rules, as a Member row the role migration hasn't converted yet", (slug) => {
     // Action
-    const rules = roles.rulesFor(Grant.restore({ slug }));
+    const rules = new AgentVaultProjectRoles().rulesFor(Grant.restore({ slug }));
 
     // Assert
-    expect(rules).toBe(agentVaultProjectMemberPermissions);
-  });
-
-  test("should let the admin, and not a member, edit the project's audit log settings", () => {
-    // Setup
-    const check = { action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs };
-
-    // Action
-    const granted = [ProjectMembershipRole.Admin, ProjectMembershipRole.Member].map((slug) =>
-      permissionFor(slug).can(check)
-    );
-
-    // Assert
-    expect(granted).toEqual([true, false]);
-  });
-
-  test("should give only the admin set the actions that replaced role checks", () => {
-    // Setup
-    const adminChecks = replacedRoleChecks(permissionFor(ProjectMembershipRole.Admin));
-    const memberChecks = replacedRoleChecks(permissionFor(ProjectMembershipRole.Member));
-    const customChecks = replacedRoleChecks(
-      permissionFor(ProjectMembershipRole.Custom, packRules(agentVaultProjectAdminPermissions))
-    );
-
-    // Action
-    const granted = [allowed(adminChecks), allowed(memberChecks), allowed(customChecks)];
-
-    // Assert
-    expect(granted).toEqual([Object.keys(adminChecks), [], []]);
-    expect(new AgentVaultProjectRoles().projectType).toBe(ProjectType.AgentVault);
+    expect(rules).toEqual([]);
   });
 
   test("should write the admin set out rather than alias the generic project admin", () => {
@@ -151,125 +131,70 @@ describe("AgentVaultProjectRoles.rulesFor", () => {
     const admin = permissionFor(ProjectMembershipRole.Admin);
 
     // Action
-    const results = {
-      manageBundleMembers: can(
+    const granted = [
+      can(admin, ProjectPermissionAgentVaultAccessBundleActions.Use, ProjectPermissionSub.AgentVaultAccessBundles),
+      can(admin, ProjectPermissionAgentVaultServiceActions.Use, ProjectPermissionSub.AgentVaultServices),
+      can(admin, ProjectPermissionAgentVaultServiceActions.Edit, ProjectPermissionSub.AgentVaultServices),
+      can(admin, ProjectPermissionAgentVaultSkillActions.Use, ProjectPermissionSub.AgentVaultSkills),
+      can(admin, ProjectPermissionAgentVaultSkillActions.Create, ProjectPermissionSub.AgentVaultSkills),
+      can(admin, ProjectPermissionAgentVaultSkillActions.Delete, ProjectPermissionSub.AgentVaultSkills),
+      can(admin, ProjectPermissionAgentVaultProxyActions.Revoke, ProjectPermissionSub.AgentVaultProxies),
+      can(admin, ProjectPermissionAgentVaultHookActions.Edit, ProjectPermissionSub.AgentVaultHooks),
+      can(
         admin,
-        ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ),
-      revokeProxy: can(admin, ProjectPermissionAgentVaultProxyActions.Revoke, ProjectPermissionSub.AgentVaultProxies),
-      editProject: can(admin, ProjectPermissionActions.Edit, ProjectPermissionSub.Project),
-      createSkill: can(admin, ProjectPermissionAgentVaultSkillActions.Create, ProjectPermissionSub.AgentVaultSkills),
-      deleteSkill: can(admin, ProjectPermissionAgentVaultSkillActions.Delete, ProjectPermissionSub.AgentVaultSkills),
-      rotateCmek: can(admin, ProjectPermissionCmekActions.Rotate, ProjectPermissionSub.Cmek),
-      createSecretSync: can(admin, ProjectPermissionSecretSyncActions.Create, ProjectPermissionSub.SecretSyncs),
-      createServiceToken: can(admin, ProjectPermissionActions.Create, ProjectPermissionSub.ServiceTokens)
-    };
-
-    // Assert
-    expect(results).toEqual({
-      manageBundleMembers: true,
-      revokeProxy: true,
-      editProject: true,
-      createSkill: true,
-      deleteSkill: true,
-      rotateCmek: false,
-      createSecretSync: false,
-      createServiceToken: false
-    });
-  });
-
-  test("should let a member mint, label and revoke sessions and read proxies and skills, and nothing more", () => {
-    // Setup
-    const member = permissionFor(ProjectMembershipRole.Member);
-
-    // Action
-    const results = {
-      createSession: can(
-        member,
-        ProjectPermissionAgentVaultSessionActions.Create,
+        ProjectPermissionAgentVaultSessionActions.CreateWithInlineSkills,
         ProjectPermissionSub.AgentVaultSessions
       ),
-      editSession: can(member, ProjectPermissionAgentVaultSessionActions.Edit, ProjectPermissionSub.AgentVaultSessions),
-      revokeSession: can(
-        member,
-        ProjectPermissionAgentVaultSessionActions.Revoke,
-        ProjectPermissionSub.AgentVaultSessions
-      ),
-      readProxy: can(member, ProjectPermissionAgentVaultProxyActions.Read, ProjectPermissionSub.AgentVaultProxies),
-      readSkill: can(member, ProjectPermissionAgentVaultSkillActions.Read, ProjectPermissionSub.AgentVaultSkills),
-      readHook: can(member, ProjectPermissionAgentVaultHookActions.Read, ProjectPermissionSub.AgentVaultHooks),
-      createProxy: can(member, ProjectPermissionAgentVaultProxyActions.Create, ProjectPermissionSub.AgentVaultProxies),
-      createBundle: can(
-        member,
-        ProjectPermissionAgentVaultAccessBundleActions.Create,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ),
-      manageBundleMembers: can(
-        member,
-        ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ),
-      editProject: can(member, ProjectPermissionActions.Edit, ProjectPermissionSub.Project),
-      createSkill: can(member, ProjectPermissionAgentVaultSkillActions.Create, ProjectPermissionSub.AgentVaultSkills),
-      editSkill: can(member, ProjectPermissionAgentVaultSkillActions.Edit, ProjectPermissionSub.AgentVaultSkills),
-      deleteSkill: can(member, ProjectPermissionAgentVaultSkillActions.Delete, ProjectPermissionSub.AgentVaultSkills),
-      readMembers: can(member, ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member),
-      readGroups: can(member, ProjectPermissionGroupActions.Read, ProjectPermissionSub.Groups),
-      readIdentities: can(member, ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity)
-    };
+      can(admin, ProjectPermissionAgentVaultDelegationActions.Read, ProjectPermissionSub.AgentVaultDelegations),
+      can(admin, ProjectPermissionAgentVaultDelegationActions.Edit, ProjectPermissionSub.AgentVaultDelegations),
+      can(admin, ProjectPermissionAuditLogsActions.Edit, ProjectPermissionSub.AuditLogs),
+      can(admin, ProjectPermissionActions.Edit, ProjectPermissionSub.Project)
+    ];
+    const notGranted = [
+      can(admin, ProjectPermissionCmekActions.Rotate, ProjectPermissionSub.Cmek),
+      can(admin, ProjectPermissionSecretSyncActions.Create, ProjectPermissionSub.SecretSyncs),
+      can(admin, ProjectPermissionActions.Create, ProjectPermissionSub.ServiceTokens)
+    ];
 
     // Assert
-    expect(results).toEqual({
-      createSession: true,
-      editSession: true,
-      revokeSession: true,
-      readProxy: true,
-      readSkill: true,
-      readHook: true,
-      createProxy: false,
-      createBundle: false,
-      manageBundleMembers: false,
-      editProject: false,
-      createSkill: false,
-      editSkill: false,
-      deleteSkill: false,
-      readMembers: false,
-      readGroups: false,
-      readIdentities: false
-    });
+    expect(granted.every(Boolean)).toBe(true);
+    expect(notGranted.some(Boolean)).toBe(false);
   });
 
-  test("should read a custom role carrying the full admin rules as the member set", () => {
+  test("should read a custom role as exactly its own rules, so the full admin set grants what admin does", () => {
     // Setup
     const custom = permissionFor(ProjectMembershipRole.Custom, packRules(agentVaultProjectAdminPermissions));
 
     // Action
-    const results = {
-      readBundle: can(
-        custom,
-        ProjectPermissionAgentVaultAccessBundleActions.Read,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ),
-      deleteBundle: can(
-        custom,
-        ProjectPermissionAgentVaultAccessBundleActions.Delete,
-        ProjectPermissionSub.AgentVaultAccessBundles
-      ),
-      deleteProxy: can(custom, ProjectPermissionAgentVaultProxyActions.Delete, ProjectPermissionSub.AgentVaultProxies),
-      editProject: can(custom, ProjectPermissionActions.Edit, ProjectPermissionSub.Project),
-      readSkill: can(custom, ProjectPermissionAgentVaultSkillActions.Read, ProjectPermissionSub.AgentVaultSkills),
-      editSkill: can(custom, ProjectPermissionAgentVaultSkillActions.Edit, ProjectPermissionSub.AgentVaultSkills)
-    };
+    const checks = replacedRoleChecks(custom);
 
     // Assert
-    expect(results).toEqual({
-      readBundle: true,
-      deleteBundle: false,
-      deleteProxy: false,
-      editProject: false,
-      readSkill: true,
-      editSkill: false
-    });
+    expect(allowed(checks)).toEqual(Object.keys(checks));
+  });
+
+  test("should let a custom role naming one bundle use that bundle and no other, and nothing else", () => {
+    // Setup
+    const custom = permissionFor(
+      ProjectMembershipRole.Custom,
+      packRules([
+        {
+          action: [ProjectPermissionAgentVaultAccessBundleActions.Use],
+          subject: ProjectPermissionSub.AgentVaultAccessBundles,
+          conditions: { accessBundleId: "bundle-1" }
+        }
+      ])
+    );
+    const use = ProjectPermissionAgentVaultAccessBundleActions.Use;
+    const bundles = ProjectPermissionSub.AgentVaultAccessBundles;
+
+    // Assert
+    expect(can(custom, use, bundles, { accessBundleId: "bundle-1" })).toBe(true);
+    expect(can(custom, use, bundles, { accessBundleId: "bundle-2" })).toBe(false);
+    expect(can(custom, ProjectPermissionAgentVaultSessionActions.Create, ProjectPermissionSub.AgentVaultSessions)).toBe(
+      false
+    );
+    expect(can(custom, ProjectPermissionAgentVaultServiceActions.Use, ProjectPermissionSub.AgentVaultServices)).toBe(
+      false
+    );
   });
 });

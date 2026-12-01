@@ -1,6 +1,6 @@
 import { createMongoAbility, MongoAbility } from "@casl/ability";
 
-import { AccessScope } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError } from "@app/domains/lib/errors";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
@@ -102,7 +102,10 @@ const runBoundary = async ({
         grantPermissions({ scope: AccessScope.Project, orgId: input.orgId, projectId: input.projectId }, input.actor)
     },
     secretsPermissionService: {
-      getProjectPermissionWithFolderGrants: () => Promise.resolve(actorPermissionOf(actorPermission)),
+      getProjectPermissionWithFolderGrants: () =>
+        Promise.resolve(
+          Object.assign(actorPermissionOf(actorPermission), { project: { type: ProjectType.SecretManager } })
+        ),
       getFolderGrantPermissions: () => Promise.resolve([])
     },
     actorGrantsService: { getActorGrants: () => Promise.resolve({}) }
@@ -326,5 +329,73 @@ describe("assertIdentityAuthAccessAllowed", () => {
         })
       ).resolves.toBeUndefined();
     });
+  });
+});
+
+describe("an Agent Vault project", () => {
+  const runAgentVault = async ({
+    callerIsAdmin,
+    targetIsAdmin
+  }: {
+    callerIsAdmin: boolean;
+    targetIsAdmin: boolean;
+  }) => {
+    const getActorGrants = vi.fn().mockResolvedValue({
+      hasActiveRole: (slug: string) => targetIsAdmin && slug === ProjectMembershipRole.Admin
+    });
+    const deps = {
+      secretsPermissionService: {
+        getProjectPermissionWithFolderGrants: vi.fn().mockResolvedValue(
+          Object.assign(ActorPermission.of({ rules: projectAdmin.rules as never, usesNewPrivilegeSystem: true }), {
+            project: { type: ProjectType.AgentVault },
+            hasRole: ({ slug }: { slug: string }) => callerIsAdmin && slug === ProjectMembershipRole.Admin
+          })
+        )
+      },
+      actorGrantsService: { getActorGrants }
+    } as unknown as Parameters<typeof assertIdentityAuthAccessAllowed>[0];
+    const run = () =>
+      assertIdentityAuthAccessAllowed(deps, {
+        identityId: "identity-1",
+        identityName: "identity-1",
+        orgId: "org-1",
+        projectId: "project-1",
+        action: OrgPermissionIdentityActions.EditAuth,
+        baseMessage: "Failed to edit the identity's auth",
+        actor: {
+          principal: { type: ActorType.USER, id: "user-1" },
+          org: { id: "org-1", shouldUseNewPrivilegeSystem: true }
+        } as unknown as TActorContext
+      });
+    return { run, getActorGrants };
+  };
+
+  test("should refuse a non-admin who can edit auth when the identity holds Admin", async () => {
+    // Setup
+    const { run } = await runAgentVault({ callerIsAdmin: false, targetIsAdmin: true });
+
+    // Act & Assert
+    await expect(run()).rejects.toThrow(
+      "Only an Agent Vault admin can manage the credentials or authentication of a machine identity that has the Admin role."
+    );
+  });
+
+  test("should let a non-admin who can edit auth manage an identity without Admin", async () => {
+    // Setup
+    const { run } = await runAgentVault({ callerIsAdmin: false, targetIsAdmin: false });
+
+    // Act & Assert
+    await expect(run()).resolves.toBeUndefined();
+  });
+
+  test("should let an admin manage an admin identity without reading its grants", async () => {
+    // Setup
+    const { run, getActorGrants } = await runAgentVault({ callerIsAdmin: true, targetIsAdmin: true });
+
+    // Act
+    await run();
+
+    // Assert
+    expect(getActorGrants).not.toHaveBeenCalled();
   });
 });

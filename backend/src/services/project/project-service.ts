@@ -1226,7 +1226,12 @@ export const projectServiceFactory = ({
     const appCfg = getConfig();
 
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
+    // An Agent Vault project's settings are its session log settings, which have routes of their own, so its name and
+    // delete protection go by edit on the project itself.
+    permission.assert({
+      action: ProjectPermissionActions.Edit,
+      subject: project.type === ProjectType.AgentVault ? ProjectPermissionSub.Project : ProjectPermissionSub.Settings
+    });
 
     // PAM owns one implicit project per org, so its name, slug and delete protection are not the caller's to
     // change. Create and delete are already guarded; this route was not.

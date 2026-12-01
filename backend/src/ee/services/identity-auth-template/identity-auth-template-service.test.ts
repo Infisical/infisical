@@ -1,6 +1,7 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
@@ -119,7 +120,12 @@ const createService = ({
   const gatewayPoolDAL = { findById: vi.fn().mockResolvedValue(null) };
   const auditLogCreate = vi.fn();
   const identityLdapAuthDAL = { updateByTemplateId: vi.fn().mockResolvedValue([{ identityId: "identity-id" }]) };
-  const getProjectPermission = vi.fn().mockResolvedValue(Permission.fromRules({ rules: projectRules }));
+  // A project permission carries its project, whose type the identity auth check reads.
+  const getProjectPermission = vi
+    .fn()
+    .mockResolvedValue(
+      Object.assign(Permission.fromRules({ rules: projectRules }), { project: { type: ProjectType.SecretManager } })
+    );
 
   const service = identityAuthTemplateServiceFactory({
     instanceConfigService,

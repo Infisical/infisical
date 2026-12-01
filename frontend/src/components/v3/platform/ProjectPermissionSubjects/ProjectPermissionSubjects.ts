@@ -29,6 +29,7 @@ import {
   type LucideIcon,
   PackageIcon,
   PenLineIcon,
+  PlugIcon,
   PuzzleIcon,
   RadarIcon,
   RadioIcon,
@@ -48,6 +49,7 @@ import {
   TicketIcon,
   UndoIcon,
   UserCheckIcon,
+  UserCogIcon,
   UsersIcon,
   UsersRoundIcon,
   WebhookIcon
@@ -235,8 +237,10 @@ export const PROJECT_PERMISSION_SUBJECT_PRESENTATION = {
   [ProjectPermissionSub.AgentVaultSessions]: agentVault(TicketIcon),
   [ProjectPermissionSub.AgentVaultProxies]: agentVault(RouteIcon),
   [ProjectPermissionSub.AgentVaultSkills]: agentVault(BookOpenTextIcon),
+  [ProjectPermissionSub.AgentVaultServices]: agentVault(PlugIcon),
   [ProjectPermissionSub.AgentVaultVariables]: agentVault(BracesIcon),
-  [ProjectPermissionSub.AgentVaultHooks]: agentVault(WebhookIcon)
+  [ProjectPermissionSub.AgentVaultHooks]: agentVault(WebhookIcon),
+  [ProjectPermissionSub.AgentVaultDelegations]: agentVault(UserCogIcon)
 } as const satisfies Record<ProjectPermissionSub, ProjectPermissionSubjectPresentation>;
 
 export const getProjectPermissionSubjectPresentation = (

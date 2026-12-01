@@ -13,12 +13,43 @@ import {
   AgentVaultServiceType,
   AgentVaultVariableReferenceField
 } from "../agent-vault/agent-vault-enums";
+import { usableServiceIdsOf } from "../agent-vault/agent-vault-permission";
 import { agentVaultPersonalValueServiceFactory } from "./agent-vault-personal-value-service";
+
+// The caller can use the one bundle these tests use, which holds the service.
+// isScopeNarrowedRequest reads the request's OAuth scopes, which a unit test has no request to carry.
+const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
+vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => oauthScopes.narrowed }));
+vi.mock("../agent-vault/agent-vault-permission", () => ({
+  getAgentVaultReachability: vi.fn(async () => ({
+    accessBundleIds: ["22222222-2222-4222-8222-222222222222"],
+    serviceIds: [],
+    skillIds: [],
+    permission: Permission.fromRules({
+      rules: [
+        {
+          action: "use",
+          subject: "agent-vault-access-bundles",
+          conditions: { accessBundleId: "22222222-2222-4222-8222-222222222222" }
+        }
+      ]
+    })
+  })),
+  usableServiceIdsOf: vi.fn(async () => ["33333333-3333-4333-8333-333333333333"])
+}));
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const BUNDLE_ID = "22222222-2222-4222-8222-222222222222";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
 const USER_ID = "44444444-4444-4444-8444-444444444444";
+
+// The caller's actor context.
+const memberCtx = () =>
+  ({
+    principal: { type: ActorType.USER, id: USER_ID, authMethod: null },
+    org: { id: "org" }
+  }) as unknown as TActorContext;
+
 const SERVER_URL = "https://mcp.example.com/mcp";
 
 const memberService = (overrides: Record<string, unknown> = {}) => ({
@@ -45,13 +76,15 @@ const builtConfig = { issuer: "https://auth.example.com", status: "connected", r
 const setup = ({
   readService = memberService(),
   lockedService = readService,
-  grants = [{ id: "grant" }],
-  createFails = false
+  memberships = [{ id: "membership" }],
+  createFails = false,
+  savedValues = []
 }: {
   readService?: ReturnType<typeof memberService>;
   lockedService?: ReturnType<typeof memberService>;
-  grants?: unknown[];
+  memberships?: unknown[];
   createFails?: boolean;
+  savedValues?: { id: string }[];
 } = {}) => {
   const restore = vi.fn(async () => {});
   const claimAuthorization = vi.fn(async () => ({
@@ -63,13 +96,13 @@ const setup = ({
     return {};
   });
   const tx = {};
+  const deleteValues = vi.fn(async () => []);
   const service = agentVaultPersonalValueServiceFactory({
     agentVaultPersonalValueDAL: {
       transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
-      lockGrantsForOwner: vi.fn(async () => grants),
-      lockRolesReachingEveryBundleForOwner: vi.fn(async () => []),
-      lockForOwnerAndService: vi.fn(async () => []),
-      delete: vi.fn(async () => []),
+      lockProjectMembershipsForOwner: vi.fn(async () => memberships),
+      lockForOwnerAndService: vi.fn(async () => savedValues),
+      delete: deleteValues,
       create,
       findServicesNeedingValues: vi.fn(async () => []),
       findForOwner: vi.fn(async () => [])
@@ -88,30 +121,105 @@ const setup = ({
         encryptedCredential: Buffer.from("sealed-tokens")
       }))
     } as never,
-    accessBundlePermissionService: {
-      getGrantedAccessBundlePermission: vi.fn(async () => ({
-        reachesEveryBundle: false,
-        accessBundleIds: [BUNDLE_ID],
-        grantedAccessBundleIds: [BUNDLE_ID],
-        permission: Permission.fromRules({ rules: [{ action: "read", subject: "agent-vault-access-bundles" }] })
-      }))
-    } as never,
-    kmsDataKeyService: {} as never
+    agentVaultPermissionService: {} as never,
+    agentVaultReachDAL: {} as never,
+    kmsDataKeyService: {
+      createCipherPairWithDataKey: async () => ({ encryptor: () => ({ cipherTextBlob: Buffer.from("sealed") }) })
+    } as never
   });
 
-  const connect = () =>
+  const connect = (ctx = memberCtx()) =>
     service.connectOauth({
       projectId: PROJECT_ID,
       serviceId: SERVICE_ID,
       authorizationId: "authorization",
-      ctx: {
-        principal: { type: ActorType.USER, id: USER_ID, authMethod: null },
-        org: { id: "org" }
-      } as unknown as TActorContext
+      ctx
     });
 
-  return { connect, create, restore, claimAuthorization };
+  const deleteOwn = (ctx = memberCtx()) =>
+    service.deletePersonalValues({
+      projectId: PROJECT_ID,
+      serviceId: SERVICE_ID,
+      ctx
+    });
+
+  const save = (value: string, ctx = memberCtx()) =>
+    service.setPersonalValues({
+      projectId: PROJECT_ID,
+      serviceId: SERVICE_ID,
+      values: [{ field: AgentVaultVariableReferenceField.CredentialValue, value }],
+      ctx
+    });
+
+  return { connect, create, restore, claimAuthorization, deleteOwn, deleteValues, save };
 };
+
+describe("setPersonalValues", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const databaseService = (tls: { enabled: boolean; verify: boolean }) =>
+    memberService({
+      type: AgentVaultServiceType.Postgres,
+      config: { host: "db.example.com", port: 5432, database: "app", tls },
+      credentialType: AgentVaultCredentialType.Basic,
+      credentialConfig: { type: AgentVaultCredentialType.Basic }
+    });
+
+  test("refuses a save when the service's TLS was turned off between its read and the lock", async () => {
+    const { save, create } = setup({
+      readService: databaseService({ enabled: true, verify: true }),
+      lockedService: databaseService({ enabled: false, verify: true })
+    });
+
+    await expect(save("hunter2")).rejects.toThrow(
+      "An admin changed this service's TLS settings while you were setting up your values. Reload the service and save again."
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("deletePersonalValues", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("refuses a delegated OAuth token that carries scopes, which don't cover Agent Vault", async () => {
+    const { deleteOwn, deleteValues } = setup({ savedValues: [{ id: "value" }] });
+    oauthScopes.narrowed = true;
+    try {
+      await expect(deleteOwn()).rejects.toThrow("can't change your personal values");
+    } finally {
+      oauthScopes.narrowed = false;
+    }
+    expect(deleteValues).not.toHaveBeenCalled();
+  });
+
+  test("deletes the caller's values for a service they can no longer use", async () => {
+    vi.mocked(usableServiceIdsOf).mockResolvedValueOnce([]);
+    const { deleteOwn, deleteValues } = setup({ savedValues: [{ id: "value" }] });
+
+    const { personalValues } = await deleteOwn();
+
+    expect(deleteValues).toHaveBeenCalledWith({ $in: { id: ["value"] } }, {});
+    expect(personalValues).toMatchObject({ serviceId: SERVICE_ID, isConfigured: false, fields: [] });
+  });
+
+  test("answers a service the caller can't use and holds no values for like one that does not exist", async () => {
+    vi.mocked(usableServiceIdsOf).mockResolvedValueOnce([]);
+    const { deleteOwn, deleteValues } = setup();
+
+    await expect(deleteOwn()).rejects.toThrow(`Service with ID '${SERVICE_ID}' not found`);
+    expect(deleteValues).not.toHaveBeenCalled();
+  });
+
+  test("tells a caller who can use the service that they set no values for it", async () => {
+    const { deleteOwn } = setup();
+
+    await expect(deleteOwn()).rejects.toThrow("You haven't set any values for the service 'example'.");
+  });
+});
 
 describe("connectOauth", () => {
   beforeEach(() => {
@@ -166,8 +274,8 @@ describe("connectOauth", () => {
     expect(restore).toHaveBeenCalled();
   });
 
-  test("refuses a member who lost the bundle before the lock", async () => {
-    const { connect, create, restore } = setup({ grants: [] });
+  test("refuses a member who left the project before the lock", async () => {
+    const { connect, create, restore } = setup({ memberships: [] });
 
     await expect(connect()).rejects.toThrow(NotFoundError);
     expect(create).not.toHaveBeenCalled();
@@ -212,7 +320,8 @@ describe("findStatusesForOwner", () => {
       agentVaultVariableDAL: {} as never,
       agentVaultServiceDAL: {} as never,
       agentVaultOauthService: {} as never,
-      accessBundlePermissionService: {} as never,
+      agentVaultPermissionService: {} as never,
+      agentVaultReachDAL: {} as never,
       kmsDataKeyService: {} as never
     }).findStatusesForOwner({
       projectId: PROJECT_ID,

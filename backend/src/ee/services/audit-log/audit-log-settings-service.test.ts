@@ -19,6 +19,7 @@ import {
   projectMemberPermissions,
   projectViewerPermission
 } from "@app/domains/platform/projects/ce/module";
+import { agentVaultMemberTestRules } from "@app/ee/services/agent-vault/testing/agent-vault-test-roles";
 import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -482,7 +483,8 @@ describe("built-in roles", () => {
   test.each([
     ["project admin", projectAdminPermissions, true],
     ["project member", projectMemberPermissions, false],
-    ["project viewer", projectViewerPermission, false]
+    ["project viewer", projectViewerPermission, false],
+    ["Agent Vault member", agentVaultMemberTestRules(), false]
   ])("%s can edit project audit log settings: %s", (_, rules, expected) => {
     const ability = createMongoAbility(rules as never);
     expect(ability.can(ProjectPermissionAuditLogsActions.Edit, ProjectPermissionSub.AuditLogs)).toBe(expected);

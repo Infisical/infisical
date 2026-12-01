@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
 
 import { AgentVaultProjectRoles } from "@app/domains/agent-vault/agent-vault/ee/module";
-import { AccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ee/services/access-bundle-permission/service";
+import { AgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ee/services/agent-vault-permission/service";
 import { kmsProjectRoles } from "@app/domains/kms/kms/ce/module";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { PamProjectRoles } from "@app/domains/pam/pam/ce/module";
@@ -44,9 +44,6 @@ export const buildPermissionDomains = (db: Knex, keyStore: TDomainKeyStore) => {
     orgPermissionService: organizations.orgPermissionService,
     projectPermissionService: projects.projectPermissionService,
     secretsPermissionService: secrets.secretsPermissionService,
-    accessBundlePermissionService: new AccessBundlePermissionService(
-      projects.projectPermissionService,
-      accessControl.actorGrantsService
-    )
+    agentVaultPermissionService: new AgentVaultPermissionService(projects.projectPermissionService)
   };
 };

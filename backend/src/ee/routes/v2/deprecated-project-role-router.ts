@@ -12,7 +12,14 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchema } from "@app/server/routes/sanitizedSchemas";
+import { findDroppedDenySubjects } from "@app/services/role/dropped-deny-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
+// Read from the raw body before parsing, which drops `inverted` on subjects whose schema lacks it.
+const droppedDeniesByRequest = new WeakMap<object, string[]>();
+const recordDroppedDenies = async (req: { body: unknown }) => {
+  droppedDeniesByRequest.set(req, findDroppedDenySubjects((req.body as { permissions?: unknown } | null)?.permissions));
+};
 
 export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -54,10 +61,12 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    preValidation: recordDroppedDenies,
     handler: async (req) => {
       const stringifiedPermissions = JSON.stringify(packRules(req.body.permissions));
 
       const role = await server.services.role.createRole({
+        droppedDenySubjects: droppedDeniesByRequest.get(req),
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -144,9 +153,11 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    preValidation: recordDroppedDenies,
     handler: async (req) => {
       const stringifiedPermissions = req.body.permissions ? JSON.stringify(packRules(req.body.permissions)) : undefined;
       const role = await server.services.role.updateRole({
+        droppedDenySubjects: droppedDeniesByRequest.get(req),
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,

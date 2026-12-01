@@ -218,8 +218,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     usageMeteringService: license.usageMeteringService,
     organizationsService,
-    projectPermissionService,
-    actorGrantsService: accessControl.actorGrantsService
+    projectPermissionService
   });
 
   // Before KMS Core writes the root key on a fresh instance: an unlicensed FIPS instance must refuse to boot before

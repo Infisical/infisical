@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
-  ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
@@ -39,6 +39,12 @@ import {
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
+import {
+  agentVaultServiceSubject,
+  getAgentVaultReachability,
+  usableServiceIdsOf
+} from "../agent-vault/agent-vault-permission";
+import { TAgentVaultReachDALFactory } from "../agent-vault/agent-vault-reach-dal";
 import { getServiceServerUrl } from "../agent-vault/agent-vault-service-type-fns";
 import {
   manualOauthClient,
@@ -126,6 +132,7 @@ type TAgentVaultOauthServiceFactoryDep = {
     TAgentVaultServiceDALFactory,
     | "findByIdInProject"
     | "findBundlesForServices"
+    | "findIdsInBundles"
     | "findByIdPrimary"
     | "compareAndSwapCredential"
     | "addRequiredScopes"
@@ -134,9 +141,10 @@ type TAgentVaultOauthServiceFactoryDep = {
     TAgentVaultPersonalValueDALFactory,
     "findOauthForOwner" | "compareAndSwapOauth" | "addRequiredScopes"
   >;
-  accessBundlePermissionService: Pick<
-    TAccessBundlePermissionService,
-    "getAgentVaultPermission" | "getAccessBundlePermission"
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
+  agentVaultReachDAL: Pick<
+    TAgentVaultReachDALFactory,
+    "findAccessBundleIds" | "findServiceIds" | "findSkillIds" | "findServiceIdsInAnyBundle"
   >;
   agentVaultVariableDAL: Pick<
     TAgentVaultVariableDALFactory,
@@ -358,7 +366,8 @@ export const agentVaultOauthServiceFactory = ({
   kmsDataKeyService,
   agentVaultServiceDAL,
   agentVaultPersonalValueDAL,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
+  agentVaultReachDAL,
   agentVaultVariableDAL,
   projectDAL,
   agentVaultSessionInlineServiceDAL,
@@ -430,17 +439,23 @@ export const agentVaultOauthServiceFactory = ({
     registration: requestedRegistration,
     personal
   }: TCreateAuthorizationDTO) => {
-    const { permission, accessBundleIds } = await accessBundlePermissionService.getAccessBundlePermission({
-      actor: ctx,
-      projectId
-    });
-    // A member's own sign-in needs only the reach to use the service; connecting the service itself is an admin's job.
-    permission.assert({
-      action: personal
-        ? ProjectPermissionAgentVaultAccessBundleActions.Read
-        : ProjectPermissionAgentVaultAccessBundleActions.Edit,
-      subject: ProjectPermissionSub.AgentVaultAccessBundles
-    });
+    const reachability = await getAgentVaultReachability(
+      { agentVaultPermissionService, agentVaultReachDAL },
+      { projectId, ctx }
+    );
+    const { permission } = reachability;
+    // A member's own sign-in needs only the reach to use the service; connecting the service itself takes editing it,
+    // or creating one when it isn't saved yet.
+    if (!personal) {
+      permission.assert(
+        serviceId
+          ? { action: ProjectPermissionAgentVaultServiceActions.Edit, ...agentVaultServiceSubject(serviceId) }
+          : {
+              action: ProjectPermissionAgentVaultServiceActions.Create,
+              subject: ProjectPermissionSub.AgentVaultServices
+            }
+      );
+    }
 
     if (ctx.principal.type !== ActorType.USER) {
       throw new BadRequestError({
@@ -474,12 +489,13 @@ export const agentVaultOauthServiceFactory = ({
     let memberSetup: string | undefined;
     if (serviceId) {
       const service = await agentVaultServiceDAL.findByIdInProject({ id: serviceId, projectId });
-      // A member reaches a service through any bundle it is in. One they can't reach reads like one that doesn't exist.
-      const reachable =
-        service &&
-        (!accessBundleIds ||
-          ((await agentVaultServiceDAL.findBundlesForServices([service.id], accessBundleIds)).get(service.id) ?? [])
-            .length > 0);
+      // A member reaches a service they can use, directly or through a bundle that holds it. One they can't reach reads
+      // like one that doesn't exist.
+      const usable =
+        service && personal
+          ? await usableServiceIdsOf({ agentVaultServiceDAL, agentVaultReachDAL }, reachability, projectId)
+          : null;
+      const reachable = service && (usable === null || usable.includes(service.id));
       if (!service || !reachable) throw new NotFoundError({ message: `Service with ID '${serviceId}' not found` });
       if (service.type !== AgentVaultServiceType.Mcp) {
         throw new BadRequestError({
@@ -834,7 +850,7 @@ export const agentVaultOauthServiceFactory = ({
     ctx: TCompleteAuthorizationDTO["ctx"]
   ): Promise<TOauthVariableConnected> => {
     const variableId = record.variableId!;
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({
       actor: ctx,
       projectId: record.projectId
     });
@@ -1366,7 +1382,7 @@ export const agentVaultOauthServiceFactory = ({
     variableId,
     clientSecret
   }: TStartVariableAuthorizationDTO) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     const canEditVariables = permission.can({
       action: ProjectPermissionAgentVaultVariableActions.Edit,
       subject: ProjectPermissionSub.AgentVaultVariables

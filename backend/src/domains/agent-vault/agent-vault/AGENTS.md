@@ -7,16 +7,13 @@ Agent Vault still lives in `src/ee/services/agent-vault-*` (read `src/ee/service
 
 - **Project roles** (`AgentVaultProjectRoles` in `ee/models/`, which `domains.ts` passes to Projects in
   `projectRoles`): the built-in `admin` gets the written-out admin set (never the generic project admin: no CMEKs,
-  service tokens or secret syncs); every other slug, a custom role included, is a member. The admin-only actions
-  (`ReadAny`, `EditAny`, `RevokeAny` and `CreateWithInlineServices` on sessions, `AgentVaultVariables`, settings,
-  bundle members) replaced role checks, so no other role may hold them.
-- **Every Agent Vault check** goes through `accessBundlePermissionService`: `getAgentVaultPermission` for the
-  permission alone, `getAccessBundlePermission` (legacy `getAgentVaultReachability`) for the bundles the actor
-  reaches too, `getGrantedAccessBundlePermission` (legacy `getAgentVaultGrantedReachability`) for the granted ones
-  as well. Reaching a bundle is a filter the services apply, not a CASL rule: a role slugged `admin` (a custom one
-  included, as legacy `hasRole` matched it) reaches every bundle (`accessBundleIds: null`); anyone else reaches the
-  bundles granted to it directly or through a group that holds a live role in the project. Bundle memberships come
-  from Access Control's `listResourceMemberships`, so this domain reads no tables.
+  service tokens or secret syncs); a custom role is exactly its own rules; any other slug grants nothing, a `member`
+  row the role migration hasn't converted included. A new action goes into the admin set and nowhere else built in.
+- **Every Agent Vault check** loads the permission through `agentVaultPermissionService.getAgentVaultPermission`,
+  which refuses a project of another type and a non-member. What an actor can reach (bundles, services, skills) comes
+  from the id conditions on its roles' rules and is worked out by the Agent Vault services
+  (`src/ee/services/agent-vault/agent-vault-permission.ts`), because that needs the project's ids and this domain reads
+  no tables.
 - **Access bundle roles** (`AccessBundleRoles`): `consumer` carries no rules; any other slug is
   `AgentVaultRoleInvalid`. A project admin gets nothing on a bundle through them.
 

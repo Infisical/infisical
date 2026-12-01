@@ -10,11 +10,31 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { PROJECT_ROLE } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { checkForInvalidPermissionCombination } from "@app/server/lib/project-permission-input";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchemaV1 } from "@app/server/routes/sanitizedSchemas";
+import { findDroppedDenySubjects, PROJECT_SUBJECTS_WITHOUT_DENY_V1 } from "@app/services/role/dropped-deny-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+
+// The checks the v2 routes run on a role's rules, such as a condition on an action that takes none. A V1 rule reads the
+// same to them: V1 differs only in its secret and identity rules, which carry none of the actions and conditions they
+// check.
+const assertValidPermissionCombination = (permissions: z.infer<typeof ProjectPermissionV1Schema>[]) =>
+  checkForInvalidPermissionCombination(permissions as Parameters<typeof checkForInvalidPermissionCombination>[0]);
+
+// Read from the raw body before parsing, which drops `inverted` on subjects whose schema lacks it.
+const droppedDeniesByRequest = new WeakMap<object, string[]>();
+const recordDroppedDenies = async (req: { body: unknown }) => {
+  droppedDeniesByRequest.set(
+    req,
+    findDroppedDenySubjects(
+      (req.body as { permissions?: unknown } | null)?.permissions,
+      PROJECT_SUBJECTS_WITHOUT_DENY_V1
+    )
+  );
+};
 
 export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProvider) => {
   server.route({
@@ -51,7 +71,9 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    preValidation: recordDroppedDenies,
     handler: async (req) => {
+      assertValidPermissionCombination(req.body.permissions);
       const stringifiedPermissions = JSON.stringify(
         packRules(backfillPermissionV1SchemaToV2Schema(req.body.permissions, true))
       );
@@ -61,6 +83,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
         orgId: req.actor.orgId
       });
       const role = await server.services.role.createRole({
+        droppedDenySubjects: droppedDeniesByRequest.get(req),
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,
@@ -141,7 +164,9 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    preValidation: recordDroppedDenies,
     handler: async (req) => {
+      if (req.body.permissions) assertValidPermissionCombination(req.body.permissions);
       const stringifiedPermissions = req.body.permissions
         ? JSON.stringify(packRules(backfillPermissionV1SchemaToV2Schema(req.body.permissions, true)))
         : undefined;
@@ -152,6 +177,7 @@ export const registerDeprecatedProjectRoleRouter = async (server: FastifyZodProv
       });
 
       const role = await server.services.role.updateRole({
+        droppedDenySubjects: droppedDeniesByRequest.get(req),
         actor: req.actor,
         scopeData: {
           scope: AccessScope.Project,

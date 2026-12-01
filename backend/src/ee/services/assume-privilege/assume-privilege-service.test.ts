@@ -1,6 +1,7 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
@@ -13,6 +14,10 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 
 import { assumePrivilegeServiceFactory } from "./assume-privilege-service";
+
+// The service reads the project's type off the permission, as a real ProjectPermission carries it.
+const withProject = <T extends object>(permission: T) =>
+  Object.assign(permission, { project: { type: ProjectType.SecretManager } });
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ AUTH_SECRET: "test-secret" }) }));
 
@@ -31,7 +36,7 @@ const actorContextService = {
 const USERS: Record<string, string> = { "junior-user": "junior@example.com", "admin-user": "admin@example.com" };
 
 const createService = (requesterRules: Rule[]) => {
-  const permission = Permission.fromRules<ProjectPermissionSet>({ rules: requesterRules });
+  const permission = withProject(Permission.fromRules<ProjectPermissionSet>({ rules: requesterRules }));
   return assumePrivilegeServiceFactory({
     projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue(permission) },
     actorContextService,
@@ -131,9 +136,11 @@ describe("assume member privileges", () => {
   });
 
   test("the target's email is not looked up when the target is not in the project", async () => {
-    const permission = Permission.fromRules<ProjectPermissionSet>({
-      rules: [{ action: ProjectPermissionMemberActions.AssumePrivileges, subject: ProjectPermissionSub.Member }]
-    });
+    const permission = withProject(
+      Permission.fromRules<ProjectPermissionSet>({
+        rules: [{ action: ProjectPermissionMemberActions.AssumePrivileges, subject: ProjectPermissionSub.Member }]
+      })
+    );
     const findById = vi.fn();
     const service = assumePrivilegeServiceFactory({
       projectPermissionService: {

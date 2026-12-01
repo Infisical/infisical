@@ -10,14 +10,14 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { TGetPredefinedRolesDTO } from "@app/services/project-role/project-role-types";
 
-// Agent Vault resolves every slug except admin to its member set, so Viewer and No Access would promise
-// less access than they grant.
+// Agent Vault's built-in roles are Admin and No Access: every other slug grants nothing there, and access past No Access
+// comes from the project's custom roles.
 const NARROWED_ROLE_PROJECT_TYPES = new Set<string>([ProjectType.AgentVault]);
-const NARROWED_ROLE_SLUGS = new Set<string>([ProjectMembershipRole.Admin, ProjectMembershipRole.Member]);
+const NARROWED_ROLE_SLUGS = new Set<string>([ProjectMembershipRole.Admin, ProjectMembershipRole.NoAccess]);
 
 const AGENT_VAULT_ROLE_DESCRIPTIONS: Record<string, string> = {
   [ProjectMembershipRole.Admin]: "Full administrative access over this project",
-  [ProjectMembershipRole.Member]: "Create sessions over the access bundles they're granted"
+  [ProjectMembershipRole.NoAccess]: "No access until given a role"
 };
 
 const SECRET_SCANNING_ROLE_DESCRIPTIONS: Record<string, string> = {
@@ -94,5 +94,8 @@ export const getPredefinedRoles = ({ projectId, projectType, roleFilter }: TGetP
         (!roleFilter || roleFilter === slug) &&
         (!isNarrowed || NARROWED_ROLE_SLUGS.has(slug))
     )
-    .map((role) => (roleDescriptions?.[role.slug] ? { ...role, description: roleDescriptions[role.slug] } : role));
+    .map((role) => ({
+      ...role,
+      ...(roleDescriptions?.[role.slug] ? { description: roleDescriptions[role.slug] } : {})
+    }));
 };

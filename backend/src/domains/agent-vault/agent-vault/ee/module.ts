@@ -1,17 +1,16 @@
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
-import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 
 import {
-  TAccessBundlePermissionService,
+  TAgentVaultPermissionService,
   TAgentVaultAccessService,
   TAgentVaultUsageService
 } from "../ce/services/dependencies";
 import { FreeUsageCache } from "./data-access/free-usage-cache";
-import { AccessBundlePermissionService } from "./services/access-bundle-permission/service";
 import { AgentVaultAccessService } from "./services/access/service";
+import { AgentVaultPermissionService } from "./services/agent-vault-permission/service";
 import { AgentVaultUsageService } from "./services/usage/service";
 
 export * from "./models/access-bundle-roles";
@@ -24,7 +23,6 @@ export type TAgentVaultDeps = {
   usageMeteringService: TUsageMeteringService;
   organizationsService: TOrganizationsService;
   projectPermissionService: TProjectPermissionService;
-  actorGrantsService: TActorGrantsService;
 };
 
 export class AgentVaultEeModule {
@@ -32,15 +30,14 @@ export class AgentVaultEeModule {
 
   readonly agentVaultUsageService: TAgentVaultUsageService;
 
-  readonly accessBundlePermissionService: TAccessBundlePermissionService;
+  readonly agentVaultPermissionService: TAgentVaultPermissionService;
 
   constructor({
     keyStore,
     licenseService,
     usageMeteringService,
     organizationsService,
-    projectPermissionService,
-    actorGrantsService
+    projectPermissionService
   }: TAgentVaultDeps) {
     const freeUsageCache = new FreeUsageCache(keyStore);
     this.agentVaultAccessService = new AgentVaultAccessService(licenseService, organizationsService, freeUsageCache);
@@ -50,9 +47,6 @@ export class AgentVaultEeModule {
       organizationsService,
       freeUsageCache
     );
-    this.accessBundlePermissionService = new AccessBundlePermissionService(
-      projectPermissionService,
-      actorGrantsService
-    );
+    this.agentVaultPermissionService = new AgentVaultPermissionService(projectPermissionService);
   }
 }

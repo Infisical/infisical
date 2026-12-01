@@ -53,6 +53,7 @@ import { agentVaultSkillServiceFactory } from "@app/ee/services/agent-vault-skil
 import { agentVaultSkillVersionDALFactory } from "@app/ee/services/agent-vault-skill/agent-vault-skill-version-dal";
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-service";
+import { agentVaultReachDALFactory } from "@app/ee/services/agent-vault/agent-vault-reach-dal";
 import { assumePrivilegeServiceFactory } from "@app/ee/services/assume-privilege/assume-privilege-service";
 import { auditLogStreamOutboxDALFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-dal";
 import { auditLogStreamOutboxQueueFactory } from "@app/ee/services/audit-log-stream-outbox/audit-log-stream-outbox-queue";
@@ -650,7 +651,7 @@ export const registerRoutes = async (
   const { pamPermissionService } = domains.pam;
   const { applicationPermissionService } = domains.certManager;
   const { signerPermissionService } = domains.codeSigning;
-  const { accessBundlePermissionService } = domains.agentVault;
+  const { agentVaultPermissionService } = domains.agentVault;
   const eventEmitter = legacyEventEmitter(domains.events.eventEmitterService);
   const { certManagerService } = domains.certManager;
 
@@ -2022,6 +2023,7 @@ export const registerRoutes = async (
   const agentVaultSessionStatsDAL = agentVaultSessionStatsDALFactory(db);
   const agentVaultProxyDAL = agentVaultProxyDALFactory(db);
   const agentVaultResolveDAL = agentVaultResolveDALFactory(db);
+  const agentVaultReachDAL = agentVaultReachDALFactory(db);
   const agentVaultSessionLogConfigDAL = agentVaultSessionLogConfigDALFactory(db);
   const agentVaultDelegationDAL = agentVaultDelegationDALFactory(db);
   const agentVaultDelegationSubjectDAL = agentVaultDelegationSubjectDALFactory(db);
@@ -2031,57 +2033,66 @@ export const registerRoutes = async (
   const agentVaultHookDAL = agentVaultHookDALFactory(db);
 
   const agentVaultOauthService = agentVaultOauthServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     keyStore,
     kmsDataKeyService,
     agentVaultServiceDAL,
     agentVaultPersonalValueDAL,
+    agentVaultReachDAL,
     agentVaultVariableDAL,
     projectDAL,
     agentVaultSessionInlineServiceDAL
   });
 
   const agentVaultVariableService = agentVaultVariableServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL,
+    agentVaultServiceDAL,
+    agentVaultReachDAL,
     kmsDataKeyService,
     agentVaultOauthService
   });
 
   const agentVaultPersonalValueService = agentVaultPersonalValueServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     agentVaultPersonalValueDAL,
     agentVaultPersonalValueReferenceDAL,
     agentVaultVariableDAL,
     agentVaultServiceDAL,
     agentVaultOauthService,
+    agentVaultReachDAL,
     kmsDataKeyService
   });
 
   const agentVaultSkillService = agentVaultSkillServiceFactory({
     actorContextService,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     agentVaultSkillDAL,
     agentVaultSkillVersionDAL,
     agentVaultSkillBundleDAL,
     agentVaultAccessBundleDAL,
+    agentVaultReachDAL,
     kmsDataKeyService,
     agentVaultDelegationDAL,
     userDAL,
-    orgDAL
+    orgDAL,
+    roleDAL
   });
 
   const agentVaultHookService = agentVaultHookServiceFactory({
     agentVaultHookDAL,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     kmsDataKeyService,
-    licenseService
+    licenseService,
+    agentVaultReachDAL,
+    agentVaultServiceDAL
   });
 
   const agentVaultAccessBundleService = agentVaultAccessBundleServiceFactory({
     agentVaultAccessBundleDAL,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
+    projectPermissionService,
     actorContextService,
     agentVaultServiceDAL,
     agentVaultServiceCustomHeaderDAL,
@@ -2095,6 +2106,8 @@ export const registerRoutes = async (
     agentVaultHookDAL,
     membershipDAL,
     membershipRoleDAL,
+    roleDAL,
+    agentVaultReachDAL,
     agentVaultMemberDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -2107,7 +2120,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultSessionService = agentVaultSessionServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     actorContextService,
     agentVaultSessionDAL,
     agentVaultHookDAL,
@@ -2124,6 +2137,7 @@ export const registerRoutes = async (
     agentVaultDelegationDAL,
     resourceMetadataDAL,
     agentVaultResolveDAL,
+    agentVaultReachDAL,
     userDAL,
     orgDAL,
     kmsDataKeyService,
@@ -2131,7 +2145,8 @@ export const registerRoutes = async (
   });
 
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
+    projectPermissionService,
     actorContextService,
     identityDAL,
     userDAL,
@@ -2141,7 +2156,9 @@ export const registerRoutes = async (
     agentVaultMemberDAL,
     membershipDAL,
     membershipRoleDAL,
-    userGroupMembershipDAL
+    userGroupMembershipDAL,
+    roleDAL,
+    agentVaultReachDAL
   });
 
   const agentVaultProjectResolver = agentVaultProjectResolverFactory({
@@ -2161,6 +2178,8 @@ export const registerRoutes = async (
     userDAL,
     userAliasDAL,
     orgDAL,
+    roleDAL,
+    agentVaultAccessBundleDAL,
     agentVaultPersonalValueDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL
@@ -2259,7 +2278,7 @@ export const registerRoutes = async (
   const agentVaultProxyService = agentVaultProxyServiceFactory({
     identityDAL,
     projectPermissionService,
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     actorContextService,
     agentVaultProxyDAL,
     agentVaultResolveDAL,
@@ -2272,6 +2291,7 @@ export const registerRoutes = async (
     agentVaultSessionInlineSkillDAL,
     agentVaultDelegationDAL,
     agentVaultSessionLogConfigDAL,
+    agentVaultReachDAL,
     orgDAL,
     projectDAL,
     userDAL,
@@ -3564,7 +3584,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultSessionLogService = agentVaultSessionLogServiceFactory({
-    accessBundlePermissionService,
+    agentVaultPermissionService,
     agentVaultSessionLogConfigDAL,
     agentVaultSessionDAL,
     agentVaultSessionStatsDAL,

@@ -1,14 +1,12 @@
 export { AgentVaultAccessState, AgentVaultFreeUsageThreshold } from "./models/agent-vault-access-state";
 export type { TAgentVaultAccessJSON, TAgentVaultFreeUsageJSON } from "./models/agent-vault-access-state";
 export type {
-  TAccessBundlePermissionService,
+  TAgentVaultPermissionService,
   TAgentVaultAccessDecision,
-  TAgentVaultGrantedReachability,
   TAgentVaultPermission,
-  TAgentVaultReachability,
   TAgentVaultAccessService,
   TAgentVaultFreeUsageCrossing,
   TAgentVaultUsageService,
-  TGetAccessBundlePermissionInput,
+  TGetAgentVaultPermissionInput,
   TRecordProxyUsageInput
 } from "./services/dependencies";

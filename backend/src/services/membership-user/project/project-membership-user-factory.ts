@@ -2,7 +2,8 @@ import {
   AccessScope,
   getAdminMemberOnlyProductLabel,
   OrgMembershipStatus,
-  ProjectMembershipRole
+  ProjectMembershipRole,
+  ProjectType
 } from "@app/db/schemas";
 import {
   isCustomProjectRole,
@@ -11,13 +12,21 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
+  assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
+  assertAgentVaultRoleLimits,
+  checkedRoleSlugsOf,
   filterRolesNeedingPrivilegeBoundary,
+  readTargetForAgentVaultRecheck,
   resolveMembershipRoleSlugs,
+  rolesGiveAdmin,
   toBoundsTargets
 } from "@app/services/membership/membership-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -34,7 +43,7 @@ type TProjectMembershipUserScopeFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "findActorsWithOrgAccess">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "getUserById">;
+  membershipUserDAL: Pick<TMembershipUserDALFactory, "find" | "getUserById" | "transaction">;
   smtpService: Pick<TSmtpService, "sendMail">;
   userDAL: Pick<TUserDALFactory, "findById">;
   projectAccessRequestDAL: Pick<TProjectAccessRequestDALFactory, "delete">;
@@ -124,6 +133,14 @@ export const newProjectMembershipUserFactory = ({
         });
       }
     }
+
+    assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: rolesGiveAdmin(dto.data.roles),
+      touchesAdmin: false
+    });
 
     const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
@@ -216,6 +233,11 @@ export const newProjectMembershipUserFactory = ({
     const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
       projectDAL.findById(scope.value)
     );
+    const isAgentVault = project?.type === ProjectType.AgentVault;
+    // As on Agent Vault's own members routes: nobody changes their own roles there, an admin included.
+    if (isAgentVault && dto.actor.principal.type === ActorType.USER && dto.selector.userId === dto.actor.principal.id) {
+      throw new ForbiddenRequestError({ message: "You cannot change your own role" });
+    }
     const adminMemberOnlyLabel = getAdminMemberOnlyProductLabel(project?.type);
     if (adminMemberOnlyLabel) {
       const invalidRoles = dto.data.roles.filter(
@@ -241,11 +263,17 @@ export const newProjectMembershipUserFactory = ({
       throw new NotFoundError({ message: `User not found for project membership update` });
     }
 
-    const targetMembership = await membershipUserDAL.getUserById({
-      scopeData: dto.scopeData,
-      userId: dto.selector.userId
-    });
+    const targetMembership = await readTargetForAgentVaultRecheck(membershipUserDAL, isAgentVault, (tx) =>
+      membershipUserDAL.getUserById({ scopeData: dto.scopeData, userId: dto.selector.userId, tx })
+    );
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    assertAgentVaultRoleLimits({ project, roles: dto.data.roles });
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: rolesGiveAdmin(dto.data.roles),
+      touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
+    });
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
       roles: targetRoles,
@@ -276,6 +304,8 @@ export const newProjectMembershipUserFactory = ({
         message: "Failed to update user project membership"
       });
     }
+
+    return isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : undefined;
   };
 
   const onDeleteMembershipUserGuard: TMembershipUserScopeFactory["onDeleteMembershipUserGuard"] = async (dto) => {
@@ -286,11 +316,20 @@ export const newProjectMembershipUserFactory = ({
     });
     permission.assert({ action: ProjectPermissionMemberActions.Delete, subject: ProjectPermissionSub.Member });
 
-    const targetMembership = await membershipUserDAL.getUserById({
-      scopeData: dto.scopeData,
-      userId: dto.selector.userId
-    });
+    const project = await requestMemoize(requestMemoKeys.projectFindById(scope.value), () =>
+      projectDAL.findById(scope.value)
+    );
+    const isAgentVault = project?.type === ProjectType.AgentVault;
+    const targetMembership = await readTargetForAgentVaultRecheck(membershipUserDAL, isAgentVault, (tx) =>
+      membershipUserDAL.getUserById({ scopeData: dto.scopeData, userId: dto.selector.userId, tx })
+    );
     const targetRoles = targetMembership ? resolveMembershipRoleSlugs(targetMembership.roles) : [];
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: false,
+      touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
+    });
     const targetPermissions = await projectPermissionService.getProjectPermissionByRoles({
       projectId: scope.value,
       roles: targetRoles,
@@ -304,6 +343,16 @@ export const newProjectMembershipUserFactory = ({
       targets: toBoundsTargets(targetPermissions),
       message: "Failed to remove a more privileged member from the project"
     });
+    assertAgentVaultRemovalBoundary({
+      project,
+      permission,
+      memberType: AgentVaultMemberType.User,
+      fields: { userEmail: targetMembership?.user.email || undefined },
+      targets: toBoundsTargets(targetPermissions),
+      message: "Failed to remove a more privileged member from the project"
+    });
+
+    return isAgentVault ? { checkedRoleSlugs: checkedRoleSlugsOf(targetMembership?.roles ?? []) } : undefined;
   };
 
   const onListMembershipUserGuard: TMembershipUserScopeFactory["onListMembershipUserGuard"] = async (dto) => {

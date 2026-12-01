@@ -1,4 +1,4 @@
-import { TAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { TAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -20,8 +20,13 @@ import { ObjectStorageType } from "@app/services/object-storage/object-storage-t
 
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
-import { isOrphanedSession, isSessionOwnedBy } from "../agent-vault-session/agent-vault-session-fns";
+import { isOrphanedSession } from "../agent-vault-session/agent-vault-session-fns";
 import { TAgentVaultSessionStatsDALFactory } from "../agent-vault-session/agent-vault-session-stats-dal";
+import {
+  agentVaultSessionActorIdOf,
+  agentVaultSessionSubject,
+  getAgentVaultPermission
+} from "../agent-vault/agent-vault-permission";
 import { TAgentVaultSessionLogConfigDALFactory } from "./agent-vault-session-log-config-dal";
 import {
   AGENT_VAULT_SESSION_LOG_CHUNK_ID_TIME_TOLERANCE_MS,
@@ -89,7 +94,7 @@ type TAgentVaultSessionLogServiceFactoryDep = {
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findByIdWithOrg">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAgentVaultPermission">;
+  agentVaultPermissionService: Pick<TAgentVaultPermissionService, "getAgentVaultPermission">;
   kmsDataKeyService: TKmsDataKeyService;
   licenseService: TLicenseService;
   keyStore: Pick<TKeyStoreFactory, "streamAdd" | "streamRange">;
@@ -126,7 +131,7 @@ export const agentVaultSessionLogServiceFactory = ({
   agentVaultProxyDAL,
   appConnectionDAL,
   appConnectionService,
-  accessBundlePermissionService,
+  agentVaultPermissionService,
   kmsDataKeyService,
   licenseService,
   keyStore,
@@ -136,7 +141,7 @@ export const agentVaultSessionLogServiceFactory = ({
     { projectId, ctx }: TAgentVaultSessionLogScoped,
     action: ProjectPermissionActions.Read | ProjectPermissionActions.Edit
   ) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
+    const { permission } = await agentVaultPermissionService.getAgentVaultPermission({ actor: ctx, projectId });
     permission.assert({ action, subject: ProjectPermissionSub.Settings });
   };
 
@@ -297,20 +302,16 @@ export const agentVaultSessionLogServiceFactory = ({
   };
 
   const $loadSessionLogs = async ({ projectId, ctx, sessionId }: TAgentVaultSessionScoped) => {
-    const { permission } = await accessBundlePermissionService.getAgentVaultPermission({ actor: ctx, projectId });
-    permission.assert({
-      action: ProjectPermissionAgentVaultSessionActions.Read,
-      subject: ProjectPermissionSub.AgentVaultSessions
-    });
+    const { permission } = await getAgentVaultPermission({ agentVaultPermissionService }, { projectId, ctx });
 
+    // Without session read the logs read like a missing session's, so a 403 never confirms that an id exists.
     const session = await agentVaultSessionDAL.findOne({ id: sessionId, projectId });
     if (
       !session ||
-      (!isSessionOwnedBy(ctx, session) &&
-        permission.cannot({
-          action: ProjectPermissionAgentVaultSessionActions.ReadAny,
-          subject: ProjectPermissionSub.AgentVaultSessions
-        }))
+      permission.cannot({
+        action: ProjectPermissionAgentVaultSessionActions.Read,
+        ...agentVaultSessionSubject(agentVaultSessionActorIdOf(session))
+      })
     ) {
       throw new NotFoundError({ message: `Session with ID '${sessionId}' not found` });
     }

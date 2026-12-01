@@ -1,7 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import { Knex } from "knex";
 
-import { AccessScope, ProjectMembershipRole, ProjectVersion, TableName } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType, ProjectVersion, TableName } from "@app/db/schemas";
 import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionMemberActions,
@@ -9,6 +9,7 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { AgentVaultMemberType } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -30,7 +31,13 @@ import { TMembershipUserDALFactory } from "../membership-user/membership-user-da
 import { TApplicationMembershipCleanupServiceFactory } from "../membership/application-membership-cleanup-service";
 import { lockMembershipsById } from "../membership/membership-dal";
 import {
+  assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRemovalBoundary,
   assertProductWillRetainAdmin,
+  checkedRoleSlugsOf,
+  findAgentVaultRoleChange,
+  lockAgentVaultRoleChange,
+  readTargetForAgentVaultRecheck,
   resolveMembershipRoleSlugs,
   toBoundsTargets
 } from "../membership/membership-fns";
@@ -61,7 +68,10 @@ type TProjectMembershipServiceFactoryDep = {
   smtpService: TSmtpService;
   projectMembershipDAL: TProjectMembershipDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "insertMany" | "find" | "delete" | "findRolesByMembershipIds">;
+  membershipRoleDAL: Pick<
+    TMembershipRoleDALFactory,
+    "insertMany" | "find" | "delete" | "findRolesByMembershipIds" | "transaction"
+  >;
   userDAL: Pick<TUserDALFactory, "find">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findBySsoExternalIds">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess">;
@@ -236,6 +246,12 @@ export const projectMembershipServiceFactory = ({
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
     );
+    // This route can only give the built-in Member role, which grants nothing in an Agent Vault project.
+    if (project?.type === ProjectType.AgentVault) {
+      throw new BadRequestError({
+        message: "This route can't add members to an Agent Vault project. Use POST /api/v1/agent-vault/members instead."
+      });
+    }
     const orgMembers = await membershipUserDAL.find({
       [`${TableName.Membership}.scopeOrgId` as "scopeOrgId"]: actor.org.id,
       scope: AccessScope.Organization,
@@ -375,8 +391,29 @@ export const projectMembershipServiceFactory = ({
       });
     }
 
-    const targetRoleRows = await membershipRoleDAL.findRolesByMembershipIds(projectMembers.map(({ id }) => id));
+    const agentVaultRoleChange = await findAgentVaultRoleChange(
+      { projectDAL, projectPermissionService },
+      { scopeData: { scope: AccessScope.Project, projectId }, actor }
+    );
+    const targetRoleRows = await readTargetForAgentVaultRecheck(
+      membershipRoleDAL,
+      Boolean(agentVaultRoleChange),
+      (tx) =>
+        membershipRoleDAL.findRolesByMembershipIds(
+          projectMembers.map(({ id }) => id),
+          tx
+        )
+    );
     const targetRoles = resolveMembershipRoleSlugs(targetRoleRows);
+    const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
+      projectDAL.findById(projectId)
+    );
+    assertAgentVaultAdminOnlyChange({
+      project,
+      hasRole: (slug) => permission.hasRole({ slug }),
+      givesAdmin: false,
+      touchesAdmin: targetRoles.includes(ProjectMembershipRole.Admin)
+    });
     const resolvedRoles = await projectPermissionService.getProjectPermissionByRoles({
       projectId,
       roles: targetRoles,
@@ -405,6 +442,14 @@ export const projectMembershipServiceFactory = ({
         targets: toBoundsTargets(targetPermissions),
         message: "Failed to remove a more privileged member from the project"
       });
+      assertAgentVaultRemovalBoundary({
+        project,
+        permission,
+        memberType: AgentVaultMemberType.User,
+        fields: { userEmail: projectMember.user.email || undefined },
+        targets: toBoundsTargets(targetPermissions),
+        message: "Failed to remove a more privileged member from the project"
+      });
     }
 
     await checkUserApproverPolicies(
@@ -417,6 +462,16 @@ export const projectMembershipServiceFactory = ({
     );
 
     const performDelete = async (tx: Knex) => {
+      for await (const projectMember of projectMembers) {
+        await lockAgentVaultRoleChange(
+          agentVaultRoleChange,
+          {
+            membershipId: projectMember.id,
+            checked: { checkedRoleSlugs: checkedRoleSlugsOf(roleRowsByMembershipId[projectMember.id] || []) }
+          },
+          tx
+        );
+      }
       await assertProductWillRetainAdmin({
         project: await projectDAL.findById(projectId, tx),
         excludeMembershipIds: projectMembers.map(({ id }) => id),

@@ -1,4 +1,5 @@
 import { AccessScope, ProjectType } from "@app/db/schemas";
+import { Grant } from "@app/domains/platform/access-control/ce/module";
 import {
   isCustomProjectRole,
   ProjectPermissionActions,
@@ -91,7 +92,12 @@ export const newProjectRoleFactory = ({
       projectDAL.findById(scope.value)
     );
     if (!project) throw new BadRequestError({ message: "Project not found" });
-    return buildPredefinedRoles({ projectId: project.id, projectType: project.type as ProjectType });
+    const projectType = project.type as ProjectType;
+    const roles = buildPredefinedRoles({ projectId: project.id, projectType });
+    if (projectType !== ProjectType.AgentVault) return roles;
+    // Agent Vault's built-in roles grant its own rules, so the roles list shows those, and a copy of Admin copies them.
+    const projectRoles = projectPermissionService.getProjectRoles({ projectType });
+    return roles.map((role) => ({ ...role, permissions: projectRoles.rulesFor(Grant.restore({ slug: role.slug })) }));
   };
 
   return {

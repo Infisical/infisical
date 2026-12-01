@@ -3,6 +3,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
+import { DisabledReasonTooltip } from "@app/components/agent-vault/DisabledReasonTooltip";
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -24,9 +25,15 @@ import {
   InputGroupInput,
   TextArea
 } from "@app/components/v3";
-import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app/context";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  useProject,
+  useProjectPermission
+} from "@app/context";
 import { useScopeVariant } from "@app/hooks";
 import { useUpdateProject } from "@app/hooks/api";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 const baseFormSchema = z.object({
   name: z.string().min(1, "Required").max(64, "Too long, maximum length is 64 characters"),
@@ -49,7 +56,12 @@ type BaseFormData = z.infer<typeof baseFormSchema>;
 
 export const ProjectOverviewChangeSection = () => {
   const { currentProject } = useProject();
+  const { permission } = useProjectPermission();
   const { mutateAsync, isPending } = useUpdateProject();
+  // Agent Vault hands project edit out through custom roles, so a reader there often can't change these fields.
+  const isAgentVaultReadOnly =
+    currentProject?.type === ProjectType.AgentVault &&
+    permission.cannot(ProjectPermissionActions.Edit, ProjectPermissionSub.Project);
   const scopeVariant = useScopeVariant();
   const {
     handleSubmit,
@@ -90,7 +102,11 @@ export const ProjectOverviewChangeSection = () => {
       <Card className="gap-0 overflow-hidden p-0">
         <CardHeader className="p-6">
           <CardTitle className="font-alliance">Project Overview</CardTitle>
-          <CardDescription>Update your project name and description.</CardDescription>
+          <CardDescription>
+            {isAgentVaultReadOnly
+              ? "This project's name and description."
+              : "Update your project name and description."}
+          </CardDescription>
         </CardHeader>
         <CardContent className="max-w-md px-6 pb-6">
           <FieldGroup>
@@ -202,15 +218,23 @@ export const ProjectOverviewChangeSection = () => {
         <CardFooter className="min-h-8 justify-end border-t border-neutral/15 bg-neutral/5 p-4">
           <ProjectPermissionCan I={ProjectPermissionActions.Edit} a={ProjectPermissionSub.Project}>
             {(isAllowed) => (
-              <Button
-                variant={scopeVariant}
-                size="sm"
-                type="submit"
-                isPending={isPending}
-                isDisabled={!isAllowed || !isDirty}
+              <DisabledReasonTooltip
+                disabledReason={
+                  isAgentVaultReadOnly
+                    ? "You don't have permission to edit this project"
+                    : undefined
+                }
               >
-                Save changes
-              </Button>
+                <Button
+                  variant={scopeVariant}
+                  size="sm"
+                  type="submit"
+                  isPending={isPending}
+                  isDisabled={!isAllowed || !isDirty}
+                >
+                  Save changes
+                </Button>
+              </DisabledReasonTooltip>
             )}
           </ProjectPermissionCan>
         </CardFooter>

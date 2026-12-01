@@ -41,6 +41,12 @@ const buildDto = (): TDeleteIdentityV2DTO =>
     selector: { identityId: IDENTITY_ID }
   }) as unknown as TDeleteIdentityV2DTO;
 
+// The Agent Vault admin-only checks ask the actor's project permission whether it holds admin.
+const adminProjectPermission = () =>
+  Object.assign(ActorPermission.of({ rules: [{ action: "manage", subject: "all" }], usesNewPrivilegeSystem: true }), {
+    hasRole: ({ slug }: { slug: string }) => slug === "admin"
+  });
+
 const createService = ({
   existingIdentity = { id: IDENTITY_ID, name: "ident", hasDeleteProtection: false },
   projectType,
@@ -69,13 +75,10 @@ const createService = ({
       getOrgPermissionByRoles: vi.fn().mockResolvedValue([])
     } as never,
     secretsPermissionService: {
-      getProjectPermissionWithFolderGrants: vi
-        .fn()
-        .mockResolvedValue(
-          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }], usesNewPrivilegeSystem: true })
-        )
+      getProjectPermissionWithFolderGrants: vi.fn().mockResolvedValue(adminProjectPermission())
     } as never,
     projectPermissionService: {
+      getProjectPermission: vi.fn().mockResolvedValue(adminProjectPermission()),
       getProjectPermissionByRoles: vi.fn().mockResolvedValue([])
     } as never,
     licenseService,
@@ -83,7 +86,8 @@ const createService = ({
     // The delete guards bound the removal against the roles the target identity holds.
     membershipIdentityDAL: {
       getIdentityById: vi.fn().mockResolvedValue({ roles: [] }),
-      find: vi.fn().mockResolvedValue([{ id: "identity-membership" }])
+      find: vi.fn().mockResolvedValue([{ id: "identity-membership" }]),
+      transaction: vi.fn(async (cb: (tx: Knex) => Promise<unknown>) => cb(tx))
     } as never,
     membershipRoleDAL: {} as never,
     identityMetadataDAL: { delete: vi.fn(), insertMany: vi.fn() } as never,

@@ -7,6 +7,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionAgentVaultServiceActions,
   ProjectPermissionAgentVaultVariableActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
@@ -29,6 +30,7 @@ import {
   AgentVaultServiceType,
   AgentVaultVariableType
 } from "../agent-vault/agent-vault-enums";
+import { agentVaultTestReachDAL } from "../agent-vault/testing/agent-vault-test-roles";
 import { MAX_OAUTH_SCOPES } from "./agent-vault-oauth-discovery-fns";
 import { TOauthHttpClient, TOauthHttpResponse } from "./agent-vault-oauth-http-fns";
 import {
@@ -175,15 +177,26 @@ const setup = ({
               }
             ]
           : []),
-        {
-          action: ProjectPermissionAgentVaultAccessBundleActions.Read,
-          subject: ProjectPermissionSub.AgentVaultAccessBundles
-        },
+        ...(isAdmin
+          ? [
+              {
+                action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+                subject: ProjectPermissionSub.AgentVaultAccessBundles
+              }
+            ]
+          : grantedBundleIds.map((accessBundleId) => ({
+              action: ProjectPermissionAgentVaultAccessBundleActions.Use,
+              subject: ProjectPermissionSub.AgentVaultAccessBundles,
+              conditions: { accessBundleId }
+            }))),
         ...(canEditBundles
           ? [
               {
-                action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
-                subject: ProjectPermissionSub.AgentVaultAccessBundles
+                action: [
+                  ProjectPermissionAgentVaultServiceActions.Edit,
+                  ProjectPermissionAgentVaultServiceActions.Create
+                ],
+                subject: ProjectPermissionSub.AgentVaultServices
               }
             ]
           : [])
@@ -266,6 +279,8 @@ const setup = ({
     kmsDataKeyService: kms as never,
     agentVaultServiceDAL: {
       findByIdInProject: async ({ id }: { id: string }) => rows.get(id) as never,
+      findIdsInBundles: async (accessBundleIds: string[]) =>
+        accessBundleIds.includes(BUNDLE_ID) ? [...rows.keys()] : [],
       // Every service is in the one bundle these tests use, and a filter narrows to the bundles it names, as the SQL does.
       findBundlesForServices: async (serviceIds: string[], accessBundleIds: string[] | null) =>
         new Map(
@@ -520,7 +535,7 @@ const setup = ({
       addOauthRequiredScopes: async () => undefined
     },
     projectDAL: { findById: async () => ({ name: "Acme Support" }) as never },
-    accessBundlePermissionService: {
+    agentVaultPermissionService: {
       getAgentVaultPermission: async () => {
         if (!permissions.isProjectMember) {
           throw new PermissionDeniedError({
@@ -529,12 +544,12 @@ const setup = ({
           });
         }
         return { permission: permissionOf() };
-      },
-      getAccessBundlePermission: async () => ({
-        permission: permissionOf(),
-        reachesEveryBundle: isAdmin,
-        accessBundleIds: isAdmin ? null : grantedBundleIds
-      })
+      }
+    },
+    // Every service is in the one bundle these tests use.
+    agentVaultReachDAL: {
+      ...agentVaultTestReachDAL({ accessBundleIds: [BUNDLE_ID] }),
+      findServiceIdsInAnyBundle: async () => [...rows.keys()]
     }
   });
 

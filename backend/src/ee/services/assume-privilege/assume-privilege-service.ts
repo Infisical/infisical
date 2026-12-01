@@ -1,3 +1,4 @@
+import { ProjectType } from "@app/db/schemas";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionIdentityActions,
@@ -8,7 +9,7 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { ForbiddenRequestError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
@@ -43,6 +44,13 @@ export const assumePrivilegeServiceFactory = ({
     tokenVersionId
   }) => {
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+
+    // In Agent Vault only an admin can make someone an admin, and assuming an admin's privileges would get around that.
+    if (permission.project.type === ProjectType.AgentVault) {
+      throw new BadRequestError({
+        message: "Agent Vault projects don't support assuming another member's privileges."
+      });
+    }
 
     if (targetActorType === ActorType.USER) {
       permission.assert({

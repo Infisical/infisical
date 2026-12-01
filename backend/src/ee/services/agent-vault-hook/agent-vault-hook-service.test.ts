@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Plan } from "@app/domains/platform/license/ce/module";
@@ -9,6 +9,7 @@ import { TProjectRule } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ConflictError, NotFoundError } from "@app/lib/errors";
 
+import { agentVaultTestReachDAL } from "../agent-vault/testing/agent-vault-test-roles";
 import { AGENT_VAULT_HOOKS_NOT_ON_PLAN_MESSAGE } from "./agent-vault-hook-fns";
 import { agentVaultHookServiceFactory } from "./agent-vault-hook-service";
 
@@ -39,7 +40,7 @@ const storedHook = {
   updatedAt: new Date()
 };
 
-type TRule = { action: string | string[]; subject: string; inverted?: boolean };
+type TRule = { action: string | string[]; subject: string; inverted?: boolean; conditions?: Record<string, unknown> };
 
 const sealed = (secret: string) =>
   Buffer.concat([Buffer.from("sealed:"), Buffer.from(JSON.stringify({ value: secret }))]);
@@ -50,7 +51,7 @@ const buildService = ({
   existingByName,
   stored = storedHook,
   usedBy = [LINEAR, GITHUB],
-  reachesEveryBundle = true
+  projectServiceIds = ["service-in-granted", "service-read", "service-other"]
 }: {
   hooksOnPlan?: boolean;
   rules?: TRule[];
@@ -58,7 +59,7 @@ const buildService = ({
   // null for a hook that isn't the project's.
   stored?: typeof storedHook | null;
   usedBy?: { id: string; name: string; type: string; hostPattern: string | null }[];
-  reachesEveryBundle?: boolean;
+  projectServiceIds?: string[];
 } = {}) => {
   const tx = { raw: vi.fn() };
   const agentVaultHookDAL = {
@@ -88,18 +89,32 @@ const buildService = ({
     agentVaultHookDAL,
     licenseService,
     kmsDataKeyService,
-    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+    agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
-      rules: rules as unknown as TProjectRule[],
-      reachesEveryBundle,
-      grantedAccessBundleIds: ["bundle-granted"]
-    })
+      rules: rules as unknown as TProjectRule[]
+    }),
+    agentVaultReachDAL: agentVaultTestReachDAL({
+      accessBundleIds: ["bundle-granted", "bundle-other"],
+      serviceIds: projectServiceIds
+    }),
+    agentVaultServiceDAL: {
+      findIdsInBundles: async (bundleIds: string[]) =>
+        bundleIds.includes("bundle-granted") ? ["service-in-granted"] : []
+    }
   } as unknown as Parameters<typeof agentVaultHookServiceFactory>[0]);
   return { service, agentVaultHookDAL, licenseService, tx };
 };
 
-const memberRules: TRule[] = [{ action: "read", subject: "agent-vault-hooks" }];
+// Reads hooks, and can use one bundle, so the services it reaches are that bundle's.
+const memberRules: TRule[] = [
+  { action: "read", subject: "agent-vault-hooks" },
+  {
+    action: ["read", "use"],
+    subject: "agent-vault-access-bundles",
+    conditions: { accessBundleId: { $in: ["bundle-granted"] } }
+  }
+];
 
 describe("createHook", () => {
   test("seals the secret and never returns it, and a new hook is used by nothing", async () => {
@@ -225,6 +240,21 @@ describe("deleteHook", () => {
     expect(licenseService.getPlan).not.toHaveBeenCalled();
   });
 
+  test("answers with only the services the caller can see, and keeps them all for the audit log", async () => {
+    const { service } = buildService({
+      rules: [
+        { action: "delete", subject: "agent-vault-hooks" },
+        { action: "read", subject: "agent-vault-services", conditions: { serviceId: { $eq: GITHUB.id } } }
+      ],
+      projectServiceIds: [GITHUB.id, LINEAR.id]
+    });
+
+    const result = await service.deleteHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID });
+
+    expect(result.hook.usedBy).toEqual([GITHUB]);
+    expect(result.auditUsedBy).toEqual([GITHUB, LINEAR]);
+  });
+
   test("takes the project's service-names lock, then locks the services using it before the hook, then reads them again under the hook's lock", async () => {
     const { service, agentVaultHookDAL, tx } = buildService();
 
@@ -264,10 +294,20 @@ describe("reads", () => {
     );
   });
 
-  test("usedBy lists only the services in bundles the caller reaches, and every service for one who reaches all", async () => {
-    const member = buildService({ rules: memberRules, reachesEveryBundle: false });
+  test("usedBy lists only the services the caller can see, and every service for one who sees all", async () => {
+    const member = buildService({ rules: memberRules });
     await member.service.listHooks({ projectId: PROJECT_ID, ctx, limit: 20, offset: 0 });
-    expect(member.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["bundle-granted"], undefined);
+    expect(member.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["service-in-granted"], undefined);
+
+    // A role that reads a service directly, through no bundle, sees it too.
+    const reader = buildService({
+      rules: [
+        { action: "read", subject: "agent-vault-hooks" },
+        { action: "read", subject: "agent-vault-services", conditions: { serviceId: { $in: ["service-read"] } } }
+      ]
+    });
+    await reader.service.listHooks({ projectId: PROJECT_ID, ctx, limit: 20, offset: 0 });
+    expect(reader.agentVaultHookDAL.findUsedBy).toHaveBeenCalledWith([HOOK_ID], ["service-read"], undefined);
 
     const admin = buildService();
     await admin.service.getHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID });
@@ -279,6 +319,35 @@ describe("reads", () => {
 
     await expect(service.getHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID })).rejects.toThrow(
       `Hook with ID '${HOOK_ID}' not found`
+    );
+  });
+});
+
+describe("a hook the caller can't see", () => {
+  const RANDOM_ID = "00000000-0000-4000-8000-0000000000bb";
+  const noHookRules: TRule[] = [{ action: "read", subject: "agent-vault-proxies" }];
+  const byId = (service: ReturnType<typeof buildService>["service"], hookId: string) => [
+    service.getHook({ projectId: PROJECT_ID, ctx, hookId }),
+    service.updateHook({ projectId: PROJECT_ID, ctx, hookId, name: "renamed" }),
+    service.deleteHook({ projectId: PROJECT_ID, ctx, hookId })
+  ];
+
+  test("answers 404 by id, whether or not it exists, so a 403 never confirms an id", async () => {
+    const existing = buildService({ rules: noHookRules });
+    const missing = buildService({ rules: noHookRules, stored: null });
+    for (const call of [...byId(existing.service, HOOK_ID), ...byId(missing.service, RANDOM_ID)]) {
+      // eslint-disable-next-line no-await-in-loop
+      await expect(call).rejects.toBeInstanceOf(NotFoundError);
+    }
+  });
+
+  test("answers 403 when the caller can see hooks but not change them", async () => {
+    const { service } = buildService({ rules: [{ action: "read", subject: "agent-vault-hooks" }] });
+    await expect(
+      service.updateHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID, name: "renamed" })
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(service.deleteHook({ projectId: PROJECT_ID, ctx, hookId: HOOK_ID })).rejects.toBeInstanceOf(
+      PermissionDeniedError
     );
   });
 });

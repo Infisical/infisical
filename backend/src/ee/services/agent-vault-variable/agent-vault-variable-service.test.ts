@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import {
   ProjectPermissionAgentVaultVariableActions,
@@ -28,6 +28,9 @@ import { TAgentVaultVariable } from "./agent-vault-variable-dal";
 import { agentVaultVariableServiceFactory } from "./agent-vault-variable-service";
 import { TAgentVaultOauthVariableConfig, TAgentVaultOauthVariableConnection } from "./agent-vault-variable-types";
 
+// isScopeNarrowedRequest reads the request's OAuth scopes, which a unit test has no request to carry.
+const oauthScopes = vi.hoisted(() => ({ narrowed: false }));
+vi.mock("@app/lib/request-context/oauth-delegation", () => ({ isScopeNarrowedRequest: () => oauthScopes.narrowed }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
 const PROJECT_ID = "project-1";
@@ -148,11 +151,10 @@ const buildService = ({
   const service = agentVaultVariableServiceFactory({
     agentVaultVariableDAL,
     agentVaultPersonalValueDAL: { delete: vi.fn() },
-    accessBundlePermissionService: new FakeAccessBundlePermissionService().allow({
+    agentVaultPermissionService: new FakeAgentVaultPermissionService().allow({
       actorId: ctx.principal.id,
       projectId: PROJECT_ID,
-      rules: rules as unknown as TProjectRule[],
-      reachesEveryBundle: true
+      rules: rules as unknown as TProjectRule[]
     }),
     kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({
@@ -642,5 +644,28 @@ describe("createVariable with a sign-in", () => {
     expect(created.signInError).toBe(
       "The variable was created, but its sign-in couldn't be started. Start a new sign-in for it."
     );
+  });
+});
+
+describe("personal variables under a scope-narrowed OAuth token", () => {
+  const personalRow = (): TAgentVaultVariable => ({ ...textRow(), userId: "user-1" });
+
+  test("its owner reads the value on a first-party session, and a scoped OAuth token can't", async () => {
+    const { service } = buildService({ rows: [personalRow()], rules: [] });
+
+    const { value } = await service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID });
+    expect(value).toBe("ghp_1");
+
+    oauthScopes.narrowed = true;
+    try {
+      await expect(service.getVariableValue({ projectId: PROJECT_ID, ctx, variableId: TEXT_ID })).rejects.toThrow(
+        `Variable with ID '${TEXT_ID}' not found`
+      );
+      await expect(
+        service.listVariables({ projectId: PROJECT_ID, ctx, scope: AgentVaultVariableScope.Personal } as never)
+      ).rejects.toThrow("OAuth scopes don't cover Agent Vault variables");
+    } finally {
+      oauthScopes.narrowed = false;
+    }
   });
 });

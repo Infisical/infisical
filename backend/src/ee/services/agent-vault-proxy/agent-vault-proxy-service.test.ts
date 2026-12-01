@@ -4,9 +4,10 @@ import { RuleViolationError, PermissionDeniedError } from "@app/domains/lib/erro
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
-  ProjectPermissionAgentVaultSessionActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
+  agentVaultAdminTestRules,
+  agentVaultMemberTestRules,
+  agentVaultTestReachDAL
+} from "@app/ee/services/agent-vault/testing/agent-vault-test-roles";
 import { ConflictError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 
@@ -31,12 +32,6 @@ vi.mock("@app/services/object-storage/object-storage-default-fns", () => ({
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const SERVICE_ID = "33333333-3333-4333-8333-333333333333";
 const SERVER_URL = "https://mcp.linear.app/mcp";
-
-const intersectAccessBundleIds = (a: string[] | null, b: string[] | null) => {
-  if (a === null) return b;
-  if (b === null) return a;
-  return a.filter((id) => b.includes(id));
-};
 
 const serviceRow = (overrides: Partial<TResolveServiceRow> = {}): TResolveServiceRow => ({
   id: SERVICE_ID,
@@ -201,33 +196,18 @@ const setup = (
       findOne: async () => sessionLogConfig,
       findByProjectIdFromPrimary: async () => sessionLogConfig
     },
+    agentVaultReachDAL: agentVaultTestReachDAL(),
     orgDAL: { findEffectiveOrgMembership: async () => ({ isActive: true }) as never },
     projectDAL: { findById: async () => ({ id: PROJECT_ID, orgId: "org-1" }) as never },
     userDAL: { findById: async () => undefined as never },
     identityDAL: { findById: async () => undefined as never },
     projectPermissionService: { getProjectPermission: async () => undefined as never },
-    accessBundlePermissionService: {
-      getAccessBundlePermission: async () => ({
+    agentVaultPermissionService: {
+      getAgentVaultPermission: async ({ actor: actorCtx }) => ({
         permission: Permission.fromRules({
-          rules: [
-            {
-              action: ProjectPermissionAgentVaultSessionActions.Read,
-              subject: ProjectPermissionSub.AgentVaultSessions
-            },
-            ...(isOwnerAdmin
-              ? [
-                  {
-                    action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-                    subject: ProjectPermissionSub.AgentVaultSessions
-                  }
-                ]
-              : [])
-          ]
-        }) as never,
-        reachesEveryBundle: isOwnerAdmin,
-        accessBundleIds: isOwnerAdmin ? null : []
-      }),
-      intersectAccessBundleIds
+          rules: isOwnerAdmin ? agentVaultAdminTestRules : agentVaultMemberTestRules([], actorCtx.principal.id)
+        }) as never
+      })
     },
     actorContextService: {
       forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
@@ -664,6 +644,10 @@ describe("resolve for a session on a user's behalf", () => {
         findOne: async () => sessionLogConfig,
         findByProjectIdFromPrimary: async () => sessionLogConfig
       },
+      // The bundles the user and the identity were granted are what the project holds.
+      agentVaultReachDAL: agentVaultTestReachDAL({
+        accessBundleIds: [...new Set([...(user.grants ?? []), ...(identity.grants ?? [])])]
+      }),
       orgDAL: {
         findEffectiveOrgMembership: async ({ actorId }: { actorId: string }) =>
           ({ isActive: actor(actorId).isActive ?? true }) as never
@@ -673,9 +657,8 @@ describe("resolve for a session on a user's behalf", () => {
       actorContextService: {
         forPrincipal: async ({ principal, orgId }) => ({ principal, org: { id: orgId } }) as never
       },
-      accessBundlePermissionService: {
-        intersectAccessBundleIds,
-        getAccessBundlePermission: async ({ actor: actorCtx }) => {
+      agentVaultPermissionService: {
+        getAgentVaultPermission: async ({ actor: actorCtx }) => {
           const subject = actor(actorCtx.principal.id);
           if (subject.isMember === false) {
             throw new PermissionDeniedError({
@@ -683,23 +666,11 @@ describe("resolve for a session on a user's behalf", () => {
               message: "Not a member of the project"
             });
           }
-          const read = {
-            action: ProjectPermissionAgentVaultSessionActions.Read,
-            subject: ProjectPermissionSub.AgentVaultSessions
-          };
-          const isAdmin = Boolean(subject.isAdmin);
-          const granted = subject.grants ?? [];
-          const inline = {
-            action: ProjectPermissionAgentVaultSessionActions.CreateWithInlineServices,
-            subject: ProjectPermissionSub.AgentVaultSessions
-          };
+          const roleRules = subject.isAdmin
+            ? agentVaultAdminTestRules
+            : agentVaultMemberTestRules(subject.grants, actorCtx.principal.id);
           return {
-            permission: Permission.fromRules({
-              rules: subject.canRead === false ? [] : [read, ...(isAdmin ? [inline] : [])]
-            }) as never,
-            reachesEveryBundle: isAdmin,
-            accessBundleIds: isAdmin ? null : granted,
-            grantedAccessBundleIds: granted
+            permission: Permission.fromRules({ rules: subject.canRead === false ? [] : roleRules }) as never
           };
         }
       },

@@ -1,6 +1,7 @@
 import {
   AccessScope,
   getAdminMemberOnlyProductLabel,
+  getAdminRequiredProductLabel,
   OrgMembershipRole,
   ProjectMembershipRole,
   ProjectType,
@@ -45,7 +46,17 @@ import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/ide
 import { getIdentityActiveLockoutAuthMethods } from "../identity/identity-fns";
 import { TIdentityMetadataDALFactory } from "../identity/identity-metadata-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
-import { assertProductWillRetainAdmin, filterRolesNeedingPrivilegeBoundary } from "../membership/membership-fns";
+import {
+  assertAgentVaultAdminOnlyChange,
+  assertAgentVaultRoleLimits,
+  assertProductWillRetainAdmin,
+  customRolesNeedRbacPlan,
+  filterRolesNeedingPrivilegeBoundary,
+  findAgentVaultRoleChange,
+  lockAgentVaultRoleChange,
+  rolesGiveAdmin,
+  withAgentVaultMemberAlias
+} from "../membership/membership-fns";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TIdentityV2DALFactory } from "./identity-dal";
 import { filterIdentitiesByProjectPermission, TProjectPermissionAbility } from "./identity-fns";
@@ -81,7 +92,7 @@ type TScopedIdentityV2ServiceFactoryDep = {
   >;
   keyStore: Pick<TKeyStoreFactory, "sortedSetRangeByScore">;
   projectDAL: Pick<TProjectDALFactory, "findActorAccessibleProjectIds" | "findOrgProjectIds" | "findById">;
-  roleDAL: Pick<TRoleDALFactory, "find">;
+  roleDAL: Pick<TRoleDALFactory, "find" | "findById">;
   alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
 };
 
@@ -112,7 +123,8 @@ export const identityV2ServiceFactory = ({
   const projectFactory = newProjectIdentityFactory({
     projectPermissionService,
     secretsPermissionService,
-    membershipIdentityDAL
+    membershipIdentityDAL,
+    projectDAL
   });
 
   const scopeFactory = {
@@ -137,6 +149,10 @@ export const identityV2ServiceFactory = ({
     }
 
     let resolvedRoleDocs: Omit<TMembershipRolesInsert, "membershipId">[] | null = null;
+
+    if (scopeData.scope === AccessScope.Project && data.roles?.length) {
+      data.roles = await withAgentVaultMemberAlias({ projectDAL, roleDAL }, scopeData, data.roles);
+    }
 
     if (scopeData.scope === AccessScope.Project && data.roles && data.roles.length > 0) {
       const hasNoPermanentRole = data.roles.every((el) => el.isTemporary);
@@ -163,6 +179,13 @@ export const identityV2ServiceFactory = ({
           });
         }
       }
+      assertAgentVaultRoleLimits({ project, roles: data.roles });
+      assertAgentVaultAdminOnlyChange({
+        project,
+        hasRole: (slug) => actorPermission.hasRole({ slug }),
+        givesAdmin: rolesGiveAdmin(data.roles),
+        touchesAdmin: false
+      });
 
       const permissionRoles = await projectPermissionService.getProjectPermissionByRoles({
         projectId: scopeData.projectId,
@@ -179,7 +202,7 @@ export const identityV2ServiceFactory = ({
 
       const customInputRoles = data.roles.filter((el) => isCustomProjectRole(el.role));
       const hasCustomRole = customInputRoles.length > 0;
-      if (hasCustomRole && !plan?.has(PlanFeature.Rbac)) {
+      if (hasCustomRole && !plan?.has(PlanFeature.Rbac) && (await customRolesNeedRbacPlan(projectDAL, scopeData))) {
         throw new BadRequestError({
           message:
             "Failed to assign custom role to identity due to plan RBAC restriction. Upgrade to Infisical Enterprise to assign custom roles."
@@ -225,11 +248,7 @@ export const identityV2ServiceFactory = ({
     let projectMemberRole = ProjectMembershipRole.NoAccess as string;
     if (scopeData.scope === AccessScope.Project && !resolvedRoleDocs) {
       const project = await projectDAL.findById(scopeData.projectId);
-      if (
-        project?.type === ProjectType.CertificateManager ||
-        project?.type === ProjectType.PAM ||
-        project?.type === ProjectType.AgentVault
-      ) {
+      if (project?.type === ProjectType.CertificateManager || project?.type === ProjectType.PAM) {
         projectMemberRole = ProjectMembershipRole.Member;
       }
     }
@@ -377,7 +396,7 @@ export const identityV2ServiceFactory = ({
     const { scopeData } = dto;
     const factory = scopeFactory[scopeData.scope];
 
-    await factory.onDeleteIdentityGuard(dto);
+    const checked = await factory.onDeleteIdentityGuard(dto);
 
     const existingIdentity = await identityDAL.findOne({
       id: dto.selector.identityId,
@@ -396,12 +415,16 @@ export const identityV2ServiceFactory = ({
       throw new BadRequestError({ message: "Cannot delete identity while delete protection is enabled" });
     }
 
+    const agentVaultChange = await findAgentVaultRoleChange(
+      { projectDAL, projectPermissionService },
+      { scopeData, actor: dto.actor }
+    );
     // Set the identity-wide PG revocation epoch atomically with the row delete
     // so any JWT issued for this identity (with iat < now) is rejected.
     const deletedIdentity = await identityDAL.transaction(async (tx) => {
       if (scopeData.scope === AccessScope.Project) {
         const project = await projectDAL.findById(scopeData.projectId, tx);
-        if (getAdminMemberOnlyProductLabel(project?.type)) {
+        if (getAdminRequiredProductLabel(project?.type)) {
           const memberships = await membershipIdentityDAL.find(
             {
               scope: AccessScope.Project,
@@ -410,6 +433,7 @@ export const identityV2ServiceFactory = ({
             },
             { tx }
           );
+          await lockAgentVaultRoleChange(agentVaultChange, { membershipId: memberships[0]?.id, checked }, tx);
           await assertProductWillRetainAdmin({
             project,
             excludeMembershipIds: memberships.map(({ id }) => id),

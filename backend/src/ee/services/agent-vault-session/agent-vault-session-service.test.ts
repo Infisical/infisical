@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FakeAccessBundlePermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-access-bundle-permission-service";
+import { FakeAgentVaultPermissionService } from "@app/domains/agent-vault/agent-vault/ce/testing/fake-agent-vault-permission-service";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Plan } from "@app/domains/platform/license/ce/module";
@@ -17,11 +17,23 @@ import {
   AgentVaultHttpMethod,
   AgentVaultServiceType
 } from "../agent-vault/agent-vault-enums";
+import { agentVaultTestReachDAL } from "../agent-vault/testing/agent-vault-test-roles";
 import { TAgentVaultInlineServiceInsert } from "./agent-vault-session-inline-service-dal";
 import { TAgentVaultInlineSkillInsert } from "./agent-vault-session-inline-skill-dal";
 import { agentVaultSessionServiceFactory } from "./agent-vault-session-service";
 import { TAgentVaultSessionServiceSummary, TMintSessionDTO } from "./agent-vault-session-types";
 
+// What a grant on these bundles used to give: a role that can use them.
+const grantedBundleUse = (accessBundleIds: string[]) =>
+  accessBundleIds.length
+    ? [
+        {
+          action: ["read", "use"],
+          subject: "agent-vault-access-bundles",
+          conditions: { accessBundleId: { $in: accessBundleIds } }
+        }
+      ]
+    : [];
 const PROJECT_ID = "project-1";
 const HOOK_ID = "00000000-0000-4000-8000-0000000000aa";
 
@@ -30,21 +42,12 @@ const ctx = {
   org: { id: "org-1" }
 } as unknown as TActorContext;
 
-const permissionServiceFor = ({
-  rules,
-  reachesEveryBundle = true,
-  grantedAccessBundleIds = []
-}: {
-  rules: { action: string | string[]; subject: string; inverted?: boolean }[];
-  reachesEveryBundle?: boolean;
-  grantedAccessBundleIds?: string[];
-}) =>
-  new FakeAccessBundlePermissionService().allow({
+// The caller's permission from these rules, with {{identity.id}} filled in as the caller's id.
+const permissionServiceFor = (rules: { action: string | string[]; subject: string; conditions?: unknown }[]) =>
+  new FakeAgentVaultPermissionService().allow({
     actorId: ctx.principal.id,
     projectId: PROJECT_ID,
-    rules: rules as unknown as TProjectRule[],
-    reachesEveryBundle,
-    grantedAccessBundleIds
+    rules: rules as unknown as TProjectRule[]
   });
 
 const VARIABLE_ID = "77777777-7777-4777-8777-777777777777";
@@ -102,8 +105,9 @@ const buildService = ({
     agentVaultSessionInlineSkillDAL: { insertForSession: vi.fn(async () => []) },
     agentVaultAccessBundleDAL: { find: vi.fn().mockResolvedValue([]) },
     agentVaultServiceDAL: { findByAccessBundleId: vi.fn().mockResolvedValue([]) },
+    agentVaultReachDAL: agentVaultTestReachDAL(),
     agentVaultVariableDAL: { findKeys, findOauthForResolve },
-    accessBundlePermissionService: permissionServiceFor({ rules }),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService,
     licenseService: {
       getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), agentVaultHooks: hooksOnPlan }))
@@ -281,9 +285,12 @@ const buildMintWithServices = ({
   bundleServices = {},
   bundleServicesOnPrimary = bundleServices,
   deletedOnPrimary = [],
-  overrides = []
+  overrides = [],
+  rules: givenRules
 }: {
   isAdmin: boolean;
+  // The caller's rules, in place of the ones isAdmin picks.
+  rules?: { action: string | string[]; subject: string; conditions?: unknown }[];
   canSendInline?: boolean;
   deletedOnPrimary?: string[];
   overrides?: { name: string }[];
@@ -298,14 +305,17 @@ const buildMintWithServices = ({
   const insertForSession = vi.fn(async ({ services }: { services: TAgentVaultInlineServiceInsert[] }) =>
     services.map((row) => ({ ...row, id: `inline-${row.position}`, sessionId: "session-1" }))
   );
-  const rules = isAdmin
-    ? [{ action: "manage", subject: "all" }]
-    : [
-        {
-          action: ["read", "create", "edit", "revoke", ...(canSendInline ? ["create-with-inline-services"] : [])],
-          subject: "agent-vault-sessions"
-        }
-      ];
+  const rules =
+    givenRules ??
+    (isAdmin
+      ? [{ action: "manage", subject: "all" }]
+      : [
+          {
+            action: ["read", "create", "edit", "revoke", ...(canSendInline ? ["create-with-inline-services"] : [])],
+            subject: "agent-vault-sessions"
+          },
+          ...grantedBundleUse(grantedBundleIds)
+        ]);
   const findServiceOverrides = vi.fn().mockResolvedValue(overrides);
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
@@ -339,11 +349,10 @@ const buildMintWithServices = ({
       )
     },
     agentVaultResolveDAL: { findServiceOverrides },
-    accessBundlePermissionService: permissionServiceFor({
-      rules,
-      reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+    agentVaultReachDAL: agentVaultTestReachDAL({
+      accessBundleIds: [...new Set([...grantedBundleIds, ...Object.values(bundlesOf).flat()])]
     }),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService: { wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")) }
   } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
   return { service, insertListedServices, findServiceOverrides };
@@ -360,6 +369,33 @@ const inline = (hostPattern: string, name?: string) => ({
   ...(name && { name }),
   hostPattern,
   credential: { type: AgentVaultCredentialType.Passthrough as const }
+});
+
+describe("mintSession, a role that can't view the caller's own sessions", () => {
+  test("refuses up front, since resolve would refuse every request the session made", async () => {
+    const sessionRule = (action: string[], conditions?: unknown) => ({
+      action,
+      subject: "agent-vault-sessions",
+      ...(conditions ? { conditions } : {})
+    });
+    const othersOnly = buildMintWithServices({
+      isAdmin: false,
+      rules: [
+        sessionRule(["create"]),
+        sessionRule(["read"], { actorId: { $ne: "{{identity.id}}" } }),
+        { action: ["use"], subject: "agent-vault-services" }
+      ]
+    });
+    const ownToo = buildMintWithServices({
+      isAdmin: false,
+      rules: [sessionRule(["create"]), sessionRule(["read"]), { action: ["use"], subject: "agent-vault-services" }]
+    });
+
+    await expect(mintWith(othersOnly.service, ["github"])).rejects.toThrow(
+      "Your role can start sessions but not view your own"
+    );
+    await expect(mintWith(ownToo.service, ["github"])).resolves.toBeDefined();
+  });
 });
 
 describe("mintSession, services listed by name", () => {
@@ -392,7 +428,7 @@ describe("mintSession, services listed by name", () => {
 
     await expect(mintWith(service, ["github"])).resolves.toBeDefined();
     await expect(mintWith(service, ["linear"])).rejects.toThrow(
-      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'linear'. Check the name, or ask an Agent Vault admin for a role that can use it."
     );
   });
 
@@ -456,7 +492,7 @@ describe("mintSession, services listed by name", () => {
     const { service, insertListedServices } = buildMintWithServices({ isAdmin: true, deletedOnPrimary: [GITHUB.id] });
 
     await expect(mintWith(service, ["github"])).rejects.toThrow(
-      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a service called 'github'. Check the name, or ask an Agent Vault admin for a role that can use it."
     );
     expect(insertListedServices).not.toHaveBeenCalled();
   });
@@ -577,7 +613,7 @@ describe("updateSession", () => {
       },
       agentVaultSessionInlineSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
       agentVaultSessionSkillDAL: { findSummariesBySessionIds: vi.fn().mockResolvedValue([]) },
-      accessBundlePermissionService: permissionServiceFor({ rules })
+      agentVaultPermissionService: permissionServiceFor(rules)
     } as unknown as Parameters<typeof agentVaultSessionServiceFactory>[0]);
     return { service, agentVaultSessionDAL, resourceMetadataDAL, tx, findNamesByIds };
   };
@@ -827,7 +863,7 @@ const buildSkillService = ({
   const memberActions = ["read", "create", "edit", "revoke", ...(canSendSkills ? ["create-with-inline-skills"] : [])];
   const rules = isAdmin
     ? [{ action: "manage", subject: "all" }]
-    : [{ action: memberActions, subject: "agent-vault-sessions" }];
+    : [{ action: memberActions, subject: "agent-vault-sessions" }, ...grantedBundleUse(grantedBundleIds)];
   const service = agentVaultSessionServiceFactory({
     agentVaultSessionDAL: {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ raw: vi.fn() })),
@@ -853,11 +889,10 @@ const buildSkillService = ({
           .map((entry) => entry.id)
       )
     },
-    accessBundlePermissionService: permissionServiceFor({
-      rules,
-      reachesEveryBundle: isAdmin,
-      grantedAccessBundleIds: grantedBundleIds
+    agentVaultReachDAL: agentVaultTestReachDAL({
+      accessBundleIds: [...new Set([...grantedBundleIds, ...Object.values(bundlesOf).flat()])]
     }),
+    agentVaultPermissionService: permissionServiceFor(rules),
     kmsDataKeyService: {
       wrapKey: vi.fn().mockResolvedValue(Buffer.from("wrapped")),
       createCipherPairWithDataKey: vi.fn().mockResolvedValue({
@@ -922,7 +957,7 @@ describe("mintSession, skills", () => {
 
     await expect(mintSkills(service, ["code-review"])).resolves.toBeDefined();
     await expect(mintSkills(service, ["release-notes"])).rejects.toThrow(
-      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+      "You can't use a skill called 'release-notes'. Check the name, or ask an Agent Vault admin for a role that can use it."
     );
   });
 

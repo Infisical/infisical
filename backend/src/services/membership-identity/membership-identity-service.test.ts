@@ -91,13 +91,20 @@ const createService = ({
         )
     } as never,
     secretsPermissionService: {
-      getProjectPermissionWithFolderGrants: vi
-        .fn()
-        .mockResolvedValue(
-          ActorPermission.of({ rules: [{ action: "manage", subject: "all" }] as never, usesNewPrivilegeSystem: false })
+      // The Agent Vault guards also ask whether the actor holds admin.
+      getProjectPermissionWithFolderGrants: vi.fn().mockResolvedValue(
+        Object.assign(
+          ActorPermission.of({
+            rules: [{ action: "manage", subject: "all" }] as never,
+            usesNewPrivilegeSystem: false
+          }),
+          { hasRole: () => true }
         )
+      )
     } as never,
     projectPermissionService: {
+      // findAgentVaultRoleChange reads whether the actor is an Agent Vault admin.
+      getProjectPermission: vi.fn().mockResolvedValue({ hasRole: () => true }),
       getProjectPermissionByRoles: vi
         .fn()
         .mockImplementation(async ({ roles }: { roles: string[] }) =>
