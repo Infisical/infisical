@@ -25,6 +25,7 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
+import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
@@ -39,13 +40,22 @@ import {
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
+import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { recordNewCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-fns";
+import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
+import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
+import {
+  certificateProfileNotFoundError,
+  enrollmentTypeMismatchError,
+  profileHasNoCaError,
+  selfSignedProfileCannotSignCsrError
+} from "@app/services/certificate-profile/certificate-profile-errors";
 import {
   ENROLLMENT_TYPE_NAME_MAP,
   EnrollmentType,
@@ -60,14 +70,22 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { assertCertificateNotDeleted, linkRenewedCertificate } from "@app/services/certificate/certificate-fns";
+import {
+  assertCertificateNotDeleted,
+  assertCertificateNotRevoked,
+  getRenewedCertificateName
+} from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -76,7 +94,9 @@ import {
   CertificateIssuanceOperation,
   CertKeyUsageType,
   CertPolicyState,
-  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE
+  CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
+  POLICY_KEY_ALGORITHM_TO_REQUEST,
+  POLICY_SIGNATURE_ALGORITHM_TO_REQUEST
 } from "../certificate-common/certificate-constants";
 import {
   extractAlgorithmsFromCSR,
@@ -111,6 +131,7 @@ import {
 } from "../certificate-common/certificate-utils";
 import { TCertificateRequest } from "../certificate-policy/certificate-policy-types";
 import {
+  assertNoRenewalAwaitingApproval,
   holdCertificateRequestForApproval,
   matchCertificateRequestApprovalPolicy
 } from "../certificate-request/certificate-request-approval-fns";
@@ -249,19 +270,22 @@ const validateProfileAndPermissions = async ({
 }) => {
   const profile = await certificateProfileDAL.findByIdWithConfigs(profileId);
   if (!profile) {
-    throw new NotFoundError({ message: "Certificate profile not found" });
+    throw certificateProfileNotFoundError(profileId);
   }
 
-  if (!applicationId && profile.enrollmentType !== requiredEnrollmentType) {
-    throw new ForbiddenRequestError({
-      message: `Profile is not configured for ${requiredEnrollmentType} enrollment`
-    });
-  }
+  // The enrollment type is checked after authorization so the error does not reveal a profile's
+  // configuration to a caller who cannot use it.
+  const assertEnrollmentType = () => {
+    if (!applicationId && profile.enrollmentType !== requiredEnrollmentType) {
+      throw enrollmentTypeMismatchError(profile.enrollmentType, requiredEnrollmentType);
+    }
+    return profile;
+  };
 
   if (caller.enrollment) {
     // EST, SCEP and MS autoenrollment already matched the client to the profile.
     if (PROTOCOL_ENROLLMENT_ACTORS.has(caller.enrollment.type)) {
-      return profile;
+      return assertEnrollmentType();
     }
 
     if (requiredEnrollmentType !== EnrollmentType.ACME) {
@@ -277,7 +301,15 @@ const validateProfileAndPermissions = async ({
         message: "ACME account is not associated with this profile"
       });
     }
-    return profile;
+    return assertEnrollmentType();
+  }
+
+  const { type: principalType } = caller.actor.principal;
+  if (
+    (principalType === ActorType.USER || principalType === ActorType.IDENTITY) &&
+    profile.project?.orgId !== caller.actor.org.id
+  ) {
+    throw certificateProfileNotFoundError(profileId);
   }
 
   if (applicationId) {
@@ -291,7 +323,7 @@ const validateProfileAndPermissions = async ({
       action: ProjectPermissionCertificateProfileActions.IssueCert,
       subject: ProjectPermissionSub.CertificateProfiles
     });
-    return profile;
+    return assertEnrollmentType();
   }
 
   const permission = await projectPermissionService.getProjectPermission({
@@ -306,7 +338,7 @@ const validateProfileAndPermissions = async ({
     fields: { slug: profile.slug }
   });
 
-  return profile;
+  return assertEnrollmentType();
 };
 
 // Builds the certificate permission fields from a persisted certificate record so the private-key
@@ -664,9 +696,6 @@ export const certificateV3ServiceFactory = ({
         policyId: profile.certificatePolicyId,
         internal: true
       });
-      if (!policy) {
-        throw new NotFoundError({ message: "Certificate policy not found for this profile" });
-      }
 
       const validationResult = await certificatePolicyService.validateCertificateRequest(
         profile.certificatePolicyId,
@@ -676,7 +705,7 @@ export const certificateV3ServiceFactory = ({
 
       if (!validationResult.isValid) {
         throw new BadRequestError({
-          message: `Certificate request validation failed: ${validationResult.errors.join(", ")}`
+          message: describePolicyViolations(validationResult.errors)
         });
       }
 
@@ -811,7 +840,7 @@ export const certificateV3ServiceFactory = ({
 
     if (certificateRequest.commonName && Array.isArray(certificateRequest.commonName)) {
       throw new BadRequestError({
-        message: "Common Name must be a single value, not an array"
+        message: "commonName must be a single string, not an array"
       });
     }
 
@@ -824,9 +853,6 @@ export const certificateV3ServiceFactory = ({
       policyId: profile.certificatePolicyId,
       internal: true
     });
-    if (!policy) {
-      throw new NotFoundError({ message: "Certificate policy not found for this profile" });
-    }
 
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
@@ -834,30 +860,32 @@ export const certificateV3ServiceFactory = ({
       { profileCustomExtensions: profile.defaults?.customExtensions }
     );
 
-    if (!validationResult.isValid) {
-      throw new BadRequestError({
-        message: `Certificate request validation failed: ${validationResult.errors.join(", ")}`
-      });
-    }
-
-    const { resolvedCustomExtensions } = validationResult;
-
     const effectiveSignatureAlgorithm = certificateRequestWithDefaults.signatureAlgorithm as
       | CertSignatureAlgorithm
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestWithDefaults.keyAlgorithm as CertKeyAlgorithm | undefined;
 
+    // The policy validator only checks an algorithm the request sets, so a missing one is added here to report every
+    // violation in one response.
+    const policyViolations = [...validationResult.errors];
     if (policy.algorithms?.keyAlgorithm && !effectiveKeyAlgorithm) {
+      policyViolations.push(
+        `The certificate policy restricts key algorithms, so the request must set one. Add keyAlgorithm to the request, or set a default key algorithm on the certificate profile. Allowed key algorithms: ${policy.algorithms.keyAlgorithm.map((algorithm) => POLICY_KEY_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+      );
+    }
+    if (policy.algorithms?.signature && !effectiveSignatureAlgorithm) {
+      policyViolations.push(
+        `The certificate policy restricts signature algorithms, so the request must set one. Add signatureAlgorithm to the request, or set a default signature algorithm on the certificate profile. Allowed signature algorithms: ${policy.algorithms.signature.map((algorithm) => POLICY_SIGNATURE_ALGORITHM_TO_REQUEST[algorithm] ?? algorithm).join(", ")}`
+      );
+    }
+
+    if (policyViolations.length > 0) {
       throw new BadRequestError({
-        message: "Key algorithm is required by this policy but not provided in request"
+        message: describePolicyViolations(policyViolations)
       });
     }
 
-    if (policy.algorithms?.signature && !effectiveSignatureAlgorithm) {
-      throw new BadRequestError({
-        message: "Signature algorithm is required by this policy but not provided in request"
-      });
-    }
+    const { resolvedCustomExtensions } = validationResult;
 
     const certificateSubject = buildCertificateSubjectFromTemplate(certificateRequestWithDefaults, policy?.subject);
     const subjectAlternativeNames = buildSubjectAlternativeNamesFromTemplate(
@@ -1066,13 +1094,10 @@ export const certificateV3ServiceFactory = ({
     }
 
     if (!profile.caId) {
-      throw new NotFoundError({ message: "Certificate Authority ID not found" });
+      throw profileHasNoCaError(profile.slug);
     }
 
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
-    if (!ca) {
-      throw new NotFoundError({ message: "Certificate Authority not found" });
-    }
 
     assertCaInProfileProject(ca, profile);
 
@@ -1313,6 +1338,7 @@ export const certificateV3ServiceFactory = ({
       basicConstraints,
       applicationId: explicitApplicationId,
       acmeOrderId,
+      issuanceOperation,
       issuerNameOverride,
       additionalExtensions,
       originalCertificateId,
@@ -1326,6 +1352,7 @@ export const certificateV3ServiceFactory = ({
       });
     }
 
+    const isRenewal = issuanceOperation === CertificateIssuanceOperation.RENEW;
     const profile = await validateProfileAndPermissions({
       profileId,
       caller: dto,
@@ -1340,15 +1367,10 @@ export const certificateV3ServiceFactory = ({
     const applicationName = await $resolveApplicationName(applicationId);
 
     if (!profile.caId) {
-      throw new BadRequestError({
-        message: "Self-signed certificates are not supported for CSR signing"
-      });
+      throw selfSignedProfileCannotSignCsrError(profile.slug);
     }
 
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
-    if (!ca) {
-      throw new NotFoundError({ message: "Certificate Authority not found" });
-    }
 
     assertCaInProfileProject(ca, profile);
 
@@ -1358,10 +1380,6 @@ export const certificateV3ServiceFactory = ({
       policyId: profile.certificatePolicyId,
       internal: true
     });
-
-    if (!policy) {
-      throw new NotFoundError({ message: "Certificate policy not found for this profile" });
-    }
 
     const csrCertificateRequest = extractCertificateRequestFromCSR(csr);
     const additionalExtensionOids = (additionalExtensions ?? []).map((extension) => extension.oid);
@@ -1454,7 +1472,7 @@ export const certificateV3ServiceFactory = ({
 
     if (!validationResult.isValid) {
       throw new BadRequestError({
-        message: `Certificate request validation failed: ${validationResult.errors.join(", ")}`
+        message: describePolicyViolations(validationResult.errors)
       });
     }
 
@@ -1478,7 +1496,13 @@ export const certificateV3ServiceFactory = ({
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
       { approvalPolicyService, approvalPolicyDAL },
-      { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
+      {
+        projectId: profile.projectId,
+        profileName: profile.slug,
+        applicationId,
+        actor,
+        operation: isRenewal ? CertRequestPolicyOperation.Renewal : CertRequestPolicyOperation.Issuance
+      }
     );
 
     if (approvalPolicy) {
@@ -1488,8 +1512,17 @@ export const certificateV3ServiceFactory = ({
         certificateRequestId: certRequestId,
         approvalRequestId,
         notifyApprovers
-      } = await certificateRequestDAL.transaction((tx) =>
-        holdCertificateRequestForApproval(
+      } = await certificateRequestDAL.transaction(async (tx) => {
+        let renewedCertificateName: string | undefined;
+        if (isRenewal && originalCertificateId) {
+          const original = await assertNoRenewalAwaitingApproval(
+            certificateDAL,
+            { certificateId: originalCertificateId, projectId: profile.projectId },
+            tx
+          );
+          renewedCertificateName = original ? getRenewedCertificateName(original) : undefined;
+        }
+        return holdCertificateRequestForApproval(
           { certificateRequestDAL, approvalPolicyService },
           {
             approvalPolicy,
@@ -1570,14 +1603,19 @@ export const certificateV3ServiceFactory = ({
                 keyAlgorithm: extractedKeyAlgorithm,
                 basicConstraints: resolvedBasicConstraints,
                 customExtensions: resolvedCustomExtensions
-              }
+              },
+              ...(isRenewal &&
+                originalCertificateId && {
+                  renewalOfCertificateId: originalCertificateId,
+                  ...(renewedCertificateName && { renewalOfCertificateName: renewedCertificateName })
+                })
             },
             justification: `Certificate signing request for ${mappedCertificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
             tx
           }
-        )
-      );
+        );
+      });
 
       await notifyApprovers();
 
@@ -1663,6 +1701,7 @@ export const certificateV3ServiceFactory = ({
     });
 
     let certResult: Awaited<ReturnType<typeof internalCaService.signCertFromCa>>;
+    let replacedCertificateId: string | null = null;
     try {
       // No transaction is open across this call. signCertFromCa does its reads, CA key access and
       // signing unwrapped, then opens one short transaction for the writes and invokes onPersisted
@@ -1696,12 +1735,7 @@ export const certificateV3ServiceFactory = ({
             new Date(newCert.notAfter)
           );
 
-          const updateData: {
-            profileId: string;
-            renewBeforeDays?: number;
-            applicationId?: string;
-            renewedFromCertificateId?: string;
-          } = {
+          const updateData: { profileId: string; renewBeforeDays?: number; applicationId?: string } = {
             profileId
           };
           if (finalRenewBeforeDays !== undefined) {
@@ -1710,13 +1744,7 @@ export const certificateV3ServiceFactory = ({
           if (applicationId) {
             updateData.applicationId = applicationId;
           }
-          if (renewedFromCertificateId) {
-            updateData.renewedFromCertificateId = renewedFromCertificateId;
-          }
           await certificateDAL.updateById(newCert.id, updateData, tx);
-          if (renewedFromCertificateId) {
-            await linkRenewedCertificate(certificateDAL, renewedFromCertificateId, newCert.id, tx);
-          }
 
           // Records the outcome: flips the request to ISSUED and links the certificate in one update.
           // Returns null when the request is no longer attachable, meaning it left a pending status
@@ -1762,6 +1790,21 @@ export const certificateV3ServiceFactory = ({
               tx
             });
           }
+
+          if (isRenewal && originalCertificateId) {
+            // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
+            const original = await certificateDAL.findByIdForUpdate(originalCertificateId, tx);
+            if (original) {
+              assertCertificateNotDeleted(original);
+              assertCertificateNotRevoked(original);
+            }
+            replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+              { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+              originalCertificateId,
+              newCert.id,
+              tx
+            );
+          }
         }
       });
     } catch (err) {
@@ -1795,6 +1838,13 @@ export const certificateV3ServiceFactory = ({
 
     if (certResult.certificateId && applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        { renewedCertificateId: certResult.certificateId, replacedCertificateId, applicationId },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     await $reportCertificateIssued({
@@ -1963,7 +2013,7 @@ export const certificateV3ServiceFactory = ({
 
     if (!validationResult.isValid) {
       throw new BadRequestError({
-        message: `Certificate order validation failed: ${validationResult.errors.join(", ")}`
+        message: describePolicyViolations(validationResult.errors)
       });
     }
 
@@ -2147,14 +2197,11 @@ export const certificateV3ServiceFactory = ({
 
     if (!profile.caId) {
       throw new BadRequestError({
-        message: "Self-signed certificates are not supported for certificate ordering"
+        message: `Certificate profile '${profile.slug}' issues self-signed certificates, which cannot be ordered. Use a profile with an external certificate authority.`
       });
     }
 
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId);
-    if (!ca) {
-      throw new NotFoundError({ message: "Certificate Authority not found" });
-    }
 
     assertCaInProfileProject(ca, profile);
 
@@ -2162,7 +2209,8 @@ export const certificateV3ServiceFactory = ({
 
     if (caType === CaType.INTERNAL) {
       throw new BadRequestError({
-        message: "Certificate ordering is not supported for the specified CA type"
+        message:
+          "Certificate ordering is only for external certificate authorities, and this profile uses an internal one. Issue the certificate instead."
       });
     }
 
@@ -2260,15 +2308,21 @@ export const certificateV3ServiceFactory = ({
     }
 
     throw new BadRequestError({
-      message: "Certificate ordering is not supported for the specified CA type"
+      message: `Certificate ordering is not supported for certificate authority type '${caType}'. Use a profile with an external certificate authority.`
     });
   };
 
   const updateCertificate = async ({ certificateId, metadata, actor }: TUpdateCertificateDTO) => {
     const certificate = await certificateDAL.findById(certificateId);
     if (!certificate) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id: certificateId });
     }
+    await assertPkiResourceInActorOrg({
+      projectDAL,
+      projectId: certificate.projectId,
+      actorOrgId: actor.org.id,
+      notFoundError: () => certificateNotFoundError({ id: certificateId })
+    });
 
     const { projectPermission } = await assertCanEditCertificate({
       certificate,
@@ -2296,7 +2350,7 @@ export const certificateV3ServiceFactory = ({
       await certificateDAL.transaction(async (tx) => {
         const lockedCertificate = await certificateDAL.findByIdForShare(certificateId, tx);
         if (!lockedCertificate) {
-          throw new NotFoundError({ message: "Certificate not found" });
+          throw certificateNotFoundError({ id: certificateId });
         }
         assertCertificateNotDeleted(lockedCertificate);
         await resourceMetadataDAL.delete({ certificateId }, tx);

@@ -43,11 +43,13 @@ import { TCertificateSecretDALFactory } from "@app/services/certificate/certific
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
 import {
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR
 } from "../certificate-common/certificate-csr-utils";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
+import { RenewalAwaitingApprovalError } from "../certificate-request/certificate-request-approval-fns";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
 import { certificateV3ServiceFactory, TCertificateV3ServiceFactory } from "./certificate-v3-service";
 import { CertificateRenewalKeySource } from "./certificate-v3-types";
@@ -210,8 +212,6 @@ describe("CertificateV3Service", () => {
     isCertificateQuotaKeyActive: vi.fn((orgId: string | undefined, quotaKey: string) =>
       Promise.resolve(Boolean(orgId && quotaKey && false))
     ),
-    getInternalCaOrgBreakdown: vi.fn(async () => []),
-    getActiveCertificateOrgBreakdown: vi.fn(async () => []),
     getPkiUsageByRootOrg: vi.fn(async () => [])
   };
 
@@ -256,6 +256,13 @@ describe("CertificateV3Service", () => {
   const mockActorContext = {
     actor: {
       principal: { type: ActorType.USER, id: "user-123", authMethod: AuthMethod.EMAIL },
+      org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" }
+    } as unknown as TActorContext
+  };
+
+  const mockIdentityActorContext = {
+    actor: {
+      principal: { type: ActorType.IDENTITY, id: "identity-123", authMethod: null },
       org: { id: "org-123", rootOrgId: "org-123", parentOrgId: "org-123" }
     } as unknown as TActorContext
   };
@@ -342,7 +349,14 @@ describe("CertificateV3Service", () => {
       certificateDAL: mockCertificateDAL,
       certificateSecretDAL: mockCertificateSecretDAL,
       certificateAuthorityDAL: mockCertificateAuthorityDAL,
-      certificateProfileDAL: mockCertificateProfileDAL,
+      certificateProfileDAL: {
+        ...mockCertificateProfileDAL,
+        // Profiles in these tests belong to the actor's organization unless a test sets project itself.
+        findByIdWithConfigs: async (id: string) => {
+          const profile = await mockCertificateProfileDAL.findByIdWithConfigs(id);
+          return profile && { project: { id: profile.projectId, orgId: "org-123" }, ...profile };
+        }
+      },
       certificatePolicyService: mockCertificatePolicyService,
       acmeAccountDAL: mockAcmeAccountDAL,
       internalCaService: mockInternalCaService,
@@ -1242,7 +1256,80 @@ describe("CertificateV3Service", () => {
           certificateRequest: mockCertificateRequest,
           ...mockActorContext
         })
-      ).rejects.toThrow("Profile is not configured for api enrollment");
+      ).rejects.toThrow(
+        "This certificate profile's enrollment method is EST, not API. Use a profile whose enrollment method is API, or request the certificate through EST."
+      );
+    });
+
+    it("answers a profile in another organization like a missing one, without its enrollment type", async () => {
+      const profileId = "profile-123";
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: profileId,
+        projectId: "project-other",
+        project: { id: "project-other", orgId: "other-org" },
+        enrollmentType: EnrollmentType.EST,
+        issuerType: IssuerType.CA,
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        slug: "foreign-profile"
+      } as any);
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId,
+          certificateRequest: mockCertificateRequest,
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        "Certificate profile with ID 'profile-123' not found. List your organization's certificate profiles with GET /api/v1/cert-manager/certificate-profiles to find the right ID."
+      );
+    });
+
+    it("lists a missing key algorithm with the other policy violations in one error", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        enrollmentType: EnrollmentType.API,
+        issuerType: IssuerType.CA,
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        slug: "test-profile",
+        apiConfigId: "api-config-legacy"
+      } as any);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        name: "Test CA",
+        status: "ACTIVE",
+        enableDirectIssuance: true,
+        internalCa: { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048", activeCaCertId: "cert-123" }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        projectId: "project-123",
+        algorithms: { keyAlgorithm: ["RSA-2048"] }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: false,
+        errors: ["dns_name SAN value 'forbidden.com' does not match allowed patterns: '*.example.com'"],
+        warnings: []
+      });
+
+      const { keyAlgorithm: _omitted, ...requestWithoutKeyAlgorithm } = mockCertificateRequest;
+
+      await expect(
+        service.issueCertificateFromProfile({
+          profileId: "profile-123",
+          certificateRequest: requestWithoutKeyAlgorithm,
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        "Certificate request does not meet the certificate policy: dns_name SAN value 'forbidden.com' does not match allowed patterns: '*.example.com'; The certificate policy restricts key algorithms, so the request must set one. Add keyAlgorithm to the request, or set a default key algorithm on the certificate profile. Allowed key algorithms: RSA_2048."
+      );
     });
 
     it("should throw NotFoundError when profile doesn't exist", async () => {
@@ -1493,7 +1580,9 @@ describe("CertificateV3Service", () => {
           enrollmentType: EnrollmentType.API,
           ...mockActorContext
         })
-      ).rejects.toThrow("Profile is not configured for api enrollment");
+      ).rejects.toThrow(
+        "This certificate profile's enrollment method is EST, not API. Use a profile whose enrollment method is API, or request the certificate through EST."
+      );
     });
 
     // Enrollment clients have no project permissions; they're checked against the profile instead.
@@ -1529,7 +1618,9 @@ describe("CertificateV3Service", () => {
             enrollmentType,
             enrollment: { type, id: "profile-123", orgId: "org-123" }
           })
-        ).rejects.toThrow("Self-signed certificates are not supported for CSR signing");
+        ).rejects.toThrow(
+          "Certificate profile 'enrollment-profile' issues self-signed certificates, which cannot sign a CSR. Use a profile with a certificate authority."
+        );
 
         expect(mockAcmeAccountDAL.findById).not.toHaveBeenCalled();
         expectNoPermissionCheck();
@@ -1549,7 +1640,9 @@ describe("CertificateV3Service", () => {
             enrollmentType: EnrollmentType.ACME,
             enrollment: { type: ActorType.ACME_ACCOUNT, id: "account-1", orgId: "org-123" }
           })
-        ).rejects.toThrow("Self-signed certificates are not supported for CSR signing");
+        ).rejects.toThrow(
+          "Certificate profile 'enrollment-profile' issues self-signed certificates, which cannot sign a CSR. Use a profile with a certificate authority."
+        );
 
         expect(mockAcmeAccountDAL.findById).toHaveBeenCalledWith("account-1");
         expectNoPermissionCheck();
@@ -1830,14 +1923,14 @@ describe("CertificateV3Service", () => {
         expect.objectContaining({ renewedFromCertificateId: "cert-old" }),
         expect.anything()
       );
-      expect(mockCertificateDAL.updateById).toHaveBeenCalledWith(
-        "cert-old",
-        { renewedByCertificateId: "cert-new" },
-        expect.anything()
-      );
+      const linkWrites = vi
+        .mocked(mockCertificateDAL.updateById)
+        .mock.calls.filter(([certificateId, data]) => certificateId === "cert-old" && "renewedByCertificateId" in data);
+      expect(linkWrites).toEqual([["cert-old", { renewedByCertificateId: "cert-new" }, expect.anything()]]);
+      expect(mockCertificateDAL.findByIdForUpdate).toHaveBeenCalledWith("cert-old", expect.anything());
     });
 
-    it("leaves renewal links of other enrollment methods unchanged", async () => {
+    it("links an EST re-enrollment to the certificate it replaces, once", async () => {
       vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
         id: "profile-123",
         projectId: "project-123",
@@ -1875,11 +1968,58 @@ describe("CertificateV3Service", () => {
 
       expect(mockInternalCaService.signCertFromCa).toHaveBeenCalled();
 
-      expect(mockCertificateDAL.updateById).not.toHaveBeenCalledWith(
-        "cert-new",
-        expect.objectContaining({ renewedFromCertificateId: "cert-old" }),
-        expect.anything()
+      const linkWrites = vi
+        .mocked(mockCertificateDAL.updateById)
+        .mock.calls.filter(([certificateId, data]) => certificateId === "cert-old" && "renewedByCertificateId" in data);
+      expect(linkWrites).toEqual([["cert-old", { renewedByCertificateId: "cert-new" }, expect.anything()]]);
+    });
+
+    it("doesn't link an EST re-enrollment to a certificate revoked while it was being signed", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "web-servers",
+        enrollmentType: EnrollmentType.EST,
+        apiConfigId: "api-config-123"
+      } as any);
+      mockCertificateRequestService.createCertificateRequest.mockResolvedValue({
+        id: "sign-req-1",
+        createdAt: new Date()
+      });
+      vi.mocked(mockCertificateDAL.findByIdForUpdate).mockResolvedValue({
+        id: "cert-old",
+        commonName: "device.example.com",
+        serialNumber: "01",
+        deletedAt: null,
+        status: CertStatus.REVOKED,
+        revokedAt: new Date("2026-11-28T09:15:00.000Z")
+      } as any);
+      vi.mocked(mockInternalCaService.signCertFromCa).mockImplementation((async (dto: any) => {
+        await dto.onPersisted?.({ id: "cert-new", notAfter: new Date(Date.now() + 86400000) }, {});
+        return {
+          certificate: "cert",
+          certificateChain: "chain",
+          issuingCaCertificate: "ca",
+          certificateId: "cert-new"
+        };
+      }) as any);
+
+      await expect(
+        service.signCertificateFromProfile({
+          profileId: "profile-123",
+          csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
+          validity: { ttl: "30d" },
+          enrollmentType: EnrollmentType.EST,
+          issuanceOperation: CertificateIssuanceOperation.RENEW,
+          originalCertificateId: "cert-old",
+          ...mockActorContext
+        })
+      ).rejects.toThrow(
+        "Certificate 'device.example.com' was revoked on 2026-11-28T09:15:00.000Z. It can no longer be renewed."
       );
+
       expect(mockCertificateDAL.updateById).not.toHaveBeenCalledWith("cert-old", expect.anything(), expect.anything());
     });
 
@@ -2018,6 +2158,67 @@ describe("CertificateV3Service", () => {
     });
   });
 
+  describe("an EST re-enrollment held for approval", () => {
+    it("records the name of the certificate it replaces, for the approval's audit events", async () => {
+      vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+        id: "profile-123",
+        projectId: "project-123",
+        caId: "ca-123",
+        certificatePolicyId: "policy-123",
+        slug: "devices",
+        enrollmentType: EnrollmentType.EST,
+        estConfigId: "est-config-123"
+      } as any);
+      vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+        id: "ca-123",
+        projectId: "project-123",
+        externalCa: undefined,
+        internalCa: { id: "internal-ca-123", type: "ROOT", keyAlgorithm: "RSA_2048" }
+      } as any);
+      vi.mocked(mockCertificatePolicyService.getPolicyById).mockResolvedValue({
+        id: "policy-123",
+        projectId: "project-123"
+      } as any);
+      vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+        isValid: true,
+        errors: [],
+        warnings: []
+      } as any);
+      vi.mocked(extractCertificateRequestFromCSR).mockReturnValue({ commonName: "device-renamed.example.com" } as any);
+      vi.mocked(mockCertificateDAL.findById).mockResolvedValue({
+        id: "cert-old",
+        commonName: "device.example.com",
+        altNames: "device.example.com"
+      } as any);
+      vi.mocked(mockCertificateDAL.hasRenewalAwaitingApproval).mockResolvedValue(false);
+      vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
+        async (callback: (tx: any) => Promise<unknown>) => callback({})
+      );
+      mockApprovalPolicyService.matchPolicy.mockResolvedValue({ id: "approval-policy-1", isActive: true } as any);
+
+      await service
+        .signCertificateFromProfile({
+          profileId: "profile-123",
+          csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC...",
+          validity: { ttl: "30d" },
+          enrollmentType: EnrollmentType.EST,
+          issuanceOperation: CertificateIssuanceOperation.RENEW,
+          originalCertificateId: "cert-old",
+          ...mockActorContext
+        })
+        .catch(() => undefined);
+
+      expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestData: expect.objectContaining({
+            renewalOfCertificateId: "cert-old",
+            renewalOfCertificateName: "device.example.com"
+          })
+        })
+      );
+    });
+  });
+
   describe("orderCertificate", () => {
     const mockCertificateOrder = {
       altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" }],
@@ -2062,7 +2263,9 @@ describe("CertificateV3Service", () => {
           certificateOrder: mockCertificateOrder,
           ...mockActorContext
         })
-      ).rejects.toThrow("Profile is not configured for api enrollment");
+      ).rejects.toThrow(
+        "This certificate profile's enrollment method is EST, not API. Use a profile whose enrollment method is API, or request the certificate through EST."
+      );
     });
 
     describe("common name default SAN on an order with a CSR", () => {
@@ -3285,6 +3488,11 @@ describe("CertificateV3Service", () => {
         expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
         expect(result.certificateRequestId).toBe("renewal-req-1");
         expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+        expect(mockApprovalPolicyService.matchPolicy).toHaveBeenCalledWith(
+          ApprovalPolicyType.CertRequest,
+          expect.any(String),
+          expect.objectContaining({ operation: CertRequestPolicyOperation.Renewal })
+        );
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
           expect.objectContaining({ status: CertificateRequestStatus.PENDING_APPROVAL })
         );
@@ -3320,8 +3528,44 @@ describe("CertificateV3Service", () => {
           expect.objectContaining({
             requestData: expect.objectContaining({
               certificateRequest: expect.objectContaining({ commonName: "renamed.example.com" }),
-              renewal: expect.objectContaining({ attributes: { commonName: "renamed.example.com" } })
-            })
+              renewal: expect.objectContaining({
+                attributes: { commonName: "renamed.example.com" },
+                certificateName: mockOriginalCert.commonName
+              })
+            }),
+            justification: `Certificate renewal request for ${mockOriginalCert.commonName}`
+          })
+        );
+      });
+
+      it("names a held renewal of a certificate with no common name or SANs by its profile", async () => {
+        setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported, commonName: "", altNames: "" });
+
+        await service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+
+        const [{ requestData, justification }] = mockApprovalPolicyService.createRequestFromPolicy.mock.calls[0] as [
+          { requestData: { renewal: { certificateName?: string } }; justification: string }
+        ];
+        expect(requestData.renewal.certificateName).toBeUndefined();
+        expect(justification).toBe(`Certificate renewal request for ${mockProfile.slug}`);
+      });
+
+      it("names a held renewal of a certificate with no common name by its first SAN", async () => {
+        setupRenewal({
+          ...mockOriginalCert,
+          source: CertificateSource.Imported,
+          commonName: "",
+          altNames: "a.example.com, b.example.com"
+        });
+
+        await service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+
+        expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestData: expect.objectContaining({
+              renewal: expect.objectContaining({ certificateName: "a.example.com" })
+            }),
+            justification: "Certificate renewal request for a.example.com"
           })
         );
       });
@@ -3441,9 +3685,10 @@ describe("CertificateV3Service", () => {
         setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
         vi.mocked(mockCertificateDAL.hasRenewalAwaitingApproval).mockResolvedValue(true);
 
-        await expect(service.renewCertificate({ certificateId: "cert-123", ...mockActorContext })).rejects.toThrow(
-          /already waiting for approval/
-        );
+        const renewal = service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+        await expect(renewal).rejects.toThrow(/already waiting for approval/);
+        await expect(renewal).rejects.toBeInstanceOf(RenewalAwaitingApprovalError);
+        await expect(renewal).rejects.toBeInstanceOf(BadRequestError);
         expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
       });
 
@@ -3595,6 +3840,21 @@ describe("CertificateV3Service", () => {
         );
       });
 
+      it("records the name of the certificate being renewed on a held renewal", async () => {
+        setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
+
+        await service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+
+        expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestData: expect.objectContaining({
+              renewal: expect.objectContaining({ certificateName: mockOriginalCert.commonName })
+            }),
+            justification: `Certificate renewal request for ${mockOriginalCert.commonName}`
+          })
+        );
+      });
+
       it("refuses an approved renewal that no longer matches what was reviewed", async () => {
         setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
         const reviewedCertificateRequest = await holdAndReadSnapshot();
@@ -3638,25 +3898,315 @@ describe("CertificateV3Service", () => {
         ).rejects.toThrow(/renewed or revoked while this renewal waited/);
       });
 
+      it("refuses an approved renewal from a certificate authority once the certificate has expired", async () => {
+        setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
+        const reviewedCertificateRequest = await holdAndReadSnapshot();
+        const shift = mockOriginalCert.notAfter.getTime() - new Date("2024-01-20").getTime();
+        setupRenewal({
+          ...mockOriginalCert,
+          source: CertificateSource.Imported,
+          notBefore: new Date(mockOriginalCert.notBefore.getTime() - shift),
+          notAfter: new Date(mockOriginalCert.notAfter.getTime() - shift)
+        });
+
+        await expect(
+          service.renewApprovedCertificate({
+            certificateRequestId: "held-req-1",
+            organizationId: "org-123",
+            renewal: { certificateId: "cert-123", renewalKeySource: CertificateRenewalKeySource.New, caId: "ca-123" },
+            reviewedCertificateRequest
+          })
+        ).rejects.toThrow(/already expired/);
+        expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+      });
+
+      it("renews an approved self-signed certificate that expired while the renewal waited", async () => {
+        const selfSignedProfile = { ...mockProfile, issuerType: IssuerType.SELF_SIGNED, caId: null } as never;
+        setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        const reviewedCertificateRequest = await holdAndReadSnapshot();
+        const shift = mockOriginalCert.notAfter.getTime() - new Date("2024-01-20").getTime();
+        setupRenewal({
+          ...mockOriginalCert,
+          source: CertificateSource.Imported,
+          notBefore: new Date(mockOriginalCert.notBefore.getTime() - shift),
+          notAfter: new Date(mockOriginalCert.notAfter.getTime() - shift)
+        });
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue(selfSignedProfile);
+        vi.mocked(mockCertificateDAL.create).mockResolvedValue({ ...mockOriginalCert, id: "cert-456" } as never);
+        mockCertificateRequestDAL.updateById.mockResolvedValue({ id: "held-req-1", createdAt: new Date() });
+
+        const result = await service.renewApprovedCertificate({
+          certificateRequestId: "held-req-1",
+          organizationId: "org-123",
+          renewal: { certificateId: "cert-123", renewalKeySource: CertificateRenewalKeySource.New },
+          reviewedCertificateRequest
+        });
+
+        expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+      });
+
       it("stops automatic renewal of an imported certificate when its renewal is rejected", async () => {
         vi.mocked(mockCertificateDAL.findById).mockResolvedValue({
           ...mockOriginalCert,
           source: CertificateSource.Imported
         });
 
-        await service.recordRejectedRenewal("cert-123");
+        await service.recordRejectedRenewal("cert-123", { raisedByAutoRenewal: false });
 
         expect(mockCertificateDAL.updateById).toHaveBeenCalledWith("cert-123", {
           renewalError: expect.stringContaining("was rejected")
         });
       });
 
-      it("keeps automatic renewal of an issued certificate when an edit is rejected", async () => {
+      it("keeps automatic renewal of an issued certificate when a renewal someone asked for is rejected", async () => {
         vi.mocked(mockCertificateDAL.findById).mockResolvedValue(mockOriginalCert);
 
-        await service.recordRejectedRenewal("cert-123");
+        await service.recordRejectedRenewal("cert-123", { raisedByAutoRenewal: false });
 
         expect(mockCertificateDAL.updateById).not.toHaveBeenCalled();
+      });
+
+      it("stops automatic renewal of an issued certificate when an automatic renewal is rejected", async () => {
+        vi.mocked(mockCertificateDAL.findById).mockResolvedValue(mockOriginalCert);
+
+        await service.recordRejectedRenewal("cert-123", { raisedByAutoRenewal: true });
+
+        expect(mockCertificateDAL.updateById).toHaveBeenCalledWith("cert-123", {
+          renewalError: expect.stringContaining("was rejected")
+        });
+      });
+
+      describe("when a Renewal policy covers the certificate", () => {
+        const alwaysPolicy = {
+          ...approvalPolicy,
+          constraints: { version: 1, constraints: { operation: CertRequestPolicyOperation.Renewal } }
+        };
+
+        it("holds an unchanged manual renewal of a certificate it issued", async () => {
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue(alwaysPolicy);
+
+          const result = await service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+
+          expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+          expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+          expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requesterUserId: "user-123",
+              requestData: expect.objectContaining({
+                renewal: expect.objectContaining({ certificateId: "cert-123", raisedByAutoRenewal: false })
+              })
+            })
+          );
+        });
+
+        it("holds an automatic renewal", async () => {
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue(alwaysPolicy);
+
+          const result = await service.renewCertificate({
+            certificateId: "cert-123",
+            internal: true
+          });
+
+          expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+          expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+          expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requesterUserId: null,
+              machineIdentityId: null,
+              requestData: expect.objectContaining({ renewal: expect.objectContaining({ raisedByAutoRenewal: true }) })
+            })
+          );
+        });
+
+        it("lets a machine identity renew without approval when the policy allows it", async () => {
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+            ...alwaysPolicy,
+            bypassForMachineIdentities: true
+          });
+
+          const result = await service.renewCertificate({
+            certificateId: "cert-123",
+            ...mockIdentityActorContext
+          });
+
+          expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+          expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        });
+
+        it("holds a machine identity's renewal when the policy doesn't let it bypass approval", async () => {
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue({
+            ...alwaysPolicy,
+            bypassForMachineIdentities: false
+          });
+
+          const result = await service.renewCertificate({
+            certificateId: "cert-123",
+            ...mockIdentityActorContext
+          });
+
+          expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+          expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              machineIdentityId: "identity-123",
+              requestData: expect.objectContaining({ renewal: expect.objectContaining({ raisedByAutoRenewal: false }) })
+            })
+          );
+        });
+
+        describe("and an Issuance policy covers it too, while the Renewal policy lets machine identities bypass it", () => {
+          const issuancePolicy = {
+            ...approvalPolicy,
+            id: "issuance-policy-1",
+            bypassForMachineIdentities: false,
+            constraints: { version: 1, constraints: { operation: CertRequestPolicyOperation.Issuance } }
+          };
+
+          const coverWith = (issuance: typeof issuancePolicy | null) =>
+            mockApprovalPolicyService.matchPolicy.mockImplementation(
+              async (
+                _type: ApprovalPolicyType,
+                _projectId: string,
+                inputs: { operation?: CertRequestPolicyOperation }
+              ) =>
+                inputs.operation === CertRequestPolicyOperation.Renewal
+                  ? { ...alwaysPolicy, bypassForMachineIdentities: true }
+                  : issuance
+            );
+
+          const renewAsMachineIdentity = (attributes?: { commonName: string }) =>
+            service.renewCertificate({
+              certificateId: "cert-123",
+              ...mockIdentityActorContext,
+              attributes
+            });
+
+          it("holds a machine identity's renewal that changes the certificate under the Issuance policy", async () => {
+            setupRenewal(mockOriginalCert);
+            coverWith(issuancePolicy);
+
+            const result = await renewAsMachineIdentity({ commonName: "renamed.example.com" });
+
+            expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+            expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+            expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+              expect.objectContaining({
+                policy: expect.objectContaining({ id: "issuance-policy-1" }),
+                machineIdentityId: "identity-123"
+              })
+            );
+          });
+
+          it("lets a machine identity's unchanged renewal through without approval", async () => {
+            setupRenewal(mockOriginalCert);
+            coverWith(issuancePolicy);
+
+            const result = await renewAsMachineIdentity();
+
+            expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+            expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+          });
+
+          it("lets a machine identity's renewal that changes the certificate through when the Issuance policy lets machine identities bypass it too", async () => {
+            setupRenewal(mockOriginalCert);
+            coverWith({ ...issuancePolicy, bypassForMachineIdentities: true });
+
+            const result = await renewAsMachineIdentity({ commonName: "renamed.example.com" });
+
+            expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+            expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+          });
+
+          it("holds a machine identity's renewal from a CSR under the Issuance policy", async () => {
+            setupRenewal(mockOriginalCert);
+            coverWith(issuancePolicy);
+
+            const result = await service.renewCertificate({
+              certificateId: "cert-123",
+              ...mockIdentityActorContext,
+              renewalKeySource: CertificateRenewalKeySource.Csr,
+              csr: "-----BEGIN CERTIFICATE REQUEST-----\nrenewal\n-----END CERTIFICATE REQUEST-----"
+            });
+
+            expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+            expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+            expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+              expect.objectContaining({
+                policy: expect.objectContaining({ id: "issuance-policy-1" }),
+                machineIdentityId: "identity-123"
+              })
+            );
+          });
+
+          it("holds a machine identity's unchanged renewal of an imported certificate under the Issuance policy", async () => {
+            setupRenewal({ ...mockOriginalCert, source: CertificateSource.Imported });
+            coverWith(issuancePolicy);
+
+            const result = await renewAsMachineIdentity();
+
+            expect(result.status).toBe(CertificateRequestStatus.PENDING_APPROVAL);
+            expect(mockInternalCaService.issueCertFromCa).not.toHaveBeenCalled();
+            expect(mockApprovalPolicyService.createRequestFromPolicy).toHaveBeenCalledWith(
+              expect.objectContaining({
+                policy: expect.objectContaining({ id: "issuance-policy-1" }),
+                machineIdentityId: "identity-123"
+              })
+            );
+          });
+
+          it("lets a machine identity's renewal that changes the certificate through when no Issuance policy covers the profile", async () => {
+            setupRenewal(mockOriginalCert);
+            coverWith(null);
+
+            const result = await renewAsMachineIdentity({ commonName: "renamed.example.com" });
+
+            expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+            expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+            expect(mockApprovalPolicyService.matchPolicy).toHaveBeenCalledWith(
+              ApprovalPolicyType.CertRequest,
+              expect.anything(),
+              expect.objectContaining({ operation: CertRequestPolicyOperation.Issuance })
+            );
+          });
+        });
+
+        it("issues the approved renewal without holding it again", async () => {
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue(alwaysPolicy);
+          const reviewedCertificateRequest = await holdAndReadSnapshot();
+          setupRenewal(mockOriginalCert);
+          mockApprovalPolicyService.matchPolicy.mockResolvedValue(alwaysPolicy);
+          mockCertificateRequestDAL.updateById.mockResolvedValue({ id: "held-req-1", createdAt: new Date() });
+
+          const result = await service.renewApprovedCertificate({
+            certificateRequestId: "held-req-1",
+            organizationId: "org-123",
+            renewal: { certificateId: "cert-123", renewalKeySource: CertificateRenewalKeySource.New, caId: "ca-123" },
+            reviewedCertificateRequest
+          });
+
+          expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+          expect(result.originalCertificateId).toBe("cert-123");
+          expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+          expect(mockInternalCaService.issueCertFromCa).toHaveBeenCalled();
+        });
+      });
+
+      it.each([
+        ["an Issuance policy", { version: 1, constraints: { operation: CertRequestPolicyOperation.Issuance } }],
+        ["a policy stored without a type", { version: 1, constraints: {} }]
+      ])("renews an unchanged certificate it issued without approval under %s", async (_, constraints) => {
+        setupRenewal(mockOriginalCert);
+        mockApprovalPolicyService.matchPolicy.mockResolvedValue({ ...approvalPolicy, constraints });
+
+        const result = await service.renewCertificate({ certificateId: "cert-123", ...mockActorContext });
+
+        expect(result.status).toBe(CertificateRequestStatus.ISSUED);
+        expect(mockApprovalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
       });
     });
 
@@ -4255,10 +4805,12 @@ describe("CertificateV3Service", () => {
           certificateId: "cert-123",
           ...mockActorContext
         })
-      ).rejects.toThrow("Certificate renewal failed. Errors: Subject alternative name not allowed");
+      ).rejects.toThrow(
+        "Certificate request does not meet the certificate policy: Subject alternative name not allowed."
+      );
 
       expect(mockCertificateDAL.updateById).toHaveBeenCalledWith("cert-123", {
-        renewalError: "Certificate renewal failed. Errors: Subject alternative name not allowed"
+        renewalError: "Certificate request does not meet the certificate policy: Subject alternative name not allowed."
       });
     });
 
@@ -4277,7 +4829,7 @@ describe("CertificateV3Service", () => {
           certificateId: "cert-123",
           ...mockActorContext
         })
-      ).rejects.toThrow(ForbiddenRequestError);
+      ).rejects.toThrow(BadRequestError);
 
       await expect(
         service.renewCertificate({
@@ -4285,6 +4837,39 @@ describe("CertificateV3Service", () => {
           ...mockActorContext
         })
       ).rejects.toThrow("This certificate is not linked to a certificate profile, so it cannot be renewed");
+    });
+
+    it("records a renewal refused for a certificate with no profile as a failed renewal", async () => {
+      const certWithoutProfile = { ...mockOriginalCert, profileId: null };
+      vi.mocked(mockCertificateDAL.findById).mockResolvedValue(certWithoutProfile);
+      vi.mocked(mockCertificateDAL.transaction).mockImplementation(async (callback: (tx: any) => Promise<unknown>) =>
+        callback({})
+      );
+      const auditLogInfo = {
+        ipAddress: "127.0.0.1",
+        userAgent: "test-agent",
+        userAgentType: UserAgentType.OTHER,
+        actor: {
+          type: ActorType.USER as const,
+          metadata: { userId: "user-123", email: "a@b.com", username: "a@b.com" }
+        }
+      };
+
+      await expect(
+        service.renewCertificate({ certificateId: "cert-123", ...mockActorContext, auditLogInfo })
+      ).rejects.toThrow("This certificate is not linked to a certificate profile");
+
+      expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({
+            type: EventType.CERTIFICATE_ISSUANCE_FAILED,
+            metadata: expect.objectContaining({
+              operation: CertificateIssuanceOperation.RENEW,
+              originalCertificateId: certWithoutProfile.id
+            })
+          })
+        })
+      );
     });
 
     it("refuses to renew a certificate into a name the caller may not edit", async () => {
@@ -4400,7 +4985,7 @@ describe("CertificateV3Service", () => {
           certificateId: "cert-123",
           ...mockActorContext
         })
-      ).rejects.toThrow(ForbiddenRequestError);
+      ).rejects.toThrow(BadRequestError);
 
       await expect(
         service.renewCertificate({
@@ -4472,7 +5057,7 @@ describe("CertificateV3Service", () => {
           certificateId: "cert-123",
           ...mockActorContext
         })
-      ).rejects.toThrow("Certificate is already expired");
+      ).rejects.toThrow("Certificate has already expired. Issue a new certificate instead");
     });
 
     it("should reject renewal if certificate is revoked", async () => {
@@ -4559,7 +5144,9 @@ describe("CertificateV3Service", () => {
           certificateId: "cert-123",
           ...mockActorContext
         })
-      ).rejects.toThrow("Certificate is not eligible for renewal: Certificate Authority is disabled, must be active");
+      ).rejects.toThrow(
+        "Certificate is not eligible for renewal: The issuing certificate authority is disabled. Enable it before renewing"
+      );
     });
 
     it("should reject renewal if new certificate would outlive CA", async () => {

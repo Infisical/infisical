@@ -1,6 +1,7 @@
 import msFn from "ms";
 
 import { TAdditionalPrivileges, TApprovalRequestGrants, TApprovalRequests, TUsers } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -23,7 +24,6 @@ import {
 } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-types";
 import { TDelegatedApprovalRequest } from "@app/services/delegated-approval/delegated-approval-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
@@ -131,7 +131,7 @@ type TNotifySecretAccessStepApproversDep = Pick<
   | "kmsDataKeyService"
   | "microsoftTeamsService"
   | "projectMicrosoftTeamsConfigDAL"
-  | "notificationService"
+  | "inAppNotificationService"
   | "smtpService"
 >;
 
@@ -161,7 +161,7 @@ export const notifySecretAccessStepApprovers = async (
     kmsDataKeyService,
     microsoftTeamsService,
     projectMicrosoftTeamsConfigDAL,
-    notificationService,
+    inAppNotificationService,
     smtpService
   }: TNotifySecretAccessStepApproversDep
 ) => {
@@ -206,7 +206,7 @@ export const notifySecretAccessStepApprovers = async (
       }
     });
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approverUsers.map((approver) => ({
         userId: approver.id,
         orgId: request.organizationId,
@@ -244,7 +244,7 @@ export const notifySecretAccessStepApprovers = async (
 
 type TNotifySecretAccessBypassDep = Pick<
   TSecretAccessApprovalRequestServiceFactoryDep,
-  "userDAL" | "userGroupMembershipDAL" | "notificationService" | "smtpService"
+  "userDAL" | "userGroupMembershipDAL" | "inAppNotificationService" | "smtpService"
 >;
 
 export const notifySecretAccessBypass = async (
@@ -265,7 +265,7 @@ export const notifySecretAccessBypass = async (
     secretPath: string;
     bypassReason: string;
   },
-  { userDAL, userGroupMembershipDAL, notificationService, smtpService }: TNotifySecretAccessBypassDep
+  { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }: TNotifySecretAccessBypassDep
 ) => {
   try {
     const approverUserIds = await resolveStepApproverUserIds(
@@ -284,7 +284,7 @@ export const notifySecretAccessBypass = async (
     const actingUserFullName = [actingUser.firstName, actingUser.lastName].filter(Boolean).join(" ");
     const approvalPath = `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval?selectedTab=resource-requests&requestId=${encodeURIComponent(request.id)}`;
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       approverUsers.map((approver) => ({
         userId: approver.id,
         orgId: request.organizationId,

@@ -1,4 +1,5 @@
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -113,6 +114,7 @@ export const buildSyncPayload = async (
     syncOptions: Pick<TSecretSync["syncOptions"], "includeAllSubFolders" | "keySchema"> | undefined;
     includeAllSubFolders: boolean;
     includeImports: boolean;
+    keepUnexpandableSecretsByName?: boolean;
   },
   deps: {
     folderDAL: Pick<TSecretFolderDALFactory, "find" | "findByManySecretPath">;
@@ -146,7 +148,7 @@ export const buildSyncPayload = async (
 
   const entries: TSecretPayload[] = [];
 
-  await Promise.allSettled(
+  const expansions = await Promise.allSettled(
     secrets.map(async (secret) => {
       const secretPath = pathByFolderId.get(secret.folderId) ?? sourcePath;
       const secretValue = decryptSecretValue(secret.encryptedValue);
@@ -172,6 +174,39 @@ export const buildSyncPayload = async (
       });
     })
   );
+
+  // A secret left out of the payload reads as deleted to the destination, which then removes it. Refuse the whole
+  // payload instead, so a secret that cannot be expanded (for example one over the reference limits) is never
+  // dropped or deleted from the destination.
+  const failedExpansions = expansions.flatMap((result, index) =>
+    result.status === "rejected" ? [{ secret: secrets[index], reason: result.reason as unknown }] : []
+  );
+  if (failedExpansions.length && args.keepUnexpandableSecretsByName) {
+    failedExpansions.forEach(({ secret }) => {
+      entries.push({
+        key: secret.key,
+        path: pathByFolderId.get(secret.folderId) ?? sourcePath,
+        value: "",
+        id: secret.id,
+        secretMetadata: []
+      });
+    });
+  } else if (failedExpansions.length) {
+    const [
+      {
+        secret: { key: secretKey },
+        reason
+      }
+    ] = failedExpansions;
+    const others = failedExpansions.length > 1 ? ` (and ${failedExpansions.length - 1} more)` : "";
+    throw new SecretSyncError({
+      secretKey,
+      message: `Secret '${secretKey}'${others} could not be expanded, so the destination was left unchanged: ${
+        reason instanceof Error ? reason.message : String(reason)
+      }`,
+      shouldRetry: !(reason instanceof BadRequestError || reason instanceof ForbiddenRequestError)
+    });
+  }
 
   const folderPaths = folders.map(({ path }) => path);
 

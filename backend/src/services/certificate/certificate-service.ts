@@ -26,6 +26,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
+import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
@@ -58,6 +59,7 @@ import { caIssuesFromCsr, caSupportsCapability } from "@app/services/certificate
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { TCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/certificate-authority-service";
 import { DigiCertCertificateAuthorityFns } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-fns";
+import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   assertCertificateQuotaForProject,
   recordNewCertificateQuotaKey
@@ -68,6 +70,7 @@ import {
   TDigiCertExternalMetadata,
   TImportExternalMetadata
 } from "@app/services/certificate-common/external-metadata-schemas";
+import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
@@ -111,6 +114,7 @@ import {
 import { TInternalCertificateAuthorityDALFactory } from "../certificate-authority/internal/internal-certificate-authority-dal";
 import { assertCsrMatchesCertificate } from "../certificate-common/certificate-csr-utils";
 import { parseImportedCustomExtensions } from "../certificate-common/certificate-extension-fns";
+import { formatCaLabel } from "../certificate-common/certificate-failure-fns";
 import {
   calculateFinalRenewBeforeDays,
   detectSanType,
@@ -235,12 +239,6 @@ type TCertificateServiceFactoryDep = {
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
 
-// Upstream CA messages rarely end in a period, so one is added before another sentence follows.
-const asSentence = (text: string) => {
-  const trimmed = text.trim();
-  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-};
-
 export type TCertificateServiceFactory = ReturnType<typeof certificateServiceFactory>;
 
 export const certificateServiceFactory = ({
@@ -286,6 +284,18 @@ export const certificateServiceFactory = ({
   approvalRequestDAL,
   telemetryService
 }: TCertificateServiceFactoryDep) => {
+  const $assertCertInActorOrg = (
+    cert: { projectId: string },
+    actorOrgId: string,
+    lookup: { id?: string; serialNumber?: string; thumbprint?: string }
+  ) =>
+    assertPkiResourceInActorOrg({
+      projectDAL,
+      projectId: cert.projectId,
+      actorOrgId,
+      notFoundError: () => certificateNotFoundError(lookup)
+    });
+
   const $canActOnCertViaApplication = async (
     cert: { applicationId?: string | null; projectId: string },
     action: ApplicationCertificatePermissionActions,
@@ -392,8 +402,9 @@ export const certificateServiceFactory = ({
     );
 
     if (!certWithDetails) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(certWithDetails, actor.org.id, { id, serialNumber });
 
     const permission = await projectPermissionService.getProjectPermission({
       actor,
@@ -541,8 +552,9 @@ export const certificateServiceFactory = ({
       ? await certificateDAL.findById(id)
       : await certificateDAL.findBySerialNumberInOrg({ orgId: actor.org.id, serialNumber });
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id, serialNumber });
 
     const permission = await projectPermissionService.getProjectPermission({
       actor,
@@ -603,12 +615,9 @@ export const certificateServiceFactory = ({
       ? await certificateDAL.findById(id)
       : await certificateDAL.findBySerialNumberInOrg({ orgId: actor.org.id, serialNumber });
     if (!cert) {
-      throw new NotFoundError({
-        message: id
-          ? `Certificate with id '${id}' not found`
-          : `Certificate with serial number '${serialNumber}' not found`
-      });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id, serialNumber });
 
     const metadataRows = await resourceMetadataDAL.find({ certificateId: cert.id });
     const certMetadata = metadataRows.map(({ key, value }) => ({ key, value: value || "" }));
@@ -771,7 +780,7 @@ export const certificateServiceFactory = ({
     }
 
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber, thumbprint });
     }
 
     return cert;
@@ -1117,7 +1126,7 @@ export const certificateServiceFactory = ({
   const $findOwnedCertificateWithCa = async (certificateId: string) => {
     const cert = await certificateDAL.findById(certificateId);
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id: certificateId });
     }
     return { cert, ca: await $loadRevocationCa(cert) };
   };
@@ -1179,6 +1188,7 @@ export const certificateServiceFactory = ({
 
   const revokeCert = async ({ id, serialNumber, thumbprint, revocationReason, actor }: TRevokeCertDTO) => {
     const requestedCert = await $findCertificateToRevoke({ id, serialNumber, thumbprint, orgId: actor.org.id });
+    await $assertCertInActorOrg(requestedCert, actor.org.id, { id, serialNumber, thumbprint });
     const cert = await $resolveActiveRecord(requestedCert);
     const ca = await $loadRevocationCa(cert);
 
@@ -1414,11 +1424,6 @@ export const certificateServiceFactory = ({
     | { at: ApprovedRevocationFailureStage.Ca; ca: TRevocationCa }
     | { at: ApprovedRevocationFailureStage.AfterCa; ca: TRevocationCa };
 
-  const $describeRevocationCa = (ca: TRevocationCa) => {
-    const caType = ca.externalCa?.type as CaType | undefined;
-    return caType ? `CA '${ca.name}' (${CA_TYPE_LABEL[caType] ?? caType})` : `CA '${ca.name}'`;
-  };
-
   const $settleFailedApprovedRevocation = async (
     approvalRequestId: string,
     certificateId: string,
@@ -1460,7 +1465,7 @@ export const certificateServiceFactory = ({
     if (stage.at === ApprovedRevocationFailureStage.AfterCa) {
       // Every CA accepts revoking a certificate it already revoked with the same reason, so a retry records it.
       // AD CS refuses a retry that changes a permanent reason to Certificate Hold, hence "the same reason".
-      const recorded = `${$describeRevocationCa(stage.ca)} accepted the revocation, but Infisical couldn't record it.`;
+      const recorded = `${formatCaLabel(stage.ca)} accepted the revocation, but Infisical couldn't record it.`;
       return {
         kind: ApprovedRevocationOutcomeKind.Failed,
         reason: current ? `${recorded} Request the revocation again with the same reason to record it.` : recorded
@@ -1469,7 +1474,7 @@ export const certificateServiceFactory = ({
 
     const message = error instanceof BadRequestError || error instanceof NotFoundError ? error.message : undefined;
     if (stage.at === ApprovedRevocationFailureStage.Ca) {
-      const caLabel = $describeRevocationCa(stage.ca);
+      const caLabel = formatCaLabel(stage.ca);
       if (!message) {
         const cause = `Revoking the certificate at ${caLabel} failed with an unexpected error.`;
         return {
@@ -1662,8 +1667,9 @@ export const certificateServiceFactory = ({
       ? await certificateDAL.findById(id)
       : await certificateDAL.findBySerialNumberInOrg({ orgId: actor.org.id, serialNumber });
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id, serialNumber });
 
     const permission = await projectPermissionService.getProjectPermission({
       actor,
@@ -2441,8 +2447,9 @@ export const certificateServiceFactory = ({
       ? await certificateDAL.findById(id)
       : await certificateDAL.findBySerialNumberInOrg({ orgId: actor.org.id, serialNumber });
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id, serialNumber });
 
     const permission = await projectPermissionService.getProjectPermission({
       actor,
@@ -2587,8 +2594,9 @@ export const certificateServiceFactory = ({
       ? await certificateDAL.findById(id)
       : await certificateDAL.findBySerialNumberInOrg({ orgId: actor.org.id, serialNumber });
     if (!cert) {
-      throw new NotFoundError({ message: "Certificate not found" });
+      throw certificateNotFoundError({ id, serialNumber });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id, serialNumber });
 
     const permission = await projectPermissionService.getProjectPermission({
       actor,
@@ -2660,8 +2668,9 @@ export const certificateServiceFactory = ({
   }: TAssignCertToApplicationDTO) => {
     const cert = await certificateDAL.findById(certificateId);
     if (!cert) {
-      throw new NotFoundError({ message: `Certificate with id '${certificateId}' not found.` });
+      throw certificateNotFoundError({ id: certificateId });
     }
+    await $assertCertInActorOrg(cert, actor.org.id, { id: certificateId });
 
     if (cert.applicationId) {
       throw new BadRequestError({
@@ -2671,7 +2680,7 @@ export const certificateServiceFactory = ({
 
     const application = await pkiApplicationDAL.findById(applicationId);
     if (!application || application.projectId !== cert.projectId) {
-      throw new NotFoundError({ message: `Application with id '${applicationId}' not found in this project.` });
+      throw new NotFoundError({ message: `Application with ID '${applicationId}' not found in this organization.` });
     }
 
     const permission = await projectPermissionService.getProjectPermission({

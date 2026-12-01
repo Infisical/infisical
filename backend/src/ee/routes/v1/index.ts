@@ -30,8 +30,6 @@ import { registerKmipRouter } from "./kmip-router";
 import { registerKmipServerRouter } from "./kmip-server-router";
 import { registerKmipSpecRouter } from "./kmip-spec-router";
 import { registerLdapRouter } from "./ldap-router";
-import { registerLicenseRouter } from "./license-router";
-import { registerLicenseV2Router } from "./license-v2-router";
 import { registerOidcRouter } from "./oidc-router";
 import { registerOrgRoleRouter } from "./org-role-router";
 import { registerPamRouters } from "./pam-routers";
@@ -44,7 +42,7 @@ import { registerProjectRouter } from "./project-router";
 import { registerProxiedServiceRouter } from "./proxied-service-router";
 import { registerRelayRouter } from "./relay-router";
 import { registerRemovedProductTombstoneRouter } from "./removed-product-tombstone-router";
-import { registerSamlRouter } from "./saml-router";
+import { registerSamlConfigRouter, registerSamlRouter } from "./saml-router";
 import { registerScimRouter } from "./scim-router";
 import { registerSecretApprovalRequestRouter } from "./secret-approval-request-router";
 import { registerSecretRouter } from "./secret-router";
@@ -58,8 +56,6 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   // org role starts with organization
   await server.register(registerOrgRoleRouter, { prefix: "/organization" });
   await server.register(registerSubOrgRouter, { prefix: "/sub-organizations" });
-  await server.register(registerLicenseRouter, { prefix: "/organizations" });
-  await server.register(registerLicenseV2Router, { prefix: "/organizations" });
   await server.register(registerEmailDomainRouter, { prefix: "/email-domains" });
 
   // depreciated in favour of infisical workspace
@@ -140,13 +136,16 @@ export const registerV1EERoutes = async (server: FastifyZodProvider) => {
   await server.register(
     async (ssoRouter) => {
       await ssoRouter.register(registerSamlRouter);
+      await ssoRouter.register(registerSamlConfigRouter, { prefix: "/saml" });
+      await ssoRouter.register(registerSamlConfigRouter, { isLegacyPath: true });
       await ssoRouter.register(registerOidcRouter, { prefix: "/oidc" });
+      await ssoRouter.register(registerLdapRouter, { prefix: "/ldap" });
     },
     { prefix: "/sso" }
   );
 
   await server.register(registerScimRouter, { prefix: "/scim" });
-  await server.register(registerLdapRouter, { prefix: "/ldap" });
+  await server.register(registerLdapRouter, { prefix: "/ldap", isLegacyPath: true });
   await server.register(registerSecretScanningRouter, { prefix: "/secret-scanning" });
   await server.register(registerSecretRouter, { prefix: "/secrets" });
   await server.register(registerSecretVersionRouter, { prefix: "/secret" });

@@ -97,6 +97,7 @@ export enum AppConnection {
   ClickHouse = "clickhouse",
   IncidentIo = "incident-io",
   SentinelOne = "sentinelone",
+  Linear = "linear",
   Jenkins = "jenkins",
   Coolify = "coolify",
   Rfc2136 = "rfc2136"

@@ -178,6 +178,7 @@ import {
   SanitizedLaravelForgeConnectionSchema
 } from "@app/services/app-connection/laravel-forge";
 import { LdapConnectionListItemSchema, SanitizedLdapConnectionSchema } from "@app/services/app-connection/ldap";
+import { LinearConnectionListItemSchema, SanitizedLinearConnectionSchema } from "@app/services/app-connection/linear";
 import {
   LiteLLMConnectionListItemSchema,
   SanitizedLiteLLMConnectionSchema
@@ -423,6 +424,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedClickHouseConnectionSchema.options,
   ...SanitizedIncidentIoConnectionSchema.options,
   ...SanitizedSentinelOneConnectionSchema.options,
+  ...SanitizedLinearConnectionSchema.options,
   ...SanitizedRfc2136ConnectionSchema.options
 ]);
 
@@ -527,6 +529,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   ClickHouseConnectionListItemSchema,
   IncidentIoConnectionListItemSchema,
   SentinelOneConnectionListItemSchema,
+  LinearConnectionListItemSchema,
   Rfc2136ConnectionListItemSchema
 ]);
 

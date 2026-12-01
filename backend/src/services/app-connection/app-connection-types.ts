@@ -334,6 +334,12 @@ import {
   TValidateLdapConnectionCredentialsSchema
 } from "./ldap";
 import {
+  TLinearConnection,
+  TLinearConnectionConfig,
+  TLinearConnectionInput,
+  TValidateLinearConnectionCredentialsSchema
+} from "./linear";
+import {
   TLiteLLMConnection,
   TLiteLLMConnectionConfig,
   TLiteLLMConnectionInput,
@@ -702,6 +708,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TClickHouseConnection
   | TIncidentIoConnection
   | TSentinelOneConnection
+  | TLinearConnection
   | TRfc2136Connection
 );
 
@@ -814,6 +821,7 @@ export type TAppConnectionInput = { id: string } & (
   | TClickHouseConnectionInput
   | TIncidentIoConnectionInput
   | TSentinelOneConnectionInput
+  | TLinearConnectionInput
   | TRfc2136ConnectionInput
 );
 
@@ -960,6 +968,7 @@ export type TAppConnectionConfig =
   | TClickHouseConnectionConfig
   | TIncidentIoConnectionConfig
   | TSentinelOneConnectionConfig
+  | TLinearConnectionConfig
   | TRfc2136ConnectionConfig;
 
 export type TValidateAppConnectionCredentialsSchema =
@@ -1063,6 +1072,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateClickHouseConnectionCredentialsSchema
   | TValidateIncidentIoConnectionCredentialsSchema
   | TValidateSentinelOneConnectionCredentialsSchema
+  | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema;
 
 export type TListAwsConnectionKmsKeys = {

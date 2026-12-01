@@ -1,5 +1,6 @@
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
+import { relabelEncryptionKeyEnv } from "@app/lib/crypto/encryption-key-format";
 import { getLegacyDecryptionCandidates, resetLegacyKeyMaterial } from "@app/lib/crypto/legacy-key";
 
 import { RootKey } from "../../models/root-key";
@@ -40,7 +41,7 @@ const depsFor = (
 });
 
 const serviceFor = (memory: InMemoryKmsCoreStores, rootKey: RootKey, env = rootKeyTestEnv()) =>
-  new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, () => false, rootKeyWrappingsFor(env));
+  new KmsRootKeyService(memory.transactionRunner, memory.stores, rootKey, env, rootKeyWrappingsFor(env));
 
 const FIPS_KEY = Buffer.alloc(32, 5).toString("base64");
 
@@ -56,7 +57,6 @@ const fipsServiceFor = (memory: InMemoryKmsCoreStores, rootKey: RootKey) =>
     memory.stores,
     rootKey,
     fipsEnv(),
-    () => true,
     rootKeyWrappingsFor(fipsEnv(), { isFipsEnabled: () => true })
   );
 
@@ -242,6 +242,26 @@ describe("RootKeyLoader", () => {
     expect(active?.kekLabel).toBe(label);
     expect(retained).toHaveLength(1);
     expect((await memory.stores.kekHistoryStore.findCurrent())?.kekLabel).toBe(label);
+  });
+
+  test("should move a 128-bit instance to the 256-bit key a rotation issues, keeping the legacy tier on the old key", async () => {
+    // Setup
+    const memory = new InMemoryKmsCoreStores();
+    const rootKey = await loadRootKeyWith(depsFor(memory));
+    const { key, label } = await serviceFor(memory, rootKey).createRotation({});
+    const bootEnv = relabelEncryptionKeyEnv(rootKeyTestEnv({ ENCRYPTION_KEY: key }), { fipsEnabled: false });
+    resetLegacyKeyMaterial();
+
+    // Action
+    const rotated = await loadRootKeyWith(depsFor(memory, { env: bootEnv }));
+
+    // Assert
+    const active = (await memory.stores.rootKeyConfigStore.findAll()).find((row) => row.isActive);
+    expect(bootEnv.ENCRYPTION_KEY).toBeUndefined();
+    expect(bootEnv.ROOT_ENCRYPTION_KEY).toBe(key);
+    expect(rotated.equals(rootKey)).toBe(true);
+    expect(active?.kekLabel).toBe(label);
+    expect(getLegacyDecryptionCandidates()[0].ENCRYPTION_KEY).toBe(ROOT_KEY_TEST_ENCRYPTION_KEY);
   });
 
   test("should keep only the newest retained key after a second promotion", async () => {

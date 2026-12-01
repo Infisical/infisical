@@ -213,9 +213,23 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return templates.map((template: { name: string }) => template.name);
   };
 
+  const lockByIdForUpdate = async (id: string, tx: Knex) =>
+    tx(TableName.AppConnection).where({ id }).forUpdate().first<Pick<TAppConnections, "id"> | undefined>("id");
+
+  const findExistingIdsForKeyShare = async (ids: string[], tx: Knex) => {
+    const rows = await tx(TableName.AppConnection)
+      .whereIn("id", ids)
+      .orderBy("id")
+      .forKeyShare()
+      .select<Pick<TAppConnections, "id">[]>("id");
+    return rows.map(({ id }) => id);
+  };
+
   return {
     ...appConnectionOrm,
     findDevicePostureUsage,
+    lockByIdForUpdate,
+    findExistingIdsForKeyShare,
     findAppConnectionUsageById,
     findWithProjectDetails,
     findByGatewayId,

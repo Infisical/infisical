@@ -1,3 +1,4 @@
+import type { ClickHouseClient } from "@clickhouse/client";
 import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
@@ -13,12 +14,17 @@ import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
 import { PamModule, PamProjectRoles } from "./pam/pam/ce/module";
 import { AccessControlModule } from "./platform/access-control/ce/module";
+import { AuditLogModule } from "./platform/audit-log/ce/module";
+import { AuditLogEeModule } from "./platform/audit-log/ee/module";
+import { BillingEeModule } from "./platform/billing/ee/module";
+import { BlocklistEeModule } from "./platform/blocklist/ee/module";
 import { EventsModule } from "./platform/events/ce/module";
+import { InAppNotificationsModule } from "./platform/in-app-notifications/ce/module";
 import { InstanceConfigCoreModule } from "./platform/instance-config-core/ce/module";
 import { KmsCoreModule } from "./platform/kms-core/ce/module";
 import { ExternalKmsEeModule } from "./platform/kms-core/ee/external-kms-module";
 import { KmsCoreEeModule } from "./platform/kms-core/ee/module";
-import { InstanceFeature, LicenseModule, PlanFeature, TLicenseServerBilling } from "./platform/license/ce/module";
+import { InstanceFeature, LicenseModule, PlanFeature } from "./platform/license/ce/module";
 import { LicenseEeModule } from "./platform/license/ee/module";
 import { OrganizationsModule } from "./platform/organizations/ce/module";
 import { ProjectsModule, TProjectAccessListener } from "./platform/projects/ce/module";
@@ -38,6 +44,9 @@ type TKmsCoreEnvConfig = Pick<
 
 export type TDomainDeps = {
   db: TDbClient;
+  // A separate database for audit logs, when one is configured.
+  auditLogDb?: TDbClient;
+  clickhouse: ClickHouseClient | null;
   keyStore: TDomainKeyStore;
   queueService: TDomainQueue;
   cronJob: TDomainCron;
@@ -49,11 +58,16 @@ export type TDomainDeps = {
     | "LICENSE_SERVER_URL"
     | "INTERNAL_REGION"
     | "isCloud"
+    | "SITE_URL"
     | "isProductionMode"
     | "isTestMode"
     | "isSecondaryInstance"
     | "isGeneralWorkerRunModeEnabled"
     | "OTEL_TELEMETRY_COLLECTION_ENABLED"
+    | "CLICKHOUSE_AUDIT_LOG_ENABLED"
+    | "DISABLE_AUDIT_LOG_GENERATION"
+    | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
+    | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
   > &
     TKmsCoreEnvConfig;
   // Gets each actor's project access as it resolves, feeding the request's audit context.
@@ -116,6 +130,13 @@ export const startStandaloneKmsCore = async ({
   return kmsCore;
 };
 
+// Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
+export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
+export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
+// Blocklist is EE only too; the auth middleware checks every request against it.
+export { BlockScope } from "./platform/blocklist/ee/module";
+export type { TBlocklistService } from "./platform/blocklist/ee/module";
+
 // Only file outside a domain that imports ee/. Products build before License and hand it their counters;
 // a product that needs License builds after it, so its counters have to come from data access.
 export const createDomains = async (deps: TDomainDeps) => {
@@ -127,6 +148,16 @@ export const createDomains = async (deps: TDomainDeps) => {
     isSecondaryInstance: deps.envConfig.isSecondaryInstance,
     isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled,
     isTelemetryEnabled: deps.envConfig.OTEL_TELEMETRY_COLLECTION_ENABLED
+  });
+
+  const inAppNotifications = new InAppNotificationsModule({ db: deps.db, queueService: deps.queueService });
+
+  // Built right after Events: any domain may record audit logs through it.
+  const isClickHouseAuditLogEnabled = Boolean(deps.clickhouse && deps.envConfig.CLICKHOUSE_AUDIT_LOG_ENABLED);
+  const auditLog = new AuditLogModule({
+    keyStore: deps.keyStore,
+    useTimeOrderedIds: isClickHouseAuditLogEnabled,
+    isGenerationDisabled: deps.envConfig.DISABLE_AUDIT_LOG_GENERATION
   });
 
   const accessControl = new AccessControlModule({
@@ -186,8 +217,22 @@ export const createDomains = async (deps: TDomainDeps) => {
     usageCounters: [...secrets.usageCounters, ...pam.usageCounters, ...certManager.usageCounters]
   });
 
-  // Subscriptions are managed on the EE client itself; License never calls its billing methods.
-  const licenseBilling: TLicenseServerBilling = licenseEe.licenseServerClient;
+  // The billing portal. It alone calls the License Server's billing endpoints; License never does.
+  const billing = new BillingEeModule({
+    orgPermissionService: organizations.orgPermissionService,
+    organizationsService,
+    projectsService,
+    licenseService: license.licenseService,
+    usageMeteringService: license.usageMeteringService,
+    licenseBilling: licenseEe.licenseServerClient,
+    config: { isCloud: deps.envConfig.isCloud, siteUrl: deps.envConfig.SITE_URL }
+  });
+
+  const blocklist = await BlocklistEeModule.create({
+    licenseBlocklist: licenseEe.licenseServerClient,
+    isCloud: deps.envConfig.isCloud,
+    startLocalRefresh
+  });
 
   const agentVault = new AgentVaultEeModule({
     keyStore: deps.keyStore,
@@ -224,11 +269,31 @@ export const createDomains = async (deps: TDomainDeps) => {
     processEnv: { ...process.env }
   });
 
+  const auditLogEe = new AuditLogEeModule({
+    db: deps.auditLogDb ?? deps.db,
+    keyStore: deps.keyStore,
+    queueService: deps.queueService,
+    instanceConfigService: instanceConfigCore.instanceConfigService,
+    clickhouse:
+      deps.clickhouse && isClickHouseAuditLogEnabled
+        ? {
+            driver: deps.clickhouse,
+            tableName: deps.envConfig.CLICKHOUSE_AUDIT_LOG_TABLE_NAME,
+            insertSettings: deps.envConfig.CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS
+          }
+        : null,
+    isGeneralWorkerRunModeEnabled: deps.envConfig.isGeneralWorkerRunModeEnabled
+  });
+
   return {
     accessControl,
+    auditLog,
+    auditLogEe,
     events,
+    inAppNotifications,
     license,
-    licenseBilling,
+    billing,
+    blocklist,
     kmsCoreEe,
     kmsCore,
     externalKms,

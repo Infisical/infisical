@@ -83,7 +83,20 @@ export type CertRequestRequestData = {
   };
   removeRootsFromChain?: boolean;
   certificateRequestId: string;
+  renewal?: { certificateId: string; raisedByAutoRenewal?: boolean; certificateName?: string };
+  // The certificate an EST or SCEP re-enrollment replaces. These renewals carry no `renewal`.
+  renewalOfCertificateId?: string;
+  renewalOfCertificateName?: string;
 };
+
+export const isCertRenewalRequest = (
+  data: Pick<CertRequestRequestData, "renewal" | "renewalOfCertificateId">
+) => Boolean(data.renewal || data.renewalOfCertificateId);
+
+// How a request names the certificate it renews, which can differ from the common name it requests.
+export const getRenewedCertificateName = (
+  data: Pick<CertRequestRequestData, "renewal" | "renewalOfCertificateName">
+) => data.renewal?.certificateName || data.renewalOfCertificateName;
 
 export type CertRevocationRequestData = {
   certificateId: string;

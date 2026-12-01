@@ -46,6 +46,20 @@ func NewApprovalPolicy(tt *testing.T, app Application, profile Profile, approver
 // step is approved in turn, and returns the policy's id.
 func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, steps ...ApprovalStep) uuid.UUID {
 	tt.Helper()
+	return createApprovalPolicy(tt, app, profile, nil, steps...)
+}
+
+// NewOperationApprovalPolicy holds the application's profile's requests for operation for
+// one approval from approver.
+func NewOperationApprovalPolicy(tt *testing.T, app Application, profile Profile, operation api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation, approver uuid.UUID) {
+	tt.Helper()
+	createApprovalPolicy(tt, app, profile, &operation, ApprovalStep{RequiredApprovals: 1, Approvers: []Approver{UserApprover(approver)}})
+}
+
+// createApprovalPolicy creates a policy on the application's profile. With no operation
+// the server makes it an issuance policy.
+func createApprovalPolicy(tt *testing.T, app Application, profile Profile, operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation, steps ...ApprovalStep) uuid.UUID {
+	tt.Helper()
 	body := api.CreateCertRequestApprovalPolicyJSONRequestBody{
 		Name:    "policy-" + id.Short(),
 		Scope:   api.CreateCertRequestApprovalPolicyJSONBodyScopePkiApplication,
@@ -53,6 +67,11 @@ func NewStepsApprovalPolicy(tt *testing.T, app Application, profile Profile, ste
 		Conditions: []struct {
 			ProfileNames []string `json:"profileNames"`
 		}{{ProfileNames: []string{profile.Slug}}},
+	}
+	if operation != nil {
+		body.Constraints = &struct {
+			Operation *api.CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+		}{Operation: operation}
 	}
 	for _, step := range steps {
 		body.Steps = append(body.Steps, struct {
