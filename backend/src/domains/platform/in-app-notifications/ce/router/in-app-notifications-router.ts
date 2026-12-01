@@ -2,7 +2,6 @@ import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { UserNotificationsSchema } from "@app/db/schemas/user-notifications";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -13,13 +12,7 @@ import { TInAppNotificationInboxService } from "../services/in-app-notification-
 
 export type TInAppNotificationsRouterServices = { inAppNotificationInboxService: TInAppNotificationInboxService };
 
-// verifyAuth already limits these routes to user sessions; this narrows the type.
-const inboxOwner = (req: FastifyRequest) => {
-  if (req.auth.authMode !== AuthMode.JWT) {
-    throw new PermissionDeniedError({ message: "This endpoint can only be accessed by users" });
-  }
-  return { userId: req.auth.userId, orgId: req.auth.orgId };
-};
+const inboxOwner = (req: FastifyRequest) => ({ userId: req.actor.id, orgId: req.actor.orgId });
 
 export const registerInAppNotificationsRouter = async (
   server: FastifyZodProvider,
