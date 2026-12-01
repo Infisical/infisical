@@ -75,8 +75,16 @@ export const parseDeclaration = (body: string): Declaration => {
   return checked[0].startsWith("yes") ? "yes" : "unclear";
 };
 
-// Model output built from PR content: don't let it ping people or break out of its code span/block.
-const withoutMentions = (text: string) => text.replace(/@(?=\w)/g, "@\u200b");
+// Model output is built from PR content, and the comment is posted under the bot's name. The reason
+// is rendered as one line of plain text so it can't ping people, link out or pose as a callout, and
+// the rest can't break out of its code span/block. Mentions are resolved after Markdown, so
+// escaping the @ alone would not stop them.
+const plainText = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[!-/:-@[-`{-~]/g, "\\$&")
+    .replace(/@(?=\w)/g, "@\u200b");
 
 const codeSpan = (text: string) => `\`${text.replace(/`/g, "")}\``;
 
@@ -93,7 +101,7 @@ export const renderComment = (findings: Finding[]) => {
   }
 
   const sections = findings.map((finding) => {
-    const reason = withoutMentions(finding.reason);
+    const reason = plainText(finding.reason);
 
     if (finding.kind === "remove") {
       return `**Remove ${codeSpan(finding.file)}**\n\n${reason}`;
