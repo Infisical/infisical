@@ -159,10 +159,7 @@ export const GatewaysPanel = ({
       grow: true,
       text: (gateway) => gateway.name,
       render: (gateway) => (
-        <RowLink
-          link={go.link(orgHref(orgId, `/networking/gateways/${gateway.id}`))}
-          title={gateway.name}
-        >
+        <RowLink link={go.link(orgHref(orgId, `/networking/gateways/${gateway.id}`))}>
           {gateway.name}
         </RowLink>
       )
@@ -219,6 +216,7 @@ export const GatewaysPanel = ({
     <Stack gap={24}>
       <FilterBar
         label={isPools ? "Gateway pool filters" : "Gateway filters"}
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

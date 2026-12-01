@@ -358,6 +358,7 @@ export const EditPkiSyncSheet = ({
     <PkiSyncDraftProvider draft={draft}>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         open
         onOpenChange={(open) => {

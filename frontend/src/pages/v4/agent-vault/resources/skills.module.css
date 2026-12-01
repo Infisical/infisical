@@ -66,6 +66,17 @@
   white-space: nowrap;
 }
 
+.viewToggle {
+  margin-inline-start: auto;
+}
+
+.preview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--cipher-space-16);
+}
+
 .fileBody {
   display: flex;
   min-width: 0;

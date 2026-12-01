@@ -44,8 +44,11 @@ import {
   isPresetExtension,
   oidOptions,
   ruleKey,
+  ruleTypeOption,
   SAN_LABELS,
-  SUBJECT_LABELS
+  SAN_SHORT_LABELS,
+  SUBJECT_LABELS,
+  SUBJECT_SHORT_LABELS
 } from "../policy-model";
 import type { ExtensionRow, SanRow, SubjectRow } from "./request-model";
 
@@ -140,30 +143,35 @@ export const SubjectAttributesField = ({
           const rowError = rowErrors?.[row.key] ?? (revealPolicy ? policy?.error : undefined);
           return (
             <Inline key={row.key} gap={8} align="start" wrap={false}>
-              <Select
-                aria-label="Attribute type"
-                width="md"
-                disabled={policy?.isLocked}
-                options={allowedTypes
-                  .filter((type) => type === row.type || isMulti(type) || !used.has(type))
-                  .map((type) => ({ value: type, label: SUBJECT_LABELS[type] }))}
-                value={row.type}
-                onChange={(type) => update(row.key, { type: type as CertSubjectAttributeType })}
-              />
               <InlineGrow>
-                <Field
-                  error={rowError}
-                  description={rowError ? undefined : rowMessage(policy?.hint)}
-                >
-                  <Input
-                    aria-label={`${SUBJECT_LABELS[row.type]} value`}
-                    placeholder={SUBJECT_PLACEHOLDERS[row.type]}
-                    value={row.value}
-                    invalid={Boolean(rowError)}
-                    autoComplete="off"
-                    onChange={(event) => update(row.key, { value: event.target.value })}
+                <Inline gap={8} align="start">
+                  <Select
+                    aria-label="Attribute type"
+                    width="xs"
+                    menuWidth="var(--cipher-size-field-md)"
+                    disabled={policy?.isLocked}
+                    options={allowedTypes
+                      .filter((type) => type === row.type || isMulti(type) || !used.has(type))
+                      .map((type) => ruleTypeOption(type, SUBJECT_SHORT_LABELS, SUBJECT_LABELS))}
+                    value={row.type}
+                    onChange={(type) => update(row.key, { type: type as CertSubjectAttributeType })}
                   />
-                </Field>
+                  <InlineGrow>
+                    <Field
+                      error={rowError}
+                      description={rowError ? undefined : rowMessage(policy?.hint)}
+                    >
+                      <Input
+                        aria-label={`${SUBJECT_LABELS[row.type]} value`}
+                        placeholder={SUBJECT_PLACEHOLDERS[row.type]}
+                        value={row.value}
+                        invalid={Boolean(rowError)}
+                        autoComplete="off"
+                        onChange={(event) => update(row.key, { value: event.target.value })}
+                      />
+                    </Field>
+                  </InlineGrow>
+                </Inline>
               </InlineGrow>
               <RemoveButton
                 locked={policy?.isLocked}
@@ -245,43 +253,47 @@ export const SubjectAltNamesField = ({
             (revealPolicy ? policy?.error : undefined);
           return (
             <Inline key={row.key} gap={8} align="start" wrap={false}>
-              <Select
-                aria-label="SAN type"
-                width="sm"
-                disabled={policy?.isLocked}
-                options={[...new Set([row.type, ...allowedTypes])].map((type) => ({
-                  value: type,
-                  label: SAN_LABELS[type]
-                }))}
-                value={row.type}
-                onChange={(type) =>
-                  update(row.key, { type: type as CertSubjectAlternativeNameType })
-                }
-              />
               <InlineGrow>
-                <Field
-                  error={rowError}
-                  description={rowError ? undefined : rowMessage(policy?.hint)}
-                >
-                  <Input
-                    aria-label={`${SAN_LABELS[row.type]} value`}
-                    placeholder={getSanPlaceholder(row.type)}
-                    value={row.value}
-                    invalid={Boolean(rowError)}
-                    autoComplete="off"
-                    onChange={(event) => {
-                      const next = event.target.value;
-                      if (noWildcards && next.includes("*") && !row.value.includes("*")) {
-                        openUpgradeGate({
-                          intent: CertificateIssuanceLimitsUpgradeIntent,
-                          paywallKey: "cert-manager.certificate-wildcards"
-                        });
-                        return;
-                      }
-                      update(row.key, { value: next });
-                    }}
+                <Inline gap={8} align="start">
+                  <Select
+                    aria-label="SAN type"
+                    width="xs"
+                    menuWidth="var(--cipher-size-field-md)"
+                    disabled={policy?.isLocked}
+                    options={[...new Set([row.type, ...allowedTypes])].map((type) =>
+                      ruleTypeOption(type, SAN_SHORT_LABELS, SAN_LABELS)
+                    )}
+                    value={row.type}
+                    onChange={(type) =>
+                      update(row.key, { type: type as CertSubjectAlternativeNameType })
+                    }
                   />
-                </Field>
+                  <InlineGrow>
+                    <Field
+                      error={rowError}
+                      description={rowError ? undefined : rowMessage(policy?.hint)}
+                    >
+                      <Input
+                        aria-label={`${SAN_LABELS[row.type]} value`}
+                        placeholder={getSanPlaceholder(row.type)}
+                        value={row.value}
+                        invalid={Boolean(rowError)}
+                        autoComplete="off"
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          if (noWildcards && next.includes("*") && !row.value.includes("*")) {
+                            openUpgradeGate({
+                              intent: CertificateIssuanceLimitsUpgradeIntent,
+                              paywallKey: "cert-manager.certificate-wildcards"
+                            });
+                            return;
+                          }
+                          update(row.key, { value: next });
+                        }}
+                      />
+                    </Field>
+                  </InlineGrow>
+                </Inline>
               </InlineGrow>
               <RemoveButton
                 locked={policy?.isLocked}
@@ -542,7 +554,7 @@ export const BasicConstraintsField = ({
             type="number"
             min={0}
             max={maxPathLength}
-            width="xs"
+            width="sm"
             placeholder="No constraint"
             value={pathLength ?? ""}
             onChange={(event) => {

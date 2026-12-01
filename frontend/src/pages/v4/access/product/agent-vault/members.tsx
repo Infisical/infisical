@@ -110,6 +110,7 @@ export const AgentVaultMembersTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="User filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

@@ -290,6 +290,7 @@ const CreateSyncForm = ({
     <PkiSyncDraftProvider draft={draft}>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title={
           <ProviderLabel kind="pki-sync" value={destination}>

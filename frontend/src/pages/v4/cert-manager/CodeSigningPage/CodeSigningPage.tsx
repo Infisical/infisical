@@ -87,11 +87,7 @@ const SignersList = ({ orgId, projectId }: { orgId: string; projectId: string })
       minWidth: 200,
       text: (signer) => signer.name,
       secondary: (signer) => signer.description || undefined,
-      render: (signer) => (
-        <RowLink link={go.link(href(signer))} title={signer.name}>
-          {signer.name}
-        </RowLink>
-      )
+      render: (signer) => <RowLink link={go.link(href(signer))}>{signer.name}</RowLink>
     },
     {
       id: "status",

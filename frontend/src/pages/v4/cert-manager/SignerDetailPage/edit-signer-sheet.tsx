@@ -345,6 +345,7 @@ const EditSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title={`Edit ${signer.name}`}
         badges={

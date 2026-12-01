@@ -88,6 +88,7 @@ export const AccountList = ({
   return (
     <>
       <FilterBar
+        editor="batched"
         label={`${label} filters`}
         fields={[
           {

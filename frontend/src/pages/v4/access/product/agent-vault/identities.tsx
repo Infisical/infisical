@@ -84,10 +84,7 @@ export const AgentVaultIdentitiesTab = () => {
       header: "Name",
       grow: true,
       render: (identity) => (
-        <RowLink
-          link={go.link(accessLinks.projectIdentity(scope, identity.id))}
-          title={identity.name}
-        >
+        <RowLink link={go.link(accessLinks.projectIdentity(scope, identity.id))}>
           {identity.name}
         </RowLink>
       )
@@ -133,6 +130,7 @@ export const AgentVaultIdentitiesTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Machine identity filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

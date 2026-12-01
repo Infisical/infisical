@@ -121,7 +121,6 @@ const AccessBundles = ({ orgId, projectId }: { orgId: string; projectId: string 
                 to: detailRoute,
                 params: { orgId, projectId, accessBundleId: bundle.id }
               }}
-              title={bundle.name}
             >
               {bundle.name}
             </RowLink>

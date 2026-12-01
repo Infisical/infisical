@@ -3,12 +3,14 @@ import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import { DatePicker } from "@infisical/cipher/ui/date-picker";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
+import { format, parseISO } from "date-fns";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
@@ -26,7 +28,7 @@ import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
 import { duplicateNameMessage, readableFailure, saved } from "../../access/toast";
-import { useConnectionCreation } from "../../components/connection-creation";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { RegionCombobox } from "../../components/region-combobox";
 import { useV4Adapter } from "../../data/adapters";
@@ -205,14 +207,13 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
   const { data: connections = [], isPending } = useV4Adapter(
     "certificateAuthorities"
   ).useAvailableConnections(AppConnection.AWS, projectId);
-  const [created, setCreated] = useState<{ id: string; name: string }>();
-  const creation = useConnectionCreation(AppConnection.AWS, projectId, (connection) => {
-    setCreated(connection);
-    set("appConnectionId", connection.id);
+  const create = useConnectionCreateAction(projectId, {
+    app: AppConnection.AWS,
+    onCreated: (connection) => set("appConnectionId", connection.id)
   });
   const options = [
     ...connections,
-    ...(created && !connections.some((entry) => entry.id === created.id) ? [created] : [])
+    ...create.created.filter((entry) => !connections.some(({ id }) => id === entry.id))
   ].map((connection) => ({
     value: connection.id,
     label: connection.name,
@@ -234,10 +235,11 @@ const AwsKeyFields = ({ draft, errors, set, projectId }: StepProps & { projectId
           placeholder="Select an AWS connection"
           emptyText="No AWS connections yet."
           options={options}
-          creation={creation}
+          footer={create.footer}
           onValueChange={(next) => set("appConnectionId", next)}
         />
       </Field>
+      {create.sheet}
       <Field
         label="Region"
         description="The AWS region where the CA signing key is created."
@@ -296,12 +298,9 @@ const RootValidityFields = ({ draft, errors, set }: StepProps) => (
       error={errors.notAfter}
       wide
     >
-      <Input
-        type="date"
-        width="sm"
-        value={draft.notAfter}
-        invalid={Boolean(errors.notAfter)}
-        onChange={(event) => set("notAfter", event.target.value)}
+      <DatePicker
+        value={draft.notAfter ? parseISO(draft.notAfter) : undefined}
+        onValueChange={(date) => set("notAfter", date ? format(date, "yyyy-MM-dd") : "")}
       />
     </Field>
     <Field
@@ -455,6 +454,7 @@ export const CreateCaSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title="Create internal CA"
         open={open}

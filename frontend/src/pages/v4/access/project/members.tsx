@@ -122,7 +122,6 @@ export const ProjectMembersTab = () => {
           link={go.link(
             accessLinks.projectMember(scope, memberDetailId(scope.projectType, member))
           )}
-          title={personName(member.user) ?? (member.user.email || member.inviteEmail) ?? undefined}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
           {member.user.isOrgMembershipPending && (
@@ -199,6 +198,7 @@ export const ProjectMembersTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "user")} filters`}
         fields={[
           {

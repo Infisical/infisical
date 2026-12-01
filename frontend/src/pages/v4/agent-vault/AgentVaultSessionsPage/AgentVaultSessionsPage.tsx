@@ -688,6 +688,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
         <FilterBar
           label="Session filters"
+          editor="batched"
           fields={FILTER_FIELDS}
           value={filters}
           onChange={(next) => {

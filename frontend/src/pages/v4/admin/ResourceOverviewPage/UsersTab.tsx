@@ -125,6 +125,7 @@ export const UsersTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="User filters"
+        editor="batched"
         fields={[
           {
             key: "access",

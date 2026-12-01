@@ -338,6 +338,7 @@ export const AccessRequests = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Access request filters"
+        editor="batched"
         fields={fields}
         value={filters}
         onChange={(next) => {

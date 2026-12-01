@@ -32,7 +32,6 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
-import type { AxiosError } from "axios";
 
 import {
   ProjectPermissionAppConnectionActions,
@@ -40,9 +39,8 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import { getAppConnectionMethodDetails } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
+import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import { genericAppConnectionFieldsSchema } from "@app/lib/schemas/app-connections";
-import { AppConnectionForm } from "@app/pages/v4/components/app-connection-form";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useProjectPermission } from "../../../access/permissions";
@@ -51,16 +49,12 @@ import { saved } from "../../../access/toast";
 import { copyText } from "../../../clipboard";
 import { useV4Adapter } from "../../../data/adapters";
 import { CONNECTION_PRESETS } from "../../../data/integrations/connection-presets";
+import { AddConnectionSheet } from "../../../integrations/app-connection-dialogs";
 
 const AWS_PRESET = CONNECTION_PRESETS[AppConnection.AWS];
 const RESTRICTED = "Your role doesn't allow this";
 
 const detailsSchema = genericAppConnectionFieldsSchema.pick({ name: true, description: true });
-
-const apiMessage = (error: unknown) => {
-  const axiosError = error as AxiosError<{ message?: string }>;
-  return axiosError.response?.data?.message ?? (error instanceof Error ? error.message : "");
-};
 
 export const useConnectionPermissions = () => {
   const { projectId } = useProjectScope();
@@ -80,81 +74,6 @@ export const useConnectionPermissions = () => {
     canDelete: (connectionId: string) =>
       canFor(ProjectPermissionAppConnectionActions.Delete, connectionId)
   };
-};
-
-export const useCreateAwsConnection = () => {
-  const { projectId } = useProjectScope();
-  const createConnection = useV4Adapter("agentVaultSettings").useCreateConnection();
-  return async ({
-    method,
-    name,
-    description,
-    credentials
-  }: {
-    method: string;
-    name: string;
-    description?: unknown;
-    credentials?: unknown;
-  }) => {
-    try {
-      return await createConnection.mutateAsync({
-        app: AppConnection.AWS,
-        name,
-        method: method as TAppConnection["method"],
-        credentials: credentials as TAppConnection["credentials"],
-        description: (description as string | undefined)?.trim() || null,
-        projectId
-      } as TCreateAppConnectionDTO);
-    } catch (error) {
-      throw new Error(apiMessage(error) || "The connection was not created. Try again.");
-    }
-  };
-};
-
-const CreateConnectionDialog = ({
-  open,
-  onOpenChange
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const formId = useId();
-  const create = useCreateAwsConnection();
-  const [pending, setPending] = useState(false);
-  if (!AWS_PRESET) return null;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>
-            <ProviderLabel kind="app-connection" value={AppConnection.AWS}>
-              Add AWS connection
-            </ProviderLabel>
-          </DialogTitle>
-        </DialogHeader>
-        {open && (
-          <AppConnectionForm
-            id={formId}
-            preset={AWS_PRESET}
-            onPendingChange={setPending}
-            onSubmit={async (values) => {
-              const created = await create(values);
-              saved(`${created.name} added`);
-              onOpenChange(false);
-            }}
-          />
-        )}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button type="submit" form={formId} loading={pending}>
-            Add connection
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 };
 
 const EditDetailsDialog = ({
@@ -525,7 +444,12 @@ export const SessionLogConnections = ({ inUseId }: { inUseId: string | null }) =
           }
         />
       </Card>
-      <CreateConnectionDialog open={adding} onOpenChange={setAdding} />
+      <AddConnectionSheet
+        open={adding}
+        onOpenChange={setAdding}
+        app={AppConnection.AWS}
+        projectId={projectId}
+      />
       {editing?.kind === "details" && (
         <EditDetailsDialog
           key={editing.connection.id}

@@ -830,6 +830,7 @@ export const ImportCertificatesSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant={allDone ? "primary" : "accent"}
         size="lg"
         title="Import certificate"
         open

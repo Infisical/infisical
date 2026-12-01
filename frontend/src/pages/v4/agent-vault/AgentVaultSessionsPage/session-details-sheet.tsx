@@ -179,6 +179,7 @@ const EditMetadataDialog = ({
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title="Edit metadata"
         open
         onOpenChange={(next) => {

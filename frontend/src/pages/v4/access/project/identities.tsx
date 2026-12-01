@@ -145,10 +145,7 @@ export const ProjectIdentitiesTab = () => {
         if (isRestricted(row)) return false;
         const lockout = lockoutText(row.identity);
         return (
-          <RowLink
-            link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}
-            title={row.identity.name}
-          >
+          <RowLink link={go.link(accessLinks.projectIdentity(scope, row.identity.id))}>
             {row.identity.name}
             {lockout && (
               <span className={accessStyles.linkBadges}>
@@ -253,6 +250,7 @@ export const ProjectIdentitiesTab = () => {
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${accessLabel(scope.projectType, "machine identity")} filters`}
         fields={[
           {

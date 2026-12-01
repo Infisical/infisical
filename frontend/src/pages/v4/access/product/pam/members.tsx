@@ -299,6 +299,7 @@ export const PamMembersTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Member filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

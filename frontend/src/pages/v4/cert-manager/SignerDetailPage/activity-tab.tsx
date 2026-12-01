@@ -95,9 +95,7 @@ export const ActivityTab = ({
       width: 200,
       text: (operation) => dateTimeSeconds(operation.createdAt),
       render: (operation) => (
-        <RowLink link={go.link(href(operation))} title={dateTimeSeconds(operation.createdAt)}>
-          {dateTimeSeconds(operation.createdAt)}
-        </RowLink>
+        <RowLink link={go.link(href(operation))}>{dateTimeSeconds(operation.createdAt)}</RowLink>
       )
     },
     {

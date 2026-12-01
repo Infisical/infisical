@@ -190,6 +190,7 @@ const CreateSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         layout="aside"
         title="Create signer"
         badges={<DocumentationLink href={CODE_SIGNING_DOCS.createSigner} subject="Signers" />}

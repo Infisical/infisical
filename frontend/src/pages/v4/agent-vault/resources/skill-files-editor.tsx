@@ -3,6 +3,7 @@ import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-chan
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { CodeBlock } from "@infisical/cipher/ui/code-block";
 import { ContextMenuItem, ContextMenuSeparator } from "@infisical/cipher/ui/context-menu";
 import {
   DropdownMenu,
@@ -17,9 +18,11 @@ import { FileTree, type FileTreeNode } from "@infisical/cipher/ui/file-tree";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline } from "@infisical/cipher/ui/layout";
+import { Markdown } from "@infisical/cipher/ui/markdown";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { FilePlusIcon, FolderPlusIcon, SquareTerminalIcon } from "lucide-react";
 
 import {
@@ -27,15 +30,20 @@ import {
   getSkillEntryNameError,
   getSkillFolders,
   getSkillParentPath,
+  isMarkdownPath,
   joinSkillPath,
   newDraftFile,
   removeSkillPath,
   renameSkillFolders,
   renameSkillPaths,
+  resolveSkillLinkPath,
   SKILL_ENTRY_FILE,
   SKILL_MAX_FILES,
+  splitFrontmatter,
   type TSkillDraftFile
 } from "@app/helpers/agentVaultSkills";
+
+import { toast } from "../../access/toast";
 
 import styles from "./skills.module.css";
 
@@ -114,6 +122,7 @@ const SkillNewEntryDialog = ({
     <div onSubmit={(event) => event.stopPropagation()}>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         open
         onOpenChange={(open) => !open && !completed.current && requestDiscard()}
         title={`New ${noun}`}
@@ -221,12 +230,18 @@ const SkillFileView = ({
   file,
   editable,
   hasChildren,
+  preview,
+  filePaths,
+  onOpenFile,
   onTextChange
 }: {
   target: TTarget | null;
   file?: TSkillDraftFile;
   editable: boolean;
   hasChildren: boolean;
+  preview: boolean;
+  filePaths: string[];
+  onOpenFile: (path: string) => void;
   onTextChange: (path: string, text: string) => void;
 }) => {
   if (!target || !file) return <Meta>No files</Meta>;
@@ -249,6 +264,25 @@ const SkillFileView = ({
         description="It can't be shown or edited here, and is kept as it is."
       />
     );
+  if (preview && isMarkdownPath(file.path)) {
+    const { frontmatter, body } = splitFrontmatter(file.text);
+    const resolveLink = (href: string) => {
+      if (href.startsWith("#") || /^[a-z][a-z\d+.-]*:/i.test(href)) return undefined;
+      const path = resolveSkillLinkPath(file.path, href);
+      return {
+        onSelect: () => {
+          if (path && filePaths.includes(path)) onOpenFile(path);
+          else toast({ title: `${path ?? href} isn't a file in this skill.` });
+        }
+      };
+    };
+    return (
+      <div key={file.path} className={styles.preview}>
+        {frontmatter && <CodeBlock code={frontmatter} language="yaml" label="Frontmatter" />}
+        <Markdown resolveLink={resolveLink}>{body}</Markdown>
+      </div>
+    );
+  }
   return (
     <Textarea
       key={file.path}
@@ -305,7 +339,17 @@ const SkillTreeToolbar = ({
   </Inline>
 );
 
-const SkillFileHeader = ({ target, isExecutable }: { target: TTarget; isExecutable: boolean }) => {
+const SkillFileHeader = ({
+  target,
+  isExecutable,
+  view,
+  onViewChange
+}: {
+  target: TTarget;
+  isExecutable: boolean;
+  view?: "preview" | "code";
+  onViewChange: (view: "preview" | "code") => void;
+}) => {
   const isFile = target.type === "file";
   return (
     <div className={styles.fileHead}>
@@ -313,6 +357,19 @@ const SkillFileHeader = ({ target, isExecutable }: { target: TTarget; isExecutab
         {isFile ? target.path : `${target.path}/`}
       </span>
       {isFile && isExecutable && <Badge tone="soft">Executable</Badge>}
+      {view && (
+        <ToggleGroup
+          type="single"
+          size="sm"
+          aria-label="File view"
+          className={styles.viewToggle}
+          value={view}
+          onValueChange={(next) => next && onViewChange(next as "preview" | "code")}
+        >
+          <ToggleGroupItem value="preview">Preview</ToggleGroupItem>
+          <ToggleGroupItem value="code">Code</ToggleGroupItem>
+        </ToggleGroup>
+      )}
     </div>
   );
 };
@@ -340,6 +397,7 @@ export const SkillFilesEditor = ({
 }) => {
   const [emptyFolders, setEmptyFolders] = useState<string[]>([]);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [view, setView] = useState<"preview" | "code">("preview");
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [newEntry, setNewEntry] = useState<TNewEntry | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -370,6 +428,11 @@ export const SkillFilesEditor = ({
 
   const collapsedSet = new Set(collapsed);
   const target = resolveTarget(editable, selectedFolder, folderPaths, selected);
+  const canPreview =
+    target?.type === "file" &&
+    Boolean(selected) &&
+    isMarkdownPath(selected.path) &&
+    selected.text !== null;
 
   const updateFile = (path: string, patch: Partial<TSkillDraftFile>) =>
     onChange?.(files.map((file) => (file.path === path ? { ...file, ...patch } : file)));
@@ -495,7 +558,12 @@ export const SkillFilesEditor = ({
         </div>
         <div className={styles.filePane}>
           {target && (
-            <SkillFileHeader target={target} isExecutable={modes.get(target.path) === "0755"} />
+            <SkillFileHeader
+              target={target}
+              isExecutable={modes.get(target.path) === "0755"}
+              view={canPreview ? view : undefined}
+              onViewChange={setView}
+            />
           )}
           <div className={styles.fileBody}>
             <SkillFileView
@@ -503,6 +571,9 @@ export const SkillFilesEditor = ({
               file={selected}
               editable={editable}
               hasChildren={paths.some((path) => path.startsWith(`${target?.path}/`))}
+              preview={canPreview && view === "preview"}
+              filePaths={paths}
+              onOpenFile={onSelect}
               onTextChange={(path, text) => updateFile(path, { text })}
             />
           </div>

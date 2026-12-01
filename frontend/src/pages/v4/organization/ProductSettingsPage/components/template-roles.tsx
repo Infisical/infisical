@@ -194,11 +194,7 @@ export const TemplateRolesCard = ({
       primary: true,
       grow: true,
       text: (role) => role.name,
-      render: (role) => (
-        <RowLink link={go.link(roleHref(role.slug))} title={role.name}>
-          {role.name}
-        </RowLink>
-      )
+      render: (role) => <RowLink link={go.link(roleHref(role.slug))}>{role.name}</RowLink>
     },
     { id: "slug", header: "Slug", mono: true, grow: true, render: (role) => role.slug },
     {

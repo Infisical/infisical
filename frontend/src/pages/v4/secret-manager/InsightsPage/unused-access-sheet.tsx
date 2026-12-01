@@ -113,7 +113,6 @@ const ActorSecrets = ({
                   text: (secret) => secret.secretKey,
                   render: (secret) => (
                     <RowLink
-                      title={secret.secretKey}
                       link={overviewLink(orgId, projectId, {
                         secretPath: secret.secretPath,
                         environments: [secret.environment],

@@ -57,7 +57,6 @@ import {
 } from "@app/helpers/secretSyncs";
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import { SecretSync, SecretSyncInitialSyncBehavior } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
 import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
@@ -66,10 +65,6 @@ import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 import { useProjectPermission } from "../../../../access/permissions";
 import { useAlertMembers } from "../../../../cert-manager/SettingsPage/alert-members";
 import { useV4Adapter } from "../../../../data/adapters";
-import {
-  connectionRedirect,
-  startConnectionRedirect
-} from "../../../../data/integrations/connection-redirect";
 import { useV4Session } from "../../../../data/session/contract";
 import { useUpgradeGate } from "../../../../license";
 import type { FlowFeedback, FlowScope } from "../flows";
@@ -1094,16 +1089,6 @@ export function CreateSecretSyncSheet({
     setDestination(next);
     setStep(1);
   }, [open, draft]);
-  const connectionOption = useV4Adapter("integrations")
-    .useConnectionOptions(ProjectType.SecretManager)
-    .data?.find((entry) => entry.app === connectionApp);
-  const redirect = returnTo
-    ? connectionRedirect({
-        returnTo,
-        projectId: scope.project,
-        option: connectionOption as Record<string, unknown> | undefined
-      })
-    : undefined;
   const close = () => {
     setDestination(null);
     setStep(0);
@@ -1231,21 +1216,22 @@ export function CreateSecretSyncSheet({
         projectId: scope.project,
         connections,
         addConnection: (connection) => setAddedConnections((list) => [...list, connection]),
-        redirect: redirect && {
-          ...redirect,
-          start: (href, pending) => {
-            sessionStorage.setItem(
-              SYNC_DRAFT_STORAGE_KEY,
-              JSON.stringify({ ...form.getValues(), channels: undefined })
-            );
-            startConnectionRedirect(href, pending);
-          }
-        }
+        redirect: returnTo
+          ? {
+              returnTo,
+              beforeRedirect: () =>
+                sessionStorage.setItem(
+                  SYNC_DRAFT_STORAGE_KEY,
+                  JSON.stringify({ ...form.getValues(), channels: undefined })
+                )
+            }
+          : undefined
       }}
     >
       <FormProvider {...form}>
         <MultiStep
           variant="sheet"
+          completeVariant="accent"
           layout="aside"
           open={open}
           onCancel={() => {

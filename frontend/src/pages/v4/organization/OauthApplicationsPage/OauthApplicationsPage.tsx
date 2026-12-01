@@ -188,6 +188,7 @@ const OauthClientsList = ({
     <Stack gap="toolbar">
       <FilterBar
         label="OAuth application filters"
+        editor="batched"
         fields={[]}
         value={[]}
         onChange={() => undefined}

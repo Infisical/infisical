@@ -1,10 +1,17 @@
-import { Select, type SelectOption } from "@infisical/cipher/ui/select";
+import { Combobox, ComboboxFooterAction } from "@infisical/cipher/ui/combobox";
+import type { SelectOption } from "@infisical/cipher/ui/select";
 
+import {
+  OrgGatewayPermissionActions,
+  OrgGatewayPoolPermissionActions,
+  OrgPermissionSubjects
+} from "@app/context/OrgPermissionContext/types";
 import { isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
 
-import { useOrgId } from "../access/permissions";
+import { useOrgId, useOrgPermission } from "../access/permissions";
 import { availableFirst } from "../components/available-first";
 import { useV4Adapter } from "../data/adapters";
+import { orgHref } from "../links";
 
 export type GatewayPickerValue = { gatewayId: string | null; gatewayPoolId: string | null };
 
@@ -42,6 +49,35 @@ export const gatewayRouteOptions = ({
       };
     })
   ]);
+
+/** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
+export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
+  const orgId = useOrgId();
+  const { permission } = useOrgPermission();
+  const refresh = useV4Adapter("networking").useRefreshGatewayRoutes();
+  const canSetUp = isPoolRequired
+    ? permission.can(
+        OrgGatewayPoolPermissionActions.CreateGatewayPools,
+        OrgPermissionSubjects.GatewayPool
+      )
+    : permission.can(OrgGatewayPermissionActions.CreateGateways, OrgPermissionSubjects.Gateway);
+  if (!canSetUp) return undefined;
+  const href = orgHref(
+    orgId,
+    `/networking?selectedTab=gateways${isPoolRequired ? "&gatewayView=gateway-pools" : ""}`
+  );
+  return (
+    <ComboboxFooterAction
+      icon="plus"
+      onClick={() => {
+        window.open(href, "_blank", "noopener");
+        window.addEventListener("focus", refresh, { once: true });
+      }}
+    >
+      {isPoolRequired ? "Create gateway pool" : "Set up a gateway"}
+    </ComboboxFooterAction>
+  );
+};
 
 export const GatewayPicker = ({
   value,
@@ -86,18 +122,23 @@ export const GatewayPicker = ({
       : undefined;
   const gateways = unlistedSelected ? [unlistedSelected, ...listed] : listed;
 
+  const setUpAction = useGatewaySetUpAction(isPoolRequired);
+
   let selected = required ? "" : "internet";
   if (value.gatewayPoolId) selected = `pool:${value.gatewayPoolId}`;
   else if (value.gatewayId) selected = `gateway:${value.gatewayId}`;
 
   return (
-    <Select
+    <Combobox
       id={id}
       label={label}
       value={selected}
       invalid={invalid}
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
       placeholder="Select gateway"
+      searchPlaceholder="Search gateways"
+      emptyText={isPoolRequired ? "No gateway pools yet" : "No gateways yet"}
+      footer={setUpAction}
       options={[
         ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
         ...gatewayRouteOptions({

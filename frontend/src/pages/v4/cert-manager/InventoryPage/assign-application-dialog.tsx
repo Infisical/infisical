@@ -45,6 +45,7 @@ const AssignForm = ({ cert, onClose }: { cert: TCertificate; onClose: () => void
     <>
       <MultiStep
         variant="dialog"
+        completeVariant="accent"
         title={`Assign ${name} to an application`}
         description="Once assigned, the certificate can't move to another application."
         open

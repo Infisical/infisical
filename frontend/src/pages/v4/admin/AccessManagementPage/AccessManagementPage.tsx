@@ -107,6 +107,7 @@ export const AccessManagementPage = () => {
       <Stack gap="toolbar">
         <FilterBar
           label="Server admin filters"
+          editor="batched"
           fields={[]}
           value={[]}
           onChange={() => undefined}

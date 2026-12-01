@@ -228,7 +228,7 @@ export const ChangeRequests = ({
       width: 240,
       text: (row) => row.commits.map((commit) => commit.secretKey).join(", "),
       render: (row) => (
-        <RowLink link={go.link(hrefFor(row.id))} title={`Change request #${row.slug}`}>
+        <RowLink link={go.link(hrefFor(row.id))}>
           <ChangeSummary commits={row.commits} isReplicated={row.isReplicated} />
         </RowLink>
       )
@@ -361,6 +361,7 @@ export const ChangeRequests = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Change request filters"
+        editor="batched"
         fields={[
           {
             key: "environment",

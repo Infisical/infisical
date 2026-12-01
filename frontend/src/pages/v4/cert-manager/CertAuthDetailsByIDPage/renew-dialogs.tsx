@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
+import { DatePicker } from "@infisical/cipher/ui/date-picker";
 import {
   Dialog,
   DialogContent,
@@ -9,9 +10,9 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
-import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
+import { addDays, format, parseISO } from "date-fns";
 
 import { CaRenewalType, CaSigningConfigType } from "@app/hooks/api/ca/enums";
 import type { TCaSigningConfig } from "@app/hooks/api/ca/queries";
@@ -99,13 +100,10 @@ export const RenewCaDialog = ({
           {!provider && (
             <Stack gap={16}>
               <Field label="Valid until" error={error}>
-                <Input
-                  type="date"
-                  width="sm"
-                  value={notAfter}
-                  invalid={Boolean(error)}
-                  onChange={(event) => {
-                    setNotAfter(event.target.value);
+                <DatePicker
+                  value={notAfter ? parseISO(notAfter) : undefined}
+                  onValueChange={(date) => {
+                    setNotAfter(date ? format(date, "yyyy-MM-dd") : "");
                     setError(undefined);
                   }}
                 />
@@ -187,13 +185,11 @@ export const GenerateRootCertificateDialog = ({
         >
           <Stack gap={16}>
             <Field label="Valid until" error={error}>
-              <Input
-                type="date"
-                width="sm"
-                value={notAfter}
-                invalid={Boolean(error)}
-                onChange={(event) => {
-                  setNotAfter(event.target.value);
+              <DatePicker
+                value={notAfter ? parseISO(notAfter) : undefined}
+                disabled={{ before: addDays(new Date(), 1) }}
+                onValueChange={(date) => {
+                  setNotAfter(date ? format(date, "yyyy-MM-dd") : "");
                   setError(undefined);
                 }}
               />

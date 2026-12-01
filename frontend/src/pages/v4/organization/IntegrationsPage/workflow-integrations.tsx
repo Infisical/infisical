@@ -232,6 +232,7 @@ export const WorkflowIntegrationsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Workflow integration filters"
+        editor="batched"
         fields={[
           {
             key: "platform",

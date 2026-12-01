@@ -1380,9 +1380,11 @@ export const ServiceSheet = ({
     <>
       <MultiStep
         variant="sheet"
+        completeVariant="accent"
         size="lg"
         title={title}
         open
+        navigable={!isCreate}
         step={step}
         onStepChange={(next) => {
           if (hasTemplateStep && next === 0) {

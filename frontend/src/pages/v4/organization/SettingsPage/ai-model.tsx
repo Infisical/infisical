@@ -20,19 +20,16 @@ import axios from "axios";
 
 import {
   OrgPermissionActions,
-  OrgPermissionAppConnectionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import type { TAnthropicModel, TOrgAiConfig } from "@app/hooks/api/ai/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
 
 import { useOrgPermission } from "../../access/permissions";
 import { errorMessage, failed, saved as savedToast } from "../../access/toast";
-import { connectionCreation } from "../../components/app-connection-form";
+import { useOrgConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
-import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
 
 const latestModelPerFamily = (models: TAnthropicModel[], keepId: string) => {
   const newestFirst = [...models].sort((a, b) =>
@@ -115,57 +112,35 @@ const ConnectionField = ({
   onChange: (connectionId: string) => void;
 }) => {
   const settings = useV4Adapter("orgSettings");
-  const createConnection = useV4Adapter("integrations").useCreateConnection();
-  const { permission } = useOrgPermission();
-  const canCreateConnection = permission.can(
-    OrgPermissionAppConnectionActions.Create,
-    OrgPermissionSubjects.AppConnections
-  );
   const { data: connections = [], isPending } = settings.useAnthropicConnections();
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const create = useOrgConnectionCreateAction({
+    app: canEdit ? AppConnection.Anthropic : undefined,
+    onCreated: (connection) => onChange(connection.id)
+  });
   const saved = config ? [{ id: config.connectionId, name: config.connectionName }] : [];
-  const options = [...connections, ...(created ? [created] : []), ...saved]
+  const options = [...connections, ...create.created, ...saved]
     .filter((entry, index, all) => all.findIndex((other) => other.id === entry.id) === index)
     .map((connection) => ({
       value: connection.id,
       label: connection.name,
       media: providerMedia("app-connection", AppConnection.Anthropic)
     }));
-  const creation = connectionCreation({
-    preset: CONNECTION_PRESETS[AppConnection.Anthropic],
-    disabledReason: canCreateConnection
-      ? undefined
-      : "Your role doesn't allow creating connections",
-    create: async ({ method, name, description, credentials }) => {
-      const connection = await createConnection
-        .mutateAsync({
-          app: AppConnection.Anthropic,
-          name,
-          method: method as TAppConnection["method"],
-          credentials: credentials as TAppConnection["credentials"],
-          description: (description as string | undefined)?.trim() || null
-        } as TCreateAppConnectionDTO)
-        .catch((error: unknown) => {
-          throw new Error(errorMessage(error));
-        });
-      setCreated({ id: connection.id, name: connection.name });
-      onChange(connection.id);
-      return connection;
-    }
-  });
   return (
-    <Field label="Anthropic connection">
-      <Combobox
-        label="Anthropic connection"
-        placeholder="Select an Anthropic connection"
-        options={options}
-        value={value}
-        loading={isPending}
-        disabled={!canEdit}
-        creation={canEdit ? creation : undefined}
-        onValueChange={onChange}
-      />
-    </Field>
+    <>
+      <Field label="Anthropic connection">
+        <Combobox
+          label="Anthropic connection"
+          placeholder="Select an Anthropic connection"
+          options={options}
+          value={value}
+          loading={isPending}
+          disabled={!canEdit}
+          footer={create.footer}
+          onValueChange={onChange}
+        />
+      </Field>
+      {create.sheet}
+    </>
   );
 };
 

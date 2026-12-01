@@ -44,7 +44,7 @@
   padding-top: var(--cipher-space-12);
   border-top: var(--cipher-size-control-border) solid var(--cipher-line-soft);
 }
-.conditions > * + * {
+.conditions > :not(:first-child) {
   margin-top: var(--cipher-space-8);
 }
 .conditionsHead {

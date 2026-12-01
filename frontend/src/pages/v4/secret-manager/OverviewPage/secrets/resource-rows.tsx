@@ -813,7 +813,6 @@ function FolderRowView({
                     { secretPath: "/", search: "", environments: [] }
                   )
               }}
-              title={first.name}
             >
               {first.name}
               <span
