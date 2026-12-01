@@ -31,7 +31,7 @@ export type TApprovalSlackDirectMessage = {
 
 export type TApprovalSlackDmStores = {
   approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "create" | "findRequestStatus">;
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
 };
 
 export type TApprovalSlackDmDeps = {
@@ -42,8 +42,13 @@ export type TApprovalSlackDmDeps = {
 };
 
 // The same bar as signing in: a deactivated or not-yet-accepted member must not act on requests from Slack either.
+const slackErrorOf = (err: unknown) => {
+  const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
+  return code === ErrorCode.PlatformError ? data?.error : undefined;
+};
+
 export const isActiveOrgMember = async (
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">,
+  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">,
   userId: string,
   orgId: string
 ) => {
@@ -53,8 +58,24 @@ export const isActiveOrgMember = async (
     orgId,
     status: OrgMembershipStatus.Accepted
   });
-  return Boolean(membership?.isActive);
+  if (!membership?.isActive) return false;
+
+  const org = await orgDAL.findById(orgId);
+  if (!org) return false;
+  if (!org.rootOrgId || org.rootOrgId === org.id) return true;
+  // Signing in to a sub-org also needs an active membership in its root org.
+  const rootMembership = await orgDAL.findEffectiveOrgMembership({
+    actorType: ActorType.USER,
+    actorId: userId,
+    orgId: org.rootOrgId,
+    acceptAnyStatus: true
+  });
+  return Boolean(rootMembership?.isActive);
 };
+
+const SLACK_AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive"]);
+
+export const isSlackAuthError = (err: unknown) => SLACK_AUTH_ERRORS.has(slackErrorOf(err) ?? "");
 
 const decisionBlock = (messageId: string): TSlackBlock => ({
   type: "actions",
@@ -97,11 +118,6 @@ export const withoutDecisionButtons = (message: TSlackPayload): TSlackPayload =>
       blocks: attachment.blocks.filter((block) => !isDecision(block))
     }))
   };
-};
-
-const slackErrorOf = (err: unknown) => {
-  const { code, data } = (err ?? {}) as { code?: string; data?: { error?: string } };
-  return code === ErrorCode.PlatformError ? data?.error : undefined;
 };
 
 export const lookUpSlackUserIdByEmail = async (client: WebClient, email: string): Promise<string | null> => {

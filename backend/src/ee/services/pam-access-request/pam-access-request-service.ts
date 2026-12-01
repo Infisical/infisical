@@ -22,7 +22,10 @@ import {
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import { lookUpSlackUserIdByEmail } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
+import {
+  isSlackAuthError,
+  lookUpSlackUserIdByEmail
+} from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
 import { hasSlackDirectMessageScopes, SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
@@ -299,7 +302,8 @@ export const pamAccessRequestServiceFactory = ({
       try {
         // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
         slackUserIdByUserId.set(userId, await lookUpSlackUserIdByEmail(client, email));
-      } catch {
+      } catch (err) {
+        if (isSlackAuthError(err)) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
         break;
       }
     }

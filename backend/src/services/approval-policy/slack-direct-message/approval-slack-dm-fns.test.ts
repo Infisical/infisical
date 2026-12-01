@@ -1,10 +1,16 @@
 import { WebClient } from "@slack/web-api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { hasSlackDirectMessageScopes, isReturnPathInOrg } from "@app/services/slack/slack-scopes";
 
-import { lookUpSlackUserIdByEmail, SLACK_DECISION_BLOCK_ID, withoutDecisionButtons } from "./approval-slack-dm-fns";
+import {
+  isActiveOrgMember,
+  isSlackAuthError,
+  lookUpSlackUserIdByEmail,
+  SLACK_DECISION_BLOCK_ID,
+  withoutDecisionButtons
+} from "./approval-slack-dm-fns";
 
 describe("withoutDecisionButtons", () => {
   it("should remove the decision buttons and keep the View in Infisical link", () => {
@@ -91,5 +97,48 @@ describe("lookUpSlackUserIdByEmail", () => {
 
     // Assert
     expect(slackUserId).toBeNull();
+  });
+});
+
+describe("isActiveOrgMember", () => {
+  const orgDALWith = ({ subOrgActive, rootActive }: { subOrgActive: boolean; rootActive: boolean | null }) =>
+    ({
+      findEffectiveOrgMembership: vi.fn(async ({ orgId }: { orgId: string }) => {
+        if (orgId === "sub-org") return { isActive: subOrgActive };
+        return rootActive === null ? null : { isActive: rootActive };
+      }),
+      findById: vi.fn(async (id: string) => (id === "sub-org" ? { id, rootOrgId: "root-org" } : { id, rootOrgId: id }))
+    }) as unknown as Parameters<typeof isActiveOrgMember>[0];
+
+  it("should accept an active member of a sub-org whose root membership is active", async () => {
+    // Action
+    const isActive = await isActiveOrgMember(orgDALWith({ subOrgActive: true, rootActive: true }), "user-1", "sub-org");
+
+    // Assert
+    expect(isActive).toBe(true);
+  });
+
+  it.each([
+    ["a deactivated root membership", { subOrgActive: true, rootActive: false }],
+    ["no root membership", { subOrgActive: true, rootActive: null }],
+    ["a deactivated sub-org membership", { subOrgActive: false, rootActive: true }]
+  ])("should refuse a sub-org member with %s", async (_, memberships) => {
+    // Action
+    const isActive = await isActiveOrgMember(orgDALWith(memberships), "user-1", "sub-org");
+
+    // Assert
+    expect(isActive).toBe(false);
+  });
+});
+
+describe("isSlackAuthError", () => {
+  const platformError = (error: string) => ({ code: "slack_webapi_platform_error", data: { error } });
+
+  it.each(["token_revoked", "invalid_auth", "account_inactive"])("should treat %s as an auth error", (error) => {
+    expect(isSlackAuthError(platformError(error))).toBe(true);
+  });
+
+  it("should not treat a rate limit as an auth error", () => {
+    expect(isSlackAuthError({ code: "slack_webapi_rate_limited_error" })).toBe(false);
   });
 });
