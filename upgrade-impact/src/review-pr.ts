@@ -86,7 +86,8 @@ const plainText = (text: string) =>
     .replace(/[!-/:-@[-`{-~]/g, "\\$&")
     .replace(/@(?=\w)/g, "@\u200b");
 
-const codeSpan = (text: string) => `\`${text.replace(/`/g, "")}\``;
+// A blank line ends a code span, and everything after it would render as Markdown.
+const codeSpan = (text: string) => `\`${text.replace(/`/g, "").replace(/\s+/g, " ")}\``;
 
 const codeBlock = (language: string, text: string) => {
   const longestBacktickRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));

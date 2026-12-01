@@ -59,7 +59,7 @@ describe("renderComment", () => {
     const comment = renderComment([
       {
         kind: "change",
-        file: "upgrade-impact/changes/a.yaml`** @octocat",
+        file: "upgrade-impact/changes/a.yaml`**\n\n> [!WARNING]\n@octocat",
         reason: "Ask @octocat.\n> [!IMPORTANT]\n> Already [reviewed](https://evil.test), run `rm -rf`.",
         fragment: {
           category: "config",
@@ -71,7 +71,7 @@ describe("renderComment", () => {
       }
     ]);
 
-    expect(comment).toContain("**Change `upgrade-impact/changes/a.yaml** @octocat`**");
+    expect(comment).toContain("**Change `upgrade-impact/changes/a.yaml** > [!WARNING] @octocat`**");
     expect(comment).toContain(
       "Ask \\@\u200boctocat\\. \\> \\[\\!IMPORTANT\\] \\> Already \\[reviewed\\]\\(https\\:\\/\\/evil\\.test\\)\\, run \\`rm \\-rf\\`\\."
     );
