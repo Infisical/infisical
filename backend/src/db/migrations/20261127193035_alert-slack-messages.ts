@@ -17,6 +17,8 @@ export async function up(knex: Knex): Promise<void> {
     t.string("resourceType").notNullable();
     t.string("targetId").notNullable();
     t.binary("encryptedMessage").notNullable();
+    t.binary("detachedEncryptedConfig");
+    t.string("detachedProjectId");
     t.timestamps(true, true, true);
     t.foreign("orgId").references("id").inTable(TableName.Organization).onDelete("CASCADE");
     t.foreign("alertId").references("id").inTable(TableName.Alert).onDelete("CASCADE");

@@ -52,23 +52,16 @@ export const alertMessageResolutionFactory = ({
     const destinationDecryptors = new Map<string, Promise<TAlertDecryptor>>();
     // An admin who removed this Slack channel from the alert stops seeing its updates, including reviewer comments.
     const $stillPostsHere = async (message: (typeof messages)[number]) => {
-      // Detached when its resource was deleted, which also closes the request, so nobody removed this destination.
-      if (!message.alertId) return true;
-      if (
-        !message.alertEnabled ||
-        !message.channelEnabled ||
-        !message.membershipId ||
-        !message.channelEncryptedConfig
-      ) {
-        return false;
-      }
-      const key = message.channelProjectId ?? "";
+      // A message detached when its resource was deleted is checked against the config its alert had then.
+      const detached = !message.alertId;
+      if (!detached && (!message.alertEnabled || !message.channelEnabled || !message.membershipId)) return false;
+      const encryptedConfig = detached ? message.detachedEncryptedConfig : message.channelEncryptedConfig;
+      const destinationProjectId = detached ? message.detachedProjectId : message.channelProjectId;
+      if (!encryptedConfig) return false;
+      const key = destinationProjectId ?? "";
       let destinationDecryptor = destinationDecryptors.get(key);
       if (!destinationDecryptor) {
-        destinationDecryptor = getAlertChannelCipher(kmsDataKeyService, {
-          orgId,
-          projectId: message.channelProjectId
-        })
+        destinationDecryptor = getAlertChannelCipher(kmsDataKeyService, { orgId, projectId: destinationProjectId })
           .then((cipher) => cipher.decryptor)
           .catch((err: unknown) => {
             destinationDecryptors.delete(key);
@@ -77,7 +70,7 @@ export const alertMessageResolutionFactory = ({
         destinationDecryptors.set(key, destinationDecryptor);
       }
       const config = SlackAppChannelConfigSchema.safeParse(
-        decryptChannelConfig(message.channelEncryptedConfig, await destinationDecryptor)
+        decryptChannelConfig(encryptedConfig, await destinationDecryptor)
       );
       return (
         config.success &&

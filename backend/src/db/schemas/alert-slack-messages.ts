@@ -20,6 +20,8 @@ export const AlertSlackMessagesSchema = z.object({
   resourceType: z.string(),
   targetId: z.string(),
   encryptedMessage: zodBuffer,
+  detachedEncryptedConfig: zodBuffer.nullable().optional(),
+  detachedProjectId: z.string().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date()
 });

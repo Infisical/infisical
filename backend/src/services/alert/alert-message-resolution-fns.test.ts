@@ -270,25 +270,35 @@ describe("alertMessageResolution.resolveMessages", () => {
     expect(deleteById).toHaveBeenCalledWith("msg-1");
   });
 
+  const detachedMessage = (channels: { id: string; name: string }[]) =>
+    storedMessage({
+      alertId: null,
+      alertChannelId: null,
+      alertEnabled: null,
+      channelEnabled: null,
+      membershipId: null,
+      channelEncryptedConfig: null,
+      channelProjectId: null,
+      detachedProjectId: "project-1",
+      detachedEncryptedConfig: Buffer.from(
+        JSON.stringify({ workflowIntegrationId: "0b9a9d3e-1c1c-4c4c-9d9d-2e2e2e2e2e2e", channels })
+      )
+    });
+
   test("still edits a message whose alert was deleted with its resource", async () => {
     updateMock.mockResolvedValue({ result: SlackMessageUpdateResult.Updated });
-    const { resolve, deleteById, kmsDataKeyService } = setup({
-      messages: [
-        storedMessage({
-          alertId: null,
-          alertChannelId: null,
-          alertEnabled: null,
-          channelEnabled: null,
-          membershipId: null,
-          channelEncryptedConfig: null,
-          channelProjectId: null
-        })
-      ]
-    });
+    const { resolve, deleteById } = setup({ messages: [detachedMessage([{ id: "C0123ABCD", name: "requests" }])] });
 
     await expect(resolve()).resolves.toEqual([]);
     expect(updateMock).toHaveBeenCalledTimes(1);
-    expect(kmsDataKeyService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
+    expect(deleteById).toHaveBeenCalledWith("msg-1");
+  });
+
+  test("checks a detached message against the config its alert had when it was deleted", async () => {
+    const { resolve, deleteById } = setup({ messages: [detachedMessage([{ id: "C0999ZZZZ", name: "other" }])] });
+
+    await expect(resolve()).resolves.toEqual([]);
+    expect(updateMock).not.toHaveBeenCalled();
     expect(deleteById).toHaveBeenCalledWith("msg-1");
   });
 
