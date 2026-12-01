@@ -30,7 +30,11 @@ import type {
   TRotateOauthClientSecretDTO,
   TUpdateOauthClientDTO
 } from "@app/hooks/api/oauthClients/types";
-import type { useCreateOIDCConfig, useUpdateOIDCConfig } from "@app/hooks/api/oidcConfig/mutations";
+import type {
+  useCreateOIDCConfig,
+  useDeleteOIDCConfig,
+  useUpdateOIDCConfig
+} from "@app/hooks/api/oidcConfig/mutations";
 import type { OIDCConfigData } from "@app/hooks/api/oidcConfig/types";
 import type {
   CreateScimTokenDTO,
@@ -114,6 +118,7 @@ export type SsoAdapter = {
   useOidcConfig: (orgId: string) => V4QueryResult<OIDCConfigData | null>;
   useCreateOidcConfig: V4Mutation<VariablesOf<typeof useCreateOIDCConfig>, unknown>;
   useUpdateOidcConfig: V4Mutation<VariablesOf<typeof useUpdateOIDCConfig>, unknown>;
+  useDeleteOidcConfig: V4Mutation<VariablesOf<typeof useDeleteOIDCConfig>, unknown>;
 
   useLdapConfig: (orgId: string) => V4QueryResult<LdapConfig | null>;
   useCreateLdapConfig: V4Mutation<VariablesOf<typeof useCreateLDAPConfig>, unknown>;

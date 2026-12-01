@@ -26,8 +26,8 @@ func TestInternalCA_Renew(t *testing.T) {
 		leaf := pki.ParseLeaf(t, g.Issue(t, pki.ServerCertificate(id.Short()+".renew.test")).Certificate)
 
 		// Action
-		res, err := tn.Admin.API.RenewCaCertificateWithResponse(t.Context(), g.CA.ID.String(), api.RenewCaCertificateJSONRequestBody{
-			Type:     api.Existing,
+		res, err := tn.Admin.API.RenewCaCertificateWithResponse(t.Context(), g.CA.ID, api.RenewCaCertificateJSONRequestBody{
+			Type:     api.RenewCaCertificateJSONBodyTypeExisting,
 			NotAfter: time.Now().AddDate(2, 0, 0).UTC().Format(time.RFC3339),
 		})
 

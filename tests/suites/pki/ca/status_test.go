@@ -22,7 +22,7 @@ func TestInternalCA_Disable(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		g := pki.NewGraph(t, tn)
-		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID.String(), api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
+		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID, api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
 			Status: new(api.UpdateInternalCertificateAuthorityV1JSONBodyStatusDisabled),
 		})
 		require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestInternalCA_Disable(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "CA is not active", apierr.Message(res.Body))
+		require.Equal(t, "Certificate authority '"+upd.JSON200.Name+"' is disabled. Set it to active before issuing certificates.", apierr.Message(res.Body))
 		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
 	})
 }

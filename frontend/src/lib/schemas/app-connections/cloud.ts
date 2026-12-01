@@ -123,6 +123,13 @@ export const azureAppConfigurationConnectionFormSchema = z.discriminatedUnion("m
       tenantId: z.string().trim().min(1, "Tenant ID is required"),
       clientSecretKeyId: z.string().trim().optional()
     })
+  }),
+  azureAppConfigurationBaseSchema.extend({
+    method: z.literal(AzureAppConfigurationConnectionMethod.ManagedIdentity),
+    credentials: z.object({
+      clientId: z.string().trim().min(1, "Client ID is required"),
+      tenantId: z.string().trim().min(1, "Tenant ID is required")
+    })
   })
 ]);
 
@@ -151,6 +158,13 @@ export const azureClientSecretsConnectionFormSchema = z.discriminatedUnion("meth
       clientId: z.string().trim().min(1, "Client ID is required"),
       certificateBody: z.string().trim().min(1, "Certificate is required"),
       privateKey: z.string().trim().min(1, "Private Key is required"),
+      tenantId: z.string().trim().min(1, "Tenant ID is required")
+    })
+  }),
+  azureClientSecretsBaseSchema.extend({
+    method: z.literal(AzureClientSecretsConnectionMethod.ManagedIdentity),
+    credentials: z.object({
+      clientId: z.string().trim().min(1, "Client ID is required"),
       tenantId: z.string().trim().min(1, "Tenant ID is required")
     })
   })
@@ -192,6 +206,14 @@ export const azureDevOpsConnectionFormSchema = z.discriminatedUnion("method", [
       clientId: z.string().trim().min(1, "Client ID is required"),
       orgName: z.string().trim().min(1, "Organization name is required"),
       clientSecretKeyId: z.string().trim().optional()
+    })
+  }),
+  azureDevOpsBaseSchema.extend({
+    method: z.literal(AzureDevOpsConnectionMethod.ManagedIdentity),
+    credentials: z.object({
+      tenantId: z.string().trim().min(1, "Tenant ID is required"),
+      clientId: z.string().trim().min(1, "Client ID is required"),
+      orgName: z.string().trim().min(1, "Organization name is required")
     })
   })
 ]);
@@ -252,19 +274,40 @@ export const azureDnsConnectionFormSchema = z.discriminatedUnion("method", [
       subscriptionId: z.string().trim().min(1, "Subscription ID required"),
       clientSecretKeyId: z.string().trim().optional()
     })
+  }),
+  genericAppConnectionFieldsSchema.extend({
+    app: z.literal(AppConnection.AzureDNS),
+    method: z.literal(AzureDNSConnectionMethod.ManagedIdentity),
+    credentials: z.object({
+      tenantId: z.string().trim().min(1, "Tenant ID required"),
+      clientId: z.string().trim().min(1, "Client ID required"),
+      subscriptionId: z.string().trim().min(1, "Subscription ID required")
+    })
   })
 ]);
 
-export const azureEntraIdConnectionFormSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.AzureEntraId),
-  method: z.literal(AzureEntraIdConnectionMethod.ClientSecret),
-  credentials: z.object({
-    tenantId: z.string().trim().min(1, "Tenant ID is required"),
-    clientId: z.string().trim().min(1, "Client ID is required"),
-    clientSecret: z.string().trim().min(1, "Client Secret is required"),
-    clientSecretKeyId: z.string().trim().optional()
-  })
+const azureEntraIdBaseSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.AzureEntraId)
 });
+
+export const azureEntraIdConnectionFormSchema = z.discriminatedUnion("method", [
+  azureEntraIdBaseSchema.extend({
+    method: z.literal(AzureEntraIdConnectionMethod.ClientSecret),
+    credentials: z.object({
+      tenantId: z.string().trim().min(1, "Tenant ID is required"),
+      clientId: z.string().trim().min(1, "Client ID is required"),
+      clientSecret: z.string().trim().min(1, "Client Secret is required"),
+      clientSecretKeyId: z.string().trim().optional()
+    })
+  }),
+  azureEntraIdBaseSchema.extend({
+    method: z.literal(AzureEntraIdConnectionMethod.ManagedIdentity),
+    credentials: z.object({
+      tenantId: z.string().trim().min(1, "Tenant ID is required"),
+      clientId: z.string().trim().min(1, "Client ID is required")
+    })
+  })
+]);
 
 export const herokuConnectionFormSchema = z.discriminatedUnion("method", [
   genericAppConnectionFieldsSchema.extend({

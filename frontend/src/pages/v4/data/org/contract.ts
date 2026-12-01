@@ -10,7 +10,9 @@ import type {
 import type {
   Organization,
   TOrgProductStats,
-  UpdateOrgDTO
+  TOrgSsoSettings,
+  UpdateOrgDTO,
+  UpdateOrgSsoSettingsDTO
 } from "@app/hooks/api/organization/types";
 import type { TOrgRole } from "@app/hooks/api/roles/types";
 
@@ -31,6 +33,7 @@ export type OrgAdapter = {
   useOrganization: (orgId: string) => V4QueryResult<Organization>;
   useProductStats: (orgId: string) => V4QueryResult<TOrgProductStats>;
   useUpdateOrganization: V4Mutation<UpdateOrgDTO, object>;
+  useUpdateSsoSettings: V4Mutation<UpdateOrgSsoSettingsDTO & { orgId: string }, TOrgSsoSettings>;
   useDeleteOrganization: V4Mutation<{ organizationId: string }>;
   useRoles: (
     orgId: string,

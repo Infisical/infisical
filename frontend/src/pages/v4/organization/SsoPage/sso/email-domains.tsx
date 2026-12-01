@@ -74,7 +74,7 @@ const VerifyEmailDomainDialog = ({
 }) => {
   const verifyDomain = useV4Adapter("sso").useVerifyEmailDomain();
   const [pending, setPending] = useState(false);
-  const txtValue = `infisical-domain-verification=${emailDomain?.verificationCode ?? ""}`;
+  const record = emailDomain?.verificationRecord;
   const copied = () => toast({ tone: "neutral", title: "Copied to clipboard" });
 
   const handleVerify = async () => {
@@ -105,7 +105,7 @@ const VerifyEmailDomainDialog = ({
             <Detail>
               <DetailLabel>Record type</DetailLabel>
               <DetailValue>
-                <Badge mono>TXT</Badge>
+                <Badge mono>{record?.type ?? "TXT"}</Badge>
               </DetailValue>
             </Detail>
             <Detail>
@@ -114,7 +114,7 @@ const VerifyEmailDomainDialog = ({
                 <Snippet
                   label="Record name"
                   copyLabel="Copy record name"
-                  value={emailDomain?.verificationRecordName ?? ""}
+                  value={record?.name ?? ""}
                   onCopy={copied}
                 />
               </DetailValue>
@@ -125,7 +125,7 @@ const VerifyEmailDomainDialog = ({
                 <Snippet
                   label="Record value"
                   copyLabel="Copy record value"
-                  value={txtValue}
+                  value={record?.value ?? ""}
                   onCopy={copied}
                 />
               </DetailValue>

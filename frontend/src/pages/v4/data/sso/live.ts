@@ -32,7 +32,11 @@ import {
   useUpdateOauthClient
 } from "@app/hooks/api/oauthClients/mutations";
 import { useGetOauthAuthorizeInfo, useGetOauthClients } from "@app/hooks/api/oauthClients/queries";
-import { useCreateOIDCConfig, useUpdateOIDCConfig } from "@app/hooks/api/oidcConfig/mutations";
+import {
+  useCreateOIDCConfig,
+  useDeleteOIDCConfig,
+  useUpdateOIDCConfig
+} from "@app/hooks/api/oidcConfig/mutations";
 import { useGetOIDCConfig } from "@app/hooks/api/oidcConfig/queries";
 import { useGetOrganizationGroups } from "@app/hooks/api/organization/queries";
 import { useCreateScimToken, useDeleteScimToken } from "@app/hooks/api/scim/mutations";
@@ -55,6 +59,7 @@ export const ssoLive: SsoAdapter = {
   useOidcConfig: useGetOIDCConfig,
   useCreateOidcConfig: useCreateOIDCConfig,
   useUpdateOidcConfig: useUpdateOIDCConfig,
+  useDeleteOidcConfig: useDeleteOIDCConfig,
   useLdapConfig: useGetLDAPConfig,
   useCreateLdapConfig: useCreateLDAPConfig,
   useUpdateLdapConfig: useUpdateLDAPConfig,

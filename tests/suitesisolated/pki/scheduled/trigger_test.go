@@ -28,7 +28,7 @@ func TestCronJobTrigger(t *testing.T) {
 		fixture.NewCertificateExpiryAlert(t, tn.Admin, g.App.ID, "60d", sink.URL)
 
 		// Action
-		res, err := tn.Admin.API.TriggerAdminCronJobWithResponse(t.Context(), api.DailyAlertProcessing)
+		res, err := tn.Admin.API.TriggerAdminCronJobWithResponse(t.Context(), api.TriggerAdminCronJobParamsJobNameDailyAlertProcessing)
 
 		// Assert
 		require.NoError(t, err)

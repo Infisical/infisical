@@ -8,6 +8,7 @@ import SecurityClient from "@app/components/utilities/SecurityClient";
 import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { isAccountBlockedError, isOrganizationBlockedError } from "@app/helpers/blocklist";
 import { userKeys } from "@app/hooks/api";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import { authKeys, fetchAuthToken, selectOrganization } from "@app/hooks/api/auth/queries";
@@ -43,11 +44,12 @@ export const authenticateSession = async ({
         text: " You need to log in to access this page. Please log in to continue."
       });
 
-      // persist current URL in session storage so that we can come back to this after successful login
+      // persist current URL in session storage so that we can come back to this after successful login. Long enough
+      // to find a password and pass MFA: an app's sign-in link (such as an MCP client's) often lands here signed out.
       sessionStorage.setItem(
         SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
         JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 60)),
+          expiry: formatISO(addSeconds(new Date(), 300)),
           data: window.location.href
         })
       );
@@ -75,6 +77,8 @@ export const authenticateSession = async ({
       queryFn: fetchUserDetails
     })
     .catch(async (error) => {
+      if (isAccountBlockedError(error)) throw redirect({ to: "/account-blocked" });
+      if (isOrganizationBlockedError(error)) throw error;
       const err = error as AxiosError;
       if (err.response?.status === 403) {
         // (dangtony98): this edge-case can occur if the user's token corresponds to an organization

@@ -13,7 +13,7 @@ import (
 // CurrentCRL is the CA's CRL as getCaCrls lists it, DER.
 func CurrentCRL(tt *testing.T, client *api.ClientWithResponses, ca CA) []byte {
 	tt.Helper()
-	res, err := client.GetCaCrlsWithResponse(tt.Context(), ca.ID.String())
+	res, err := client.GetCaCrlsWithResponse(tt.Context(), ca.ID)
 	require.NoError(tt, err, "listing CRLs")
 	require.NotNilf(tt, res.JSON200, "listing CRLs returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	require.Len(tt, *res.JSON200, 1)

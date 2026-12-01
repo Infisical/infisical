@@ -116,7 +116,7 @@ export const EnforcementSection = ({
   const org = useV4Adapter("org");
   const { data: currentOrg } = org.useOrganization(orgId);
   const { data: subscription } = useV4Adapter("sso").useSubscription(orgId);
-  const updateOrg = org.useUpdateOrganization();
+  const updateSsoSettings = org.useUpdateSsoSettings();
   const logout = org.useLogout();
   const { permission } = useOrgPermission();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
@@ -161,11 +161,11 @@ export const EnforcementSection = ({
     setConfirmPending(true);
     try {
       if (bypassEnabledInModal && !currentOrg.bypassOrgAuthEnabled) {
-        await updateOrg.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: true });
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: true });
       }
 
       if (enforcementTypeInModal === EnforceAuthType.SAML) {
-        await updateOrg.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: true });
         saved("Successfully enabled org-level SAML SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -174,7 +174,7 @@ export const EnforcementSection = ({
         window.open(`/api/v1/sso/redirect/saml2/organizations/${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.GOOGLE) {
-        await updateOrg.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: true });
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: true });
         saved("Successfully enabled org-level Google SSO enforcement");
         setConfirmPending(false);
         setBypassEnabledInModal(false);
@@ -204,7 +204,7 @@ export const EnforcementSection = ({
         return;
       }
       await runSetting(type, async () => {
-        await updateOrg.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
         saved("Successfully disabled org-level SAML SSO enforcement");
       });
       return;
@@ -221,7 +221,7 @@ export const EnforcementSection = ({
         return;
       }
       await runSetting(type, async () => {
-        await updateOrg.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: value });
+        await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, googleSsoAuthEnforced: value });
         saved("Successfully disabled org-level Google SSO enforcement");
       });
       return;
@@ -232,7 +232,7 @@ export const EnforcementSection = ({
       return;
     }
     await runSetting(type, async () => {
-      await updateOrg.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
+      await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, authEnforced: value });
       saved(`Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`);
       if (value) {
         await logout.mutateAsync();
@@ -248,7 +248,7 @@ export const EnforcementSection = ({
       return;
     }
     await runSetting("bypass", async () => {
-      await updateOrg.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: value });
+      await updateSsoSettings.mutateAsync({ orgId: currentOrg.id, bypassOrgAuthEnabled: value });
       saved(`Successfully ${value ? "enabled" : "disabled"} admin bypassing of org-level auth`);
     });
   };
@@ -263,7 +263,7 @@ export const EnforcementSection = ({
       return;
     }
     await runSetting("mfaTrust", async () => {
-      await updateOrg.mutateAsync({
+      await updateSsoSettings.mutateAsync({
         orgId: currentOrg.id,
         ssoMfaTrust: value ? SsoMfaTrust.Signal : SsoMfaTrust.None
       });

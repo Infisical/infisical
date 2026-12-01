@@ -108,6 +108,48 @@ type SecretDeleted struct{ SecretDetail }
 func (SecretDeleted) EventName() string { return "github.secret-deleted" }
 ```
 
+## License Server billing
+
+The `license` fake also answers the cloud billing endpoints the billing portal calls, per
+organization (`/v1/organizations/{orgId}/...`). Open the root org's scope with
+`fixture.LicenseServer(t, tn, tn.OrgID)`. State is JSON, so a test seeds it before the action
+and reads it back after.
+
+| Endpoint | Answers |
+|---|---|
+| `GET /products` | the seeded `Catalog`; empty until seeded |
+| `GET /subscription` | the seeded `Subscription`; 404 (no subscription) until seeded |
+| `GET /billing/profile` | the seeded `Profile`; 404 until seeded |
+| `GET /billing/trials` | the seeded `Trials`; none until seeded |
+| `POST /billing/portal-session`, `POST /subscription/preview`, `POST /subscription/products`, `DELETE /subscription/products/{id}`, `POST /subscription/upgrade`, `PUT /subscription/commitments`, `POST /billing/trial`, `POST /billing/trial/cancel`, `POST /subscription/trials/confirm-payment` | the scripted `Reply` for the operation (`license.OpBuy`, `OpUpgrade`, ...), else a success |
+
+```go
+ls := fixture.LicenseServer(t, tn, tn.OrgID)
+ls.Seed(t, license.SeedBilling(license.BillingState{
+	Catalog: &license.Catalog{Products: []license.CatalogProduct{
+		license.SelfServeProduct("secret-manager", "Secrets Management",
+			license.PerResourceDimension("identities", "Identities", "identity")),
+	}},
+	Results: map[license.Op]license.Reply{license.OpBuy: license.CheckoutCreated("https://checkout.test/s")},
+}))
+
+ls.State(t).RequestsFor(license.OpBuy)[0].Body["declaredUsage"] // what the instance sent
+ls.Fail(t, "GET", "/v1/organizations/"+tn.OrgID.String()+"/subscription", 503) // a failure per endpoint
+```
+
+- A seed fragment sets only the billing fields it carries. A `BillingSeed` leaves the plan
+  alone, and seeding a `Plan` leaves billing alone.
+- `Results` is sticky: an operation keeps answering what was scripted until another seed
+  replaces it. `license.AwaitingCard` is the real server's 402. A refusal with a body the
+  instance parses (`details.code`) is `Fail` with `fakenet.Body`.
+- `Requests` records only the mutations that reached the fake with their JSON bodies. A
+  request an injected failure refused is in `Calls`, never in `Requests`, so an empty
+  `RequestsFor(op)` proves the instance never forwarded the change.
+- Nothing is derived: a bought product does not appear in the subscription unless the test
+  seeds it. `SelfServeProduct` builds a free plan plus a paid `pro` plan priced per unit
+  monthly and annually; `MeteredDimension` is a dimension the License Server classifies as
+  metered while sending the price without a kind.
+
 ## Identity providers
 
 The test plays the workload or the person and holds the credential; the fake plays the
@@ -137,7 +179,7 @@ record, so publish it first; it is removed when the test ends.
 fakenet.SetTXT(t, fixture.FakenetAdmin(t, tn), "_infisical-verification.acme.test", "value")
 ```
 
-DNS provider fakes (`cloudflare`, `dnsmadeeasy`, and Route 53 in `aws`) serve the TXT records created through
+DNS provider fakes (`cloudflare`, `dnsmadeeasy`, `powerdns`, `ultradns`, Route 53 in `aws`, Azure DNS in `azure` and Cloud DNS in `oauth`) serve the TXT records created through
 their APIs the same way, through `Emitter.SetTXT`, as the provider's nameservers would.
 
 Route 53 also serves the TXT records a test seeds in a hosted zone. Seed the zone and its
@@ -184,16 +226,18 @@ it holds at most 64 at once: a connection past that is closed as soon as it is a
 | `acmeca` | `acme.ca.test/<scope>` | path | the upstream CA an ACME CA in Infisical orders from; verifies JWS, nonces and CSR names, validates DNS-01 against the TXT records the DNS provider fakes publish, and records every order placed (`Orders`) and revocations by the ordering account (`Issued[].RevokedAt`) |
 | `cloudflare` | `api.cloudflare.com` | bearer API token | Cloudflare App Connections, DNS-01 records, and custom certificate syncs (paged list, upload, in-place update, delete) |
 | `dnsmadeeasy` | `api.dnsmadeeasy.com` | `x-dnsme-apiKey`, with the HMAC checked | DNS Made Easy App Connections and DNS-01 records |
+| `powerdns` | `api.powerdns.test`, passed as the connection's API URL | `X-API-Key`, refused until seeded with `WithKeyAccepted` | PowerDNS App Connections and DNS-01 records: zones, RRsets read by name and type, and PATCH changes refused with the server's 422 messages (unquoted TXT, out of zone, not canonical) |
+| `ultradns` | `api.ultradns.com` | username of the password grant, then the token it issued | UltraDNS App Connections and DNS-01 records: the password grant, `/v3/zones`, and TXT RRsets created, replaced and deleted |
 | `digicert` | `www.digicert.com` | `X-DC-DEVKEY` API key | DigiCert CAs: orders issue at once for names under a domain the account validated, otherwise wait for the DCV TXT record and a validation trigger; checks the product, `dns_names` and `dcv_method`, and puts the order's names on the certificate. Renewals (`RenewalIneligible`), reissues (held while a name's validation lapsed, `WithoutValidatedDomain`), reissue cancellation, certificate and order revocation, organization validations, the status-changes feed, orders issued in CertCentral for a test to import (`WithIssuedOrder`), and upstream revocations a poller finds (`RevokeOrder`) |
 | `godaddy` | `api.godaddy.com` | API key of the `sso-key` header | GoDaddy CAs: certificates issue once domain control is proven and validation is triggered; renewal under the same id only from 60 days before to 30 days after expiry (`WithValidityDays` issues short-lived certificates to be inside it), and revocation |
 | `venafitpp` | `tpp.venafi.test/<scope>` | path; the user is checked against `venafitpp.Password` | Venafi TPP CAs: OAuth tokens, requests under a policy folder (a request for an existing object re-enrolls it, counted in `Requests`), a retrieve that answers 202 once before the certificate, token revocation |
 | `venaficloud` | `api.venafi.cloud` | `tppl-api-key` API key | Venafi TLS Protect Cloud: an intermediate CA signed through the CA's signing configuration; applications and issuing templates (`WithApplication`), requests issued as submitted, certificate contents |
-| `aws` | `acm`, `acm-pca` and `elasticloadbalancing` in `us-east-1`; `route53.amazonaws.com` | access key id | AWS Private CA (`SeedPrivateCA`; revocation by serial; passthrough templates copy the CSR's extended key usages), ACM Public CA (renewal in place, revocation; a requested certificate reports its validation CNAME and is issued on the first status check, so ACM's 60 second retry never runs, but exports only once Route 53 serves that CNAME), ACM and Secrets Manager certificate syncs, ELB certificate syncs (`SeedListener`; certificates added to and removed from a listener's list, never its default), Route 53 DNS-01 and validation records (`SeedHostedZone`; TXT records served through `Emitter.SetTXT`) |
+| `aws` | `acm`, `acm-pca` and `elasticloadbalancing` in `us-east-1`; `route53.amazonaws.com` | access key id | AWS Private CA (`SeedPrivateCA`; revocation by serial; passthrough templates copy the CSR's extended key usages; `HoldPrivateCertificates` keeps issued certificates in progress until `ReleasePrivateCertificates`), ACM Public CA (renewal in place, revocation; a requested certificate reports its validation CNAME and by default is issued when requested, so the first status check already sees it `ISSUED` and ACM's 60 second retry never runs, but exports only once Route 53 serves that CNAME; `HoldACMValidation` keeps it in `PENDING_VALIDATION` until `ReleaseACMValidation` marks it issued, and Infisical's next retry picks up the issued certificate), ACM and Secrets Manager certificate syncs, ELB certificate syncs (`SeedListener`; certificates added to and removed from a listener's list, never its default), Route 53 DNS-01 and validation records (`SeedHostedZone`; TXT records served through `Emitter.SetTXT`) |
 | `azureadcs` | `certsrv.adcs.test/<scope>` | path; NTLMv2 checked against `azureadcs.Password` | Azure AD CS CAs: web enrollment through `certfnsh.asp` and `certnew.cer` (`ReqID=CACert` serves the CA), denying templates the CA does not publish, listing templates on `certrqxt.asp`, and signing intermediates under CA templates (`WithCATemplates`) |
-| `azure` | `*.vault.azure.net` | client id the tenant's token names (`fixture.AzureClientID`) | Azure Key Vault certificate syncs: PEM imports with their key, versions, soft-deleted names |
+| `azure` | `*.vault.azure.net`, `management.azure.com` | client id the tenant's token names (`fixture.AzureClientID`) | Azure Key Vault certificate syncs: PEM imports with their key, versions, soft-deleted names. Azure DNS App Connections and DNS-01 records (`azure.OpenDNS`): zones a subscription lists, TXT record sets |
 | `chef` | `api.chef.io` | `X-Ops-UserId`, with the request signature checked | Chef certificate syncs: data bag items |
 | `imperva` | `my.imperva.com`, `api.imperva.com` | `x-API-Id`, with the key checked | Imperva certificate syncs: a site's custom certificate per key type |
-| `oauth` | `www.googleapis.com` (the instance's JWT grant), `iamcredentials.googleapis.com`, `certificatemanager.googleapis.com` | impersonated service account email (`fixture.GCPServiceAccountEmail`) | GCP Certificate Manager syncs: impersonation, certificates (deletion refused while a certificate map entry points at one), certificate maps (`SeedGCPCertificateMap`) and their entries, long-running operations done once polled |
+| `oauth` | `www.googleapis.com` (the instance's JWT grant), `iamcredentials.googleapis.com`, `certificatemanager.googleapis.com`, `dns.googleapis.com` | impersonated service account email (`fixture.GCPServiceAccountEmail`) | GCP Certificate Manager syncs: impersonation, certificates (deletion refused while a certificate map entry points at one), certificate maps (`SeedGCPCertificateMap`) and their entries, long-running operations done once polled. Google Cloud DNS DNS-01 records: managed zones (`SeedGCPManagedZone`), record sets, and changes applied atomically (409 when an addition exists, 412 when a deletion does not match) |
 
 The GCP sync needs the instance's own service account, so the shared stack sets
 `INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL`. That also configures GCP dynamic
