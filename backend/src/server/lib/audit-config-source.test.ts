@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { AUDIT_LOG_EVENT_CLASS_DEFAULTS, AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import { KeyStorePrefixes } from "@app/keystore/keystore";
 
-import { AuditConfigSource } from "./audit-config-source";
+import { AuditConfigSource, type TProjectAuditConfigWithOrg } from "./audit-config-source";
 
 type TProjectRow = { id: string; orgId: string; name: string; auditLogsRetentionDays: number | null };
 type TSettings = {
@@ -14,8 +12,15 @@ type TSettings = {
 };
 
 const fakeProjectDAL = () => {
-  const rows = new Map<string, TProjectRow>();
-  return { rows, findByIdIncludingExpired: async (id: string) => rows.get(id) };
+  const fake = {
+    rows: new Map<string, TProjectRow>(),
+    reads: 0,
+    findByIdIncludingExpired: async (id: string) => {
+      fake.reads += 1;
+      return fake.rows.get(id);
+    }
+  };
+  return fake;
 };
 
 const fakeSettingsService = () => {
@@ -30,16 +35,14 @@ const fakeSettingsService = () => {
   return fake;
 };
 
-// What project-service does on a name or retention change.
-const bumpVersion = (keyStore: InMemoryKeyStore, projectId: string) =>
-  keyStore.setItemWithExpiry(KeyStorePrefixes.AuditLogProjectConfigVersion(projectId), 86_400, String(Date.now()));
-
 const setup = () => {
   const license = new FakeLicenseService();
   const projectDAL = fakeProjectDAL();
   const settingsService = fakeSettingsService();
-  const keyStore = new InMemoryKeyStore();
-  const source = new AuditConfigSource(license, projectDAL as never, settingsService as never, keyStore);
+  const accessed = new Map<string, TProjectAuditConfigWithOrg>();
+  const source = new AuditConfigSource(license, projectDAL as never, settingsService as never, (projectId) =>
+    accessed.get(projectId)
+  );
   const addProject = (overrides: Partial<TProjectRow> = {}) => {
     const row: TProjectRow = {
       id: `project-${projectDAL.rows.size + 1}`,
@@ -51,7 +54,7 @@ const setup = () => {
     projectDAL.rows.set(row.id, row);
     return row;
   };
-  return { source, license, projectDAL, settingsService, keyStore, addProject };
+  return { source, license, projectDAL, settingsService, accessed, addProject };
 };
 
 describe("AuditConfigSource.forOrg", () => {
@@ -115,46 +118,6 @@ describe("AuditConfigSource.forProject", () => {
     // Assert
     expect(config).toBeNull();
   });
-
-  test("should show a changed retention only after the project's config version is bumped", async () => {
-    // Setup
-    const { source, addProject, projectDAL, keyStore } = setup();
-    const project = addProject({ auditLogsRetentionDays: 30 });
-    await source.forProject("org-1", project.id);
-    projectDAL.rows.set(project.id, { ...project, auditLogsRetentionDays: 7 });
-
-    // Action
-    const beforeBump = await source.forProject("org-1", project.id);
-    await bumpVersion(keyStore, project.id);
-    const afterBump = await source.forProject("org-1", project.id);
-
-    // Assert
-    expect(beforeBump?.retentionDays).toBe(30);
-    expect(afterBump?.retentionDays).toBe(7);
-  });
-
-  test("should never serve a fill that read the project before a retention update finished", async () => {
-    // Setup
-    const { source, addProject, projectDAL, keyStore } = setup();
-    const project = addProject({ auditLogsRetentionDays: 30 });
-    const read = projectDAL.findByIdIncludingExpired;
-    // The update commits and bumps the version after the fill read the old row, before the fill writes it.
-    projectDAL.findByIdIncludingExpired = async (id: string) => {
-      const row = await read(id);
-      projectDAL.rows.set(id, { ...project, auditLogsRetentionDays: 7 });
-      await bumpVersion(keyStore, id);
-      return row;
-    };
-    const racedFill = await source.forProject("org-1", project.id);
-    projectDAL.findByIdIncludingExpired = read;
-
-    // Action
-    const next = await source.forProject("org-1", project.id);
-
-    // Assert
-    expect(racedFill?.retentionDays).toBe(30);
-    expect(next?.retentionDays).toBe(7);
-  });
 });
 
 describe("AuditConfigSource.findProjectConfig", () => {
@@ -168,6 +131,33 @@ describe("AuditConfigSource.findProjectConfig", () => {
 
     // Assert
     expect(config).toEqual({ orgId: "org-9", name: "payments", retentionDays: 5 });
+  });
+
+  test("should read the project again on every call, so a changed retention shows on the next log", async () => {
+    // Setup
+    const { source, addProject, projectDAL } = setup();
+    const project = addProject({ auditLogsRetentionDays: 30 });
+    await source.findProjectConfig(project.id);
+    projectDAL.rows.set(project.id, { ...project, auditLogsRetentionDays: 7 });
+
+    // Action
+    const config = await source.findProjectConfig(project.id);
+
+    // Assert
+    expect(config?.retentionDays).toBe(7);
+  });
+
+  test("should take the project this request resolved access to without reading it", async () => {
+    // Setup
+    const { source, accessed, projectDAL } = setup();
+    accessed.set("project-1", { orgId: "org-1", name: "payments", retentionDays: 14 });
+
+    // Action
+    const config = await source.findProjectConfig("project-1");
+
+    // Assert
+    expect(config).toEqual({ orgId: "org-1", name: "payments", retentionDays: 14 });
+    expect(projectDAL.reads).toBe(0);
   });
 
   test("should return null when the project is gone", async () => {

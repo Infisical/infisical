@@ -238,6 +238,8 @@ declare module "@fastify/request-context" {
       name: string;
       slug: string;
     };
+    // Every project this request resolved access to, by id, so its audit logs need no project read.
+    projectAuditConfigs?: Record<string, { orgId: string; name: string; retentionDays: number | null }>;
     identityAuthInfo?: {
       identityId: string;
       identityName: string;

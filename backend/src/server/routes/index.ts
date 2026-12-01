@@ -604,6 +604,7 @@ import { workflowIntegrationServiceFactory } from "@app/services/workflow-integr
 
 import { ActorContextBuilder } from "../lib/actor-context-builder";
 import { AuditConfigSource } from "../lib/audit-config-source";
+import { findAccessedProjectAuditConfig } from "../lib/project-audit-context";
 import { injectAuditLogInfo } from "../plugins/audit-log";
 import { injectPermissionDeniedAuditLog } from "../plugins/audit-log-permission-denied";
 import { injectActorContext } from "../plugins/auth/inject-actor-context";
@@ -772,7 +773,12 @@ export const registerRoutes = async (
   });
 
   // Every actor context carries its org's audit configuration; see server/lib/actor-context-builder.ts.
-  const auditConfigSource = new AuditConfigSource(licenseService, projectDAL, auditLogSettingsService, keyStore);
+  const auditConfigSource = new AuditConfigSource(
+    licenseService,
+    projectDAL,
+    auditLogSettingsService,
+    findAccessedProjectAuditConfig
+  );
   const actorContextService = new ActorContextBuilder(domains.organizations.actorContextService, auditConfigSource);
 
   const deferredGatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails"> = {

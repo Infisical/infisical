@@ -2,13 +2,9 @@ import type { TAuditEventClassSwitches, TOrgAuditConfig, TProjectAuditConfig } f
 import { AUDIT_LOG_EVENT_CLASS_DEFAULTS, AuditLogEventClass } from "@app/domains/platform/audit-log/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TAuditLogSettingsServiceFactory } from "@app/ee/services/audit-log/audit-log-settings-service";
-import { KeyStorePrefixes, KeyStoreTtls, type TKeyStoreFactory } from "@app/keystore/keystore";
-import { logger } from "@app/lib/logger";
 import type { TProjectDALFactory } from "@app/services/project/project-dal";
 
 export type TProjectAuditConfigWithOrg = TProjectAuditConfig & { orgId: string };
-
-type TCachedProjectConfig = { version: string; config: TProjectAuditConfigWithOrg };
 
 export type TAuditConfigSource = {
   forOrg(orgId: string): Promise<TOrgAuditConfig>;
@@ -25,7 +21,8 @@ export class AuditConfigSource implements TAuditConfigSource {
     private readonly licenseService: Pick<TLicenseService, "getPlan">,
     private readonly projectDAL: Pick<TProjectDALFactory, "findByIdIncludingExpired">,
     private readonly auditLogSettingsService: Pick<TAuditLogSettingsServiceFactory, "getEffectiveSettings">,
-    private readonly keyStore: Pick<TKeyStoreFactory, "getItems" | "setItemWithExpiry">
+    private readonly findAccessedProject: (projectId: string) => TProjectAuditConfigWithOrg | undefined = () =>
+      undefined
   ) {}
 
   async forOrg(orgId: string): Promise<TOrgAuditConfig> {
@@ -52,37 +49,15 @@ export class AuditConfigSource implements TAuditConfigSource {
     };
   }
 
-  // A miss reads the primary, soft-deleted projects included: the reload right after an update or a create must not
-  // cache what a lagging replica says, and a project being deleted still owns the logs about its deletion. Each entry
-  // carries the project's config version, which project-service bumps on a name or retention change: a fill that read
-  // the row before an update finishes after it with the old version, so no reader ever takes it.
+  // The project this request resolved access to first: the Projects domain loaded and revalidates it. Otherwise the
+  // primary, soft-deleted projects included: a read right after an update or a create must not take what a lagging
+  // replica says, and a project being deleted still owns the logs about its deletion.
   async findProjectConfig(projectId: string): Promise<TProjectAuditConfigWithOrg | null> {
-    const key = KeyStorePrefixes.AuditLogProjectConfig(projectId);
-    const [version, cached] = await this.keyStore
-      .getItems([KeyStorePrefixes.AuditLogProjectConfigVersion(projectId), key])
-      .catch((error: unknown) => {
-        logger.warn(error, `audit-config-source: failed to read the project cache [projectId=${projectId}]`);
-        return [null, null];
-      });
-    const currentVersion = version ?? "0";
-    if (cached) {
-      const entry = JSON.parse(cached) as Partial<TCachedProjectConfig>;
-      if (entry.version === currentVersion && entry.config) return entry.config;
-    }
+    const accessed = this.findAccessedProject(projectId);
+    if (accessed) return accessed;
 
     const project = await this.projectDAL.findByIdIncludingExpired(projectId);
     if (!project) return null;
-    const config: TProjectAuditConfigWithOrg = {
-      orgId: project.orgId,
-      name: project.name,
-      retentionDays: project.auditLogsRetentionDays ?? null
-    };
-    const entry: TCachedProjectConfig = { version: currentVersion, config };
-    await this.keyStore
-      .setItemWithExpiry(key, KeyStoreTtls.AuditLogSettingsInSeconds, JSON.stringify(entry))
-      .catch((error: unknown) => {
-        logger.warn(error, `audit-config-source: failed to cache the project [projectId=${projectId}]`);
-      });
-    return config;
+    return { orgId: project.orgId, name: project.name, retentionDays: project.auditLogsRetentionDays ?? null };
   }
 }

@@ -1,5 +1,4 @@
 import { TableName } from "@app/db/schemas";
-import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { projectDALFactory } from "@app/services/project/project-dal";
@@ -10,12 +9,9 @@ describe("AuditConfigSource.forProject on Postgres", () => {
   const h = setupIntegration();
 
   const build = () =>
-    new AuditConfigSource(
-      new FakeLicenseService(),
-      projectDALFactory(h.db),
-      { getEffectiveSettings: async () => null },
-      new InMemoryKeyStore() as never
-    );
+    new AuditConfigSource(new FakeLicenseService(), projectDALFactory(h.db), {
+      getEffectiveSettings: async () => null
+    });
 
   test("should read the project's name and audit log retention", async () => {
     // Setup
