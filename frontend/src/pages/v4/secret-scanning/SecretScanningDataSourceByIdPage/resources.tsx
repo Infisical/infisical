@@ -382,6 +382,7 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
   return (
     <Stack gap="toolbar">
       <FilterBar
+        editor="batched"
         label={`${resource.singularTitle} filters`}
         fields={[]}
         value={[]}
