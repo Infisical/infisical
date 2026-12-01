@@ -114589,8 +114589,11 @@ type GetSecretApprovalRequestResponse struct {
 			// AutoApprovedAt When an auto-approval rule approved this request, or null when none has.
 			AutoApprovedAt *time.Time `json:"autoApprovedAt"`
 			BypassReason   *string    `json:"bypassReason,omitempty"`
-			CommitMessage  *string    `json:"commitMessage,omitempty"`
-			Commits        []struct {
+
+			// CanRetryAutoApproval Whether the user or machine identity that opened the request can check the auto-approval rules that need no request form field again, for example after a connected service couldn't be reached. Submitting it with no autoApprovalInputs runs that check and uses one attempt. Always false for anyone else.
+			CanRetryAutoApproval bool    `json:"canRetryAutoApproval"`
+			CommitMessage        *string `json:"commitMessage,omitempty"`
+			Commits              []struct {
 				Actor *struct {
 					ActorId      *string `json:"actorId,omitempty"`
 					ActorType    *string `json:"actorType,omitempty"`
@@ -114670,8 +114673,11 @@ type GetSecretApprovalRequestResponse struct {
 			FolderId        openapi_types.UUID  `json:"folderId"`
 			HasMerged       *bool               `json:"hasMerged,omitempty"`
 			Id              openapi_types.UUID  `json:"id"`
-			IsReplicated    *bool               `json:"isReplicated,omitempty"`
-			Policy          struct {
+
+			// IsAutoApprovalPending Whether the auto-approval rules that need no request form field are still being checked after the request was opened. Once the check stores a result, autoApprovedAt and autoApproval reflect it and this is false.
+			IsAutoApprovalPending bool  `json:"isAutoApprovalPending"`
+			IsReplicated          *bool `json:"isReplicated,omitempty"`
+			Policy                struct {
 				AllowedSelfApprovals bool    `json:"allowedSelfApprovals"`
 				Approvals            float32 `json:"approvals"`
 				Approvers            []struct {
@@ -120236,30 +120242,8 @@ type GetSecretApprovalPolicyBoardResponse struct {
 	Response
 	JSON200 *struct {
 		Policy *struct {
-			AllowedSelfApprovals *bool    `json:"allowedSelfApprovals,omitempty"`
-			Approvals            *float32 `json:"approvals,omitempty"`
-
-			// AutoApproval Rules that approve a secret change request instantly when another system already vouches for it. Secret change policies accept Jira submitted-ticket checks (assigned to requester, approved, status, project, type, label, created after or before the secret change, not used before), incident.io on-call checks, checks on the requester's Infisical user or groups, and AI checks. Sending this replaces the policy's inputs and rules; omit it to leave them unchanged, or send empty lists to remove them.
-			AutoApproval *struct {
-				Inputs []struct {
-					ConnectionId openapi_types.UUID `json:"connectionId"`
-					Id           openapi_types.UUID `json:"id"`
-					Subject      string             `json:"subject"`
-				} `json:"inputs"`
-				Rules []struct {
-					Conditions []struct {
-						ConnectionId         *openapi_types.UUID  `json:"connectionId"`
-						Constraint           string               `json:"constraint"`
-						ContextConnectionIds []openapi_types.UUID `json:"contextConnectionIds"`
-						Id                   openapi_types.UUID   `json:"id"`
-						Prompt               *string              `json:"prompt"`
-						Subject              string               `json:"subject"`
-						Values               []string             `json:"values"`
-					} `json:"conditions"`
-					Id   openapi_types.UUID `json:"id"`
-					Name string             `json:"name"`
-				} `json:"rules"`
-			} `json:"autoApproval,omitempty"`
+			AllowedSelfApprovals       *bool      `json:"allowedSelfApprovals,omitempty"`
+			Approvals                  *float32   `json:"approvals,omitempty"`
 			BypassForMachineIdentities *bool      `json:"bypassForMachineIdentities,omitempty"`
 			CreatedAt                  time.Time  `json:"createdAt"`
 			DeletedAt                  *time.Time `json:"deletedAt,omitempty"`
@@ -120278,12 +120262,15 @@ type GetSecretApprovalPolicyBoardResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id            openapi_types.UUID `json:"id"`
-			Name          string             `json:"name"`
-			ProjectId     string             `json:"projectId"`
-			SecretPath    string             `json:"secretPath"`
-			UpdatedAt     time.Time          `json:"updatedAt"`
-			UserApprovers []struct {
+
+			// HasAutoApproval Whether the policy has auto-approval rules that can approve change requests without a review.
+			HasAutoApproval bool               `json:"hasAutoApproval"`
+			Id              openapi_types.UUID `json:"id"`
+			Name            string             `json:"name"`
+			ProjectId       string             `json:"projectId"`
+			SecretPath      string             `json:"secretPath"`
+			UpdatedAt       time.Time          `json:"updatedAt"`
+			UserApprovers   []struct {
 				UserId *string `json:"userId,omitempty"`
 			} `json:"userApprovers"`
 		} `json:"policy,omitempty"`
