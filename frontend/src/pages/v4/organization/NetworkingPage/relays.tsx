@@ -213,10 +213,7 @@ export const RelaysPanel = ({
       text: (relay) => relay.name,
       render: (relay) =>
         relay.orgId ? (
-          <RowLink
-            link={go.link(orgHref(orgId, `/networking/relays/${relay.id}`))}
-            title={relay.name}
-          >
+          <RowLink link={go.link(orgHref(orgId, `/networking/relays/${relay.id}`))}>
             {relay.name}
           </RowLink>
         ) : (

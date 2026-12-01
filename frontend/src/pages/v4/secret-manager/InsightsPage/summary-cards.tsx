@@ -47,7 +47,6 @@ const ViewTable = ({
       text: (row) => row.name,
       render: (row) => (
         <RowLink
-          title={row.name}
           link={overviewLink(orgId, projectId, {
             search: row.name,
             environments: [row.environment],

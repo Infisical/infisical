@@ -256,13 +256,7 @@ const subOrgColumns = ({
     sortable: true,
     text: (row) => row.name,
     render: (row) =>
-      memberIds.has(row.id) ? (
-        <RowLink link={linkOf(row)} title={row.name}>
-          {row.name}
-        </RowLink>
-      ) : (
-        row.name
-      )
+      memberIds.has(row.id) ? <RowLink link={linkOf(row)}>{row.name}</RowLink> : row.name
   },
   {
     id: "slug",

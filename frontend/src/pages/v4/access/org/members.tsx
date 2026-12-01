@@ -272,7 +272,6 @@ export const OrgMembersTab = () => {
           link={go.link(
             member.membership ? accessLinks.orgMember(orgId, member.membership.id) : undefined
           )}
-          title={displayName(member.user) ?? undefined}
         >
           {displayName(member.user) ?? <Muted>-</Muted>}
           {(member.membership?.isActive === false || member.user.superAdmin) && (

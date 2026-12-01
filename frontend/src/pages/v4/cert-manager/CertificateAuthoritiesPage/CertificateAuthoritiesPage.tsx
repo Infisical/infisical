@@ -138,7 +138,6 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
               to: v4Path("/organizations/$orgId/cert-manager/ca/$caId"),
               params: { orgId, caId: ca.id }
             }}
-            title={ca.name}
           >
             {ca.name}
           </RowLink>

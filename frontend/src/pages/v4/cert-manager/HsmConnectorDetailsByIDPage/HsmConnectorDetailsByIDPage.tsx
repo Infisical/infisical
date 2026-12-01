@@ -79,9 +79,7 @@ const LinkedResources = ({ orgId, connectorId }: { orgId: string; connectorId: s
       primary: true,
       grow: true,
       render: (ca) => (
-        <RowLink link={go.link(orgHref(orgId, `/cert-manager/ca/${ca.id}`))} title={ca.name}>
-          {ca.name}
-        </RowLink>
+        <RowLink link={go.link(orgHref(orgId, `/cert-manager/ca/${ca.id}`))}>{ca.name}</RowLink>
       )
     },
     { id: "type", header: "Type", width: 120, render: (ca) => capitalize(ca.type) },
@@ -113,7 +111,6 @@ const LinkedResources = ({ orgId, connectorId }: { orgId: string; connectorId: s
       render: (cert) => (
         <RowLink
           link={go.link(`${certificateHref(orgId, cert.id)}?fromHsmConnector=${connectorId}`)}
-          title={cert.commonName}
         >
           {cert.commonName}
         </RowLink>

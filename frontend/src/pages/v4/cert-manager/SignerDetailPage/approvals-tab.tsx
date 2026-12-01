@@ -344,9 +344,7 @@ const RequestsCard = ({
         return (
           <Inline gap={8} align="center" wrap={false}>
             <Icon name={who.kind === "identity" ? "machine" : "user"} />
-            <RowLink link={go.link(href(request))} title={who.label}>
-              {who.label}
-            </RowLink>
+            <RowLink link={go.link(href(request))}>{who.label}</RowLink>
           </Inline>
         );
       }

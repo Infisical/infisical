@@ -180,10 +180,7 @@ const InstallationDetail = ({
       minWidth: 200,
       text: (cert) => cert.commonName || "N/A",
       render: (cert) => (
-        <RowLink
-          link={go.link(certificateHref(orgId, cert.certificateId))}
-          title={cert.commonName || "N/A"}
-        >
+        <RowLink link={go.link(certificateHref(orgId, cert.certificateId))}>
           {cert.commonName || "N/A"}
         </RowLink>
       )

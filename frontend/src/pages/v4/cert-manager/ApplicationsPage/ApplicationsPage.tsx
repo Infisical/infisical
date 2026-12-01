@@ -70,10 +70,7 @@ const Page = () => {
       text: (application) => application.name,
       secondary: (application) => application.description || undefined,
       render: (application) => (
-        <RowLink
-          link={{ to: detailPath, params: { orgId, applicationName: application.name } }}
-          title={application.name}
-        >
+        <RowLink link={{ to: detailPath, params: { orgId, applicationName: application.name } }}>
           {application.name}
         </RowLink>
       )

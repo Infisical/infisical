@@ -215,9 +215,7 @@ export const OrgGroupsTab = () => {
       sortable: true,
       grow: true,
       render: (group) => (
-        <RowLink link={go.link(accessLinks.orgGroup(orgId, group.id))} title={group.name}>
-          {group.name}
-        </RowLink>
+        <RowLink link={go.link(accessLinks.orgGroup(orgId, group.id))}>{group.name}</RowLink>
       )
     },
     {

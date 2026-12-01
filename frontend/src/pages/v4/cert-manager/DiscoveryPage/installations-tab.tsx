@@ -88,9 +88,7 @@ export const InstallationsTab = ({ orgId, projectId }: { orgId: string; projectI
       render: (installation) => (
         <Inline gap={8} align="center" wrap={false}>
           <DiscoveryTypeIcon type={installationDiscoveryType(installation)} />
-          <RowLink link={go.link(href(installation))} title={installationName(installation)}>
-            {installationName(installation)}
-          </RowLink>
+          <RowLink link={go.link(href(installation))}>{installationName(installation)}</RowLink>
           <KeystoreStatusBadge installation={installation} />
         </Inline>
       )

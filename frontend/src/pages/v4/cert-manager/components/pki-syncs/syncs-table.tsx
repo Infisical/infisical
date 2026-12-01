@@ -56,7 +56,7 @@ const NameCell = ({ sync, href }: { sync: TPkiSync; href: string }) => {
   return (
     <Inline gap={6} align="center" wrap={false}>
       {canRead ? (
-        <RowLink link={go.link(href)} title={sync.name} chevron={false}>
+        <RowLink link={go.link(href)} chevron={false}>
           {sync.name}
         </RowLink>
       ) : (
