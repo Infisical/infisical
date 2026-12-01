@@ -237,14 +237,19 @@ export const demoMembers = createFixtureStore<TPkiApplicationMember[]>([
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
+type DemoCertificateRequest = TCertificateRequestListItem & {
+  applicationId: string | null;
+  metadata?: { key: string; value: string }[];
+};
+
 const request = (
   id: string,
   status: TCertificateRequestListItem["status"],
   commonName: string,
   profileSlug: string,
   hoursAgo: number,
-  extra: Partial<TCertificateRequestListItem> = {}
-): TCertificateRequestListItem & { applicationId: string | null } => {
+  extra: Partial<DemoCertificateRequest> = {}
+): DemoCertificateRequest => {
   const profileId =
     Object.keys(demoProfileSlugs).find((key) => demoProfileSlugs[key] === profileSlug) ?? null;
   return {
@@ -269,6 +274,7 @@ const request = (
 
 export const demoCertificateRequests = createFixtureStore([
   request("creq-7a1d2c3b-4e5f-4a6b-8c9d-0e1f2a3b4c51", "issued", "api.acme.dev", "tls-server", 3, {
+    metadata: [{ key: "team", value: "payments" }],
     certificateId: "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
     certificate: {
       id: "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
@@ -314,6 +320,7 @@ export const demoCertificateRequests = createFixtureStore([
     "tls-server",
     170,
     {
+      metadata: [{ key: "team", value: "payments" }],
       certificateId: "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",
       certificate: {
         id: "6c1e8a3f-4b2d-4f90-8e75-d03a9b6c2e41",

@@ -53,7 +53,7 @@ import {
 } from "../components/certificate-row-menu";
 import { certificatesToCsv } from "./csv-export";
 import { enrollmentLabel, filterParams, inventoryFields } from "./inventory-filters";
-import { type InventoryView, InventoryViewsMenu } from "./inventory-views";
+import { type InventoryView, useInventoryViewBand } from "./inventory-views";
 import { VIEW_KEY_ALGORITHMS } from "./view-key-algorithms";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/inventory");
@@ -351,7 +351,9 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiCertificateInventoryTable", 25);
   const [importing, setImporting] = useState(false);
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [activeViewId, setActiveViewId] = useState<string | null>(search.viewId ?? null);
+  const [activeViewId, setActiveViewId] = useState<string | null>(
+    search.viewId ?? "system-default"
+  );
   const [action, setAction] = useState<CertificateRowAction>();
 
   const { data, isPending } = certificates.useCertificates({
@@ -382,7 +384,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
     setQuery("");
     setFilters([]);
     setIncludeDeleted(false);
-    setActiveViewId(null);
+    setActiveViewId("system-default");
     setPage(1);
   };
   const applyView = (viewId: string | null, view: InventoryView) => {
@@ -391,6 +393,12 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
     setIncludeDeleted(view.includeDeleted);
     setPage(1);
   };
+  const band = useInventoryViewBand({
+    projectId,
+    activeViewId,
+    current: { filters, includeDeleted },
+    onSelect: applyView
+  });
   return (
     <TooltipProvider>
       <Stack gap={24}>
@@ -411,6 +419,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
         {importing && <ImportCertificatesSheet onClose={() => setImporting(false)} />}
         <FilterBar
           label="Certificate filters"
+          editor="batched"
           fields={inventoryFields(
             authorities,
             (profiles?.certificateProfiles ?? []).map((entry) => ({
@@ -422,9 +431,9 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           value={filters}
           onChange={(next) => {
             setFilters(next);
-            setActiveViewId(null);
             setPage(1);
           }}
+          {...band.bar}
           search={
             <Input
               icon="search"
@@ -440,17 +449,12 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           }
           actions={
             <>
-              <InventoryViewsMenu
-                projectId={projectId}
-                activeViewId={activeViewId}
-                current={{ filters, includeDeleted }}
-                onSelect={applyView}
-              />
               <ColumnsMenu hidden={hidden} onChange={setHidden} />
               <ExportCsvButton rows={rows} />
             </>
           }
         />
+        {band.dialogs}
         <DataTable
           filtered
           label="Certificates"

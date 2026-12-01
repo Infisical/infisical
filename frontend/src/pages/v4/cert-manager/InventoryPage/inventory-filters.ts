@@ -62,6 +62,14 @@ export const metadataToFilterValue = (metadata: InventoryMetadata) => {
 export const filterValueToMetadata = (value: string): InventoryMetadata =>
   parseMetadataPairs(value) ?? textToMetadata(value);
 
+export const metadataField: FilterBarField = {
+  key: "metadata",
+  label: "Metadata",
+  type: "text",
+  placeholder: "key or key=value",
+  verb: "is"
+};
+
 export const inventoryFields = (
   authorities: TUnifiedCertificateAuthority[],
   profiles: { value: string; label: string }[],
@@ -133,7 +141,7 @@ export const inventoryFields = (
         } satisfies FilterBarField
       ]
     : []),
-  { key: "metadata", label: "Metadata", type: "text", placeholder: "key or key=value", verb: "is" }
+  metadataField
 ];
 
 export const filterParams = (filters: FilterBarFilter[]): Partial<TListCertificatesDTO> => {

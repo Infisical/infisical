@@ -197,6 +197,7 @@ const RequestsTable = ({
     <Stack gap="toolbar">
       <FilterBar
         label={isSigning ? "Signing request filters" : "Application request filters"}
+        editor="batched"
         fields={[statusField]}
         value={filters}
         onChange={setFilters}

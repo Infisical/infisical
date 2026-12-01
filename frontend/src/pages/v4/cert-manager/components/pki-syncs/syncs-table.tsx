@@ -276,6 +276,7 @@ export const PkiSyncsTable = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Certificate sync filters"
+        editor="batched"
         fields={[
           { key: "status", label: "Status", type: "multi-select", options: STATUS_FILTERS },
           {

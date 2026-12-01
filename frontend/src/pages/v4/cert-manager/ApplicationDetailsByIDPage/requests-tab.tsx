@@ -31,6 +31,7 @@ import { useV4Adapter } from "../../data/adapters";
 import type { PkiApplicationPermission } from "../../data/pki-applications/contract";
 import { certificateHref, orgHref, useGo } from "../../links";
 import { RequestCertificateSheet } from "../components/certificate-requests/request-sheet";
+import { filterValueToMetadata, metadataField } from "../InventoryPage/inventory-filters";
 import { appCan, plural } from "./shared";
 
 type StatusFilter = "pending" | "issued" | "failed";
@@ -139,9 +140,13 @@ export const RequestsTab = ({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize, showPagination] = usePageSize("pkiApplicationRequestsTable", 20);
   const [busyId, setBusyId] = useState<string>();
-  const status = filters.find((filter) => filter.field === "status")?.values[0] as
-    | StatusFilter
-    | undefined;
+  const { data: profiles = [] } = adapter.useApplicationProfiles(application.id);
+  const valuesOf = (field: string) =>
+    filters.find((filter) => filter.field === field)?.values ?? [];
+  const status = valuesOf("status")[0] as StatusFilter | undefined;
+  const profileIds = valuesOf("profileId");
+  const metadata = valuesOf("metadata")[0];
+  const metadataFilter = metadata ? filterValueToMetadata(metadata) : [];
   const {
     data,
     isPending,
@@ -153,11 +158,13 @@ export const RequestsTab = ({
     sortBy: "createdAt",
     sortOrder: "desc",
     search: query.trim() || undefined,
-    status
+    status,
+    profileIds: profileIds.length ? profileIds : undefined,
+    metadataFilter: metadataFilter.length ? metadataFilter : undefined
   });
   const rows = data?.certificateRequests ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const filtered = Boolean(query.trim() || status);
+  const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
 
   const runValidation = async (request: TCertificateRequestListItem) => {
     setBusyId(request.id);
@@ -244,7 +251,20 @@ export const RequestsTab = ({
     <Stack gap="toolbar">
       <FilterBar
         label="Request filters"
-        fields={[statusField]}
+        editor="batched"
+        fields={[
+          statusField,
+          {
+            key: "profileId",
+            label: "Profile",
+            type: "multi-select",
+            options: profiles.map((profile) => ({
+              value: profile.profileId,
+              label: profile.profileSlug
+            }))
+          },
+          metadataField
+        ]}
         value={filters}
         onChange={(next) => {
           setFilters(next);
