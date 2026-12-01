@@ -209,6 +209,30 @@ export const isRuleComplete = (
   !getRuleError(rule) &&
   !rule.conditions.some((condition) => getConditionError(condition, catalog));
 
+// Checks that only mean something beside another check on the same record, like who set a status without which status
+export const getMissingRequiredChecks = (
+  rule: TDraftRule,
+  catalog: TAutoApprovalCatalogConnection[] | undefined
+) =>
+  rule.conditions.flatMap((condition) => {
+    if (!condition.subject || isRequesterSubject(condition.subject) || isAiCondition(condition)) {
+      return [];
+    }
+    const { subject } = findSubject(catalog, condition.connectionId, condition.subject);
+    const constraint = subject?.constraints.find(({ id }) => id === condition.constraint);
+    return (constraint?.requires ?? [])
+      .filter(
+        (required) =>
+          !rule.conditions.some(
+            (other) =>
+              other.connectionId === condition.connectionId &&
+              other.subject === condition.subject &&
+              other.constraint === required.constraint
+          )
+      )
+      .map((required) => ({ condition, required }));
+  });
+
 // The rule checks a record without this check, like an assignee check or the reuse check
 export const getSubjectsMissingCheck = (
   rule: TDraftRule,

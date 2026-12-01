@@ -3,6 +3,7 @@ import {
   getLinearIssue,
   getLinearIssueHistory,
   LinearGraphqlError,
+  listLinearStatuses,
   TLinearHistoryEntry,
   TLinearIssue,
   TLinearUser
@@ -21,7 +22,8 @@ vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), war
 vi.mock("@app/services/app-connection/linear", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/app-connection/linear")>()),
   getLinearIssue: vi.fn(),
-  getLinearIssueHistory: vi.fn()
+  getLinearIssueHistory: vi.fn(),
+  listLinearStatuses: vi.fn()
 }));
 
 const conn = { credentials: { apiKey: "lin_api_x", workspaceUrlKey: "acme" } } as Parameters<
@@ -34,6 +36,8 @@ const facts = (overrides: Partial<TLinearIssueFacts> = {}): TLinearIssueFacts =>
   issueId: "uuid-1",
   identifier: "ENG-123",
   status: "Approved",
+  statusId: "state-approved",
+  statusNames: { "state-approved": "Approved (ENG)", "state-done": "Done (ENG)" },
   teamKey: "ENG",
   labels: ["prod-access"],
   assignee: null,
@@ -90,13 +94,31 @@ describe("parseLinearIssue", () => {
 });
 
 describe("Linear issue checks", () => {
-  test("status and team match any listed value, ignoring case", () => {
-    expect(check(LinearIssueConstraint.Status, facts(), ["approved", "Done"]).pass).toBe(true);
-    expect(check(LinearIssueConstraint.Status, facts({ status: "In Progress" }), ["Approved", "Done"])).toEqual({
-      pass: false,
-      reason: "status isn't Approved or Done"
-    });
+  test("status matches the stored status IDs, so a renamed status doesn't match", () => {
+    expect(check(LinearIssueConstraint.Status, facts(), ["state-approved", "state-done"]).pass).toBe(true);
+    expect(
+      check(LinearIssueConstraint.Status, facts({ status: "Approved", statusId: "state-review" }), [
+        "state-approved",
+        "state-done"
+      ])
+    ).toEqual({ pass: false, reason: "status isn't Approved (ENG) or Done (ENG)" });
+    expect(check(LinearIssueConstraint.Status, facts({ statusId: null }), ["state-gone"]).reason).toBe(
+      "status isn't state-gone"
+    );
+    expect(subject.constraints[LinearIssueConstraint.Status].describeValues?.(facts(), ["state-done"])).toEqual([
+      "Done (ENG)"
+    ]);
+  });
+
+  test("team matches any listed value, ignoring case", () => {
+    expect(check(LinearIssueConstraint.Team, facts({ teamKey: "eng" }), ["ENG"]).pass).toBe(true);
     expect(check(LinearIssueConstraint.Team, facts({ teamKey: "OPS" }), ["ENG"]).reason).toBe("team isn't ENG");
+  });
+
+  test("the status setter check needs a status check in the same rule", () => {
+    expect(subject.constraints[LinearIssueConstraint.StatusSetBy].requires).toEqual([
+      expect.objectContaining({ constraint: LinearIssueConstraint.Status, name: "status" })
+    ]);
   });
 
   test("label check passes when any label matches", () => {
@@ -145,19 +167,52 @@ describe("resolving a Linear issue", () => {
   beforeEach(() => {
     vi.mocked(getLinearIssue).mockReset().mockResolvedValue(issue());
     vi.mocked(getLinearIssueHistory).mockReset();
+    vi.mocked(listLinearStatuses).mockReset();
   });
 
   test("keeps the facts the checks read", async () => {
-    expect(await resolveIssue([LinearIssueConstraint.Status])).toEqual({
+    expect(await resolveIssue([LinearIssueConstraint.Team])).toEqual({
       issueId: "uuid-1",
       identifier: "ENG-123",
       status: "Approved",
+      statusId: "approved",
+      statusNames: {},
       teamKey: "ENG",
       labels: ["prod-access"],
       assignee: null,
       statusSetter: null
     });
     expect(getLinearIssueHistory).not.toHaveBeenCalled();
+    expect(listLinearStatuses).not.toHaveBeenCalled();
+  });
+
+  test("reads the names of the statuses the rules pick", async () => {
+    vi.mocked(listLinearStatuses).mockResolvedValue([
+      { id: "state-approved", name: "Approved", team: { key: "ENG" } },
+      { id: "state-done", name: "Done", team: null }
+    ]);
+    const resolved = (await subject.resolve(
+      conn as never,
+      "ENG-123",
+      ctx,
+      { [LinearIssueConstraint.Status]: ["state-approved", "state-done"] },
+      {} as Parameters<typeof subject.resolve>[4]
+    )) as TLinearIssueFacts;
+    expect(resolved.statusNames).toEqual({
+      "state-approved": "Approved (ENG)",
+      "state-done": "Done"
+    });
+    expect(listLinearStatuses).toHaveBeenCalledWith(conn, { ids: ["state-approved", "state-done"] }, undefined);
+
+    vi.mocked(listLinearStatuses).mockRejectedValue(new Error("boom"));
+    const fallback = (await subject.resolve(
+      conn as never,
+      "ENG-123",
+      ctx,
+      { [LinearIssueConstraint.Status]: ["state-approved"] },
+      {} as Parameters<typeof subject.resolve>[4]
+    )) as TLinearIssueFacts;
+    expect(fallback.statusNames).toEqual({});
   });
 
   test("matches the assignee only by a visible email address", async () => {
@@ -274,6 +329,38 @@ describe("resolving a Linear issue", () => {
       expect((await setterOf([reassigned(2)], false, lead))?.reason).toBe(
         "Couldn't find who set the status of ENG-123 in its recent history"
       );
+    });
+
+    test("refuses edits by others after the status was set, but not the setter's own", async () => {
+      const edited = (actor: TLinearUser, at: number, extra: Partial<TLinearHistoryEntry>) => ({
+        id: `e${at}`,
+        createdAt: `2026-01-0${at}T00:00:00Z`,
+        actor,
+        ...extra
+      });
+      expect(
+        (
+          await setterOf([
+            edited(dev, 4, { updatedDescription: true }),
+            edited(dev, 3, { addedLabelIds: ["l1"] }),
+            moved(lead, 2)
+          ])
+        )?.reason
+      ).toBe("Someone other than whoever set ENG-123's status changed its description, labels afterward");
+      expect((await setterOf([edited(dev, 3, { fromTitle: "a", toTitle: "b" }), moved(lead, 2)]))?.reason).toContain(
+        "changed its title afterward"
+      );
+      expect(
+        (await setterOf([edited(dev, 3, { fromTeamId: "t1", toTeamId: "t2" }), moved(lead, 2)]))?.reason
+      ).toContain("changed its team afterward");
+      expect(await setterOf([edited(lead, 3, { updatedDescription: true }), moved(lead, 2)])).toEqual({
+        email: "lead@acme.com",
+        reason: null
+      });
+      expect(await setterOf([moved(lead, 3), edited(dev, 2, { updatedDescription: true })])).toEqual({
+        email: "lead@acme.com",
+        reason: null
+      });
     });
 
     test("refuses a status change that doesn't match the status the checks read", async () => {

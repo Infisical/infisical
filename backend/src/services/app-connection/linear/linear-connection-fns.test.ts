@@ -163,11 +163,28 @@ describe("option lists", () => {
     expect(post.mock.calls[0][1]).toMatchObject({ variables: { filter: { isGroup: { eq: false } } } });
   });
 
-  test("statuses are deduplicated across teams and filtered by uppercase team keys", async () => {
-    post.mockResolvedValue(page("workflowStates", ["Todo", "Done", "Todo"], false));
+  test("statuses keep each team's ID and are filtered by uppercase team keys or by ID", async () => {
+    const state = (id: string, name: string, key: string) => ({ id, name, team: { key } });
+    post.mockResolvedValue({
+      data: {
+        data: {
+          workflowStates: {
+            nodes: [state("3", "Todo", "OPS"), state("1", "Done", "ENG"), state("2", "Todo", "ENG")],
+            pageInfo: { hasNextPage: false }
+          }
+        }
+      }
+    });
 
-    await expect(listLinearStatuses(config, { teamKeys: ["eng"] })).resolves.toEqual(["Done", "Todo"]);
+    await expect(listLinearStatuses(config, { teamKeys: ["eng"] })).resolves.toEqual([
+      state("1", "Done", "ENG"),
+      state("2", "Todo", "ENG"),
+      state("3", "Todo", "OPS")
+    ]);
     expect(post.mock.calls[0][1]).toMatchObject({ variables: { filter: { team: { key: { in: ["ENG"] } } } } });
+
+    await listLinearStatuses(config, { ids: ["1"], search: "ignored" });
+    expect(post.mock.calls[1][1]).toMatchObject({ variables: { filter: { id: { in: ["1"] } } } });
   });
 
   test("users are searched by name or email and need a visible email", async () => {

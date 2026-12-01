@@ -46,6 +46,7 @@ import {
   getRecordKind,
   getRuleError,
   getSubjectDisplayLabel,
+  getMissingRequiredChecks,
   getSubjectsMissingCheck,
   isAiCondition,
   isRequesterCheck,
@@ -344,6 +345,12 @@ export const AutoApprovalRuleCard = ({
   const choices = getSubjectChoices(inputs, catalog);
   const ruleError = showErrors ? getRuleError(rule) : null;
   const missingChecks = [
+    ...getMissingRequiredChecks(rule, catalog).map(({ condition, required }) => ({
+      condition,
+      constraint: required.constraint,
+      message: () => `Without a ${required.name} check, this rule ${required.reason}.`,
+      action: `Add ${required.name} check`
+    })),
     ...getSubjectsMissingCheck(rule, catalog, ASSIGNED_TO_REQUESTER_CONSTRAINT).map(
       (condition) => ({
         condition,

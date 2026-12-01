@@ -1,4 +1,5 @@
 import { ComponentProps, useRef, useState } from "react";
+import { ArrowLeftIcon } from "lucide-react";
 
 import { ComboboxDialogCreationConfig, DiscardChangesAlertDialog } from "@app/components/v3";
 import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
@@ -24,24 +25,32 @@ export const useConnectionCreationDialog = <TOption,>(
   // fail until then and are not refetched
   const [createdConnection, setCreatedConnection] = useState<TAppConnection | null>(null);
   const [chosenApp, setChosenApp] = useState<AppConnection | null>(null);
-  const cancelRef = useRef<VoidFunction>(() => {});
+  const discardActionRef = useRef<VoidFunction>(() => {});
   // Bumped on dismissal so a create request that resolves after the dialog closed is ignored.
   const attemptRef = useRef(0);
 
   const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
     useDiscardChangesGuard({
       isDirty,
-      onDiscard: () => {
-        attemptRef.current += 1;
-        setIsDirty(false);
-        setCreatedConnection(null);
-        setChosenApp(null);
-        cancelRef.current();
-      }
+      onDiscard: () => discardActionRef.current()
     });
 
   const requestCancel = (cancel: VoidFunction) => {
-    cancelRef.current = cancel;
+    discardActionRef.current = () => {
+      attemptRef.current += 1;
+      setIsDirty(false);
+      setCreatedConnection(null);
+      setChosenApp(null);
+      cancel();
+    };
+    requestDiscard();
+  };
+
+  const requestAppSelect = () => {
+    discardActionRef.current = () => {
+      setIsDirty(false);
+      setChosenApp(null);
+    };
     requestDiscard();
   };
 
@@ -65,6 +74,16 @@ export const useConnectionCreationDialog = <TOption,>(
     onDismiss: requestCancel,
     renderForm: ({ complete, cancel }) => (
       <>
+        {apps.length > 1 && app && !createdConnection && (
+          <button
+            type="button"
+            onClick={requestAppSelect}
+            className="mb-2 flex w-fit cursor-pointer items-center gap-1 text-xs text-muted transition-colors hover:text-foreground hover:underline"
+          >
+            <ArrowLeftIcon className="size-3" />
+            Select Another App
+          </button>
+        )}
         {/* eslint-disable-next-line no-nested-ternary */}
         {!app ? (
           <div className="max-h-[60vh] overflow-y-auto px-6 pb-6">

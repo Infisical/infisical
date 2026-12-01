@@ -66,6 +66,8 @@ export type TLinearIssue = {
 
 export type TLinearTeam = { key: string; name: string };
 
+export type TLinearWorkflowState = { id: string; name: string; team?: { key: string } | null };
+
 export type TLinearHistoryEntry = {
   id?: string | null;
   createdAt?: string | null;
@@ -75,6 +77,13 @@ export type TLinearHistoryEntry = {
   toStateId?: string | null;
   fromAssigneeId?: string | null;
   toAssigneeId?: string | null;
+  fromTitle?: string | null;
+  toTitle?: string | null;
+  updatedDescription?: boolean | null;
+  addedLabelIds?: string[] | null;
+  removedLabelIds?: string[] | null;
+  fromTeamId?: string | null;
+  toTeamId?: string | null;
 };
 
 export type TLinearIssueHistory = { entries: TLinearHistoryEntry[]; complete: boolean };

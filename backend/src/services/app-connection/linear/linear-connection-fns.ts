@@ -15,7 +15,8 @@ import {
   TLinearIssueHistory,
   TLinearIssueWithCommentPages,
   TLinearTeam,
-  TLinearUser
+  TLinearUser,
+  TLinearWorkflowState
 } from "./linear-connection-types";
 
 const LINEAR_API_URL = "https://api.linear.app/graphql";
@@ -225,6 +226,7 @@ export const getLinearIssueHistory = async (
   const fields = `nodes {
     id createdAt actor { id name displayName email } botActor { name }
     fromStateId toStateId fromAssigneeId toAssigneeId
+    fromTitle toTitle updatedDescription addedLabelIds removedLabelIds fromTeamId toTeamId
   } pageInfo { hasNextPage }`;
   type THistoryPage = { nodes: TLinearHistoryEntry[]; pageInfo?: { hasNextPage?: boolean } };
   const data = await linearGraphql<{ issue?: { historyFirst?: THistoryPage; historyLast?: THistoryPage } | null }>(
@@ -350,21 +352,23 @@ export const listLinearTeams = async (
 
 export const listLinearStatuses = async (
   config: TLinearRequestConfig,
-  { search, teamKeys }: { search?: string; teamKeys: string[] },
+  { search, teamKeys = [], ids }: { search?: string; teamKeys?: string[]; ids?: string[] },
   signal?: AbortSignal
 ) => {
-  const filter = {
-    ...nameFilter(search),
-    ...(teamKeys.length ? { team: { key: { in: teamKeys.map((key) => key.toUpperCase()) } } } : {})
-  };
-  const states = await listAllPages<{ name: string }>(
+  const filter = ids?.length
+    ? { id: { in: ids } }
+    : {
+        ...nameFilter(search),
+        ...(teamKeys.length ? { team: { key: { in: teamKeys.map((key) => key.toUpperCase()) } } } : {})
+      };
+  const states = await listAllPages<TLinearWorkflowState>(
     config,
     "workflowStates",
-    "name",
+    "id name team { key }",
     Object.keys(filter).length ? filter : null,
     signal
   );
-  return [...new Set(states.map(({ name }) => name))].sort((a, b) => a.localeCompare(b));
+  return states.sort((a, b) => a.name.localeCompare(b.name) || (a.team?.key ?? "").localeCompare(b.team?.key ?? ""));
 };
 
 export const listLinearLabels = async (

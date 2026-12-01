@@ -14,16 +14,22 @@ import {
   listLinearUsers,
   TLinearConnection,
   TLinearHistoryEntry,
-  TLinearIssue
+  TLinearIssue,
+  TLinearWorkflowState
 } from "@app/services/app-connection/linear";
 
-import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
+import {
+  anyOf,
+  AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS,
+  createOptionsErrorWrapper,
+  includesIgnoreCase,
+  testValueIsOneOf
+} from "../auto-approval-fns";
 import {
   AutoApprovalConstraintValue,
   TAutoApprovalContext,
   TAutoApprovalProvider,
-  TAutoApprovalProviderDeps,
-  TAutoApprovalTestResult
+  TAutoApprovalProviderDeps
 } from "../auto-approval-types";
 
 export const LINEAR_SUBMITTED_ISSUE_SUBJECT = "submitted-issue";
@@ -41,6 +47,9 @@ export type TLinearIssueFacts = {
   issueId: string | null;
   identifier: string;
   status: string | null;
+  statusId: string | null;
+  // Names of the statuses the policy's rules pick, which rules store by ID
+  statusNames: Record<string, string>;
   teamKey: string | null;
   labels: string[];
   assignee: { matchesRequester: boolean; reason: string | null } | null;
@@ -52,16 +61,7 @@ const MAX_STORED_LABELS = 100;
 
 const ISSUE_FORMAT_MESSAGE = "Enter a Linear issue ID like ENG-123, or a link to the issue";
 
-const includesIgnoreCase = (values: string[], value: string | null) =>
-  value !== null && values.some((candidate) => candidate.toLowerCase() === value.toLowerCase());
-
-const withOptionsError = async <T>(what: string, fetch: () => Promise<T>) => {
-  try {
-    return await fetch();
-  } catch (error) {
-    throw new BadRequestError({ message: `Couldn't load ${what} from Linear: ${getLinearErrorMessage(error)}` });
-  }
-};
+const withOptionsError = createOptionsErrorWrapper("Linear", getLinearErrorMessage);
 
 const decodeSegment = (segment: string) => {
   try {
@@ -132,6 +132,14 @@ const matchAssigneeToRequester = (
 const isAssigneeChange = (entry: TLinearHistoryEntry) =>
   (entry.fromAssigneeId ?? null) !== (entry.toAssigneeId ?? null);
 
+const listContentChanges = (entry: TLinearHistoryEntry) =>
+  [
+    entry.toTitle != null && entry.toTitle !== entry.fromTitle ? "title" : null,
+    entry.updatedDescription ? "description" : null,
+    entry.addedLabelIds?.length || entry.removedLabelIds?.length ? "labels" : null,
+    entry.toTeamId != null && entry.toTeamId !== entry.fromTeamId ? "team" : null
+  ].filter((field): field is string => field !== null);
+
 const readStatusSetter = async (
   conn: TLinearConnection,
   issue: TLinearIssue,
@@ -174,15 +182,36 @@ const readStatusSetter = async (
   if (email === ctx.requester.email?.trim().toLowerCase()) {
     return fail(`${identifier}'s status was set by the requester`);
   }
-  if (entries.slice(0, index).some(isAssigneeChange)) {
-    return fail(`${identifier} was reassigned after its status was set`);
+  const later = entries.slice(0, index);
+  if (later.some(isAssigneeChange)) return fail(`${identifier} was reassigned after its status was set`);
+
+  const changedByOthers = [
+    ...new Set(later.filter((entry) => !setter.id || entry.actor?.id !== setter.id).flatMap(listContentChanges))
+  ];
+  if (changedByOthers.length) {
+    return fail(
+      `Someone other than whoever set ${identifier}'s status changed its ${changedByOthers.join(", ")} afterward`
+    );
   }
 
   return { email, reason: null };
 };
 
-const testValue = (actual: string | null, values: string[], noun: string): TAutoApprovalTestResult =>
-  includesIgnoreCase(values, actual) ? { pass: true } : { pass: false, reason: `${noun} isn't ${anyOf(values)}` };
+const describeStatus = ({ name, team }: TLinearWorkflowState) => (team?.key ? `${name} (${team.key})` : name);
+
+const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAutoApprovalProviderDeps) => {
+  if (!ids.length) return {};
+  try {
+    const states = await listLinearStatuses(conn, { ids }, deps.signal);
+    return Object.fromEntries(states.map((state) => [state.id, describeStatus(state)]));
+  } catch (error) {
+    logger.warn({ err: error }, "Couldn't read the names of Linear statuses");
+    return {};
+  }
+};
+
+const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
+  values.map((value) => facts.statusNames?.[value] ?? value);
 
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
@@ -225,6 +254,10 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
           issueId: issue.id || null,
           identifier,
           status: issue.state?.name ?? null,
+          statusId: issue.state?.id ?? null,
+          statusNames: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.Status)
+            ? await readStatusNames(conn, valuesByConstraint[LinearIssueConstraint.Status], deps)
+            : {},
           teamKey: issue.team?.key ?? null,
           labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
           assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
@@ -248,14 +281,24 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
         [LinearIssueConstraint.Status]: {
           label: "has status",
           value: AutoApprovalConstraintValue.Many,
-          listOptions: async (conn, { search, siblings }, deps) => {
+          listOptions: async (conn, { search, siblings, selected }, deps) => {
             const teamKeys = siblings[LinearIssueConstraint.Team] ?? [];
-            const statuses = await withOptionsError("statuses", () =>
-              listLinearStatuses(conn, { search, teamKeys }, deps.signal)
+            const [states, picked] = await withOptionsError("statuses", () =>
+              Promise.all([
+                listLinearStatuses(conn, { search, teamKeys }, deps.signal),
+                selected.length ? listLinearStatuses(conn, { ids: selected }, deps.signal) : Promise.resolve([])
+              ])
             );
-            return toNameOptions(statuses);
+            const byId = new Map([...picked, ...states].map((state) => [state.id, state]));
+            return [...byId.values()]
+              .slice(0, MAX_OPTIONS)
+              .map((state) => ({ value: state.id, label: describeStatus(state) }));
           },
-          test: (facts: TLinearIssueFacts, values) => testValue(facts.status, values, "status")
+          test: (facts: TLinearIssueFacts, values) =>
+            facts.statusId && values.includes(facts.statusId)
+              ? { pass: true }
+              : { pass: false, reason: `status isn't ${anyOf(describeStatusValues(facts, values))}` },
+          describeValues: describeStatusValues
         },
         [LinearIssueConstraint.Team]: {
           label: "is in team",
@@ -274,7 +317,7 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
               .slice(0, MAX_OPTIONS)
               .map(({ key, name }) => ({ value: key, label: `${name} (${key})` }));
           },
-          test: (facts: TLinearIssueFacts, values) => testValue(facts.teamKey, values, "team")
+          test: (facts: TLinearIssueFacts, values) => testValueIsOneOf(facts.teamKey, values, "team")
         },
         [LinearIssueConstraint.Label]: {
           label: "has label",
@@ -291,6 +334,13 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
         [LinearIssueConstraint.StatusSetBy]: {
           label: "had its status set by",
           value: AutoApprovalConstraintValue.Many,
+          requires: [
+            {
+              constraint: LinearIssueConstraint.Status,
+              name: "status",
+              reason: "passes for any status the person sets, such as Canceled"
+            }
+          ],
           listOptions: async (conn, { search, selected }, deps) => {
             const [users, picked] = await withOptionsError("users", () =>
               Promise.all([
