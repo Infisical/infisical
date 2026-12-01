@@ -209,6 +209,7 @@ import { scimEventsDALFactory } from "@app/ee/services/scim/scim-events-dal";
 import { scimServiceFactory } from "@app/ee/services/scim/scim-service";
 import { secretChangePolicyDALFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-dal";
 import { secretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
+import { secretChangeRequestAutoApprovalConsumerFactory } from "@app/ee/services/secret-change-request/secret-change-request-auto-approval-consumer";
 import { secretChangeRequestDALFactory } from "@app/ee/services/secret-change-request/secret-change-request-dal";
 import { secretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
 import { secretReadActivityDALFactory } from "@app/ee/services/secret-read-activity/secret-read-activity-dal";
@@ -2720,6 +2721,7 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     secretChangeRequestDAL,
     secretChangePolicyService,
+    autoApprovalService,
     licenseService,
     userGroupMembershipDAL,
     folderDAL,
@@ -2744,6 +2746,9 @@ export const registerRoutes = async (
     queueService,
     telemetryService
   });
+  domains.events.registerConsumer(
+    secretChangeRequestAutoApprovalConsumerFactory({ secretChangeRequestService, auditLogService })
+  );
 
   const secretV2BridgeService = secretV2BridgeServiceFactory({
     secretsPermissionService,

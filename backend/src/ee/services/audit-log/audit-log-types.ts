@@ -432,6 +432,7 @@ export enum EventType {
   SECRET_APPROVAL_CLOSED = "secret-approval-closed",
   SECRET_APPROVAL_REOPENED = "secret-approval-reopened",
   SECRET_APPROVAL_REQUEST_REVIEW = "secret-approval-request-review",
+  SECRET_APPROVAL_REQUEST_AUTO_APPROVAL = "secret-approval-request-auto-approval",
   GET_AZURE_AD_TEMPLATES = "get-azure-ad-templates",
   GET_ADCS_TEMPLATES = "get-adcs-templates",
   CREATE_CA = "create-certificate-authority",
@@ -2977,6 +2978,17 @@ interface SecretApprovalRequestReview {
     status: ApprovalStatus;
     comment: string;
   };
+}
+
+interface SecretApprovalRequestAutoApproval {
+  type: EventType.SECRET_APPROVAL_REQUEST_AUTO_APPROVAL;
+  metadata: {
+    secretApprovalRequestId: string;
+    secretApprovalRequestSlug: string;
+    isApproved: boolean;
+    closestFailedRuleName?: string;
+    closestFailedRuleReason?: string;
+  } & TAutoApprovalAuditMetadata;
 }
 
 interface CreateGroupEvent {
@@ -9531,6 +9543,7 @@ export type Event =
   | ProjectAssumePrivilegesExitEvent
   | CreateSecretRequestEvent
   | SecretApprovalRequestReview
+  | SecretApprovalRequestAutoApproval
   | GetSecretRotationsEvent
   | GetSecretRotationEvent
   | GetSecretRotationCredentialsEvent

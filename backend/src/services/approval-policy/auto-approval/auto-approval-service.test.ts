@@ -597,3 +597,41 @@ describe("autoApprovalService catalog availability", () => {
     await expect(listOptions("assigned")).resolves.toEqual({ options: [] });
   });
 });
+
+describe("autoApprovalService.hasRuleWithoutInputs", () => {
+  const service = autoApprovalServiceFactory({
+    approvalPolicyAutoApprovalDAL: {} as never,
+    appConnectionDAL: {} as never,
+    appConnectionService: {} as never,
+    aiService: {} as never,
+    kmsDataKeyService: {} as never,
+    gatewayV2Service: {} as never,
+    gatewayPoolService: {} as never,
+    membershipDAL: {} as never,
+    userDAL: {} as never,
+    groupDAL: {} as never,
+    userGroupMembershipDAL: {} as never
+  });
+  const ticketCondition: TCondition = { ...statusCondition("ticket", "Approved"), inputId: "input-1" };
+  const rule = (conditions: TCondition[]) => ({ id: "rule-1", name: "Rule", conditions });
+  const stored = (rules: TStoredAutoApproval["rules"]): TStoredAutoApproval => ({
+    inputs: [{ id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" }],
+    rules
+  });
+
+  test("is true when one rule reads no request form field", () => {
+    expect(
+      service.hasRuleWithoutInputs(stored([rule([ticketCondition]), rule([statusCondition("on-call", "Approved")])]))
+    ).toBe(true);
+  });
+
+  test("is false when every rule reads a request form field, has no conditions, or the policy has no rules", () => {
+    expect(service.hasRuleWithoutInputs(stored([rule([ticketCondition])]))).toBe(false);
+    expect(
+      service.hasRuleWithoutInputs(stored([rule([ticketCondition, statusCondition("on-call", "Approved")])]))
+    ).toBe(false);
+    expect(service.hasRuleWithoutInputs(stored([rule([])]))).toBe(false);
+    expect(service.hasRuleWithoutInputs(stored([]))).toBe(false);
+    expect(service.hasRuleWithoutInputs(undefined)).toBe(false);
+  });
+});

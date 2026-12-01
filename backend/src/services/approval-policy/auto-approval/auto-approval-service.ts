@@ -585,6 +585,13 @@ export const autoApprovalServiceFactory = ({
     }))
   });
 
+  const hasRuleWithoutInputs = (stored?: TStoredAutoApproval) =>
+    Boolean(
+      stored?.rules.some(
+        (rule) => rule.conditions.length > 0 && rule.conditions.every((condition) => !condition.inputId)
+      )
+    );
+
   // The inputs a request form shows for a policy, labelled by the provider
   const getInputDetails = async (stored: TStoredAutoApproval | undefined) => {
     if (!stored?.inputs.length) return [];
@@ -1080,6 +1087,7 @@ export const autoApprovalServiceFactory = ({
     replaceConfig,
     findByPolicyIds,
     toPolicyResponse,
+    hasRuleWithoutInputs,
     getInputDetails,
     parseInputValues,
     evaluate,

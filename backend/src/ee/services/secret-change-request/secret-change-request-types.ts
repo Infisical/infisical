@@ -23,6 +23,11 @@ import {
   TApprovalRequestStepEligibleApproversDALFactory,
   TApprovalRequestStepsDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
+import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
+import {
+  TAutoApprovalInputValue,
+  TAutoApprovalOutcome
+} from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
@@ -147,6 +152,11 @@ export type TReviewRequestDTO = {
   comment?: string;
 } & TActorInput;
 
+export type TSubmitAutoApprovalDTO = {
+  approvalId: string;
+  autoApprovalInputs: TAutoApprovalInputValue[];
+} & TActorInput;
+
 export type TApprovalRequestCountDTO = { projectId: string; policyId?: string } & TActorInput;
 
 export type TListApprovalsDTO = {
@@ -218,6 +228,27 @@ export type TSecretChangeRequestMergeResult = {
   requestedByActor?: Actor;
 };
 
+export type TSecretChangeRequestAutoApprovalAuditMetadata = {
+  secretApprovalRequestId: string;
+  secretApprovalRequestSlug: string;
+  isApproved: boolean;
+  ruleId: string | null;
+  ruleName?: string;
+  linkedRecords: { label: string; value: string }[];
+  conditions: string[];
+  closestFailedRuleName?: string;
+  closestFailedRuleReason?: string;
+};
+
+export type TSecretChangeRequestAutoApprovalResult = {
+  approval: Omit<TSecretChangeRequest, "commits">;
+  projectId: string;
+  orgId: string;
+  isApproved: boolean;
+  autoApproval: TAutoApprovalOutcome | null;
+  auditMetadata: TSecretChangeRequestAutoApprovalAuditMetadata;
+};
+
 export type TSecretChangeRequestStatusResult = Omit<TSecretChangeRequest, "commits"> & { projectId: string };
 
 export type TApprovalRequestUser = {
@@ -260,6 +291,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
       isOrgMembershipActive: boolean | null;
     })[];
     commits: TFormattedSecretApprovalCommitV2Bridge[];
+    autoApproval?: TAutoApprovalOutcome;
   };
 
 export type TSecretChangeRequestListItem = TSecretChangeRequestBase &
@@ -292,6 +324,10 @@ export type TSecretChangeRequestMethods = {
   mergeSecretApprovalRequest: (dto: TMergeSecretApprovalRequestDTO) => Promise<TSecretChangeRequestMergeResult>;
   reviewApproval: (dto: TReviewRequestDTO) => Promise<TSecretChangeRequestReview>;
   updateApprovalStatus: (dto: TStatusChangeDTO) => Promise<TSecretChangeRequestStatusResult>;
+  submitAutoApproval: (dto: TSubmitAutoApprovalDTO) => Promise<TSecretChangeRequestAutoApprovalResult>;
+  evaluateAutoApprovalInBackground: (dto: {
+    approvalRequestId: string;
+  }) => Promise<TSecretChangeRequestAutoApprovalResult | null>;
   getSecretApprovalDetails: (dto: TSecretApprovalDetailsDTO) => Promise<TSecretChangeRequestDetails>;
   listSecretChangeRequests: (filter: TSecretApprovalRequestListFilter) => Promise<TSecretChangeRequestListResult>;
   countSecretChangeRequests: (dto: TCountSecretChangeRequestsDTO) => Promise<TSecretChangeRequestCount>;
@@ -308,6 +344,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "create"
     | "updateById"
     | "transaction"
+    | "hasAutoApprovedRequestLinkingRecord"
   >;
   approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
   approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
@@ -330,11 +367,17 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "updateV2ById"
     | "findBySecretChangeIdBridgeSecretV2"
     | "findCommitsBySecretChangeIds"
+    | "findCommitSummariesBySecretChangeId"
+    | "primaryNode"
   >;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
   secretChangePolicyService: Pick<
     TSecretChangePolicyServiceFactory,
     "findSecretChangePolicyById" | "getSecretApprovalPolicy"
+  >;
+  autoApprovalService: Pick<
+    TAutoApprovalServiceFactory,
+    "findByPolicyIds" | "hasRuleWithoutInputs" | "parseInputValues" | "evaluate"
   >;
   secretsPermissionService: TSecretsPermissionService;
   licenseService: TLicenseService;

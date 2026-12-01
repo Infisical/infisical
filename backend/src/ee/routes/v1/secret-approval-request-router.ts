@@ -9,6 +9,7 @@ import {
   RequestState,
   SecretApprovalRequestOrderBy
 } from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { SECRET_CHANGE_REQUESTS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   BadRequestError,
@@ -25,6 +26,10 @@ import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedTagSchema, SanitizedUserSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
+import {
+  AutoApprovalInputValuesSchema,
+  AutoApprovalOutcomeSchema
+} from "@app/services/approval-policy/auto-approval/auto-approval-schemas";
 import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -434,6 +439,67 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
 
   server.route({
     method: "POST",
+    url: "/:id/auto-approval",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      operationId: "submitSecretApprovalRequestAutoApproval",
+      description: SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.description,
+      params: z.object({
+        id: z.string().uuid().describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.id)
+      }),
+      body: z.object({
+        autoApprovalInputs: AutoApprovalInputValuesSchema.default([]).describe(
+          SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApprovalInputs
+        )
+      }),
+      response: {
+        200: z.object({
+          approval: SecretApprovalRequestsSchema.describe(SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.approval),
+          autoApproval: AutoApprovalOutcomeSchema.nullable().describe(
+            SECRET_CHANGE_REQUESTS.SUBMIT_AUTO_APPROVAL.autoApproval
+          )
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { approval, projectId, isApproved, autoApproval, auditMetadata } =
+        await server.services.secretChangeRequest.submitAutoApproval({
+          actor: req.actor,
+          approvalId: req.params.id,
+          autoApprovalInputs: req.body.autoApprovalInputs
+        });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        projectId,
+        event: { type: EventType.SECRET_APPROVAL_REQUEST_AUTO_APPROVAL, metadata: auditMetadata }
+      });
+
+      void server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: {
+            requestId: approval.id,
+            projectId,
+            isApproved,
+            numberOfInputs: req.body.autoApprovalInputs.length,
+            ...req.auditLogInfo
+          }
+        })
+        .catch(() => {});
+
+      return { approval, autoApproval };
+    }
+  });
+
+  server.route({
+    method: "POST",
     url: "/:id/status",
     config: {
       rateLimit: writeLimit
@@ -542,6 +608,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                 })
                 .array(),
               secretPath: z.string(),
+              autoApproval: AutoApprovalOutcomeSchema.optional().describe(SECRET_CHANGE_REQUESTS.autoApproval),
               commits: secretRawSchema
                 .omit({
                   _id: true,

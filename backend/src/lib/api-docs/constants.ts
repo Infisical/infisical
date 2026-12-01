@@ -6087,6 +6087,21 @@ export const SECRET_CHANGE_POLICIES = {
   }
 };
 
+export const SECRET_CHANGE_REQUESTS = {
+  SUBMIT_AUTO_APPROVAL: {
+    description:
+      "Check a secret change request against its policy's auto-approval rules. Only the user or machine identity that opened the request can call this. A request a rule approves no longer needs reviews, but it still has to be merged to apply its changes. A request no rule approves stays open for its approvers, and the response lists the conditions that failed.",
+    id: "The ID of the secret change request to check.",
+    autoApprovalInputs:
+      "The values for the policy's request form fields, such as a Jira ticket. Each one names the connection and subject of a field listed under the policy's autoApproval.inputs. Omit it to check only the rules that need no field.",
+    approval: "The secret change request after the check.",
+    autoApproval:
+      "The result of the check: the rule that approved the request, if any, and which conditions passed or failed with the reason."
+  },
+  autoApproval:
+    "The result of the most recent auto-approval check on this request. Absent when the request was never checked."
+};
+
 export const HONEY_TOKENS = {
   CONFIG: {
     config: "Settings that depend on the honey token's type.",

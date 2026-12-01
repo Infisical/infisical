@@ -187,13 +187,23 @@ a provider or condition, decide whether secrets management policies may use it a
 nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
 update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
 it doesn't list, and their rule builder reads `GET /api/v2/secret-approvals/auto-approval/{catalog,options}`, which pass
-the same constant to `getCatalog` and `listOptions`; secret change requests don't evaluate the rules yet. A
+the same constant to `getCatalog` and `listOptions`. A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved
 requests' evidence and claimed under an advisory lock in the auto-approve transaction. The
 stored evidence holds data fetched from that service, so responses return only its outcome (`autoApproval`),
 never `autoApprovalEvidence`.
+
+Secret change requests evaluate the rules after the request exists, never in the secret write endpoints, which must
+not wait on an external call. `$writeSecretChangeRequest` (`ee/services/secret-change-request/`) emits
+`secret-change.request.auto-approval-requested` in the request's transaction when the policy has a rule that reads no
+request form field, and the `secret-change-request-auto-approval` consumer evaluates it. The opener submits the
+form fields (a Jira ticket) with `POST /api/v1/secret-approval-requests/:id/auto-approval`, which only the user or
+machine identity that opened the request may call. An approval sets `autoApprovedAt` and leaves the request `open`:
+`mergeSecretApprovalRequest` then needs no reviews, but a user still merges it. Because these requests never reach
+`approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
+`claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls

@@ -69,7 +69,8 @@ vi.mock("./secret-change-request-fns", async (importOriginal) => ({
 }));
 
 const CALLER_TX = { isTx: "caller" } as unknown as Knex;
-const OWN_TX = { isTx: "own" } as unknown as Knex;
+const OWN_TX = { isTx: "own", raw: vi.fn().mockResolvedValue(undefined) } as unknown as Knex;
+const PRIMARY = { isPrimary: true } as unknown as Knex;
 const POLICY = {
   id: "policy-1",
   name: "dev-policy",
@@ -162,10 +163,83 @@ const APPLIED_SECRETS = {
   deleted: []
 };
 
+const TICKETLESS_RULE = {
+  id: "rule-1",
+  name: "Requester is Alice",
+  conditions: [
+    {
+      id: "condition-1",
+      inputId: null,
+      connectionId: null,
+      subject: "requester",
+      constraint: "is-one-of",
+      values: ["user:user-1"],
+      prompt: null,
+      contextConnectionIds: []
+    }
+  ]
+};
+const TICKET_RULE = {
+  id: "rule-2",
+  name: "Unused ticket",
+  conditions: [
+    {
+      id: "condition-2",
+      inputId: "input-1",
+      connectionId: "connection-1",
+      subject: "submitted-ticket",
+      constraint: "not-used-before",
+      values: [],
+      prompt: null,
+      contextConnectionIds: []
+    }
+  ]
+};
+const TICKET_INPUT = { id: "input-1", connectionId: "connection-1", subject: "submitted-ticket" };
+const STORED_AUTO_APPROVAL = { inputs: [TICKET_INPUT], rules: [TICKETLESS_RULE, TICKET_RULE] };
+const TICKET_VALUE = { connectionId: "connection-1", subject: "submitted-ticket", value: "PAY-1" };
+const PARSED_TICKET = {
+  inputId: "input-1",
+  connectionId: "connection-1",
+  subject: "submitted-ticket",
+  label: "Jira ticket",
+  value: "PAY-1",
+  id: "PAY-1",
+  url: "https://jira.example.com/browse/PAY-1"
+};
+const evidenceFor = (approvedByRuleId: string | null) => ({
+  version: 1,
+  evaluatedAt: "2026-03-01T00:00:00.000Z",
+  approvedByRuleId,
+  inputs: [{ ...PARSED_TICKET, stableId: "10001" }],
+  subjects: [{ connectionId: "connection-1", subject: "submitted-ticket", inputId: "input-1", facts: {}, error: null }],
+  rules: [
+    {
+      id: "rule-2",
+      name: "Unused ticket",
+      passed: Boolean(approvedByRuleId),
+      conditions: [
+        {
+          id: "condition-2",
+          connectionId: "connection-1",
+          subject: "submitted-ticket",
+          constraint: "not-used-before",
+          values: [],
+          description: "Jira ticket was not used before",
+          passed: Boolean(approvedByRuleId),
+          reason: approvedByRuleId ? null : "PAY-1 was already used for another request"
+        }
+      ]
+    }
+  ]
+});
+
 const buildService = ({
   policy = POLICY as typeof POLICY | null,
   steps = [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: "approver-1" }] }],
-  requestSteps = [REQUEST_STEP] as (typeof REQUEST_STEP)[]
+  requestSteps = [REQUEST_STEP] as (typeof REQUEST_STEP)[],
+  storedAutoApproval = undefined as { inputs: unknown[]; rules: unknown[] } | undefined,
+  hasRuleWithoutInputs = Boolean(storedAutoApproval)
 } = {}) => {
   let requestCounter = 0;
   const hasRole = vi.fn().mockReturnValue(false);
@@ -191,7 +265,8 @@ const buildService = ({
           ...row
         });
       }),
-      transaction: vi.fn((cb: (tx: Knex) => Promise<unknown>) => cb(OWN_TX))
+      transaction: vi.fn((cb: (tx: Knex) => Promise<unknown>) => cb(OWN_TX)),
+      hasAutoApprovedRequestLinkingRecord: vi.fn().mockResolvedValue(false)
     },
     approvalRequestStepsDAL: {
       create: vi.fn((row: Record<string, unknown>) => Promise.resolve({ id: "step-1", ...row }))
@@ -233,8 +308,19 @@ const buildService = ({
       ),
       insertApprovalSecretV2Tags: vi.fn().mockResolvedValue([]),
       findBySecretChangeIdBridgeSecretV2: vi.fn().mockResolvedValue(COMMIT_ROWS),
-      findCommitsBySecretChangeIds: vi.fn().mockResolvedValue([])
+      findCommitsBySecretChangeIds: vi.fn().mockResolvedValue([]),
+      findCommitSummariesBySecretChangeId: vi
+        .fn()
+        .mockResolvedValue([{ secretKey: "NEW_KEY", operation: SecretOperations.Create }]),
+      primaryNode: vi.fn().mockReturnValue(PRIMARY)
     },
+    autoApprovalService: {
+      findByPolicyIds: vi.fn().mockResolvedValue(new Map(storedAutoApproval ? [["policy-1", storedAutoApproval]] : [])),
+      hasRuleWithoutInputs: vi.fn().mockReturnValue(hasRuleWithoutInputs),
+      parseInputValues: vi.fn().mockResolvedValue([PARSED_TICKET]),
+      evaluate: vi.fn().mockResolvedValue(evidenceFor("rule-2"))
+    },
+    eventEmitter: { emit: vi.fn().mockResolvedValue(undefined) },
     secretsPermissionService: {
       getSecretsPermission: vi.fn().mockResolvedValue({ permission, folderGrants: FolderGrants.none() })
     },
@@ -467,6 +553,39 @@ describe("secretChangeRequest generateSecretApprovalRequestV2Bridge", () => {
     await expect(result).rejects.toBeInstanceOf(BadRequestError);
     await expect(result).rejects.toThrow("has no approval step configured");
     expect(deps.approvalRequestDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("asks for an auto-approval check in the request's transaction when a rule needs no request form field", async () => {
+    const { service, deps } = buildService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+    await generate(service, { trx: CALLER_TX });
+
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], CALLER_TX);
+    expect(deps.autoApprovalService.hasRuleWithoutInputs).toHaveBeenCalledWith(STORED_AUTO_APPROVAL);
+    expect(deps.eventEmitter.emit).toHaveBeenCalledWith(
+      [
+        {
+          id: expect.any(String) as string,
+          type: "secret-change.request.auto-approval-requested",
+          data: { approvalRequestId: "request-1" }
+        }
+      ],
+      CALLER_TX
+    );
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+  });
+
+  test("asks for no check when every rule reads a request form field or the policy has no rules", async () => {
+    const withTicketRule = buildService({
+      storedAutoApproval: { inputs: [TICKET_INPUT], rules: [TICKET_RULE] },
+      hasRuleWithoutInputs: false
+    });
+    await generate(withTicketRule.service);
+    expect(withTicketRule.deps.eventEmitter.emit).not.toHaveBeenCalled();
+
+    const withoutRules = buildService();
+    await generate(withoutRules.service);
+    expect(withoutRules.deps.eventEmitter.emit).not.toHaveBeenCalled();
   });
 
   test("stores a machine identity requester on machineIdentityId", async () => {
@@ -1001,6 +1120,27 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
     await expect(merge(service, { actorId: "stranger-1" })).rejects.toBeInstanceOf(ForbiddenRequestError);
   });
 
+  test("merges an auto-approved request without a review and without a bypass", async () => {
+    const autoApproved = { ...APPROVAL_REQUEST, autoApprovedAt: new Date("2026-03-01") };
+    const { service, deps } = buildService();
+    deps.approvalRequestDAL.findById.mockResolvedValue(autoApproved);
+    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(autoApproved);
+
+    await expect(merge(service, { actorId: "user-1" })).resolves.toMatchObject({
+      isMergedViaBypass: false,
+      approval: { hasMerged: true, bypassReason: null }
+    });
+    expect(notifySecretApprovalBypass).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the auto-approval read before the lock is not on the locked request", async () => {
+    const { service, deps } = buildService();
+    deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+
+    await expect(merge(service)).rejects.toThrow("needs 1 approval(s) on step 1 and has 0");
+    expect(applySecretApprovalCommitsV2Bridge).not.toHaveBeenCalled();
+  });
+
   test("lets the requester merge once the approvers have approved", async () => {
     const { service } = buildService({ requestSteps: [stepWith({ approvals: approvedBy("approver-1") })] });
     await expect(merge(service, { actorId: "user-1" })).resolves.toMatchObject({ isMergedViaBypass: false });
@@ -1247,6 +1387,288 @@ describe("secretChangeRequest updateApprovalStatus", () => {
   });
 });
 
+describe("secretChangeRequest submitAutoApproval", () => {
+  const submit = (service: ReturnType<typeof buildService>["service"], overrides: Record<string, unknown> = {}) =>
+    service.submitAutoApproval(
+      asActorContext({
+        approvalId: "request-1",
+        actor: ActorType.USER,
+        actorId: "user-1",
+        actorOrgId: "org-1",
+        autoApprovalInputs: [TICKET_VALUE],
+        ...overrides
+      }) as unknown as Parameters<ReturnType<typeof buildService>["service"]["submitAutoApproval"]>[0]
+    );
+  const buildAutoApprovalService = () => buildService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+  test("approves the request under the policy and request locks and leaves it open to merge", async () => {
+    const { service, deps } = buildAutoApprovalService();
+
+    const result = await submit(service);
+
+    expect(deps.autoApprovalService.parseInputValues).toHaveBeenCalledWith({
+      stored: STORED_AUTO_APPROVAL,
+      values: [TICKET_VALUE],
+      orgId: "org-1",
+      projectId: "project-1"
+    });
+    expect(deps.autoApprovalService.evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stored: STORED_AUTO_APPROVAL,
+        parsedInputs: [PARSED_TICKET],
+        orgId: "org-1",
+        projectId: "project-1",
+        requesterId: "user-1",
+        ctx: {
+          requester: { email: null },
+          request: {
+            policyType: ApprovalPolicyType.SecretChange,
+            policyName: "dev-policy",
+            requester: { name: null, email: null },
+            justification: null,
+            duration: null,
+            details: {
+              environment: "dev",
+              secretPath: "/app",
+              changes: [{ secretKey: "NEW_KEY", operation: SecretOperations.Create }]
+            }
+          }
+        }
+      })
+    );
+    expect(deps.autoApprovalService.evaluate.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.approvalRequestDAL.transaction.mock.invocationCallOrder[0]
+    );
+    expect(deps.approvalPolicyDAL.findByIdForShare).toHaveBeenCalledWith("policy-1", OWN_TX);
+    expect(deps.approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", OWN_TX);
+    expect(deps.approvalPolicyDAL.findByIdForShare.mock.invocationCallOrder[0]).toBeLessThan(
+      deps.approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]
+    );
+    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith(
+      {
+        policyId: "policy-1",
+        connectionId: "connection-1",
+        subject: "submitted-ticket",
+        stableId: "10001",
+        recordId: "PAY-1"
+      },
+      OWN_TX
+    );
+    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
+      "request-1",
+      { autoApprovalEvidence: evidenceFor("rule-2"), autoApprovedAt: expect.any(Date) as Date },
+      OWN_TX
+    );
+    expect(result).toMatchObject({
+      projectId: "project-1",
+      orgId: "org-1",
+      isApproved: true,
+      approval: { id: "request-1", status: ApprovalRequestStatus.Open, hasMerged: false, policyId: "policy-1" },
+      autoApproval: {
+        approvedByRuleId: "rule-2",
+        inputs: [{ label: "Jira ticket", value: "PAY-1", url: "https://jira.example.com/browse/PAY-1" }]
+      },
+      auditMetadata: {
+        secretApprovalRequestId: "request-1",
+        secretApprovalRequestSlug: "slug-1",
+        isApproved: true,
+        ruleId: "rule-2",
+        ruleName: "Unused ticket",
+        linkedRecords: [{ label: "Jira ticket", value: "PAY-1" }],
+        conditions: ["Jira ticket was not used before"]
+      }
+    });
+    expect(result.approval).not.toHaveProperty("autoApprovalEvidence");
+  });
+
+  test("answers the reuse check from auto-approved requests on the policy", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    await submit(service);
+
+    const { isRecordUsed } = deps.autoApprovalService.evaluate.mock.calls[0][0] as {
+      isRecordUsed: (record: Record<string, string>) => Promise<boolean>;
+    };
+    const record = { connectionId: "connection-1", subject: "submitted-ticket", stableId: "10001", recordId: "PAY-1" };
+    await isRecordUsed(record);
+    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith({
+      policyId: "policy-1",
+      ...record
+    });
+  });
+
+  test("keeps the request waiting for its approvers and stores why when no rule approves", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.autoApprovalService.evaluate.mockResolvedValue(evidenceFor(null));
+
+    const result = await submit(service);
+
+    expect(deps.approvalRequestDAL.updateById).toHaveBeenCalledWith(
+      "request-1",
+      { autoApprovalEvidence: evidenceFor(null) },
+      OWN_TX
+    );
+    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      isApproved: false,
+      autoApproval: { approvedAt: null, approvedByRuleId: null },
+      auditMetadata: {
+        isApproved: false,
+        ruleId: null,
+        closestFailedRuleName: "Unused ticket",
+        closestFailedRuleReason: "PAY-1 was already used for another request"
+      }
+    });
+  });
+
+  test("lets only the user or machine identity that opened the request submit it", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    await expect(submit(service, { actorId: "approver-1" })).rejects.toBeInstanceOf(ForbiddenRequestError);
+    await expect(submit(service, { actor: ActorType.IDENTITY, actorId: "user-1" })).rejects.toBeInstanceOf(
+      ForbiddenRequestError
+    );
+    await expect(submit(service, { actorOrgId: "org-2" })).rejects.toBeInstanceOf(NotFoundError);
+    expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+
+    const byIdentity = { ...APPROVAL_REQUEST, requesterId: null, machineIdentityId: "identity-1" };
+    deps.approvalRequestDAL.findById.mockResolvedValue(byIdentity);
+    deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(byIdentity);
+    await expect(submit(service, { actor: ActorType.IDENTITY, actorId: "identity-1" })).resolves.toMatchObject({
+      isApproved: true
+    });
+    expect(deps.autoApprovalService.evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({ requesterId: "identity-1" })
+    );
+  });
+
+  test("refuses a request that is closed, merged or already auto-approved before calling anything", async () => {
+    const closed = buildAutoApprovalService();
+    closed.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      status: ApprovalRequestStatus.Closed
+    });
+    await expect(submit(closed.service)).rejects.toThrow("Only open secret approval requests can be auto-approved");
+
+    const merged = buildAutoApprovalService();
+    merged.deps.secretChangeRequestDAL.findOne.mockResolvedValue({ ...SECRET_CHANGE_REQUEST, hasMerged: true });
+    await expect(submit(merged.service)).rejects.toThrow("already been merged");
+
+    const approved = buildAutoApprovalService();
+    approved.deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+    await expect(submit(approved.service)).rejects.toThrow("already auto-approved");
+
+    [closed, merged, approved].forEach(({ deps }) => {
+      expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    });
+  });
+
+  test("refuses a request whose policy is gone or has no auto-approval rules", async () => {
+    const gone = buildService({ policy: null });
+    await expect(submit(gone.service)).rejects.toThrow("has been deleted");
+
+    const noRules = buildService();
+    await expect(submit(noRules.service)).rejects.toThrow(
+      "Secret approval policy 'dev-policy' has no auto-approval rules"
+    );
+    expect(noRules.deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the approving rule was removed while the request was being checked", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.autoApprovalService.findByPolicyIds
+      .mockResolvedValueOnce(new Map([["policy-1", STORED_AUTO_APPROVAL]]))
+      .mockResolvedValueOnce(new Map([["policy-1", { inputs: [], rules: [TICKETLESS_RULE] }]]));
+
+    await expect(submit(service)).rejects.toThrow("changed while this request was being checked");
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when another request claimed the ticket first", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord.mockResolvedValue(true);
+
+    await expect(submit(service)).rejects.toThrow("Jira ticket PAY-1 was just used for another request");
+    expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("refuses when the request was closed or its policy deleted between the checks and the lock", async () => {
+    const closed = buildAutoApprovalService();
+    closed.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      status: ApprovalRequestStatus.Closed
+    });
+    await expect(submit(closed.service)).rejects.toBeInstanceOf(BadRequestError);
+    expect(closed.deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+
+    const deleted = buildAutoApprovalService();
+    deleted.deps.approvalPolicyDAL.findByIdForShare.mockResolvedValue(undefined);
+    await expect(submit(deleted.service)).rejects.toThrow("has been deleted");
+    expect(deleted.deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+  });
+});
+
+describe("secretChangeRequest evaluateAutoApprovalInBackground", () => {
+  const buildAutoApprovalService = () => buildService({ storedAutoApproval: STORED_AUTO_APPROVAL });
+
+  test("checks the rules without inputs, reading what the event was emitted with from the primary", async () => {
+    const { service, deps } = buildAutoApprovalService();
+    deps.autoApprovalService.parseInputValues.mockResolvedValue([]);
+
+    const result = await service.evaluateAutoApprovalInBackground({ approvalRequestId: "request-1" });
+
+    expect(deps.approvalRequestDAL.findById).toHaveBeenCalledWith("request-1", PRIMARY);
+    expect(deps.secretChangeRequestDAL.findOne).toHaveBeenCalledWith({ approvalRequestId: "request-1" }, PRIMARY);
+    expect(deps.secretChangePolicyService.findSecretChangePolicyById).toHaveBeenCalledWith("policy-1", PRIMARY);
+    expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], PRIMARY);
+    expect(deps.secretChangeRequestDAL.findCommitSummariesBySecretChangeId).toHaveBeenCalledWith("change-1", PRIMARY);
+    expect(deps.autoApprovalService.parseInputValues).toHaveBeenCalledWith(expect.objectContaining({ values: [] }));
+    expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ isApproved: true, orgId: "org-1", projectId: "project-1" });
+  });
+
+  test("does nothing for a request that is gone, closed, merged, already approved or without rules", async () => {
+    const gone = buildAutoApprovalService();
+    gone.deps.approvalRequestDAL.findById.mockResolvedValue(undefined);
+
+    const closed = buildAutoApprovalService();
+    closed.deps.approvalRequestDAL.findById.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      status: ApprovalRequestStatus.Closed
+    });
+
+    const merged = buildAutoApprovalService();
+    merged.deps.secretChangeRequestDAL.findOne.mockResolvedValue({ ...SECRET_CHANGE_REQUEST, hasMerged: true });
+
+    const approved = buildAutoApprovalService();
+    approved.deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovedAt: new Date() });
+
+    const noRules = buildService();
+
+    for await (const { service, deps } of [gone, closed, merged, approved, noRules]) {
+      await expect(service.evaluateAutoApprovalInBackground({ approvalRequestId: "request-1" })).resolves.toBeNull();
+      expect(deps.autoApprovalService.evaluate).not.toHaveBeenCalled();
+      expect(deps.approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    }
+  });
+
+  test("does nothing when the request changed under the lock and rethrows what it did not expect", async () => {
+    const closed = buildAutoApprovalService();
+    closed.deps.approvalRequestDAL.findByIdForUpdate.mockResolvedValue({
+      ...APPROVAL_REQUEST,
+      status: ApprovalRequestStatus.Closed
+    });
+    await expect(
+      closed.service.evaluateAutoApprovalInBackground({ approvalRequestId: "request-1" })
+    ).resolves.toBeNull();
+
+    const broken = buildAutoApprovalService();
+    broken.deps.autoApprovalService.evaluate.mockRejectedValue(new Error("connection reset"));
+    await expect(broken.service.evaluateAutoApprovalInBackground({ approvalRequestId: "request-1" })).rejects.toThrow(
+      "connection reset"
+    );
+  });
+});
+
 describe("secretChangeRequest getSecretApprovalDetails", () => {
   const DETAIL_COMMIT = {
     id: "commit-1",
@@ -1358,6 +1780,47 @@ describe("secretChangeRequest getSecretApprovalDetails", () => {
       ]
     });
     expect(result.policy.approvers[0]).not.toHaveProperty("isOrgMembershipActive", null);
+  });
+
+  test("returns the auto-approval outcome, hiding the raw evidence and, from the requester, the AI's reasons", async () => {
+    const aiEvidence = {
+      ...evidenceFor(null),
+      rules: [
+        {
+          id: "rule-3",
+          name: "AI review",
+          passed: false,
+          conditions: [
+            {
+              id: "condition-3",
+              connectionId: null,
+              subject: "ai",
+              constraint: "approves",
+              values: [],
+              description: "AI approves",
+              passed: false,
+              reason: "The change touches production credentials",
+              ai: null
+            }
+          ]
+        }
+      ]
+    };
+    const { service, deps } = buildDetailsService();
+    deps.approvalRequestDAL.findById.mockResolvedValue({ ...APPROVAL_REQUEST, autoApprovalEvidence: aiEvidence });
+
+    const forApprover = await details(service);
+    expect(forApprover).not.toHaveProperty("autoApprovalEvidence");
+    expect(forApprover.autoApproval).toMatchObject({
+      approvedAt: null,
+      rules: [{ id: "rule-3", conditions: [{ reason: "The change touches production credentials" }] }]
+    });
+
+    const forRequester = await details(service, { actorId: "user-1" });
+    expect(forRequester.autoApproval).toMatchObject({ rules: [{ conditions: [{ reason: null }] }] });
+
+    deps.approvalRequestDAL.findById.mockResolvedValue(APPROVAL_REQUEST);
+    expect((await details(service)).autoApproval).toBeUndefined();
   });
 
   test("refuses a service token and reads an unknown id or a missing folder as not found", async () => {

@@ -84,6 +84,7 @@ export enum PostHogEventTypes {
   SecretApprovalRequestReviewed = "Secret Approval Request Reviewed",
   SecretApprovalRequestStatusChanged = "Secret Approval Request Status Changed",
   SecretApprovalRequestMerged = "Secret Approval Request Merged",
+  SecretApprovalRequestAutoApprovalSubmitted = "Secret Approval Request Auto-Approval Submitted",
   AccessApprovalPolicyCreated = "Access Approval Policy Created",
   AccessApprovalPolicyDeleted = "Access Approval Policy Deleted",
   AccessApprovalRequestCreated = "Access Approval Request Created",
@@ -928,6 +929,16 @@ export type TSecretApprovalRequestMergedEvent = {
     projectId: string;
     requestSlug: string;
     timeToMergeSeconds?: number;
+  };
+};
+
+export type TSecretApprovalRequestAutoApprovalSubmittedEvent = {
+  event: PostHogEventTypes.SecretApprovalRequestAutoApprovalSubmitted;
+  properties: {
+    requestId: string;
+    projectId: string;
+    isApproved: boolean;
+    numberOfInputs: number;
   };
 };
 
@@ -2859,6 +2870,7 @@ export type TPostHogEvent = {
   | TSecretApprovalRequestReviewedEvent
   | TSecretApprovalRequestStatusChangedEvent
   | TSecretApprovalRequestMergedEvent
+  | TSecretApprovalRequestAutoApprovalSubmittedEvent
   | TAccessApprovalPolicyCreatedEvent
   | TAccessApprovalPolicyDeletedEvent
   | TAccessApprovalRequestCreatedEvent

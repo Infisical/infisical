@@ -250,6 +250,7 @@ export enum EventType {
   KMIP_OPERATION_LOCATE = "kmip-operation-locate",
   KMIP_OPERATION_REGISTER = "kmip-operation-register",
   SECRET_APPROVAL_REQUEST_REVIEW = "secret-approval-request-review",
+  SECRET_APPROVAL_REQUEST_AUTO_APPROVAL = "secret-approval-request-auto-approval",
   GET_SECRET_ROTATIONS = "get-secret-rotations",
   GET_SECRET_ROTATION = "get-secret-rotation",
   GET_SECRET_ROTATION_GENERATED_CREDENTIALS = "get-secret-rotation-generated-credentials",

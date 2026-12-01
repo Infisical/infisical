@@ -22,6 +22,11 @@ import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integr
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import {
+  getAutoApprovalSummary,
+  getClosestFailedRule
+} from "@app/services/approval-policy/auto-approval/auto-approval-fns";
+import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
@@ -44,6 +49,7 @@ import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
 import {
   TApprovalRequestUser,
   TSecretChangeRequest,
+  TSecretChangeRequestAutoApprovalAuditMetadata,
   TSecretChangeRequestBase,
   TSecretChangeRequestListItem,
   TSecretChangeRequestPolicySummary
@@ -421,6 +427,32 @@ export const secretChangeRequestFnsFactory = ({
   };
 
   return { resolveRequester, queueChangeRequestWebhook, runSecretChangeRequestSideEffects };
+};
+
+export const buildAutoApprovalAuditMetadata = ({
+  approvalRequest,
+  secretChangeRequest,
+  evidence
+}: {
+  approvalRequest: Pick<TApprovalRequests, "id">;
+  secretChangeRequest: Pick<TSecretChangeRequests, "slug">;
+  evidence: TAutoApprovalEvidence;
+}): TSecretChangeRequestAutoApprovalAuditMetadata => {
+  const isApproved = Boolean(evidence.approvedByRuleId);
+  const closest = isApproved ? null : getClosestFailedRule(evidence);
+  return {
+    secretApprovalRequestId: approvalRequest.id,
+    secretApprovalRequestSlug: secretChangeRequest.slug,
+    isApproved,
+    ruleId: evidence.approvedByRuleId,
+    linkedRecords: [],
+    conditions: [],
+    ...getAutoApprovalSummary(evidence),
+    ...(closest && {
+      closestFailedRuleName: closest.ruleName,
+      ...(closest.reason && { closestFailedRuleReason: closest.reason })
+    })
+  };
 };
 
 export const toApprovalRequestUser = (
