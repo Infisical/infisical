@@ -417,7 +417,7 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       operationId: "getSecretApprovalPolicyAutoApprovalCatalog",
       description: SECRET_CHANGE_POLICIES.AUTO_APPROVAL_CATALOG.description,
       querystring: z.object({
-        projectId: z.string().trim().min(1).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_CATALOG.projectId)
+        projectId: z.string().trim().min(1).max(36).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_CATALOG.projectId)
       }),
       response: {
         200: AutoApprovalCatalogSchema
@@ -444,7 +444,7 @@ export const registerSecretApprovalPolicyRouter = async (server: FastifyZodProvi
       operationId: "listSecretApprovalPolicyAutoApprovalOptions",
       description: SECRET_CHANGE_POLICIES.AUTO_APPROVAL_OPTIONS.description,
       querystring: z.object({
-        projectId: z.string().trim().min(1).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_OPTIONS.projectId),
+        projectId: z.string().trim().min(1).max(36).describe(SECRET_CHANGE_POLICIES.AUTO_APPROVAL_OPTIONS.projectId),
         connectionId: z.string().uuid().describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConnectionId),
         subject: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsSubject),
         constraint: z.string().trim().min(1).max(64).describe(APPROVAL_POLICY_AUTO_APPROVAL.optionsConstraint),
