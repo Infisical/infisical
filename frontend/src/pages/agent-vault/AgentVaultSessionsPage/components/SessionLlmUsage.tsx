@@ -1,4 +1,4 @@
-import { Fragment, MouseEvent } from "react";
+import { Fragment } from "react";
 import { InfoIcon, SparklesIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -19,9 +19,6 @@ import {
   sessionLogLlmTotals
 } from "./llmUsage.utils";
 import { SessionAccessHoverCard } from "./SessionAccessHoverCard";
-
-// Rows open the session sheet on click, so a hint inside one must not.
-const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 
 // Backticks in the messages mark code, such as the OpenAI option that makes a stream report its usage.
 export const CodeText = ({ text }: { text: string }) => (
@@ -46,7 +43,6 @@ export const EstimatedCostHint = ({ className }: { className?: string }) => (
       <button
         type="button"
         aria-label="About the estimated cost"
-        onClick={stopRowClick}
         className={twMerge(
           "flex shrink-0 rounded-sm text-muted outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
           className
@@ -176,34 +172,6 @@ export const SessionLlmCostDetail = ({ usage }: { usage: TAgentVaultSessionLlmUs
         </button>
       </SessionAccessHoverCard>
       <EstimatedCostHint />
-    </span>
-  );
-};
-
-/** The sessions table's Estimated Cost cell. */
-export const SessionLlmCostCell = ({ usage }: { usage: TAgentVaultSessionLlmUsage | null }) => {
-  if (!usage) return null;
-  const exclusions = llmEstimateExclusions(usage);
-  return (
-    <span className="flex items-center gap-1.5 whitespace-nowrap">
-      <EstimatedCostValue usage={usage} />
-      {exclusions && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={exclusions}
-              onClick={stopRowClick}
-              className={twMerge(dottedTrigger, "flex")}
-            >
-              <InfoIcon className="size-3.5" />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-sm">
-            {exclusions} Open the session to see why.
-          </TooltipContent>
-        </Tooltip>
-      )}
     </span>
   );
 };

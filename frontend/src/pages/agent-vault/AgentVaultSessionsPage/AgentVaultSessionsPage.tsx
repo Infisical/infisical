@@ -126,7 +126,6 @@ import { InlineServicesList, SessionSkillsList } from "./components/SessionAcces
 import { SessionDetailSheet } from "./components/SessionDetailSheet";
 import { SessionExpiry } from "./components/SessionExpiry";
 import { SessionIdentity } from "./components/SessionIdentity";
-import { EstimatedCostHint, SessionLlmCostCell } from "./components/SessionLlmUsage";
 import {
   SESSION_METADATA_MAX_KEYS,
   sessionMetadataRowsSchema
@@ -548,12 +547,6 @@ export const AgentVaultSessionsPage = () => {
                   <TableHead>Access</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead>Expires</TableHead>
-                  <TableHead>
-                    <span className="flex items-center gap-1.5">
-                      Estimated Cost
-                      <EstimatedCostHint />
-                    </span>
-                  </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead variant="action" />
                 </TableRow>
@@ -563,7 +556,7 @@ export const AgentVaultSessionsPage = () => {
                   Array.from({ length: 5 }).map((_, index) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableRow key={`session-skeleton-${index}`}>
-                      {Array.from({ length: 8 }).map((__, cell) => (
+                      {Array.from({ length: 7 }).map((__, cell) => (
                         // eslint-disable-next-line react/no-array-index-key
                         <TableCell key={`session-skeleton-${index}-${cell}`}>
                           <Skeleton className="h-4 w-full" />
@@ -624,9 +617,6 @@ export const AgentVaultSessionsPage = () => {
                         ) : (
                           <SessionExpiry expiresAt={session.expiresAt} />
                         )}
-                      </TableCell>
-                      <TableCell>
-                        <SessionLlmCostCell usage={session.llmUsage} />
                       </TableCell>
                       <TableCell>
                         <SessionStatusBadge status={session.status} />
