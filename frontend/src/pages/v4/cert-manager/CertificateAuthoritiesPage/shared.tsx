@@ -162,7 +162,7 @@ export const DeleteCaDialog = ({
           <AlertDialogDescription>
             {ca?.type === CaType.INTERNAL
               ? `This also deletes the CAs and certificates below it in your CA hierarchy.${keyNote(ca)}`
-              : "Infisical disconnects from this CA and can no longer issue or renew certificates through it."}
+              : "This also deletes the certificates issued through this CA from Infisical."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
