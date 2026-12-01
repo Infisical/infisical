@@ -23,13 +23,8 @@ import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Heading, Meta, SmallText, StatusText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
-import {
-  OrgPermissionAppConnectionActions,
-  OrgPermissionSubjects
-} from "@app/context/OrgPermissionContext/types";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
 import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
@@ -38,13 +33,11 @@ import {
   type TAutoApprovalCatalogConstraint
 } from "@app/hooks/api/approvalPolicies";
 
-import { useOrgPermission } from "../../access/permissions";
-import { errorMessage } from "../../access/toast";
-import { connectionCreation } from "../../components/app-connection-form";
+import { useOrgConnectionCreateAction } from "../../components/connection-create-action";
 import { ProviderIcon } from "../../components/provider-icon";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
-import { INLINE_CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
+import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
 import {
   aiConditionError,
   ASSIGNED_TO_REQUESTER_CONSTRAINT,
@@ -660,38 +653,6 @@ const RuleCard = ({
   );
 };
 
-const useOrgConnectionCreation = (
-  apps: AppConnection[],
-  onCreated: (connectionId: string) => void
-) => {
-  const createConnection = useV4Adapter("integrations").useCreateConnection();
-  const { permission, isPending } = useOrgPermission();
-  const app = apps.find((candidate) => INLINE_CONNECTION_PRESETS[candidate]);
-  const canCreate =
-    isPending ||
-    permission.can(OrgPermissionAppConnectionActions.Create, OrgPermissionSubjects.AppConnections);
-  if (!app) return undefined;
-  return connectionCreation({
-    preset: INLINE_CONNECTION_PRESETS[app],
-    disabledReason: canCreate ? undefined : "Your role doesn't allow creating connections",
-    create: async ({ method, name, description, credentials }) => {
-      const created = await createConnection
-        .mutateAsync({
-          app,
-          name,
-          method: method as TAppConnection["method"],
-          credentials: credentials as TAppConnection["credentials"],
-          description: (description as string | undefined)?.trim() || null
-        } as TCreateAppConnectionDTO)
-        .catch((error: unknown) => {
-          throw new Error(errorMessage(error));
-        });
-      onCreated(created.id);
-      return created;
-    }
-  });
-};
-
 const RulesSection = ({
   draft,
   catalog,
@@ -874,9 +835,6 @@ export const AutoApprovalCard = ({
           }
     );
   };
-  const creation = useOrgConnectionCreation(data?.fieldApps ?? [], (id) => {
-    addFieldForConnection(id);
-  });
 
   const availableInputs = catalog.flatMap((connection) =>
     connection.subjects
@@ -908,6 +866,12 @@ export const AutoApprovalCard = ({
     });
 
   const inputLimitReached = draft.inputs.length >= AUTO_APPROVAL_LIMITS.inputs;
+  const createField = useOrgConnectionCreateAction({
+    app: inputLimitReached
+      ? undefined
+      : (data?.fieldApps ?? []).find((app) => CONNECTION_PRESETS[app as AppConnection]),
+    onCreated: (connection) => addFieldForConnection(connection.id)
+  });
 
   let body = <Skeleton height={96} />;
   if (!isPending && error)
@@ -941,7 +905,7 @@ export const AutoApprovalCard = ({
               options={availableInputs}
               value=""
               disabled={inputLimitReached}
-              creation={inputLimitReached ? undefined : creation}
+              footer={createField.footer}
               emptyText={
                 catalog.length === 0
                   ? "No app connections support auto-approval yet"
@@ -982,6 +946,7 @@ export const AutoApprovalCard = ({
       description="Requests that pass a rule are approved automatically when the account's template allows auto-approval. Others wait for the approvers below."
     >
       {body}
+      {createField.sheet}
     </Card>
   );
 };

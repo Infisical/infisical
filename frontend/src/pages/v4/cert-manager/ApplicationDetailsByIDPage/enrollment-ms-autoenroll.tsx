@@ -29,7 +29,6 @@ import { StatusText, Text } from "@infisical/cipher/ui/text";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { bytesToBase64 } from "@app/helpers/string";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
 import {
   MicrosoftAutoenrollmentChannelBindingStatus,
   type TMicrosoftAutoenrollmentEnrollment,
@@ -40,11 +39,9 @@ import {
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { errorMessage, failed, saved } from "../../access/toast";
-import { connectionCreation } from "../../components/app-connection-form";
 import { ConnectionCombobox } from "../../components/connection-combobox";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { useV4Adapter } from "../../data/adapters";
-import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
-import { useRotationConfirmation } from "../../integrations/app-connection-extras";
 import {
   countText,
   ENROLLMENT_DOCS,
@@ -129,72 +126,47 @@ const KeytabRow = ({ details, actions }: { details: string; actions?: React.Reac
 
 const LdapConnectionField = ({
   projectId,
-  canCreateConnection,
   value,
   error,
   onChange
 }: {
   projectId: string;
-  canCreateConnection: boolean;
   value: string;
   error?: string;
   onChange: (connectionId: string) => void;
 }) => {
   const adapter = useV4Adapter("pkiApplications");
   const connections = adapter.useLdapConnections(projectId);
-  const createConnection = adapter.useCreateLdapConnection();
-  const rotation = useRotationConfirmation();
-  const creation = connectionCreation({
-    preset: CONNECTION_PRESETS[AppConnection.LDAP],
-    disabledReason: canCreateConnection
-      ? undefined
-      : "Your role doesn't allow creating connections",
-    create: async ({
-      method,
-      name,
-      description,
-      credentials,
-      isAutoRotationEnabled,
-      rotation: schedule
-    }) => {
-      if (isAutoRotationEnabled && !(await rotation.confirm()))
-        throw new Error("Automatic rotation wasn't turned on, so the connection was not created.");
-      try {
-        return await createConnection.mutateAsync({
-          app: AppConnection.LDAP,
-          name,
-          method: method as TAppConnection["method"],
-          credentials: credentials as TAppConnection["credentials"],
-          description: (description as string | undefined)?.trim() || null,
-          isAutoRotationEnabled: Boolean(isAutoRotationEnabled),
-          rotation: schedule,
-          projectId
-        } as TCreateAppConnectionDTO);
-      } catch (cause) {
-        throw new Error(errorMessage(cause) || "The connection was not created. Try again.");
-      }
-    }
+  const create = useConnectionCreateAction(projectId, {
+    app: AppConnection.LDAP,
+    onCreated: (connection) => onChange(connection.id)
   });
+  const listed = connections.data ?? [];
   return (
-    <Field
-      label="LDAP connection"
-      name="connectionId"
-      description="Needs an LDAP connection that uses the Active Directory provider. Looks up each computer's DNS name in the domain."
-      error={error}
-    >
-      <ConnectionCombobox
+    <>
+      <Field
         label="LDAP connection"
-        placeholder="Select an LDAP connection"
-        connections={connections.data ?? []}
-        app={AppConnection.LDAP}
-        value={value}
-        loading={connections.isPending}
-        invalid={Boolean(error)}
-        creation={creation}
-        onChange={onChange}
-      />
-      {rotation.dialog}
-    </Field>
+        name="connectionId"
+        description="Needs an LDAP connection that uses the Active Directory provider. Looks up each computer's DNS name in the domain."
+        error={error}
+      >
+        <ConnectionCombobox
+          label="LDAP connection"
+          placeholder="Select an LDAP connection"
+          connections={[
+            ...listed,
+            ...create.created.filter((entry) => !listed.some(({ id }) => id === entry.id))
+          ]}
+          app={AppConnection.LDAP}
+          value={value}
+          loading={connections.isPending}
+          invalid={Boolean(error)}
+          footer={create.footer}
+          onChange={onChange}
+        />
+      </Field>
+      {create.sheet}
+    </>
   );
 };
 
@@ -568,10 +540,8 @@ export const MicrosoftAutoenrollmentEnrollmentPanel = ({
   onCancel,
   busy,
   run,
-  canCreateConnection,
   onUpgradeRequired
 }: EnrollmentPanelProps<"microsoft-autoenrollment"> & {
-  canCreateConnection: boolean;
   onUpgradeRequired?: () => void;
 }) => {
   const adapter = useV4Adapter("pkiApplications");
@@ -722,7 +692,6 @@ export const MicrosoftAutoenrollmentEnrollmentPanel = ({
             <FieldSet legend="Active Directory">
               <LdapConnectionField
                 projectId={projectId}
-                canCreateConnection={canCreateConnection}
                 value={value.connectionId}
                 error={errors.connectionId}
                 onChange={(connectionId) => edit({ connectionId })}

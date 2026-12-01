@@ -12,6 +12,7 @@ import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-con
 
 import { V4_DEMO_ORG_ID } from "../../mode";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { demoConnectionStore, useDemoConnections } from "../integrations/demo";
 import type { AgentVaultSettingsAdapter, TSessionLogPlan } from "./contract";
 
 const PLATFORM = "agent-platform";
@@ -133,6 +134,15 @@ const readCheckOf = (projectId: string): TAgentVaultSessionLogReadCheck | null =
   };
 };
 
+const storeOf = (connectionId: string) =>
+  connections.get().some((entry) => entry.id === connectionId) ? connections : demoConnectionStore;
+
+const useAwsConnections = () => {
+  const own = connections.use();
+  const created = useDemoConnections(AppConnection.AWS);
+  return [...own, ...created.filter((entry) => !own.some(({ id }) => id === entry.id))];
+};
+
 export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
   useAccess: () => {
     const scenario = useRouterState({
@@ -185,7 +195,7 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
     }
   }),
   useProjectConnections: (projectId, options) => {
-    const all = connections.use();
+    const all = useAwsConnections();
     return {
       data:
         options?.enabled === false
@@ -196,7 +206,7 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
     };
   },
   useAvailableConnections: (app, projectId, options) => {
-    const all = connections.use();
+    const all = useAwsConnections();
     return {
       data:
         options?.enabled === false
@@ -210,20 +220,9 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
       error: null
     };
   },
-  useCreateConnection: fixtureMutation((input) => {
-    const created = connection(
-      crypto.randomUUID(),
-      input.name,
-      input.method as AwsConnectionMethod,
-      new Date().toISOString(),
-      input.projectId ?? null,
-      input.description ?? null
-    );
-    connections.update((entries) => [...entries, created]);
-    return created;
-  }),
   useUpdateConnection: fixtureMutation(({ connectionId, name, description }) => {
-    connections.update((entries) =>
+    const owner = storeOf(connectionId);
+    owner.update((entries) =>
       entries.map((entry) =>
         entry.id === connectionId
           ? {
@@ -235,11 +234,12 @@ export const agentVaultSettingsDemo: AgentVaultSettingsAdapter = {
           : entry
       )
     );
-    return connections.get().find((entry) => entry.id === connectionId) as TAppConnection;
+    return owner.get().find((entry) => entry.id === connectionId) as TAppConnection;
   }),
   useDeleteConnection: fixtureMutation(({ connectionId }) => {
-    const removed = connections.get().find((entry) => entry.id === connectionId) as TAppConnection;
-    connections.update((entries) => entries.filter((entry) => entry.id !== connectionId));
+    const owner = storeOf(connectionId);
+    const removed = owner.get().find((entry) => entry.id === connectionId) as TAppConnection;
+    owner.update((entries) => entries.filter((entry) => entry.id !== connectionId));
     return removed;
   })
 };

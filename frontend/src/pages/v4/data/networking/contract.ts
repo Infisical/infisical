@@ -42,6 +42,8 @@ export type NetworkingAdapter = {
   useTriggerGatewayHeartbeat: V4Mutation<string>;
   useMintGatewayToken: V4Mutation<{ gatewayId: string }, TGatewayEnrollmentToken>;
   useRevokeGateway: V4Mutation<{ gatewayId: string }>;
+  /** Refetches gateways and pools, for a picker whose user set one up in another tab. */
+  useRefreshGatewayRoutes: () => () => void;
   usePools: (options?: {
     enabled?: boolean;
     refetchInterval?: number;

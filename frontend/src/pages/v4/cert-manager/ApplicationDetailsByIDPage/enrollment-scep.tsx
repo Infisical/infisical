@@ -13,19 +13,17 @@ import { Meta, SmallText } from "@infisical/cipher/ui/text";
 
 import { downloadFile } from "@app/helpers/download";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/appConnections/types";
 import { isScepRaCaSigningSupported } from "@app/hooks/api/ca/capabilities";
 import {
   ScepChallengeType,
   type TPkiApplicationEnrollmentState
 } from "@app/hooks/api/pkiApplications/types";
 
-import { errorMessage, failed, saved } from "../../access/toast";
-import { connectionCreation } from "../../components/app-connection-form";
+import { failed, saved } from "../../access/toast";
 import { ConnectionCombobox } from "../../components/connection-combobox";
+import { useConnectionCreateAction } from "../../components/connection-create-action";
 import { providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
-import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
 import {
   countText,
   ENROLLMENT_DOCS,
@@ -142,53 +140,43 @@ const IntuneConnectionField = ({
 }) => {
   const adapter = useV4Adapter("pkiApplications");
   const connections = adapter.useIntuneConnections(projectId);
-  const createConnection = adapter.useCreateIntuneConnection();
   const noAccess = !connections.isPending && !connections.data?.length && !canCreateConnection;
-  const creation = connectionCreation({
-    preset: CONNECTION_PRESETS[AppConnection.MicrosoftIntune],
-    disabledReason: canCreateConnection
-      ? undefined
-      : "Your role doesn't allow creating connections",
-    create: async ({ method, name, description, credentials }) => {
-      try {
-        return await createConnection.mutateAsync({
-          app: AppConnection.MicrosoftIntune,
-          name,
-          method: method as TAppConnection["method"],
-          credentials: credentials as TAppConnection["credentials"],
-          description: (description as string | undefined)?.trim() || null,
-          projectId
-        } as TCreateAppConnectionDTO);
-      } catch (cause) {
-        throw new Error(errorMessage(cause) || "The connection was not created. Try again.");
-      }
-    }
+  const create = useConnectionCreateAction(projectId, {
+    app: AppConnection.MicrosoftIntune,
+    onCreated: (connection) => onChange(connection.id)
   });
+  const listed = connections.data ?? [];
   return (
-    <Field
-      label="Microsoft Intune connection"
-      description={
-        noAccess
-          ? "You don't have access to any Microsoft Intune connections. Ask an admin to create one."
-          : "Intune validates the subject and SANs of every device request."
-      }
-      help={
-        <DocumentationLink href={ENROLLMENT_DOCS.intune} subject="Microsoft Intune connections" />
-      }
-      error={error}
-    >
-      <ConnectionCombobox
+    <>
+      <Field
         label="Microsoft Intune connection"
-        placeholder="Select a connection"
-        connections={connections.data ?? []}
-        app={AppConnection.MicrosoftIntune}
-        value={value}
-        loading={connections.isPending}
-        invalid={Boolean(error)}
-        creation={creation}
-        onChange={onChange}
-      />
-    </Field>
+        description={
+          noAccess
+            ? "You don't have access to any Microsoft Intune connections. Ask an admin to create one."
+            : "Intune validates the subject and SANs of every device request."
+        }
+        help={
+          <DocumentationLink href={ENROLLMENT_DOCS.intune} subject="Microsoft Intune connections" />
+        }
+        error={error}
+      >
+        <ConnectionCombobox
+          label="Microsoft Intune connection"
+          placeholder="Select a connection"
+          connections={[
+            ...listed,
+            ...create.created.filter((entry) => !listed.some(({ id }) => id === entry.id))
+          ]}
+          app={AppConnection.MicrosoftIntune}
+          value={value}
+          loading={connections.isPending}
+          invalid={Boolean(error)}
+          footer={create.footer}
+          onChange={onChange}
+        />
+      </Field>
+      {create.sheet}
+    </>
   );
 };
 

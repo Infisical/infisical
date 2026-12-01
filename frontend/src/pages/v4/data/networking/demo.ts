@@ -318,6 +318,7 @@ export const networkingDemo: NetworkingAdapter = {
   useRevokeGateway: fixtureMutation(({ gatewayId }) => {
     updateGateway(gatewayId, { heartbeat: null, directHeartbeat: null, canRevoke: false });
   }),
+  useRefreshGatewayRoutes: () => () => {},
   usePools: () => ok(usePoolRows()),
   usePoolResources: (poolId) =>
     ok(

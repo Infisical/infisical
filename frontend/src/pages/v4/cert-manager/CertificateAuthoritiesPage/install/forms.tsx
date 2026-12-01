@@ -18,7 +18,7 @@ import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { CaSigningConfigType, CaStatus, CaType } from "@app/hooks/api/ca/enums";
 
 import { errorMessage, failed, saved } from "../../../access/toast";
-import { useConnectionCreation } from "../../../components/connection-creation";
+import { useConnectionCreateAction } from "../../../components/connection-create-action";
 import { providerMedia } from "../../../components/provider-label";
 import { useV4Adapter } from "../../../data/adapters";
 
@@ -327,26 +327,35 @@ export const ConnectionField = ({
   const { data: connections = [], isPending } = useV4Adapter(
     "certificateAuthorities"
   ).useAvailableConnections(app, projectId);
-  const creation = useConnectionCreation(app, projectId, (connection) => onChange(connection.id));
+  const create = useConnectionCreateAction(projectId, {
+    app,
+    onCreated: (connection) => onChange(connection.id)
+  });
   return (
-    <Field label={label} description={description} error={error}>
-      <Combobox
-        label={label}
-        value={value}
-        disabled={disabled}
-        loading={isPending}
-        invalid={Boolean(error)}
-        placeholder="Select a connection"
-        emptyText="No connections yet."
-        options={connections.map((connection) => ({
-          value: connection.id,
-          label: connection.name,
-          media: providerMedia("app-connection", app)
-        }))}
-        creation={creation}
-        onValueChange={onChange}
-      />
-    </Field>
+    <>
+      <Field label={label} description={description} error={error}>
+        <Combobox
+          label={label}
+          value={value}
+          disabled={disabled}
+          loading={isPending}
+          invalid={Boolean(error)}
+          placeholder="Select a connection"
+          emptyText="No connections yet."
+          options={[
+            ...connections,
+            ...create.created.filter((entry) => !connections.some(({ id }) => id === entry.id))
+          ].map((connection) => ({
+            value: connection.id,
+            label: connection.name,
+            media: providerMedia("app-connection", app)
+          }))}
+          footer={disabled ? undefined : create.footer}
+          onValueChange={onChange}
+        />
+      </Field>
+      {create.sheet}
+    </>
   );
 };
 
