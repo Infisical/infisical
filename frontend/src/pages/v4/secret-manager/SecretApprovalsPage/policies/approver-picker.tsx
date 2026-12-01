@@ -46,15 +46,13 @@ export const ApproverPicker = <TUser extends string, TGroup extends string>({
 }) => {
   const memberById = new Map(members.map((member) => [member.user.id, member] as const));
   const groupById = new Map(groups.map(({ group }) => [group.id, group] as const));
-  const memberOptions: MultiSelectOption[] = availableFirst(
-    members.map((member) => ({
-      value: valueOf(userType, member.user.id),
-      label: getMemberLabel(member),
-      description: member.user.isOrgMembershipActive === false ? "Inactive" : member.user.username,
-      disabled: member.user.isOrgMembershipActive === false,
-      group: "Members"
-    }))
-  );
+  const memberOptions: MultiSelectOption[] = members.map((member) => ({
+    value: valueOf(userType, member.user.id),
+    label: getMemberLabel(member),
+    description: member.user.isOrgMembershipActive === false ? "Inactive" : member.user.username,
+    disabled: member.user.isOrgMembershipActive === false,
+    group: "Members"
+  }));
   const groupOptions: MultiSelectOption[] = groups.map(({ group }) => ({
     value: valueOf(groupType, group.id),
     label: group.name,
@@ -79,12 +77,12 @@ export const ApproverPicker = <TUser extends string, TGroup extends string>({
         group: "Groups"
       }))
   ];
-  const options = [
+  const options = availableFirst([
     ...memberOptions,
     ...extra.filter((o) => o.group === "Members"),
     ...groupOptions,
     ...extra.filter((o) => o.group === "Groups")
-  ];
+  ]);
   const value = [
     ...selectedUsers.map((entry) => valueOf(userType, entry.id ?? entry.username)),
     ...selectedGroups.map((entry) => valueOf(groupType, entry.id))
