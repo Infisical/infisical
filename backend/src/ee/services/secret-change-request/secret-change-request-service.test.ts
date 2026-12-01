@@ -1536,10 +1536,10 @@ describe("secretChangeRequest submitAutoApproval", () => {
     };
     const record = { connectionId: "connection-1", subject: "submitted-ticket", stableId: "10001", recordId: "PAY-1" };
     await isRecordUsed(record);
-    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith({
-      policyId: "policy-1",
-      ...record
-    });
+    expect(deps.approvalRequestDAL.hasAutoApprovedRequestLinkingRecord).toHaveBeenCalledWith(
+      { policyId: "policy-1", ...record },
+      undefined
+    );
   });
 
   test("keeps the request waiting for its approvers and stores why when no rule approves", async () => {
@@ -1753,6 +1753,7 @@ describe("secretChangeRequest evaluateAutoApprovalInBackground", () => {
     expect(deps.autoApprovalService.findByPolicyIds).toHaveBeenCalledWith(["policy-1"], PRIMARY);
     expect(deps.secretChangeRequestDAL.findCommitSummariesBySecretChangeId).toHaveBeenCalledWith("change-1", PRIMARY);
     expect(deps.autoApprovalService.parseInputValues).toHaveBeenCalledWith(expect.objectContaining({ values: [] }));
+    expect(deps.autoApprovalService.evaluate).toHaveBeenCalledWith(expect.objectContaining({ tx: PRIMARY }));
     expect(deps.secretsPermissionService.getSecretsPermission).not.toHaveBeenCalled();
     expect(deps.secretChangeRequestDAL.updateById).not.toHaveBeenCalled();
     expect(result).toMatchObject({

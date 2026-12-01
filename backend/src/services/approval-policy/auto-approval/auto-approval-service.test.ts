@@ -253,8 +253,10 @@ describe("autoApprovalService requester checks", () => {
     // deployer is a direct project member and scanner is one through a group
     directProjectIdentityIds = [deployer],
     groupProjectIdentityIds = [scanner],
-    policyType = ApprovalPolicyType.PamAccess
+    policyType = ApprovalPolicyType.PamAccess,
+    tx = undefined as unknown
   } = {}) => {
+    const groupLookupReaders: unknown[] = [];
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
       appConnectionDAL: {} as never,
@@ -264,21 +266,23 @@ describe("autoApprovalService requester checks", () => {
       gatewayV2Service: {} as never,
       gatewayPoolService: {} as never,
       membershipDAL: {
-        find: async ({
-          $in
-        }: {
-          $in: { actorUserId?: string[]; actorGroupId?: string[]; actorIdentityId?: string[] };
-        }) => [
-          ...($in.actorUserId ?? [])
-            .filter((id) => directProjectUserIds.includes(id))
-            .map((actorUserId) => ({ actorUserId })),
-          ...($in.actorIdentityId ?? [])
-            .filter((id) => directProjectIdentityIds.includes(id))
-            .map((actorIdentityId) => ({ actorIdentityId })),
-          ...($in.actorGroupId ?? [])
-            .filter((id) => projectGroupIds.includes(id))
-            .map((actorGroupId) => ({ actorGroupId }))
-        ]
+        find: async (
+          { $in }: { $in: { actorUserId?: string[]; actorGroupId?: string[]; actorIdentityId?: string[] } },
+          opts?: { tx?: unknown }
+        ) => {
+          if ($in.actorGroupId) groupLookupReaders.push(opts?.tx);
+          return [
+            ...($in.actorUserId ?? [])
+              .filter((id) => directProjectUserIds.includes(id))
+              .map((actorUserId) => ({ actorUserId })),
+            ...($in.actorIdentityId ?? [])
+              .filter((id) => directProjectIdentityIds.includes(id))
+              .map((actorIdentityId) => ({ actorIdentityId })),
+            ...($in.actorGroupId ?? [])
+              .filter((id) => projectGroupIds.includes(id))
+              .map((actorGroupId) => ({ actorGroupId }))
+          ];
+        }
       } as never,
       userDAL: {
         find: async () => [
@@ -293,8 +297,12 @@ describe("autoApprovalService requester checks", () => {
         ]
       } as never,
       userGroupMembershipDAL: {
-        find: async ({ userId, $in }: { userId?: string; $in: { groupId: string[] } }) =>
-          userId ? $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId })) : [],
+        find: async ({ userId, $in }: { userId?: string; $in: { groupId: string[] } }, opts?: { tx?: unknown }) => {
+          groupLookupReaders.push(opts?.tx);
+          return userId
+            ? $in.groupId.filter((id) => requesterGroupIds.includes(id)).map((groupId) => ({ groupId }))
+            : [];
+        },
         findUserGroupMembershipsInProjectByUserIds: async (userIds: string[]) =>
           userIds.filter((id) => groupProjectUserIds.includes(id))
       } as never,
@@ -320,7 +328,8 @@ describe("autoApprovalService requester checks", () => {
         orgId: "org-1",
         projectId: "project-1",
         requester,
-        ctx: { requester: { email: "dev@acme.com" } }
+        ctx: { requester: { email: "dev@acme.com" } },
+        tx: tx as never
       });
     const evaluate = (requesterId: string, conditions: TCondition[]) =>
       evaluateAs({ type: RequesterCheckValueType.User, id: requesterId }, conditions);
@@ -346,7 +355,7 @@ describe("autoApprovalService requester checks", () => {
         }
       });
 
-    return { evaluate, evaluateAsIdentity, validate };
+    return { evaluate, evaluateAsIdentity, validate, groupLookupReaders };
   };
 
   test("approves a user the check names or a member of a group it names, and describes them by name", async () => {
@@ -388,6 +397,15 @@ describe("autoApprovalService requester checks", () => {
       passed: false,
       reason: "The requester isn't a member of Engineering or Operations"
     });
+  });
+
+  test("reads the requester's groups through the reader it is given", async () => {
+    const primary = { name: "primary" };
+    const check = requesterCheck("c-1", [group(engineering)]);
+    const { evaluate, groupLookupReaders } = setupRequesterChecks({ requesterGroupIds: [engineering], tx: primary });
+
+    expect((await evaluate(carol, [check])).approvedByRuleId).toBe("rule-1");
+    expect(groupLookupReaders).toEqual([primary, primary]);
   });
 
   test("saves checks without a connection, and refuses values that aren't the project's users or groups", async () => {

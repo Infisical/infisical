@@ -938,10 +938,11 @@ export const secretChangeRequestServiceFactory = ({
       stored,
       parsedInputs,
       isRecordUsed: (record) =>
-        approvalRequestDAL.hasAutoApprovedRequestLinkingRecord({ policyId: policy.id, ...record }),
+        approvalRequestDAL.hasAutoApprovedRequestLinkingRecord({ policyId: policy.id, ...record }, db),
       orgId,
       projectId,
       requester,
+      tx: db,
       ctx: {
         requester: { email: requesterEmail },
         request: {

@@ -211,23 +211,24 @@ export const autoApprovalServiceFactory = ({
   const $loadConnection = async ({
     connectionId,
     orgId,
-    projectId
+    projectId,
+    tx
   }: {
     connectionId: string;
     orgId: string;
     projectId: string;
+    tx?: Knex;
   }): Promise<TAppConnection | null> => {
-    const raw = await appConnectionDAL.findById(connectionId);
+    const raw = await appConnectionDAL.findById(connectionId, tx);
     if (!raw || raw.orgId !== orgId || (raw.projectId && raw.projectId !== projectId)) return null;
     return decryptAppConnection(raw, kmsDataKeyService);
   };
 
-  const $findGroupIdsInProject = async (projectId: string, groupIds: string[]) => {
-    const memberships = await membershipDAL.find({
-      scope: AccessScope.Project,
-      scopeProjectId: projectId,
-      $in: { actorGroupId: groupIds }
-    });
+  const $findGroupIdsInProject = async (projectId: string, groupIds: string[], tx?: Knex) => {
+    const memberships = await membershipDAL.find(
+      { scope: AccessScope.Project, scopeProjectId: projectId, $in: { actorGroupId: groupIds } },
+      { tx }
+    );
     return new Set(memberships.flatMap(({ actorGroupId }) => (actorGroupId ? [actorGroupId] : [])));
   };
 
@@ -255,22 +256,24 @@ export const autoApprovalServiceFactory = ({
     ]);
   };
 
-  const $findRequesterGroupIds = async (requester: TRequesterCheckRequester, groupIds: string[]) => {
+  const $findRequesterGroupIds = async (requester: TRequesterCheckRequester, groupIds: string[], tx?: Knex) => {
     const memberships =
       requester.type === RequesterCheckValueType.Identity
-        ? await identityGroupMembershipDAL.find({ identityId: requester.id, $in: { groupId: groupIds } })
-        : await userGroupMembershipDAL.find({ userId: requester.id, $in: { groupId: groupIds } });
+        ? await identityGroupMembershipDAL.find({ identityId: requester.id, $in: { groupId: groupIds } }, { tx })
+        : await userGroupMembershipDAL.find({ userId: requester.id, $in: { groupId: groupIds } }, { tx });
     return memberships.map(({ groupId }) => groupId);
   };
 
   const $resolveRequesterChecks = async ({
     projectId,
     requester,
-    conditions
+    conditions,
+    tx
   }: {
     projectId: string;
     requester: TRequesterCheckRequester;
     conditions: { values: string[] }[];
+    tx?: Knex;
   }): Promise<{ facts: TRequesterCheckFacts | null; error: string | null }> => {
     const named = conditions.flatMap((condition) =>
       condition.values.flatMap((value) => parseRequesterCheckValue(value) ?? [])
@@ -284,11 +287,11 @@ export const autoApprovalServiceFactory = ({
 
     try {
       const [users, groups, identities, requesterGroupIds, groupIdsInProject] = await Promise.all([
-        userIds.length ? userDAL.find({ $in: { id: userIds } }) : [],
-        groupIds.length ? groupDAL.find({ $in: { id: groupIds } }) : [],
-        identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : [],
-        groupIds.length ? $findRequesterGroupIds(requester, groupIds) : [],
-        groupIds.length ? $findGroupIdsInProject(projectId, groupIds) : new Set<string>()
+        userIds.length ? userDAL.find({ $in: { id: userIds } }, { tx }) : [],
+        groupIds.length ? groupDAL.find({ $in: { id: groupIds } }, { tx }) : [],
+        identityIds.length ? identityDAL.find({ $in: { id: identityIds } }, { tx }) : [],
+        groupIds.length ? $findRequesterGroupIds(requester, groupIds, tx) : [],
+        groupIds.length ? $findGroupIdsInProject(projectId, groupIds, tx) : new Set<string>()
       ]);
 
       return {
@@ -789,7 +792,8 @@ export const autoApprovalServiceFactory = ({
     orgId,
     projectId,
     requester,
-    ctx
+    ctx,
+    tx
   }: {
     stored: TStoredAutoApproval;
     parsedInputs: TParsedAutoApprovalInput[];
@@ -805,6 +809,7 @@ export const autoApprovalServiceFactory = ({
     // The requesting user or machine identity, whom the requester checks look up
     requester: TRequesterCheckRequester;
     ctx: TAutoApprovalContext;
+    tx?: Knex;
   }): Promise<TAutoApprovalEvidence> => {
     const targets = new Map<
       string,
@@ -837,7 +842,7 @@ export const autoApprovalServiceFactory = ({
     const loadConnection = (connectionId: string) => {
       let connection = connections.get(connectionId);
       if (!connection) {
-        connection = $loadConnection({ connectionId, orgId, projectId }).catch((error) => {
+        connection = $loadConnection({ connectionId, orgId, projectId, tx }).catch((error) => {
           logger.error(error, `Failed to load auto-approval connection [connectionId=${connectionId}]`);
           return null;
         });
@@ -957,7 +962,7 @@ export const autoApprovalServiceFactory = ({
         inputId: null,
         label: REQUESTER_CHECKS.label,
         definition: REQUESTER_CHECKS,
-        ...(await $resolveRequesterChecks({ projectId, requester, conditions: requesterChecks }))
+        ...(await $resolveRequesterChecks({ projectId, requester, conditions: requesterChecks, tx }))
       });
     }
     const stableIdByInputId = new Map(
