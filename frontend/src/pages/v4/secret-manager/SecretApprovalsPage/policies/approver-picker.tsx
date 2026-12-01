@@ -5,6 +5,7 @@ import type { TGroupMembership } from "@app/hooks/api/groups/types";
 import type { TWorkspaceUser } from "@app/hooks/api/users/types";
 
 import { failed } from "../../../access/toast";
+import { availableFirst } from "../../../components/available-first";
 import { isValidMemberEmail } from "./policy-form.schema";
 
 export const MEMBER_EMAIL_HINT = "Enter an exact project member email address.";
@@ -76,12 +77,12 @@ export const ApproverPicker = <TUser extends string, TGroup extends string>({
         group: "Groups"
       }))
   ];
-  const options = [
+  const options = availableFirst([
     ...memberOptions,
     ...extra.filter((o) => o.group === "Members"),
     ...groupOptions,
     ...extra.filter((o) => o.group === "Groups")
-  ];
+  ]);
   const value = [
     ...selectedUsers.map((entry) => valueOf(userType, entry.id ?? entry.username)),
     ...selectedGroups.map((entry) => valueOf(groupType, entry.id))

@@ -22,6 +22,7 @@ import {
 } from "@infisical/cipher/ui/sheet";
 import { Spinner } from "@infisical/cipher/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { CertificateEnrollmentUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import type { TPkiApplicationProfile } from "@app/hooks/api/pkiApplications/types";
@@ -72,28 +73,48 @@ type AddMenuProps = {
   onAdd: (method: EnrollmentMethod) => void;
 };
 
-const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }: AddMenuProps) => (
-  <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <Button variant="outline" size="sm" icon="plus" layout={layout} disabled={disabled}>
-        Add method
-      </Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end">
-      {methods.map((method) => (
-        <DropdownMenuItem
-          key={method}
-          description={METHOD_DESCRIPTIONS[method]}
-          disabledReason={unsupported[method]}
-          onSelect={() => onAdd(method)}
-        >
-          {METHOD_LABELS[method]}
-          {locked[method] && <Badge tone="soft">Enterprise</Badge>}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
-  </DropdownMenu>
-);
+const AddMethodMenu = ({ layout, methods, locked, unsupported, disabled, onAdd }: AddMenuProps) => {
+  const reasonId = useId();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" icon="plus" layout={layout} disabled={disabled}>
+          Add method
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {methods.map((method) => {
+          const reason = unsupported[method];
+          const item = (
+            <DropdownMenuItem
+              key={method}
+              description={METHOD_DESCRIPTIONS[method]}
+              disabledReason={reason && "Not available for this profile"}
+              aria-describedby={reason && `${reasonId}-${method}`}
+              onSelect={() => onAdd(method)}
+            >
+              <Inline gap={6} align="center" wrap={false}>
+                {METHOD_LABELS[method]}
+                {locked[method] && <Badge tone="soft">Enterprise</Badge>}
+              </Inline>
+            </DropdownMenuItem>
+          );
+          if (!reason) return item;
+          return (
+            <Tooltip key={method} content={reason}>
+              <div>
+                {item}
+                <span id={`${reasonId}-${method}`} hidden>
+                  {reason}
+                </span>
+              </div>
+            </Tooltip>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
 
 const EnrollmentHeader = ({
   profileSlug,

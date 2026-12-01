@@ -28,6 +28,7 @@ import type { TCustomExtensionRule } from "@app/hooks/api/certificatePolicies/ty
 import type { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithmToNameMap,
+  getCaSignatureIncompatibilityGroup,
   getCaSignatureIncompatibilityReason,
   isPqcAlgorithm
 } from "@app/hooks/api/certificates/constants";
@@ -35,6 +36,7 @@ import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import type { TIssuerModifiedField } from "@app/hooks/api/certificates/types";
 
 import { useOrgId } from "../../../access/permissions";
+import { availableFirst } from "../../../components/available-first";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license/useUpgradeGate";
 import {
@@ -386,19 +388,20 @@ const AlgorithmSelect = ({
         placeholder={options.length ? placeholder : "No algorithms available"}
         disabled={Boolean(disabledReason)}
         invalid={Boolean(error)}
-        options={options.map((option) => {
-          const gated = isPqcAlgorithm(option.value) && !hasPqc;
-          const reason = gated
-            ? undefined
-            : getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
-          return {
-            value: option.value,
-            label: option.label,
-            disabled: Boolean(reason),
-            description: gated ? undefined : reason,
-            meta: gated ? "Enterprise" : undefined
-          };
-        })}
+        options={availableFirst(
+          options.map((option) => {
+            const gated = isPqcAlgorithm(option.value) && !hasPqc;
+            const incompatible =
+              !gated && Boolean(getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm));
+            return {
+              value: option.value,
+              label: option.label,
+              disabled: incompatible,
+              group: incompatible ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm) : undefined,
+              meta: gated ? "Enterprise" : undefined
+            };
+          })
+        )}
         value={value || undefined}
         onChange={(next) => {
           if (isPqcAlgorithm(next) && !hasPqc) {

@@ -33,6 +33,7 @@ import { Snippet } from "@infisical/cipher/ui/snippet";
 
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 
+import { availableFirst } from "../../components/available-first";
 import { ProviderLabel, providerMedia } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { failed, readableFailure, saved } from "../toast";
@@ -172,13 +173,15 @@ const MethodPicker = ({
       label="Auth method"
       placeholder="Select auth method..."
       value={value ?? ""}
-      options={AUTH_METHOD_ORDER.map((method) => ({
-        value: method,
-        label: authMethodName(method),
-        media: providerMedia("identity-auth", method),
-        disabled: configured.includes(method),
-        meta: configured.includes(method) ? "Configured" : undefined
-      }))}
+      options={availableFirst(
+        AUTH_METHOD_ORDER.map((method) => ({
+          value: method,
+          label: authMethodName(method),
+          media: providerMedia("identity-auth", method),
+          disabled: configured.includes(method),
+          meta: configured.includes(method) ? "Configured" : undefined
+        }))
+      )}
       onChange={(next) => onChange(next as IdentityAuthMethod)}
     />
   </Field>

@@ -10,6 +10,7 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import picomatch from "picomatch";
 
+import { availableFirst } from "../../components/available-first";
 import { Gate, RESTRICTED } from "../ui";
 import {
   actionLabel,
@@ -365,21 +366,23 @@ export const ConditionsFields = ({
                         value={condition.lhs}
                         disabled={disabled}
                         invalid={Boolean(error?.lhs)}
-                        options={options
-                          .filter(
-                            (item) => !used.includes(item.value) || item.value === condition.lhs
-                          )
-                          .map((item) => {
-                            const blocked = disallowingActions(subject, item.value, actions);
-                            return {
-                              value: item.value,
-                              label: item.label,
-                              disabled: !allowed.includes(item.value),
-                              description: blocked.length
-                                ? `Not available for: ${blocked.map(label).join(", ")}`
-                                : undefined
-                            };
-                          })}
+                        options={availableFirst(
+                          options
+                            .filter(
+                              (item) => !used.includes(item.value) || item.value === condition.lhs
+                            )
+                            .map((item) => {
+                              const blocked = disallowingActions(subject, item.value, actions);
+                              return {
+                                value: item.value,
+                                label: item.label,
+                                disabled: !allowed.includes(item.value),
+                                description: blocked.length
+                                  ? `Not available for: ${blocked.map(label).join(", ")}`
+                                  : undefined
+                              };
+                            })
+                        )}
                         onChange={(lhs) => patch(index, { lhs, operator: defaultOperator(lhs) })}
                       />
                     </div>

@@ -9,6 +9,7 @@ import {
 import { isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
+import { availableFirst } from "../components/available-first";
 import { useV4Adapter } from "../data/adapters";
 import { orgHref } from "../links";
 
@@ -24,29 +25,30 @@ export const gatewayRouteOptions = ({
   pools: readonly { id: string; name: string; memberCount: number; healthyMemberCount: number }[];
   gateways: readonly (Parameters<typeof isGatewayHealthy>[0] & { id: string; name: string })[];
   isBlocked?: (gatewayId: string) => boolean;
-}): SelectOption[] => [
-  ...pools.map((pool) => ({
-    value: `pool:${pool.id}`,
-    label: pool.name,
-    meta:
-      pool.memberCount === 0
-        ? "No members"
-        : `${pool.healthyMemberCount}/${pool.memberCount} healthy`,
-    group: "Gateway pools"
-  })),
-  ...gateways.map((gateway) => {
-    const blocked = isBlocked?.(gateway.id) ?? false;
-    const health = isGatewayHealthy(gateway) ? "Online" : "Offline";
-    return {
-      value: `gateway:${gateway.id}`,
-      label: gateway.name,
-      description: blocked ? POOL_REQUIRED_REASON : undefined,
-      meta: blocked ? undefined : health,
-      disabled: blocked,
-      group: "Individual gateways"
-    };
-  })
-];
+}): SelectOption[] =>
+  availableFirst([
+    ...pools.map((pool) => ({
+      value: `pool:${pool.id}`,
+      label: pool.name,
+      meta:
+        pool.memberCount === 0
+          ? "No members"
+          : `${pool.healthyMemberCount}/${pool.memberCount} healthy`,
+      group: "Gateway pools"
+    })),
+    ...gateways.map((gateway) => {
+      const blocked = isBlocked?.(gateway.id) ?? false;
+      const health = isGatewayHealthy(gateway) ? "Online" : "Offline";
+      return {
+        value: `gateway:${gateway.id}`,
+        label: gateway.name,
+        description: blocked ? POOL_REQUIRED_REASON : undefined,
+        meta: blocked ? undefined : health,
+        disabled: blocked,
+        group: "Individual gateways"
+      };
+    })
+  ]);
 
 /** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
 export const useGatewaySetUpAction = (isPoolRequired: boolean) => {

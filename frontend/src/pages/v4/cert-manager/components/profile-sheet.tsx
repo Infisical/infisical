@@ -10,7 +10,7 @@ import { Field, FieldError, FieldSet } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Grid, Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
+import { Select, type SelectOption } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
@@ -28,6 +28,7 @@ import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/type
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
 import {
   EXTENDED_KEY_USAGES_OPTIONS,
+  getCaSignatureIncompatibilityGroup,
   getCaSignatureIncompatibilityReason,
   KEY_USAGES_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -35,6 +36,7 @@ import { ApiErrorTypes } from "@app/hooks/api/types";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
 import { readableFailure, saved } from "../../access/toast";
+import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref } from "../../links";
 import { useCaCreation } from "./ca-creation";
@@ -616,13 +618,21 @@ const AlgorithmDefaults = ({
           <Select
             aria-label="Signature algorithm"
             width="md"
-            options={[
+            options={availableFirst<SelectOption>([
               { value: NO_DEFAULT, label: "No default" },
               ...(constraints?.signatureAlgorithms ?? []).map((option) => {
-                const reason = getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm);
-                return { ...option, disabled: Boolean(reason), description: reason };
+                const incompatible = Boolean(
+                  getCaSignatureIncompatibilityReason(option.value, caKeyAlgorithm)
+                );
+                return {
+                  ...option,
+                  disabled: incompatible,
+                  group: incompatible
+                    ? getCaSignatureIncompatibilityGroup(caKeyAlgorithm)
+                    : undefined
+                };
               })
-            ]}
+            ])}
             value={signatureAlgorithm || NO_DEFAULT}
             onChange={(value) =>
               setDefaults({ signatureAlgorithm: value === NO_DEFAULT ? "" : value })

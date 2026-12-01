@@ -26,6 +26,7 @@ import { type TAlert, type TCertificateAlertEventType } from "@app/hooks/api/ale
 import { toChannelInput } from "@app/hooks/api/alerts/utils";
 
 import { readableFailure, saved } from "../../access/toast";
+import { availableFirst } from "../../components/available-first";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { ChannelsStep, ChannelTypeLabel } from "./alert-channels";
@@ -249,13 +250,15 @@ const DetailsStep = ({
           label="Alert type"
           value={eventType}
           disabled={isEditing}
-          options={getScopeEventGroups(scope).flatMap((group) =>
-            group.events.map((event) => ({
-              value: event,
-              label: ALERT_EVENT_LABELS[event],
-              group: group.label,
-              disabled: !isEditing && usedEventTypes.has(event)
-            }))
+          options={availableFirst(
+            getScopeEventGroups(scope).flatMap((group) =>
+              group.events.map((event) => ({
+                value: event,
+                label: ALERT_EVENT_LABELS[event],
+                group: group.label,
+                disabled: !isEditing && usedEventTypes.has(event)
+              }))
+            )
           )}
           onChange={(value) => {
             const next = value as TCertificateAlertEventType;

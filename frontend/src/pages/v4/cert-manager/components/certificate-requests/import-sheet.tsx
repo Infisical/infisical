@@ -9,7 +9,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep, type MultiStepStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
+import { Select, type SelectOption } from "@infisical/cipher/ui/select";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
 import {
@@ -23,6 +23,7 @@ import type { TCertificateProfile } from "@app/hooks/api/certificateProfiles/typ
 
 import { useOrgId } from "../../../access/permissions";
 import { errorMessage, saved } from "../../../access/toast";
+import { availableFirst } from "../../../components/available-first";
 import { useV4Adapter } from "../../../data/adapters";
 import { certificateHref, useGo } from "../../../links";
 
@@ -39,8 +40,7 @@ type ProfileOption = {
   isLinkable: boolean;
 };
 
-const NOT_LINKABLE =
-  "Infisical can't manage the lifecycle of a certificate issued by this authority yet.";
+const NOT_LINKABLE = "CA not supported yet";
 
 const toProfileOption = (profile: TCertificateProfile): ProfileOption => {
   const caType = profile.caId
@@ -144,15 +144,15 @@ const ProfileSelect = ({
     aria-label={label}
     width="md"
     placeholder="No profile"
-    options={[
+    options={availableFirst<SelectOption>([
       { value: "", label: "No profile" },
       ...options.map((option) => ({
         value: option.id,
         label: option.slug,
         disabled: !option.isLinkable,
-        description: option.isLinkable ? undefined : NOT_LINKABLE
+        group: option.isLinkable ? undefined : NOT_LINKABLE
       }))
-    ]}
+    ])}
     value={value}
     onChange={onChange}
   />
