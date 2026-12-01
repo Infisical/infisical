@@ -2157,6 +2157,11 @@ export const projectServiceFactory = ({
         message: `Project with ID ${projectId} not found`
       });
     }
+    if (project.type === ProjectType.SecretManager && !comment?.trim()) {
+      throw new BadRequestError({
+        message: "A justification is required when requesting access to a Secrets Management project."
+      });
+    }
     // check user belong to org and has permission to request project access
     const orgPermission = await orgPermissionService.getOrgPermission({ actor, orgId: project.orgId });
     orgPermission.assert({ action: OrgPermissionProjectActions.RequestAccess, subject: OrgPermissionSubjects.Project });
