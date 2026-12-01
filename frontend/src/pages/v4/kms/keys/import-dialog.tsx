@@ -199,7 +199,8 @@ const REVIEW_COLUMNS: DataTableColumn<ReviewRow>[] = [
     header: "Usage",
     grow: true,
     text: ({ entry }) => {
-      const usage = typeof entry.keyType === "string" ? entry.keyType : "";
+      const raw = entry.keyType ?? (entry as { keyUsage?: unknown }).keyUsage;
+      const usage = typeof raw === "string" ? raw : "";
       return Object.prototype.hasOwnProperty.call(usageLabel, usage)
         ? usageLabel[usage as KmsKeyUsage]
         : usage;
@@ -356,7 +357,7 @@ export const ImportKeysDialog = ({
           {!failures && (
             <DialogDescription>
               {parsed
-                ? `${plural(parsed.keys.length, "key")} found: ${counts}.`
+                ? `${plural(parsed.keys.length, "key")} found${counts ? `: ${counts}` : ""}.`
                 : "Upload a JSON file exported from Infisical KMS."}
             </DialogDescription>
           )}
