@@ -11,8 +11,6 @@ import {
   TAutoApprovalConfig,
   TAutoApprovalConfigResponse
 } from "@app/hooks/api/approvalPolicies";
-import { TPamDevicePosturePolicy } from "@app/hooks/api/pam";
-import { getDevicePosturePolicyError } from "@app/pages/pam/components/policyEditors/DevicePosturePolicyEditor";
 
 // Client keys keep React rows stable while rules and conditions are edited
 export type TDraftCondition = {
@@ -24,7 +22,6 @@ export type TDraftCondition = {
   values: string[];
   prompt?: string;
   contextConnectionIds?: string[];
-  devicePosture?: TPamDevicePosturePolicy | null;
 };
 
 export type TDraftRule = { key: string; name: string; conditions: TDraftCondition[] };
@@ -91,9 +88,6 @@ export const toAutoApprovalDraft = (config?: TAutoApprovalConfigResponse): TAuto
       ...(condition.subject === AUTO_APPROVAL_AI_SUBJECT && {
         prompt: condition.prompt ?? "",
         contextConnectionIds: condition.contextConnectionIds
-      }),
-      ...(condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT && {
-        devicePosture: condition.devicePosture ?? { providers: [] }
       })
     }))
   }))
@@ -104,23 +98,9 @@ export const toAutoApprovalConfig = (draft: TAutoApprovalDraft): TAutoApprovalCo
   rules: draft.rules.map((rule) => ({
     name: rule.name.trim(),
     conditions: rule.conditions.map(
-      ({
-        connectionId,
-        subject,
-        constraint,
-        values,
-        prompt,
-        contextConnectionIds,
-        devicePosture
-      }) => {
+      ({ connectionId, subject, constraint, values, prompt, contextConnectionIds }) => {
         if (subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT) {
-          return {
-            connectionId: null,
-            subject,
-            constraint,
-            values: [],
-            devicePosture: devicePosture ?? { providers: [] }
-          };
+          return { connectionId: null, subject, constraint, values: [] };
         }
         return subject === AUTO_APPROVAL_AI_SUBJECT
           ? {
@@ -186,8 +166,7 @@ export const getConditionError = (
   condition: TDraftCondition,
   catalog: TAutoApprovalCatalogConnection[] | undefined
 ): string | null => {
-  if (isDevicePostureCondition(condition))
-    return getDevicePosturePolicyError(condition.devicePosture);
+  if (isDevicePostureCondition(condition)) return null;
   if (isAiCondition(condition)) {
     if (!condition.prompt?.trim()) return "Describe when the AI should approve";
     if (condition.prompt.length > AUTO_APPROVAL_LIMITS.aiPromptLength) {

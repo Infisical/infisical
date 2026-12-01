@@ -5888,8 +5888,6 @@ export const APPROVAL_POLICY_AUTO_APPROVAL = {
     "For an 'ai' condition, the instructions the AI model checks the request against. The model receives the request details and every request form field value.",
   conditionContextConnectionIds:
     "For an 'ai' condition, the IDs of App Connections the AI model can read from with read-only lookups (e.g. a Jira connection).",
-  conditionDevicePosture:
-    "For a 'device-posture' condition (PAM access policies only), the device posture providers and checks the requester's device must pass, in the same shape as the account template's device posture policy. The requester checks their device with the Infisical CLI when they submit the request, and the access it approves is limited to that device.",
   constraint:
     "Which check to run, from the subject's constraints in the auto-approval catalog (e.g. 'status'). A 'requester' condition without a connection uses 'is-one-of'.",
   values:

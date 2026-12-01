@@ -281,9 +281,6 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
         200: z.object({
           autoApprovalInputs: AutoApprovalInputDetailsSchema.array(),
           autoApprovalOnly: z.boolean(),
-          autoApprovalDevicePosture: z
-            .boolean()
-            .describe("Whether an auto-approval rule that applies to this account checks the requester's device"),
           steps: z.array(
             z.object({
               requiredApprovals: z.number(),

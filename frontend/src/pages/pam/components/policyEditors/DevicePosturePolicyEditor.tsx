@@ -12,7 +12,6 @@ import {
   Input,
   Toggle
 } from "@app/components/v3";
-import { cn } from "@app/components/v3/utils";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { TAvailableAppConnection } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -213,13 +212,9 @@ const SentinelOneChecks = ({
 
 const ProviderCard = ({
   config,
-  isCompact,
-  isError,
   onChange
 }: {
   config: TPamDevicePostureProviderConfig;
-  isCompact?: boolean;
-  isError?: boolean;
   onChange: (next: TPamDevicePostureProviderConfig) => void;
 }) => {
   const idPrefix = useId();
@@ -231,12 +226,7 @@ const ProviderCard = ({
   );
 
   return (
-    <div
-      className={cn(
-        "flex flex-col rounded-md border border-border",
-        isCompact ? "gap-4 p-3" : "gap-5 p-4"
-      )}
-    >
+    <div className="flex flex-col gap-5 rounded-md border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <ConnectionIcon app={app} className="size-5" />
@@ -252,9 +242,7 @@ const ProviderCard = ({
           modal
           isClearable={false}
           aria-label={`${name} connection`}
-          size={isCompact ? "sm" : "md"}
           isLoading={isPending}
-          isError={Boolean(isError) && !config.connectionId}
           value={connections.find((connection) => connection.id === config.connectionId) ?? null}
           onValueChange={(connection) => onChange({ ...config, connectionId: connection.id })}
           options={connections}
@@ -278,18 +266,14 @@ const ProviderCard = ({
   );
 };
 
-export const createDevicePostureProviders = (): TPamDevicePostureProviderConfig[] =>
+const createDevicePostureProviders = (): TPamDevicePostureProviderConfig[] =>
   Object.values(PROVIDERS).map((provider) => provider.create());
 
-export const DevicePostureProviderList = ({
+const DevicePostureProviderList = ({
   providers,
-  isCompact,
-  isError,
   onChange
 }: {
   providers: TPamDevicePostureProviderConfig[];
-  isCompact?: boolean;
-  isError?: boolean;
   onChange: (next: TPamDevicePostureProviderConfig[]) => void;
 }) => (
   <div className="flex flex-col gap-3">
@@ -297,19 +281,11 @@ export const DevicePostureProviderList = ({
       <ProviderCard
         key={config.provider}
         config={config}
-        isCompact={isCompact}
-        isError={isError}
         onChange={(next) => onChange(providers.map((p, i) => (i === index ? next : p)))}
       />
     ))}
   </div>
 );
-
-export const getDevicePosturePolicyError = (policy?: TPamDevicePosturePolicy | null) => {
-  if (!policy?.providers.length) return "Add a device posture provider";
-  if (policy.providers.some((p) => !p.connectionId)) return "Choose a connection for each provider";
-  return null;
-};
 
 export const DevicePosturePolicyEditor = ({
   label,

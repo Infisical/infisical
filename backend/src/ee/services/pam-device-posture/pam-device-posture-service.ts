@@ -12,11 +12,8 @@ import { TAppConnectionDALFactory } from "@app/services/app-connection/app-conne
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { getSentinelOneAgentBySerial, TSentinelOneConnection } from "@app/services/app-connection/sentinelone";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { isDevicePostureCondition } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
-import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { PamAccessType } from "../pam/pam-enums";
@@ -59,9 +56,7 @@ type TPamDevicePostureServiceFactoryDep = {
   pamAccountDAL: Pick<TPamAccountDALFactory, "findByIdWithDetails">;
   pamPermissionService: Pick<TPamPermissionService, "getPamPermission" | "assertAccountAccess" | "canAccessAccount">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId">;
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "getActiveGrants">;
-  autoApprovalService: Pick<TAutoApprovalServiceFactory, "findByPolicyIds">;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   kmsDataKeyService: TKmsDataKeyService;
 };
@@ -219,9 +214,7 @@ export const pamDevicePostureServiceFactory = ({
   pamAccountDAL,
   pamPermissionService,
   projectPermissionService,
-  approvalPolicyDAL,
   approvalPolicyService,
-  autoApprovalService,
   appConnectionDAL,
   kmsDataKeyService
 }: TPamDevicePostureServiceFactoryDep) => {
@@ -239,23 +232,6 @@ export const pamDevicePostureServiceFactory = ({
 
   const accountPath = (account: { name: string; folderName?: string | null }) =>
     account.folderName ? `${account.folderName}/${account.name}` : account.name;
-
-  const getAutoApprovalPolicies = async (
-    account: Awaited<ReturnType<typeof loadAccount>>
-  ): Promise<TPamDevicePosturePolicy[]> => {
-    if (!account.folderId || !resolveAccessControls(account.templatePolicies).allowAutoApproval) return [];
-    const [policy] = await approvalPolicyDAL.findByProjectId(ApprovalPolicyType.PamAccess, account.projectId, {
-      scopeType: ApprovalPolicyScope.PamFolder,
-      scopeId: account.folderId
-    });
-    if (!policy) return [];
-    const stored = (await autoApprovalService.findByPolicyIds([policy.id])).get(policy.id);
-    return (stored?.rules ?? []).flatMap((rule) =>
-      rule.conditions.flatMap((condition) =>
-        isDevicePostureCondition(condition) && condition.devicePosture ? [condition.devicePosture] : []
-      )
-    );
-  };
 
   const findActiveGrants = async (
     account: { id: string; projectId: string; folderId?: string | null },
@@ -317,45 +293,28 @@ export const pamDevicePostureServiceFactory = ({
     account,
     userId,
     accessType,
-    forAutoApproval,
     forRequest,
     device
   }: {
     account: Awaited<ReturnType<typeof loadAccount>>;
     userId: string;
     accessType: PamAccessType;
-    forAutoApproval: boolean;
     forRequest: boolean;
     device: TPamDeviceInfo;
   }) => {
     const templatePolicy = resolveAccessControls(account.templatePolicies).devicePosture;
-    const autoApprovalPolicies = forAutoApproval ? await getAutoApprovalPolicies(account) : [];
     // A new request may come from any device; only using an existing grant is limited to the device it was approved for
     const boundSerialNumbers = forRequest
       ? null
       : serialsOf(getBoundGrants(await findActiveGrants(account, userId, accessType)));
 
-    const policies = [templatePolicy, ...autoApprovalPolicies].filter((policy): policy is TPamDevicePosturePolicy =>
-      Boolean(policy)
-    );
-    const facts = await lookupFacts(policies, device.serialNumber);
-    // Without a template policy, the check passes when any device rule would, so a rule later in the list still applies
-    const autoApprovalResults = autoApprovalPolicies.map((policy) => ({
-      policy,
-      result: evaluateDevicePosture(policy, facts)
-    }));
-    const primary =
-      templatePolicy ??
-      autoApprovalResults.find(({ result }) => result.passed)?.policy ??
-      autoApprovalPolicies[0] ??
-      null;
-
+    const facts = await lookupFacts(templatePolicy ? [templatePolicy] : [], device.serialNumber);
     let status = PamDeviceVerificationStatus.Passed;
     let message: string | null = null;
     const checks: TPamDevicePostureCheckResult[] = [];
 
-    if (primary) {
-      const result = evaluateDevicePosture(primary, facts);
+    if (templatePolicy) {
+      const result = evaluateDevicePosture(templatePolicy, facts);
       checks.push(...result.checks);
       if (result.error) {
         status = PamDeviceVerificationStatus.Error;
@@ -381,11 +340,10 @@ export const pamDevicePostureServiceFactory = ({
 
     const appliesTo: PamDevicePostureScope[] = [];
     if (templatePolicy || boundSerialNumbers) appliesTo.push(PamDevicePostureScope.Template);
-    if (autoApprovalPolicies.length) appliesTo.push(PamDevicePostureScope.AutoApproval);
 
     return {
       appliesTo,
-      providers: getDevicePostureProviderNames(primary),
+      providers: getDevicePostureProviderNames(templatePolicy),
       update: {
         status,
         message,
@@ -420,14 +378,12 @@ export const pamDevicePostureServiceFactory = ({
     projectId,
     accountId,
     accessType = PamAccessType.Session,
-    forAutoApproval = false,
     forRequest = false,
     actor
   }: {
     projectId: string;
     accountId: string;
     accessType?: PamAccessType;
-    forAutoApproval?: boolean;
     forRequest?: boolean;
     actor: TActorContext;
   }) => {
@@ -443,7 +399,6 @@ export const pamDevicePostureServiceFactory = ({
           userId: actor.principal.id,
           code: generateCode(),
           accessType,
-          forAutoApproval,
           forRequest,
           status: PamDeviceVerificationStatus.Pending,
           expiresAt: new Date(Date.now() + PAM_DEVICE_VERIFICATION_CODE_TTL_MS)
@@ -464,7 +419,6 @@ export const pamDevicePostureServiceFactory = ({
     projectId,
     accountId,
     accessType = PamAccessType.Session,
-    forAutoApproval = false,
     forRequest = false,
     device,
     actor
@@ -472,7 +426,6 @@ export const pamDevicePostureServiceFactory = ({
     projectId: string;
     accountId: string;
     accessType?: PamAccessType;
-    forAutoApproval?: boolean;
     forRequest?: boolean;
     device: TPamDeviceInfo;
     actor: TActorContext;
@@ -485,7 +438,6 @@ export const pamDevicePostureServiceFactory = ({
       account,
       userId: actor.principal.id,
       accessType,
-      forAutoApproval,
       forRequest,
       device
     });
@@ -496,7 +448,6 @@ export const pamDevicePostureServiceFactory = ({
       accountId,
       userId: actor.principal.id,
       accessType,
-      forAutoApproval,
       forRequest,
       expiresAt: result.update.completedAt,
       ...result.update
@@ -544,7 +495,6 @@ export const pamDevicePostureServiceFactory = ({
       account,
       userId: actor.principal.id,
       accessType: row.accessType as PamAccessType,
-      forAutoApproval: row.forAutoApproval,
       forRequest: row.forRequest,
       device
     });

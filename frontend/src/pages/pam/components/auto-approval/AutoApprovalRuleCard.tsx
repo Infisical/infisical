@@ -39,10 +39,8 @@ import {
   TAutoApprovalCatalog,
   TAutoApprovalCatalogConnection
 } from "@app/hooks/api/approvalPolicies";
-import { createDevicePostureProviders } from "@app/pages/pam/components/policyEditors/DevicePosturePolicyEditor";
 
 import { AutoApprovalAiCondition } from "./AutoApprovalAiCondition";
-import { AutoApprovalDevicePostureCondition } from "./AutoApprovalDevicePostureCondition";
 import {
   ASSIGNED_TO_REQUESTER_CONSTRAINT,
   AUTO_APPROVAL_LIMITS,
@@ -238,11 +236,10 @@ const ConditionRow = ({
         </Badge>
         <span className="text-sm text-foreground">passes the posture checks</span>
       </>,
-      <AutoApprovalDevicePostureCondition
-        condition={condition}
-        isError={Boolean(error)}
-        onChange={onChange}
-      />
+      <p className="px-1.5 text-xs text-muted">
+        Uses the checks in the account template&apos;s Require Device Posture policy. Access this
+        rule approves can only be used from the device that was checked.
+      </p>
     );
   }
 
@@ -624,7 +621,7 @@ export const AutoApprovalRuleCard = ({
                     {(menuGroups.length > 0 || requesterChecks.length > 0) && (
                       <DropdownMenuSeparator />
                     )}
-                    <DropdownMenuLabel>Device · SentinelOne</DropdownMenuLabel>
+                    <DropdownMenuLabel>Device</DropdownMenuLabel>
                     <DropdownMenuItem
                       onClick={() =>
                         onChange({
@@ -636,15 +633,14 @@ export const AutoApprovalRuleCard = ({
                               connectionId: "",
                               subject: AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT,
                               constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
-                              values: [],
-                              devicePosture: { providers: createDevicePostureProviders() }
+                              values: []
                             }
                           ]
                         })
                       }
                     >
                       <Laptop className="text-muted" />
-                      Device passes the posture checks...
+                      Device passes the posture checks
                     </DropdownMenuItem>
                   </>
                 )}

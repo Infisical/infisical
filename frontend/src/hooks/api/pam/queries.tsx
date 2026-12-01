@@ -665,7 +665,6 @@ export const useGetPamAccountApprovers = (
         steps: TPamApprovalWorkflowStep[];
         autoApprovalInputs: TAutoApprovalInputDetails[];
         autoApprovalOnly: boolean;
-        autoApprovalDevicePosture?: boolean;
       }>(`/api/v1/pam/access-requests/accounts/${accountId}/approvers`, { params: { accessType } });
       return data;
     }

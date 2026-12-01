@@ -653,7 +653,7 @@ export const pamAccessRequestServiceFactory = ({
     );
 
     if (!account.folderId) {
-      return { steps: [], autoApprovalInputs: [], autoApprovalOnly: false, autoApprovalDevicePosture: false };
+      return { steps: [], autoApprovalInputs: [], autoApprovalOnly: false };
     }
 
     return approvalPolicyService.getApproverRoster(

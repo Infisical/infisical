@@ -578,13 +578,15 @@ export const pamAccessApprovalResourceFactory = ({
   }) => {
     const { accountId, deviceVerificationId, accessType } = requestData as TPamAccessRequestData;
     if (!deviceVerificationId) return null;
+    const account = await pamAccountDAL.findByIdWithDetails(accountId);
+    const policy = resolveAccessControls(account?.templatePolicies).devicePosture;
+    if (!policy) return null;
     const row = await pamDeviceVerificationDAL.findById(deviceVerificationId);
     if (
       !row ||
       row.userId !== actor.id ||
       row.accountId !== accountId ||
       row.accessType !== (accessType ?? PamAccessType.Session) ||
-      !row.forAutoApproval ||
       !row.completedAt ||
       !row.deviceSerialNumber ||
       Date.now() - new Date(row.completedAt).getTime() > PAM_DEVICE_VERIFICATION_VALIDITY_MS
@@ -594,7 +596,8 @@ export const pamAccessApprovalResourceFactory = ({
     return {
       verificationId: row.id,
       serialNumber: row.deviceSerialNumber,
-      facts: (row.facts as TDevicePostureFacts | null) ?? {}
+      facts: (row.facts as TDevicePostureFacts | null) ?? {},
+      policy
     };
   };
 

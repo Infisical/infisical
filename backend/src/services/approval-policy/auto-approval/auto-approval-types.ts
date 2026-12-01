@@ -44,8 +44,13 @@ export type TAutoApprovalContext = {
     email: string | null;
   };
   request?: Omit<TAiRequestContext, "inputs">;
-  // A passed device check the requester attached, when the policy type supports one
-  device?: { verificationId: string; serialNumber: string; facts: TDevicePostureFacts } | null;
+  // The device check the requester attached, with the account's device posture policy to judge it by
+  device?: {
+    verificationId: string;
+    serialNumber: string;
+    facts: TDevicePostureFacts;
+    policy: TPamDevicePosturePolicy;
+  } | null;
 };
 
 export type TAutoApprovalTestResult = { pass: boolean; reason?: string };
@@ -109,7 +114,6 @@ export type TAutoApprovalConditionConfig = {
   values: string[];
   prompt?: string | null;
   contextConnectionIds?: string[];
-  devicePosture?: TPamDevicePosturePolicy | null;
 };
 
 export type TAutoApprovalRuleConfig = { name: string; conditions: TAutoApprovalConditionConfig[] };
@@ -130,7 +134,6 @@ export type TStoredAutoApproval = {
       connectionId: string | null;
       prompt: string | null;
       contextConnectionIds: string[];
-      devicePosture?: TPamDevicePosturePolicy | null;
     })[];
   }[];
 };
@@ -145,7 +148,6 @@ export type TAutoApprovalPolicyResponse = {
       connectionId: string | null;
       prompt: string | null;
       contextConnectionIds: string[];
-      devicePosture: TPamDevicePosturePolicy | null;
     })[];
   }[];
 };

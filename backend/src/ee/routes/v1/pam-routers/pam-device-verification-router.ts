@@ -77,10 +77,6 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
           .nativeEnum(PamAccessType)
           .optional()
           .describe("Whether the check is for launching sessions (default) or viewing credentials."),
-        forAutoApproval: z
-          .boolean()
-          .optional()
-          .describe("Also check the device against the folder's auto-approval rules that check devices."),
         forRequest: z
           .boolean()
           .optional()
@@ -100,7 +96,6 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
         projectId: req.internalPamProjectId,
         accountId: req.body.accountId,
         accessType: req.body.accessType,
-        forAutoApproval: req.body.forAutoApproval,
         forRequest: req.body.forRequest,
         actor: req.actor
       });
@@ -122,10 +117,6 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
           .nativeEnum(PamAccessType)
           .optional()
           .describe("Whether the check is for launching sessions (default) or viewing credentials."),
-        forAutoApproval: z
-          .boolean()
-          .optional()
-          .describe("Also check the device against the folder's auto-approval rules that check devices."),
         forRequest: z
           .boolean()
           .optional()
@@ -142,7 +133,9 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
           appliesTo: z
             .nativeEnum(PamDevicePostureScope)
             .array()
-            .describe("Which policies checked the device: the account's template, or the folder's auto-approval rules.")
+            .describe(
+              "Which policies checked the device: the account's template, including the device an earlier grant was approved for."
+            )
         })
       }
     },
@@ -152,7 +145,6 @@ export const registerPamDeviceVerificationRouter = async (server: FastifyZodProv
         projectId: req.internalPamProjectId,
         accountId: req.body.accountId,
         accessType: req.body.accessType,
-        forAutoApproval: req.body.forAutoApproval,
         forRequest: req.body.forRequest,
         device: req.body.device,
         actor: req.actor

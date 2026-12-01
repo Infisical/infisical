@@ -205,21 +205,6 @@ export const RequestAccessSheet = ({
   const [deviceVerificationId, setDeviceVerificationId] = useState<string>();
   const isDeviceBlocking = requireDevicePosture && !deviceVerificationId;
   const breakGlassOnSubmit = breakGlassChosen || isBreakGlassOnly;
-  const offersDeviceAutoApproval =
-    !requireDevicePosture &&
-    !breakGlassOnSubmit &&
-    Boolean(approverData?.autoApprovalDevicePosture);
-  const checksDeviceForAutoApproval =
-    !breakGlassOnSubmit && Boolean(approverData?.autoApprovalDevicePosture);
-  const showsDeviceCheck = requireDevicePosture || offersDeviceAutoApproval;
-
-  useEffect(() => {
-    setDeviceVerificationId(undefined);
-  }, [checksDeviceForAutoApproval]);
-
-  useEffect(() => {
-    if (!showsDeviceCheck) setDeviceVerificationId(undefined);
-  }, [showsDeviceCheck]);
 
   const requestLabel = isCredentialRequest ? "Request credentials" : "Request session access";
   const submitLabel = breakGlassOnSubmit ? "Break glass" : requestLabel;
@@ -320,8 +305,7 @@ export const RequestAccessSheet = ({
         accessType,
         breakGlass: breakGlassOnSubmit || undefined,
         autoApprovalInputs: autoApprovalInputs.length ? autoApprovalInputs : undefined,
-        deviceVerificationId:
-          breakGlassOnSubmit && !requireDevicePosture ? undefined : deviceVerificationId
+        deviceVerificationId
       },
       {
         onSuccess: ({ request }) => {
@@ -567,7 +551,7 @@ export const RequestAccessSheet = ({
                   onChange={setAutoApprovalValues}
                 />
               )}
-              {showsDeviceCheck && account && (
+              {requireDevicePosture && account && (
                 <Card className="p-4">
                   <Field>
                     <FieldContent>
@@ -576,25 +560,16 @@ export const RequestAccessSheet = ({
                         Device Check
                       </FieldTitle>
                       <FieldDescription>
-                        {requireDevicePosture
-                          ? "Requests for this account must come from a device that passes the posture checks."
-                          : "Optional. A device that passes the posture checks can be approved automatically."}
+                        Requests for this account must come from a device that passes the posture
+                        checks.
                       </FieldDescription>
                     </FieldContent>
                     <DeviceVerification
-                      key={String(checksDeviceForAutoApproval)}
                       accountId={account.id}
                       accessType={accessType}
-                      forAutoApproval={checksDeviceForAutoApproval}
                       forRequest
                       onVerified={setDeviceVerificationId}
                       onExpired={() => setDeviceVerificationId(undefined)}
-                      isOptional={!requireDevicePosture}
-                      skipHint={
-                        approverData?.autoApprovalOnly
-                          ? "This folder has no approvers, so a request from a device that doesn't pass is rejected."
-                          : "Skip this and the request goes to the approvers."
-                      }
                     />
                   </Field>
                 </Card>

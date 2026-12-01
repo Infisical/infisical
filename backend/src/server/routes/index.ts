@@ -4425,9 +4425,7 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamPermissionService,
     projectPermissionService,
-    approvalPolicyDAL,
     approvalPolicyService,
-    autoApprovalService,
     appConnectionDAL,
     kmsDataKeyService
   });

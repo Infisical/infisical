@@ -33,8 +33,7 @@ export enum PamDevicePostureErrorCode {
 }
 
 export enum PamDevicePostureScope {
-  Template = "template",
-  AutoApproval = "auto-approval"
+  Template = "template"
 }
 
 export const PAM_DEVICE_POSTURE_PROVIDER_NAMES: Record<PamDevicePostureProvider, string> = {

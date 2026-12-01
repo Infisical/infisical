@@ -8,8 +8,6 @@ import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gatewa
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { PAM_DEVICE_POSTURE_PROVIDER_APPS } from "@app/ee/services/pam-device-posture/pam-device-posture-enums";
-import { PamDevicePosturePolicySchema } from "@app/ee/services/pam-device-posture/pam-device-posture-schemas";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
@@ -277,19 +275,6 @@ export const autoApprovalServiceFactory = ({
       });
     }
 
-    const devicePostureConnections = new Map<string, AppConnection>();
-    config.rules.forEach((rule) =>
-      rule.conditions.forEach((condition) => {
-        if (!isDevicePostureCondition(condition)) return;
-        condition.devicePosture?.providers.forEach((provider) =>
-          devicePostureConnections.set(provider.connectionId, PAM_DEVICE_POSTURE_PROVIDER_APPS[provider.provider])
-        );
-      })
-    );
-    for await (const [connectionId, app] of devicePostureConnections) {
-      await appConnectionService.validateAppConnectionUsageById([app], { connectionId, projectId }, actor);
-    }
-
     for await (const connectionId of contextConnectionIds) {
       await appConnectionService.validateAppConnectionUsageById(AI_CONTEXT_APPS, { connectionId, projectId }, actor);
     }
@@ -388,7 +373,7 @@ export const autoApprovalServiceFactory = ({
           const check = `${AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT_LABEL} ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL}`;
           if (condition.connectionId || condition.values.length) {
             throw new BadRequestError({
-              message: `Rule '${name}': '${check}' takes no connection or values. Set its providers instead.`
+              message: `Rule '${name}': '${check}' takes no connection or values. It uses the account template's device posture checks.`
             });
           }
           if (condition.constraint !== AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT) {
@@ -396,29 +381,7 @@ export const autoApprovalServiceFactory = ({
               message: `Rule '${name}' uses '${condition.constraint}', which is not a device check. Use: ${AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT}`
             });
           }
-          if (!condition.devicePosture) {
-            throw new BadRequestError({
-              message: `Rule '${name}': '${check}' needs the device posture providers the device must pass`
-            });
-          }
-          const parsed = PamDevicePosturePolicySchema.safeParse(condition.devicePosture);
-          if (!parsed.success) {
-            throw new BadRequestError({
-              message: `Rule '${name}': '${check}' ${parsed.error.issues.map((issue) => issue.message).join("; ")}`
-            });
-          }
-          return {
-            ...condition,
-            connectionId: null,
-            values: [],
-            prompt: null,
-            contextConnectionIds: [],
-            devicePosture: parsed.data
-          };
-        }
-
-        if (condition.devicePosture) {
-          throw new BadRequestError({ message: `Rule '${name}': only device checks take device posture providers` });
+          return { ...condition, connectionId: null, values: [], prompt: null, contextConnectionIds: [] };
         }
 
         if (isRequesterCheck(condition)) {
@@ -559,15 +522,14 @@ export const autoApprovalServiceFactory = ({
       id: rule.id,
       name: rule.name,
       conditions: rule.conditions.map(
-        ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds, devicePosture }) => ({
+        ({ id, connectionId, subject, constraint, values, prompt, contextConnectionIds }) => ({
           id,
           connectionId,
           subject,
           constraint,
           values,
           prompt,
-          contextConnectionIds,
-          devicePosture: devicePosture ?? null
+          contextConnectionIds
         })
       )
     }))

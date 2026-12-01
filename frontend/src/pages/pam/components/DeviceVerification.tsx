@@ -35,9 +35,6 @@ type Props = {
   onVerified: (verificationId: string) => void;
   onExpired?: () => void;
   autoStart?: boolean;
-  isOptional?: boolean;
-  forAutoApproval?: boolean;
-  skipHint?: string;
   accessType?: PamAccessType;
   forRequest?: boolean;
 };
@@ -84,9 +81,6 @@ export const DeviceVerification = ({
   onVerified,
   onExpired,
   autoStart,
-  isOptional,
-  forAutoApproval,
-  skipHint,
   accessType,
   forRequest
 }: Props) => {
@@ -121,7 +115,6 @@ export const DeviceVerification = ({
       next = await startVerification.mutateAsync({
         accountId,
         accessType,
-        forAutoApproval,
         forRequest
       });
     } catch {
@@ -165,7 +158,7 @@ export const DeviceVerification = ({
       }
     }, POLL_INTERVAL_MS);
     pollRef.current = handle;
-  }, [accountId, accessType, forAutoApproval, forRequest]);
+  }, [accountId, accessType, forRequest]);
 
   useEffect(() => {
     if (autoStart) start();
@@ -176,16 +169,9 @@ export const DeviceVerification = ({
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
-          {isOptional
-            ? `You'll run one Infisical CLI command on this device to check it. ${skipHint ?? ""}`.trim()
-            : "You'll run one Infisical CLI command on this device to check it."}
+          You&apos;ll run one Infisical CLI command on this device to check it.
         </p>
-        <Button
-          variant={isOptional ? "outline" : "pam"}
-          isFullWidth
-          isPending={startVerification.isPending}
-          onClick={start}
-        >
+        <Button variant="pam" isFullWidth isPending={startVerification.isPending} onClick={start}>
           <TerminalSquare className="mr-1.5 size-4" />
           Verify Device
         </Button>
@@ -254,9 +240,7 @@ export const DeviceVerification = ({
           <ShieldAlert />
           <AlertTitle>This device doesn&apos;t pass the posture checks</AlertTitle>
           <AlertDescription>
-            {isOptional && skipHint
-              ? `${skipHint} Or fix the failed checks and check again. Changes can take a few minutes to show up.`
-              : "Fix the failed checks, then check again. Changes can take a few minutes to show up."}
+            Fix the failed checks, then check again. Changes can take a few minutes to show up.
           </AlertDescription>
         </Alert>
         <CheckList verification={result} />

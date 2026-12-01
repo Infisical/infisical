@@ -210,14 +210,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     const templates = await (tx || db.replicaNode())(TableName.PamAccountTemplate)
       .whereRaw(`policies -> 'device-posture' -> 'providers' @> ?::jsonb`, [providers])
       .select("name");
-    const rules = await (tx || db.replicaNode())(TableName.ApprovalPolicyAutoApprovalConditions)
-      .whereRaw(`config -> 'devicePosture' -> 'providers' @> ?::jsonb`, [providers])
-      .count("id")
-      .first();
-    return {
-      templateNames: templates.map((template: { name: string }) => template.name),
-      ruleCount: parseInt(String(rules?.count || "0"), 10)
-    };
+    return templates.map((template: { name: string }) => template.name);
   };
 
   return {

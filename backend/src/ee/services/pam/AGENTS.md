@@ -314,7 +314,7 @@ migration. Tracked items:
 ## Device posture
 
 `pam-device-posture/` checks the user's device (identified by the hardware serial the CLI reads) against the
-template's **Require Device Posture** policy and the folder's `device-posture` auto-approval conditions. Every
+template's **Require Device Posture** policy, which the folder's `device-posture` auto-approval conditions reuse. Every
 gated path (access request create in the approval resource, CLI `access`, web access tickets, credential reveal)
 calls `enforceDevicePosture` with a `deviceVerificationId`, before MFA so a CLI retry can reuse its MFA session.
 A verification is valid for 5 minutes, for one user, account and access type. A grant a device rule approved

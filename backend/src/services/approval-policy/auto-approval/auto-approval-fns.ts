@@ -27,15 +27,14 @@ export const isAiCondition = (condition: { subject: string }) => condition.subje
 export const isDevicePostureCondition = (condition: { subject: string }) =>
   condition.subject === AUTO_APPROVAL_DEVICE_POSTURE_SUBJECT;
 
-const evaluateDevicePostureCondition = (
-  condition: TStoredAutoApproval["rules"][number]["conditions"][number],
-  ctx: TAutoApprovalContext
-): { passed: boolean; reason: string | null } => {
-  if (!condition.devicePosture) return { passed: false, reason: "This check is no longer available" };
+const evaluateDevicePostureCondition = (ctx: TAutoApprovalContext): { passed: boolean; reason: string | null } => {
   if (!ctx.device) {
-    return { passed: false, reason: "No recent device check for auto-approval was attached to the request" };
+    return {
+      passed: false,
+      reason: "The request has no passed device check. Only accounts whose template requires device posture can pass"
+    };
   }
-  const result = evaluateDevicePosture(condition.devicePosture, ctx.device.facts);
+  const result = evaluateDevicePosture(ctx.device.policy, ctx.device.facts);
   if (result.error) return { passed: false, reason: result.error };
   const failed = result.checks.find((check) => !check.passed);
   return failed
@@ -116,7 +115,7 @@ export const evaluateAutoApprovalRules = (
             AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT_LABEL,
             []
           ),
-          ...evaluateDevicePostureCondition(condition, ctx)
+          ...evaluateDevicePostureCondition(ctx)
         };
       }
 

@@ -1,5 +1,4 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import type { TPamDevicePosturePolicy } from "@app/hooks/api/pam/enums";
 
 export enum ApprovalPolicyType {
   PamAccess = "pam-access",
@@ -91,7 +90,6 @@ export type TAutoApprovalCondition = {
   values: string[];
   prompt?: string | null;
   contextConnectionIds?: string[];
-  devicePosture?: TPamDevicePosturePolicy | null;
 };
 
 export type TAutoApprovalConfig = {

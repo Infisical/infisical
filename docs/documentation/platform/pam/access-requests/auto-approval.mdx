@@ -115,14 +115,17 @@ This check doesn't need an app connection. To let engineers access the folder's 
 
 ### Device posture
 
-The **Device passes the posture checks** condition passes if the requester's device passes the checks of every provider you add to the condition. It has the same providers and checks as the [Require Device Posture](/documentation/platform/pam/templates/device-posture#sentinelone-checks) template policy. A rule can have one device condition. To add it, select **Add Condition** and choose **Device passes the posture checks**, then choose the SentinelOne connection and checks.
+The **Device passes the posture checks** condition passes if the requester's device passes the checks in the account template's [Require Device Posture](/documentation/platform/pam/templates/device-posture) policy. The condition has no settings of its own. A rule can have one device condition. To add it, select **Add Condition** and choose **Device passes the posture checks**.
 
-The requester [checks their device](/documentation/platform/pam/templates/device-posture#check-your-device) when they submit the request. The CLI checks it automatically, and in the browser the requester selects **Verify Device** on the request form. After the request is submitted:
+An account whose template requires device posture only accepts requests from a device that passes its checks, so the requester [checks their device](/documentation/platform/pam/templates/device-posture#check-your-device) when they submit the request. The CLI checks it automatically, and in the browser the requester selects **Verify Device** on the request form. The condition then passes, and the request is approved if the rule's other conditions pass too.
 
-- If the device passes and the rule's other conditions pass, the request is approved
-- If the device fails, or the requester doesn't check it, the request goes to the approvers
+For an account whose template doesn't require device posture, the condition never passes, and the request goes to the approvers.
 
 If a rule with a device condition approves a request, the access is limited to the serial number of the device that was checked, and each session and credential reveal needs a new device check that reports that serial number. If the requester has another active grant for the account that no device rule approved, that grant allows any device. The serial number is reported by the computer, so see [Device identification](/documentation/platform/pam/templates/device-posture#device-identification) for what the check proves.
+
+<Warning>
+  Infisical trusts the serial number the requester's computer sends. A requester who knows the serial number of another company device that passes the checks can send it and get their request approved without an approver. Combine the device condition with a condition the requester can't control, such as **Requester is**, or keep device-only rules off folders whose accounts need an approver.
+</Warning>
 
 ## AI checks
 

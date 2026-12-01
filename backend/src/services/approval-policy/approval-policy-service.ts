@@ -2374,16 +2374,12 @@ export const approvalPolicyServiceFactory = ({
     data: TApprovalPolicyInputs | TApprovalRequestData
   ) => {
     const stored = (await autoApprovalService.findByPolicyIds([policyId])).get(policyId);
-    if (!stored?.rules.length) return { applies: false, inputs: [], checksDevice: false };
+    if (!stored?.rules.length) return { applies: false, inputs: [] };
 
     const allowed = (await resources[policyType]?.allowsAutoApproval?.({ projectId, requestData: data })) ?? true;
-    if (!allowed) return { applies: false, inputs: [], checksDevice: false };
+    if (!allowed) return { applies: false, inputs: [] };
 
-    return {
-      applies: true,
-      inputs: stored.inputs.length ? await autoApprovalService.getInputDetails(stored) : [],
-      checksDevice: stored.rules.some((rule) => rule.conditions.some(isDevicePostureCondition))
-    };
+    return { applies: true, inputs: stored.inputs.length ? await autoApprovalService.getInputDetails(stored) : [] };
   };
 
   const checkPolicyMatch = async (
@@ -2829,18 +2825,11 @@ export const approvalPolicyServiceFactory = ({
 
     const autoApproval = policy
       ? await $getAutoApprovalRequestState(policyType, projectId, policy.id, inputs)
-      : { applies: false, inputs: [], checksDevice: false };
+      : { applies: false, inputs: [] };
     // With no approvers, a request is only granted if a rule approves it when it's submitted
     const autoApprovalOnly = autoApproval.applies && !steps.some((step) => step.approvers.length > 0);
 
-    if (steps.length === 0) {
-      return {
-        steps: [],
-        autoApprovalInputs: autoApproval.inputs,
-        autoApprovalOnly,
-        autoApprovalDevicePosture: autoApproval.checksDevice
-      };
-    }
+    if (steps.length === 0) return { steps: [], autoApprovalInputs: autoApproval.inputs, autoApprovalOnly };
 
     const approvers = steps.flatMap((step) => step.approvers);
     const userIds = approvers.filter((a) => a.type === ApproverType.User).map((a) => a.id);
@@ -2864,7 +2853,6 @@ export const approvalPolicyServiceFactory = ({
     return {
       autoApprovalInputs: autoApproval.inputs,
       autoApprovalOnly,
-      autoApprovalDevicePosture: autoApproval.checksDevice,
       steps: steps.map((step) => ({
         requiredApprovals: step.requiredApprovals,
         approvers: step.approvers.map((a) =>
