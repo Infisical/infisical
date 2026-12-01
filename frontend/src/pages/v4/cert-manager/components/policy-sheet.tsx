@@ -36,6 +36,8 @@ import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 import {
   applyPreset,
+  COMMON_NAME_REFERENCE,
+  COMMON_NAME_REFERENCE_LABEL,
   CRITICALITY_LABELS,
   type Criticality,
   domainComponentChain,
@@ -65,13 +67,16 @@ import {
   presetCriticality,
   type RuleEffect,
   ruleKey,
+  ruleTypeOption,
   SAN_LABELS,
   SAN_PLACEHOLDERS,
+  SAN_SHORT_LABELS,
   SAN_TYPES,
   type SanType,
   SIGNATURE_ALGORITHMS,
   SUBJECT_LABELS,
   SUBJECT_PLACEHOLDERS,
+  SUBJECT_SHORT_LABELS,
   SUBJECT_TYPES,
   type SubjectType,
   type UsageRules,
@@ -110,72 +115,55 @@ const SectionToggle = ({
   </Stack>
 );
 
-const subjectOptions = SUBJECT_TYPES.map((value) => ({
-  value,
-  label: SUBJECT_LABELS[value]
-}));
-const sanOptions = SAN_TYPES.map((value) => ({
-  value,
-  label: SAN_LABELS[value]
-}));
+const subjectOptions = SUBJECT_TYPES.map((value) =>
+  ruleTypeOption(value, SUBJECT_SHORT_LABELS, SUBJECT_LABELS)
+);
+const sanOptions = SAN_TYPES.map((value) => ruleTypeOption(value, SAN_SHORT_LABELS, SAN_LABELS));
 
 const RuleRow = ({
   label,
   type,
   options,
   effect,
-  value,
-  placeholder,
-  trailing,
-  mono,
   hint,
   error,
+  children,
   onChange,
   onRemove
 }: {
   label: string;
-  mono: boolean;
   type: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; meta?: string }[];
   effect: RuleEffect;
-  value: string;
-  placeholder: string;
-  trailing?: React.ReactNode;
   hint?: string | null;
   error?: string;
+  children: (describedBy: string | undefined) => React.ReactNode;
   onChange: (patch: { type?: string; effect?: RuleEffect; value?: string }) => void;
   onRemove: () => void;
 }) => {
   const errorId = useId();
   return (
     <Stack gap={4}>
-      <Inline gap={8} align="center">
-        <Select
-          aria-label={`${label} type`}
-          width="md"
-          options={options}
-          value={type}
-          onChange={(next) => onChange({ type: next })}
-        />
-        <Select
-          aria-label={`${label} rule`}
-          width="xs"
-          options={EFFECT_OPTIONS}
-          value={effect}
-          onChange={(next) => onChange({ effect: next as RuleEffect })}
-        />
+      <Inline gap={8} align="start" wrap={false}>
         <InlineGrow>
-          <Input
-            aria-label={`${label} value`}
-            aria-describedby={error ? errorId : undefined}
-            invalid={Boolean(error)}
-            mono={mono}
-            placeholder={placeholder}
-            value={value}
-            autoComplete="off"
-            trailing={trailing}
-            onChange={(event) => onChange({ value: event.target.value })}
-          />
+          <Inline gap={8} align="center">
+            <Select
+              aria-label={`${label} type`}
+              width="xs"
+              menuWidth="var(--cipher-size-field-md)"
+              options={options}
+              value={type}
+              onChange={(next) => onChange({ type: next })}
+            />
+            <Select
+              aria-label={`${label} rule`}
+              width="xs"
+              options={EFFECT_OPTIONS}
+              value={effect}
+              onChange={(next) => onChange({ effect: next as RuleEffect })}
+            />
+            <InlineGrow>{children(error ? errorId : undefined)}</InlineGrow>
+          </Inline>
         </InlineGrow>
         <Button variant="ghost" icon="trash" iconOnly onClick={onRemove}>
           {`Remove ${label.toLowerCase()}`}
@@ -188,6 +176,52 @@ const RuleRow = ({
       )}
     </Stack>
   );
+};
+
+const SanValueCombobox = ({
+  type,
+  value,
+  describedBy,
+  onChange
+}: {
+  type: SanType;
+  value: string;
+  describedBy: string | undefined;
+  onChange: (value: string) => void;
+}) => {
+  const literal = value && value !== COMMON_NAME_REFERENCE;
+  return (
+    <Combobox
+      label="SAN value"
+      placeholder={SAN_PLACEHOLDERS[type]}
+      searchPlaceholder="Type a value"
+      mono={Boolean(literal)}
+      aria-describedby={describedBy}
+      invalid={Boolean(describedBy)}
+      clearable
+      options={[
+        {
+          value: COMMON_NAME_REFERENCE,
+          label: COMMON_NAME_REFERENCE_LABEL,
+          description: "The common name of each request",
+          keywords: [COMMON_NAME_REFERENCE]
+        },
+        ...(literal ? [{ value, label: value }] : [])
+      ]}
+      value={value}
+      onChange={onChange}
+      onCreate={(query) => onChange(query.trim())}
+      createLabel={(query) => `Use "${query}"`}
+    />
+  );
+};
+
+const commonNameSanHint = (type: SanType, effect: RuleEffect) => {
+  const label = SAN_LABELS[type];
+  const san = `${/^[AEIO]/i.test(label) ? "an" : "a"} ${label} SAN`;
+  if (effect === "require") return `Certificates must include their common name as ${san}.`;
+  if (effect === "deny") return `The certificate's common name is refused as ${san}.`;
+  return `The certificate's common name is allowed as ${san}.`;
 };
 
 const domainComponentPreview = (effect: RuleEffect, value: string) => {
@@ -556,25 +590,13 @@ const SubjectStep = ({
                 key={rule.key}
                 label="Subject attribute"
                 type={rule.type}
-                mono={rule.type === "domain_component"}
                 options={subjectOptions}
                 effect={rule.effect}
-                value={rule.value}
-                placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
                 error={errors.rules?.[rule.key]}
                 hint={
                   rule.type === "domain_component"
                     ? domainComponentPreview(rule.effect, rule.value)
                     : null
-                }
-                trailing={
-                  rule.type === "domain_component" ? (
-                    <FieldHelp label="Domain component format">
-                      Enter the components most specific first, separated by commas:
-                      corp,example,com matches DC=corp,DC=example,DC=com. A * matches one component.
-                      A denied chain is rejected wherever it appears.
-                    </FieldHelp>
-                  ) : undefined
                 }
                 onChange={(patch) => updateAttribute(rule.key, patch)}
                 onRemove={() =>
@@ -582,7 +604,29 @@ const SubjectStep = ({
                     attributes: draft.attributes.filter((entry) => entry.key !== rule.key)
                   })
                 }
-              />
+              >
+                {(describedBy) => (
+                  <Input
+                    aria-label="Subject attribute value"
+                    aria-describedby={describedBy}
+                    invalid={Boolean(describedBy)}
+                    mono={rule.type === "domain_component"}
+                    placeholder={SUBJECT_PLACEHOLDERS[rule.type]}
+                    value={rule.value}
+                    autoComplete="off"
+                    trailing={
+                      rule.type === "domain_component" ? (
+                        <FieldHelp label="Domain component format">
+                          Enter the components most specific first, separated by commas:
+                          corp,example,com matches DC=corp,DC=example,DC=com. A * matches one
+                          component. A denied chain is rejected wherever it appears.
+                        </FieldHelp>
+                      ) : undefined
+                    }
+                    onChange={(event) => updateAttribute(rule.key, { value: event.target.value })}
+                  />
+                )}
+              </RuleRow>
             ))}
             <div>
               <Button
@@ -628,19 +672,30 @@ const SubjectStep = ({
                 key={rule.key}
                 label="SAN"
                 type={rule.type}
-                mono
                 options={sanOptions}
                 effect={rule.effect}
-                value={rule.value}
-                placeholder={SAN_PLACEHOLDERS[rule.type]}
                 error={errors.rules?.[rule.key]}
+                hint={
+                  rule.value === COMMON_NAME_REFERENCE
+                    ? commonNameSanHint(rule.type, rule.effect)
+                    : null
+                }
                 onChange={(patch) => updateSan(rule.key, patch)}
                 onRemove={() =>
                   change({
                     sans: draft.sans.filter((entry) => entry.key !== rule.key)
                   })
                 }
-              />
+              >
+                {(describedBy) => (
+                  <SanValueCombobox
+                    type={rule.type}
+                    value={rule.value}
+                    describedBy={describedBy}
+                    onChange={(value) => updateSan(rule.key, { value })}
+                  />
+                )}
+              </RuleRow>
             ))}
             <div>
               <Button
