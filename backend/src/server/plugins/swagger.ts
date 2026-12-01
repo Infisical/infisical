@@ -195,6 +195,10 @@ export const fastifySwagger = fp(async (fastify, { fullSpec = false }: { fullSpe
     return pending;
   };
 
+  fastify.decorate("warmSpecCache", async () => {
+    await Promise.all([getSpecPayload("yaml"), getSpecPayload("json")]);
+  });
+
   const serveSpec = async (req: FastifyRequest, reply: FastifyReply, format: SpecFormat) => {
     const { tag } = SpecQuerySchema.parse(req.query);
     // Only the JSON spec is filtered by tag.
