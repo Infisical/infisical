@@ -69,7 +69,7 @@ export const registerInAppNotificationsRouter = async (
     schema: {
       operationId: "deleteUserNotification",
       params: z.object({
-        notificationId: z.string()
+        notificationId: z.string().trim().uuid()
       }),
       response: {
         200: z.object({
@@ -97,7 +97,7 @@ export const registerInAppNotificationsRouter = async (
     schema: {
       operationId: "updateUserNotification",
       params: z.object({
-        notificationId: z.string()
+        notificationId: z.string().trim().uuid()
       }),
       body: z.object({
         isRead: z.boolean()
