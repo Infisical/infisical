@@ -95,6 +95,7 @@ export const secretChangePolicyServiceFactory = ({
           projectId,
           config,
           actor,
+          policyType: ApprovalPolicyType.SecretChange,
           availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
         })
       : undefined;
@@ -482,6 +483,7 @@ export const secretChangePolicyServiceFactory = ({
     return autoApprovalService.getCatalog({
       projectId,
       actor,
+      policyType: ApprovalPolicyType.SecretChange,
       availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
     });
   };
@@ -504,6 +506,7 @@ export const secretChangePolicyServiceFactory = ({
       ...query,
       projectId,
       actor,
+      policyType: ApprovalPolicyType.SecretChange,
       availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
     });
   };

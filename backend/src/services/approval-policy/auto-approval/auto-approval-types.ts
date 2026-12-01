@@ -2,6 +2,7 @@ import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gatewa
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TAiJudgeResult, TAiRequestContext } from "@app/services/ai/ai-types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { IncidentIoRequesterConstraint } from "./providers/incident-io-auto-approval-constants";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "./providers/jira-auto-approval-constants";
@@ -40,6 +41,7 @@ export type TAutoApprovalContext = {
     email: string | null;
   };
   request?: Omit<TAiRequestContext, "inputs">;
+  changeRequestedAt?: Date | null;
 };
 
 export type TAutoApprovalTestResult = { pass: boolean; reason?: string };
@@ -47,6 +49,7 @@ export type TAutoApprovalTestResult = { pass: boolean; reason?: string };
 export type TAutoApprovalConstraint<TConn, TFacts> = {
   label: string;
   value: AutoApprovalConstraintValue;
+  policyTypes?: ApprovalPolicyType[];
   // Most distinct values a policy's rules can give this check in total, when each one costs a call to the service
   maxValues?: number;
   // Picker values, filtered by search and by the values picked in the rule's other conditions
@@ -236,6 +239,8 @@ export const SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY: TAutoApprovalAvailab
         JiraTicketConstraint.Project,
         JiraTicketConstraint.Type,
         JiraTicketConstraint.Label,
+        JiraTicketConstraint.CreatedAfterChange,
+        JiraTicketConstraint.CreatedBeforeChange,
         AUTO_APPROVAL_UNUSED_CONSTRAINT
       ]
     },

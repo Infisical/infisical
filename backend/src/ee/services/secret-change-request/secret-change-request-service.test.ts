@@ -1449,7 +1449,8 @@ describe("secretChangeRequest submitAutoApproval", () => {
               secretPath: "/app",
               changes: [{ secretKey: "NEW_KEY", operation: SecretOperations.Create }]
             }
-          }
+          },
+          changeRequestedAt: APPROVAL_REQUEST.createdAt
         }
       })
     );

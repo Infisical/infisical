@@ -178,13 +178,15 @@ const ConditionRow = ({
           and
         </span>
       )}
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
-        {header}
+      <div className="flex items-start gap-x-3">
+        <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+          {header}
+        </div>
         <IconButton
           variant="ghost"
           size="xs"
           aria-label="Remove condition"
-          className="ml-auto text-muted hover:text-danger"
+          className="shrink-0 text-muted hover:text-danger"
           onClick={onRemove}
         >
           <X className="size-4" />

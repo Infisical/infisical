@@ -187,7 +187,10 @@ a provider or condition, decide whether secrets management policies may use it a
 nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
 update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
 it doesn't list, and their rule builder reads `GET /api/v2/secret-approvals/auto-approval/{catalog,options}`, which pass
-the same constant to `getCatalog` and `listOptions`. A
+the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
+condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
+availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /
+after the secret change checks, which read `ctx.changeRequestedAt`). A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved

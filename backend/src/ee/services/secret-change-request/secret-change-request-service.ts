@@ -924,7 +924,8 @@ export const secretChangeRequestServiceFactory = ({
           justification: secretChangeRequest.commitMessage ?? null,
           duration: null,
           details: { environment: folder.environmentSlug, secretPath: folder.path, changes }
-        }
+        },
+        changeRequestedAt: approvalRequest.createdAt
       }
     });
 

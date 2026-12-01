@@ -16,6 +16,7 @@ import {
   TJiraConnection,
   TJiraIssue
 } from "@app/services/app-connection/jira";
+import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../auto-approval-fns";
 import {
@@ -36,12 +37,13 @@ export type TJiraTicketFacts = {
   projectKey: string | null;
   issueType: string | null;
   labels: string[];
+  createdAt: string | null;
   // Only fetched when a condition in use needs them
   assignee: { matchesRequester: boolean; reason: string | null } | null;
   approval: { approved: boolean; reason: string | null } | null;
 };
 
-const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee"];
+const JIRA_TICKET_FIELDS = ["status", "project", "issuetype", "labels", "assignee", "created"];
 const MAX_TICKET_INPUT_LENGTH = 2048;
 const MAX_STORED_LABELS = 100;
 const MAX_SIBLING_PROJECTS = 5;
@@ -162,6 +164,35 @@ const readLatestApproval = async (
   }
 };
 
+const formatTime = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+const testCreatedRelativeToChange = (
+  facts: TJiraTicketFacts,
+  ctx: TAutoApprovalContext,
+  expected: "before" | "after"
+): TAutoApprovalTestResult => {
+  const createdAt = facts.createdAt ? new Date(facts.createdAt) : null;
+  if (!createdAt || Number.isNaN(createdAt.getTime())) {
+    return { pass: false, reason: `Jira didn't say when ${facts.key} was created` };
+  }
+
+  const changeRequestedAt = ctx.changeRequestedAt ? new Date(ctx.changeRequestedAt) : null;
+  if (!changeRequestedAt || Number.isNaN(changeRequestedAt.getTime())) {
+    return { pass: false, reason: "Couldn't tell when the secret change was requested" };
+  }
+
+  const difference = createdAt.getTime() - changeRequestedAt.getTime();
+  if (expected === "after" ? difference > 0 : difference < 0) return { pass: true };
+
+  let actual = "at the same time as";
+  if (difference > 0) actual = "after";
+  if (difference < 0) actual = "before";
+  return {
+    pass: false,
+    reason: `${facts.key} was created ${actual} the secret change (ticket created ${formatTime(createdAt)}, change requested ${formatTime(changeRequestedAt)})`
+  };
+};
+
 const testValue = (actual: string | null, values: string[], noun: string): TAutoApprovalTestResult =>
   includesIgnoreCase(values, actual) ? { pass: true } : { pass: false, reason: `${noun} isn't ${anyOf(values)}` };
 
@@ -208,6 +239,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
           projectKey: issue.fields?.project?.key ?? null,
           issueType: issue.fields?.issuetype?.name ?? null,
           labels: (issue.fields?.labels ?? []).slice(0, MAX_STORED_LABELS),
+          createdAt: issue.fields?.created ?? null,
           assignee,
           approval
         };
@@ -272,6 +304,18 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
             if (facts.labels.some((label) => includesIgnoreCase(values, label))) return { pass: true };
             return { pass: false, reason: `doesn't have label ${anyOf(values)}` };
           }
+        },
+        [JiraTicketConstraint.CreatedAfterChange]: {
+          label: "was created after the secret change",
+          value: AutoApprovalConstraintValue.None,
+          policyTypes: [ApprovalPolicyType.SecretChange],
+          test: (facts: TJiraTicketFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "after")
+        },
+        [JiraTicketConstraint.CreatedBeforeChange]: {
+          label: "was created before the secret change",
+          value: AutoApprovalConstraintValue.None,
+          policyTypes: [ApprovalPolicyType.SecretChange],
+          test: (facts: TJiraTicketFacts, _values, ctx) => testCreatedRelativeToChange(facts, ctx, "before")
         }
       }
     }

@@ -12,6 +12,8 @@ describe("SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY", () => {
             "project",
             "type",
             "label",
+            "created-after-change",
+            "created-before-change",
             "not-used-before"
           ]
         },

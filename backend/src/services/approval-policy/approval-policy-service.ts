@@ -795,7 +795,7 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({ projectId, config: autoApproval, actor, policyType })
       : undefined;
 
     const writePolicy = async (tx: Knex) => {
@@ -997,7 +997,12 @@ export const approvalPolicyServiceFactory = ({
 
     $assertSupportsAutoApproval(policy.type as ApprovalPolicyType, autoApproval);
     const autoApprovalConfig = autoApproval
-      ? await autoApprovalService.validateConfig({ projectId: policy.projectId, config: autoApproval, actor })
+      ? await autoApprovalService.validateConfig({
+          projectId: policy.projectId,
+          config: autoApproval,
+          actor,
+          policyType: policy.type as ApprovalPolicyType
+        })
       : undefined;
 
     const updatedPolicy = await approvalPolicyDAL.transaction(async (tx) => {
@@ -2372,7 +2377,7 @@ export const approvalPolicyServiceFactory = ({
       policyType
     );
 
-    return { ...(await autoApprovalService.getCatalog({ projectId, actor })), projectId };
+    return { ...(await autoApprovalService.getCatalog({ projectId, actor, policyType })), projectId };
   };
 
   const listAutoApprovalOptions = async (
@@ -2411,6 +2416,7 @@ export const approvalPolicyServiceFactory = ({
     return autoApprovalService.listOptions({
       projectId,
       actor,
+      policyType,
       connectionId,
       subject,
       constraint,

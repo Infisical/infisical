@@ -5,7 +5,7 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";
 import {
@@ -38,6 +38,12 @@ vi.mock("./auto-approval-providers", () => ({
           assigned: {
             label: "is assigned to the requester",
             value: AutoApprovalConstraintValue.None,
+            test: () => ({ pass: true })
+          },
+          "created-after": {
+            label: "was created after the secret change",
+            value: AutoApprovalConstraintValue.None,
+            policyTypes: [ApprovalPolicyType.SecretChange],
             test: () => ({ pass: true })
           }
         }
@@ -277,6 +283,7 @@ describe("autoApprovalService requester checks", () => {
       service.validateConfig({
         projectId: "project-1",
         actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
+        policyType: ApprovalPolicyType.PamAccess,
         config: {
           inputs: [],
           rules: [
@@ -409,12 +416,14 @@ describe("autoApprovalService.validateConfig availability", () => {
     const validate = (
       conditions: TAutoApprovalConditionConfig[],
       availability?: TAutoApprovalAvailability,
-      inputs = [ticketInput]
+      inputs = [ticketInput],
+      policyType = ApprovalPolicyType.PamAccess
     ) =>
       service.validateConfig({
         projectId: "project-1",
         actor: actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) }),
         config: { inputs, rules: [{ name: "Approved change ticket", conditions }] },
+        policyType,
         availability
       });
 
@@ -503,6 +512,31 @@ describe("autoApprovalService.validateConfig availability", () => {
       rules: [{ conditions: [{ constraint: "assigned" }] }]
     });
   });
+
+  test("refuses a check limited to another policy type", async () => {
+    const { validate } = setupValidate();
+
+    await expect(validate([ticketCondition("created-after")])).rejects.toThrow(
+      "Rule 'Approved change ticket': 'Jira ticket was created after the secret change' from Jira can't be used for auto-approval on this type of policy"
+    );
+  });
+
+  test("saves a check limited to the policy's own type", async () => {
+    const { validate } = setupValidate();
+
+    await expect(
+      validate(
+        [ticketCondition("created-after")],
+        {
+          providers: { [AppConnection.Jira]: { "submitted-ticket": ["created-after"] } },
+          requesterCheck: [],
+          ai: []
+        },
+        [ticketInput],
+        ApprovalPolicyType.SecretChange
+      )
+    ).resolves.toMatchObject({ rules: [{ conditions: [{ constraint: "created-after", values: [] }] }] });
+  });
 });
 
 describe("autoApprovalService catalog availability", () => {
@@ -540,8 +574,12 @@ describe("autoApprovalService catalog availability", () => {
     return service;
   };
 
-  test("lists every registered app, subject and check when no availability is given", async () => {
-    const catalog = await setupCatalog().getCatalog({ projectId: "project-1", actor });
+  test("lists every registered app, subject and check for the policy type when no availability is given", async () => {
+    const catalog = await setupCatalog().getCatalog({
+      projectId: "project-1",
+      actor,
+      policyType: ApprovalPolicyType.PamAccess
+    });
 
     expect(catalog.apps).toEqual([AppConnection.Jira, AppConnection.IncidentIo]);
     expect(catalog.requesterApps).toEqual([AppConnection.IncidentIo]);
@@ -562,7 +600,12 @@ describe("autoApprovalService catalog availability", () => {
   });
 
   test("leaves out the apps, subjects and checks the availability doesn't list", async () => {
-    const catalog = await setupCatalog().getCatalog({ projectId: "project-1", actor, availability: jiraOnly });
+    const catalog = await setupCatalog().getCatalog({
+      projectId: "project-1",
+      actor,
+      policyType: ApprovalPolicyType.SecretChange,
+      availability: jiraOnly
+    });
 
     expect(catalog.apps).toEqual([AppConnection.Jira]);
     expect(catalog.fieldApps).toEqual([AppConnection.Jira]);
@@ -591,10 +634,29 @@ describe("autoApprovalService catalog availability", () => {
         constraint,
         siblings: {},
         selected: [],
+        policyType: ApprovalPolicyType.SecretChange,
         availability: jiraOnly
       });
 
     await expect(listOptions("assigned")).resolves.toEqual({ options: [] });
+  });
+
+  test("lists a check limited to the policy's own type", async () => {
+    const catalog = await setupCatalog().getCatalog({
+      projectId: "project-1",
+      actor,
+      policyType: ApprovalPolicyType.SecretChange,
+      availability: {
+        providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "created-after"] } },
+        requesterCheck: [],
+        ai: []
+      }
+    });
+
+    expect(catalog.connections[0].subjects[0].constraints.map((constraint) => constraint.id)).toEqual([
+      "status",
+      "created-after"
+    ]);
   });
 });
 

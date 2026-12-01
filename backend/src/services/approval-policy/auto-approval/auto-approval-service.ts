@@ -23,7 +23,7 @@ import { decryptAppConnection } from "@app/services/app-connection/app-connectio
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -76,7 +76,15 @@ const RESOLVE_TIMEOUT_MS = 20_000;
 const AI_EVALUATION_BUDGET_MS = 30_000;
 const AI_MIN_REMAINING_MS = 5_000;
 
-type TConstraintDefinition = Pick<TAutoApprovalConstraint<unknown, unknown>, "label" | "value" | "maxValues">;
+type TConstraintDefinition = Pick<
+  TAutoApprovalConstraint<unknown, unknown>,
+  "label" | "value" | "maxValues" | "policyTypes"
+>;
+
+const isOfferedToPolicyType = (
+  constraint: Pick<TConstraintDefinition, "policyTypes">,
+  policyType: ApprovalPolicyType
+) => !constraint.policyTypes || constraint.policyTypes.includes(policyType);
 
 const UNUSED_CONSTRAINT: TConstraintDefinition = {
   label: AUTO_APPROVAL_UNUSED_CONSTRAINT_LABEL,
@@ -93,18 +101,24 @@ const getConstraintDefinition = (
 };
 
 // The subjects and checks a connection offers in the catalog, leaving out what the availability doesn't allow
-const getCatalogSubjects = (app: AppConnection, availability?: TAutoApprovalAvailability) => {
+const getCatalogSubjects = (
+  app: AppConnection,
+  policyType: ApprovalPolicyType,
+  availability?: TAutoApprovalAvailability
+) => {
   const provider = getAutoApprovalProvider(app);
   if (!provider) return [];
 
   return Object.entries(provider.subjects).flatMap(([subjectId, subject]) => {
     const constraints = [
-      ...Object.entries(subject.constraints).map(([constraintId, constraint]) => ({
-        id: constraintId,
-        label: constraint.label,
-        value: constraint.value,
-        hasOptions: Boolean(constraint.listOptions)
-      })),
+      ...Object.entries(subject.constraints)
+        .filter(([, constraint]) => isOfferedToPolicyType(constraint, policyType))
+        .map(([constraintId, constraint]) => ({
+          id: constraintId,
+          label: constraint.label,
+          value: constraint.value,
+          hasOptions: Boolean(constraint.listOptions)
+        })),
       ...(subject.input ? [{ id: AUTO_APPROVAL_UNUSED_CONSTRAINT, ...UNUSED_CONSTRAINT, hasOptions: false }] : [])
     ].filter((constraint) => isAutoApprovalConstraintAvailable(availability, app, subjectId, constraint.id));
     if (!constraints.length) return [];
@@ -268,11 +282,13 @@ export const autoApprovalServiceFactory = ({
     projectId,
     config,
     actor,
+    policyType,
     availability
   }: {
     projectId: string;
     config: TAutoApprovalConfig;
     actor: TActorContext;
+    policyType: ApprovalPolicyType;
     // Leaving it out allows every provider and condition in the registry
     availability?: TAutoApprovalAvailability;
   }): Promise<TAutoApprovalConfig> => {
@@ -491,6 +507,12 @@ export const autoApprovalServiceFactory = ({
 
         const values = [...new Set(condition.values.map((value) => value.trim()).filter(Boolean))];
         const check = `${subject.label} ${constraint.label}`;
+
+        if (!isOfferedToPolicyType(constraint, policyType)) {
+          throw new BadRequestError({
+            message: `Rule '${name}': '${check}' from ${getAppName(connection?.app ?? "")} can't be used for auto-approval on this type of policy`
+          });
+        }
 
         if (availability) {
           const available =
@@ -983,10 +1005,12 @@ export const autoApprovalServiceFactory = ({
   const getCatalog = async ({
     projectId,
     actor,
+    policyType,
     availability
   }: {
     projectId: string;
     actor: TActorContext;
+    policyType: ApprovalPolicyType;
     // Leaving it out lists every provider and condition in the registry
     availability?: TAutoApprovalAvailability;
   }) => {
@@ -1026,7 +1050,7 @@ export const autoApprovalServiceFactory = ({
       connections: filterAvailableAutoApprovalApps(AUTO_APPROVAL_APPS, availability)
         .flatMap((app) => connectionsByApp.get(app) ?? [])
         .flatMap((connection) => {
-          const subjects = getCatalogSubjects(connection.app, availability);
+          const subjects = getCatalogSubjects(connection.app, policyType, availability);
           return subjects.length ? [{ id: connection.id, name: connection.name, app: connection.app, subjects }] : [];
         })
     };
@@ -1041,10 +1065,12 @@ export const autoApprovalServiceFactory = ({
     search,
     siblings,
     selected,
+    policyType,
     availability
   }: {
     projectId: string;
     actor: TActorContext;
+    policyType: ApprovalPolicyType;
     connectionId: string;
     subject: string;
     constraint: string;
@@ -1068,6 +1094,7 @@ export const autoApprovalServiceFactory = ({
 
     if (
       !constraint.listOptions ||
+      !isOfferedToPolicyType(constraint, policyType) ||
       !isAutoApprovalConstraintAvailable(availability, connection.app, subjectId, constraintId)
     ) {
       return { options: [] };

@@ -6,5 +6,7 @@ export enum JiraTicketConstraint {
   Status = "status",
   Project = "project",
   Type = "type",
-  Label = "label"
+  Label = "label",
+  CreatedAfterChange = "created-after-change",
+  CreatedBeforeChange = "created-before-change"
 }

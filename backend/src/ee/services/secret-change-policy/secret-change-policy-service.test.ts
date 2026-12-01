@@ -947,6 +947,7 @@ describe("secretChangePolicy auto-approval", () => {
       projectId: PROJECT_ID,
       config: autoApprovalConfig,
       actor: ctx.actor,
+      policyType: ApprovalPolicyType.SecretChange,
       availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
     });
     expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
@@ -982,7 +983,11 @@ describe("secretChangePolicy auto-approval", () => {
     await update(service, { autoApproval: autoApprovalConfig });
 
     expect(deps.autoApprovalService.validateConfig).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: PROJECT_ID, availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY })
+      expect.objectContaining({
+        projectId: PROJECT_ID,
+        policyType: ApprovalPolicyType.SecretChange,
+        availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
+      })
     );
     expect(deps.approvalPolicyDAL.findByIdForUpdate).toHaveBeenCalledWith("policy-1", TX);
     expect(deps.autoApprovalService.replaceConfig).toHaveBeenCalledWith("policy-1", autoApprovalConfig, TX);
@@ -1072,6 +1077,7 @@ describe("secretChangePolicy auto-approval catalog and options", () => {
     expect(deps.autoApprovalService.getCatalog).toHaveBeenCalledWith({
       projectId: PROJECT_ID,
       actor: ctx.actor,
+      policyType: ApprovalPolicyType.SecretChange,
       availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
     });
   });
@@ -1097,6 +1103,7 @@ describe("secretChangePolicy auto-approval catalog and options", () => {
         projectId: PROJECT_ID,
         connectionId: "connection-1",
         constraint: "status",
+        policyType: ApprovalPolicyType.SecretChange,
         availability: SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY
       })
     );
