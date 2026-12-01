@@ -69,13 +69,17 @@ const FieldHelpText = ({ text }: { text?: string }) => {
   return <FieldDescription>{resolveOrgPlaceholders(text, currentOrg.id)}</FieldDescription>;
 };
 
-const FieldTooltip = ({ text }: { text?: string }) => {
+const FieldTooltip = ({ text, label }: { text?: string; label: string }) => {
   const { currentOrg } = useOrganization();
   if (!text) return null;
   const resolved = resolveOrgPlaceholders(text, currentOrg.id);
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
+      {/* Sized like the bare icon FieldLabel styles, but kept as a button so keyboard users can reach the help */}
+      <TooltipTrigger
+        aria-label={`About ${label}`}
+        className="inline-flex shrink-0 rounded-sm outline-0 focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-3"
+      >
         <Info />
       </TooltipTrigger>
       <TooltipContent className="max-w-xs whitespace-pre-line">{resolved}</TooltipContent>
@@ -224,7 +228,10 @@ export const PamSchemaFields = ({ control, setValue, namePrefix, fields, smartPa
                     {(descriptor.required || (descriptor.secret && !descriptor.optional)) && (
                       <RequiredMark />
                     )}
-                    <FieldTooltip text={forcedRule?.reason ?? descriptor.tooltip} />
+                    <FieldTooltip
+                      label={descriptor.label}
+                      text={forcedRule?.reason ?? descriptor.tooltip}
+                    />
                   </FieldLabel>
                   <Toggle
                     variant="pam"
@@ -240,7 +247,7 @@ export const PamSchemaFields = ({ control, setValue, namePrefix, fields, smartPa
                     {(descriptor.required || (descriptor.secret && !descriptor.optional)) && (
                       <RequiredMark />
                     )}
-                    <FieldTooltip text={descriptor.tooltip} />
+                    <FieldTooltip label={descriptor.label} text={descriptor.tooltip} />
                   </FieldLabel>
                   <FieldContent>
                     <FieldWidget
