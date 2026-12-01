@@ -12,7 +12,7 @@ import {
 import { Field } from "@infisical/cipher/ui/field";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 
 import { CaRenewalType, CaSigningConfigType } from "@app/hooks/api/ca/enums";
 import type { TCaSigningConfig } from "@app/hooks/api/ca/queries";
@@ -22,13 +22,21 @@ import { useV4Adapter } from "../../data/adapters";
 
 const invalidDate = (value: string) => !value || Number.isNaN(new Date(value).getTime());
 
+const sameLifetimeFromToday = (notBefore?: string, notAfter?: string) => {
+  if (!notBefore || !notAfter) return "";
+  const days = differenceInCalendarDays(parseISO(notAfter), parseISO(notBefore));
+  return days > 0 ? format(addDays(new Date(), days), "yyyy-MM-dd") : "";
+};
+
 export const RenewCaDialog = ({
   caId,
+  validity,
   signingConfig,
   open,
   onClose
 }: {
   caId: string;
+  validity: { notBefore?: string; notAfter?: string };
   signingConfig?: TCaSigningConfig | null;
   open: boolean;
   onClose: () => void;
@@ -38,7 +46,8 @@ export const RenewCaDialog = ({
   const venafi = adapter.useInstallCaCertificateVenafi();
   const adcs = adapter.useInstallCaCertificateAdcs();
   const formId = useId();
-  const [notAfter, setNotAfter] = useState("");
+  const [picked, setPicked] = useState<string>();
+  const notAfter = picked ?? sameLifetimeFromToday(validity.notBefore, validity.notAfter);
   const [error, setError] = useState<string>();
   const provider =
     (signingConfig?.type === CaSigningConfigType.VENAFI && "Venafi") ||
@@ -47,7 +56,7 @@ export const RenewCaDialog = ({
   const pending = renew.isPending || venafi.isPending || adcs.isPending;
 
   const close = () => {
-    setNotAfter("");
+    setPicked(undefined);
     setError(undefined);
     onClose();
   };
@@ -104,7 +113,7 @@ export const RenewCaDialog = ({
                   width="sm"
                   value={notAfter ? parseISO(notAfter) : undefined}
                   onValueChange={(date) => {
-                    setNotAfter(date ? format(date, "yyyy-MM-dd") : "");
+                    setPicked(date ? format(date, "yyyy-MM-dd") : "");
                     setError(undefined);
                   }}
                 />

@@ -311,6 +311,7 @@ const CaPopups = ({
     <>
       <RenewCaDialog
         caId={ca.id}
+        validity={ca.configuration}
         signingConfig={signingConfig}
         open={popup === "renew"}
         onClose={onClose}
