@@ -2,6 +2,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TAppConnectionOption } from "@app/hooks/api/appConnections/types/app-options";
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
+import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureKeyVaultConnectionMethod } from "@app/hooks/api/appConnections/types/azure-key-vault-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
 import { CloudflareConnectionMethod } from "@app/hooks/api/appConnections/types/cloudflare-connection";
@@ -16,6 +17,10 @@ import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/gith
 import { GitHubRadarConnectionMethod } from "@app/hooks/api/appConnections/types/github-radar-connection";
 import { GitLabConnectionMethod } from "@app/hooks/api/appConnections/types/gitlab-connection";
 import { PostgresConnectionMethod } from "@app/hooks/api/appConnections/types/postgres-connection";
+import {
+  Rfc2136ConnectionMethod,
+  TsigAlgorithm
+} from "@app/hooks/api/appConnections/types/rfc2136-connection";
 import { AppConnectionCredentialRotationStatus } from "@app/hooks/api/appConnections/types/root-connection-enums";
 import { S3CompatibleConnectionMethod } from "@app/hooks/api/appConnections/types/s3-compatible-connection";
 import { VercelConnectionMethod } from "@app/hooks/api/appConnections/types/vercel-connection";
@@ -360,6 +365,36 @@ const store = createFixtureStore<TAppConnection[]>([
         federatedCredential: federatedCredential("9e1b3d5f-7a9c-4e1b-8d3f-5a7c9e1b3d16")
       },
       project: project("payments-api", ProjectType.SecretManager)
+    } as Partial<TAppConnection>
+  ),
+  connection(
+    "4a7d0b3e-6c9f-4a2d-8e5b-1c4f7a0d3e62",
+    AppConnection.AzureDNS,
+    "acme-dns-managed-identity",
+    AzureDNSConnectionMethod.ManagedIdentity,
+    "2026-11-27T09:12:00Z",
+    {
+      credentials: {
+        tenantId: "8b1e4c7a-2d5f-4a9e-b3c6-1f7d9e2a5b48",
+        clientId: "7e0a3d6c-9f2b-4e5a-8c1d-4b7e0a3d6c95",
+        subscriptionId: "2f5c8b1e-4a7d-4c0f-9b3e-6d9a2c5f8b14",
+        federatedCredential: federatedCredential("4a7d0b3e-6c9f-4a2d-8e5b-1c4f7a0d3e62")
+      }
+    } as Partial<TAppConnection>
+  ),
+  connection(
+    "6c9f2b5e-8a1d-4c4f-b7e0-3d6a9c2f5b81",
+    AppConnection.Rfc2136,
+    "bind-ns1-acme",
+    Rfc2136ConnectionMethod.TsigKey,
+    "2026-11-28T16:40:00Z",
+    {
+      credentials: {
+        host: "ns1.acme.internal",
+        port: 53,
+        tsigKeyName: "infisical-acme",
+        tsigAlgorithm: TsigAlgorithm.HmacSha256
+      }
     } as Partial<TAppConnection>
   ),
   connection(

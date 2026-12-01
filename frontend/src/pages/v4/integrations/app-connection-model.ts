@@ -26,8 +26,10 @@ export const verifyCredentials = (connection: TAppConnection) => {
     };
     return { workloadIdentityProvider, serviceAccountEmail: serviceAccountEmail || undefined };
   }
-  const { tenantId, clientId } = connection.credentials as { tenantId: string; clientId: string };
-  return { tenantId, clientId };
+  const { federatedCredential, ...credentials } = connection.credentials as {
+    federatedCredential?: FederatedCredential;
+  };
+  return credentials;
 };
 
 export type FederatedCredential = {
