@@ -23,7 +23,7 @@ func TestInternalCA_AutoRenewalConfig(t *testing.T) {
 		root := pki.NewInternalCA(t, pki.CertManager(t, tn))
 
 		// Action
-		res, err := tn.Admin.API.UpdateCaAutoRenewalConfigWithResponse(t.Context(), root.ID.String(), api.UpdateCaAutoRenewalConfigJSONRequestBody{
+		res, err := tn.Admin.API.UpdateCaAutoRenewalConfigWithResponse(t.Context(), root.ID, api.UpdateCaAutoRenewalConfigJSONRequestBody{
 			AutoRenewalEnabled:          new(true),
 			AutoRenewalDaysBeforeExpiry: new(float32(30)),
 		})
@@ -31,7 +31,7 @@ func TestInternalCA_AutoRenewalConfig(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		got, err := tn.Admin.API.GetCaAutoRenewalConfigWithResponse(t.Context(), root.ID.String())
+		got, err := tn.Admin.API.GetCaAutoRenewalConfigWithResponse(t.Context(), root.ID)
 		require.NoError(t, err)
 		require.NotNilf(t, got.JSON200, "reading answered %d: %s", got.StatusCode(), apierr.Body(got.Body))
 		require.True(t, got.JSON200.AutoRenewalEnabled)

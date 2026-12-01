@@ -95,7 +95,7 @@ func TestInternalCA_Read(t *testing.T) {
 		ca := pki.NewInternalCA(t, pki.CertManager(t, owner))
 
 		// Action
-		res, err := other.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		res, err := other.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 
 		// Assert
 		require.NoError(t, err)

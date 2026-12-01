@@ -60,21 +60,21 @@ func TestDigiCertCA_Manage(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		ca, dc := pki.NewDigiCertCA(t, proj)
-		read, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		read, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 		require.NoError(t, err)
 		connID := decode(t, read.Body)["configuration"].(map[string]any)["appConnectionId"]
 		calls := len(dc.Calls(t))
 		name := "digicert-renamed-" + id.Short()
 
 		// Action
-		res, err := tn.Admin.API.UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(t.Context(), ca.ID.String(), "application/json",
+		res, err := tn.Admin.API.UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(t.Context(), ca.ID, "application/json",
 			bytes.NewReader(jsonBody(t, map[string]any{"name": name, "status": "disabled", "configuration": map[string]any{
 				"appConnectionId": connID, "organizationId": pki.DigiCertOrganization, "productNameId": "ssl_basic"}})))
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "updating the CA: %s", apierr.Body(res.Body))
-		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 		require.NoError(t, err)
 		body := decode(t, got.Body)
 		require.Equal(t, name, body["name"])
@@ -93,12 +93,12 @@ func TestDigiCertCA_Manage(t *testing.T) {
 		calls := len(dc.Calls(t))
 
 		// Action
-		res, err := tn.Admin.API.DeleteDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		res, err := tn.Admin.API.DeleteDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "deleting the CA: %s", apierr.Body(res.Body))
-		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusNotFound, got.StatusCode())
 		require.Len(t, dc.Calls(t), calls, "deleting a DigiCert CA should not call DigiCert")
@@ -133,7 +133,7 @@ func TestDigiCertCA_CodeSigningValidation(t *testing.T) {
 		// Action
 		created := create(t, tn, proj, conn, pki.DigiCertOrganization)
 		require.NotNilf(t, created.JSON200, "creating the CA returned %d: %s", created.StatusCode(), apierr.Body(created.Body))
-		updated, err := tn.Admin.API.UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(t.Context(), created.JSON200.Id.String(), "application/json",
+		updated, err := tn.Admin.API.UpdateDigicertCertificateAuthorityV1WithBodyWithResponse(t.Context(), created.JSON200.Id, "application/json",
 			bytes.NewReader(jsonBody(t, map[string]any{"configuration": map[string]any{"appConnectionId": conn.ID,
 				"organizationId": pki.DigiCertOrganization + 1, "productNameId": "code_signing", "purpose": "code_signing"}})))
 
@@ -141,7 +141,7 @@ func TestDigiCertCA_CodeSigningValidation(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusBadRequest, updated.StatusCode())
 		require.Equal(t, "This DigiCert organization has not completed code signing validation yet. Add a verified contact (first name, last name, email, job title, telephone) so DigiCert can start organization validation.", apierr.Message(updated.Body))
-		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), created.JSON200.Id.String())
+		got, err := tn.Admin.API.GetDigicertCertificateAuthorityV1WithResponse(t.Context(), created.JSON200.Id)
 		require.NoError(t, err)
 		require.EqualValues(t, pki.DigiCertOrganization, decode(t, got.Body)["configuration"].(map[string]any)["organizationId"])
 	})
