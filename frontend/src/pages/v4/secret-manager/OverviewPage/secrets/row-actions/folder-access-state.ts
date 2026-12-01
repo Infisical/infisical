@@ -5,6 +5,7 @@ export type FolderGrant = {
   isTemporary: boolean;
   temporaryRange: string | null;
   temporaryAccessEndTime: string | null;
+  isPermissionRecursive?: boolean;
 };
 export type AccessMember = {
   type: "user" | "identity";
@@ -15,6 +16,7 @@ export type AccessMember = {
   roles: string[];
   inProject: boolean;
   hasAccess: boolean;
+  inheritedGrant?: FolderGrant;
 };
 export type AccessState = {
   members: AccessMember[];

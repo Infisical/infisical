@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { FilterBar, type FilterBarFilter } from "@infisical/cipher/patterns/filter-bar";
 import {
   Accordion,
   AccordionContent,
@@ -12,10 +13,8 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Detail, DetailGroup, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -68,7 +67,14 @@ import {
 import styles from "./folder-actions.module.css";
 
 type Actor = AccessMember & { access: FolderGrant | null; listed: boolean };
-type Kind = "admin" | "project-role" | "folder-grant" | "override" | "temporary";
+type Kind =
+  | "admin"
+  | "project-role"
+  | "folder-grant"
+  | "override"
+  | "temporary"
+  | "recursive"
+  | "inherited";
 type Filter = { types: AccessMember["type"][]; kinds: Kind[] };
 
 const FOLDER_ROLE_TIERS = [
@@ -102,18 +108,40 @@ const tierLabel = (tier: SecretFolderRole) =>
   FOLDER_ROLE_TIERS.find((option) => option.value === tier)?.label ?? tier;
 const DEFAULT_TEMPORARY_RANGE = "1h";
 const NO_ACCESS_SECTION = "no-access";
-const EMPTY_FILTER: Filter = { types: [], kinds: [] };
-const TYPE_OPTIONS = [
-  { value: "user" as const, label: "Users", icon: "user" as const },
-  { value: "identity" as const, label: "Machine identities", icon: "machine" as const }
+const TYPE_FIELD = "type";
+const KIND_FIELD = "access";
+const FILTER_FIELDS = [
+  {
+    key: TYPE_FIELD,
+    label: "Type",
+    type: "multi-select" as const,
+    options: [
+      { value: "user", label: "Users" },
+      { value: "identity", label: "Machine identities" }
+    ]
+  },
+  {
+    key: KIND_FIELD,
+    label: "Access",
+    type: "multi-select" as const,
+    options: [
+      { value: "admin", label: "Admin" },
+      { value: "project-role", label: "Project role" },
+      { value: "folder-grant", label: "Folder grant" },
+      { value: "override", label: "Overrides project role" },
+      { value: "temporary", label: "Temporary" },
+      { value: "recursive", label: "Applies to subfolders" },
+      { value: "inherited", label: "Inherited from parent folder" }
+    ]
+  }
 ];
-const KIND_OPTIONS: { value: Kind; label: string }[] = [
-  { value: "admin", label: "Admin" },
-  { value: "project-role", label: "Project role" },
-  { value: "folder-grant", label: "Folder grant" },
-  { value: "override", label: "Overrides project role" },
-  { value: "temporary", label: "Temporary" }
-];
+const filterOf = (filters: FilterBarFilter[]): Filter => {
+  const valuesOf = (field: string) => filters.find((entry) => entry.field === field)?.values ?? [];
+  return {
+    types: valuesOf(TYPE_FIELD) as AccessMember["type"][],
+    kinds: valuesOf(KIND_FIELD) as Kind[]
+  };
+};
 
 const grantStateOf = (access: FolderGrant | null) => {
   if (!access?.isTemporary || !access.temporaryAccessEndTime) return "permanent" as const;
@@ -124,17 +152,17 @@ const grantStateOf = (access: FolderGrant | null) => {
 const kindsOf = (actor: Actor) => {
   const kinds: Kind[] = [];
   if (actor.isProjectAdmin) kinds.push("admin");
-  else if (actor.access) kinds.push("folder-grant");
+  else if (actor.access || actor.inheritedGrant) kinds.push("folder-grant");
   else kinds.push("project-role");
   if (actor.access && actor.roles.length > 0) kinds.push("override");
-  if (actor.access?.isTemporary) kinds.push("temporary");
+  if ((actor.access ?? actor.inheritedGrant)?.isTemporary) kinds.push("temporary");
+  if (actor.access?.isPermissionRecursive) kinds.push("recursive");
+  if (!actor.access && actor.inheritedGrant) kinds.push("inherited");
   return kinds;
 };
 const byName = (a: Actor, b: Actor) => a.name.localeCompare(b.name);
 const byAdminThenName = (a: Actor, b: Actor) =>
   Number(b.isProjectAdmin) - Number(a.isProjectAdmin) || byName(a, b);
-const toggle = <T,>(values: T[], value: T) =>
-  values.includes(value) ? values.filter((entry) => entry !== value) : [...values, value];
 
 function TierOptions({
   activeTier,
@@ -745,64 +773,6 @@ function SectionLabel({ title, count }: { title: string; count: number }) {
   );
 }
 
-function AccessFilterMenu({
-  filter,
-  onChange
-}: {
-  filter: Filter;
-  onChange: (filter: Filter) => void;
-}) {
-  const isFiltering = Boolean(filter.types.length || filter.kinds.length);
-  return (
-    <DropdownMenu>
-      <Tooltip content="Filter access">
-        <DropdownMenuTrigger asChild>
-          <Button variant={isFiltering ? "default" : "outline"} size="icon-sm" iconOnly>
-            <Icon name="funnel" />
-            <span className="sr-only">Filter access</span>
-          </Button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Type</DropdownMenuLabel>
-        {TYPE_OPTIONS.map((option) => (
-          <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={filter.types.includes(option.value)}
-            onCheckedChange={() =>
-              onChange({ ...filter, types: toggle(filter.types, option.value) })
-            }
-          >
-            <Icon name={option.icon} />
-            {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Access</DropdownMenuLabel>
-        {KIND_OPTIONS.map((option) => (
-          <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={filter.kinds.includes(option.value)}
-            onCheckedChange={() =>
-              onChange({ ...filter, kinds: toggle(filter.kinds, option.value) })
-            }
-          >
-            {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-        {isFiltering && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onChange(EMPTY_FILTER)}>
-              Clear filters
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function NoAccessSection({
   candidates,
   orgCandidates,
@@ -964,7 +934,8 @@ export function FolderAccessSheet({
   manageBlock?: string;
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>(EMPTY_FILTER);
+  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  const filter = filterOf(filters);
   const [noAccessSection, setNoAccessSection] = useState("");
   const [review, setReview] = useState<Review | null>(null);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
@@ -1041,33 +1012,38 @@ export function FolderAccessSheet({
           </SheetSubheader>
           <SheetBody>
             <div className={styles.accessBody}>
-              <div className={styles.toolbar}>
-                <Input
-                  icon="search"
-                  className={styles.grow}
-                  aria-label="Search users and machine identities"
-                  placeholder="Search users and machine identities..."
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    if (event.target.value.trim()) setNoAccessSection(NO_ACCESS_SECTION);
-                  }}
-                  trailing={
-                    search ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        iconOnly
-                        icon="x"
-                        onClick={() => setSearch("")}
-                      >
-                        Clear search
-                      </Button>
-                    ) : undefined
-                  }
-                />
-                <AccessFilterMenu filter={filter} onChange={setFilter} />
-              </div>
+              <FilterBar
+                label="Access filters"
+                editor="batched"
+                fields={FILTER_FIELDS}
+                value={filters}
+                onChange={setFilters}
+                search={
+                  <Input
+                    icon="search"
+                    aria-label="Search users and machine identities"
+                    placeholder="Search users and machine identities..."
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      if (event.target.value.trim()) setNoAccessSection(NO_ACCESS_SECTION);
+                    }}
+                    trailing={
+                      search ? (
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          iconOnly
+                          icon="x"
+                          onClick={() => setSearch("")}
+                        >
+                          Clear search
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                }
+              />
 
               {!actors.length && !isSearching && (
                 <EmptyState
