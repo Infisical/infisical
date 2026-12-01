@@ -5,6 +5,7 @@ import {
   type FilterBarField,
   type FilterBarFilter
 } from "@infisical/cipher/patterns/filter-bar";
+import { QueryInput } from "@infisical/cipher/patterns/query-input";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -277,6 +278,8 @@ const productsWithoutSecrets = new Set<ProjectType>([
   ProjectType.KMS
 ]);
 
+const projectScopedFields = new Set(["environment", "secret_path", "secret_key"]);
+
 const LogsTable = ({
   project,
   actorId,
@@ -294,6 +297,7 @@ const LogsTable = ({
   const [custom, setCustom] = useState<DateRange>();
   const [anchor, setAnchor] = useState(() => Date.now());
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  const [mode, setMode] = useState<"builder" | "query">("builder");
   const [opened, setOpened] = useState<AuditLog | null>(null);
   const columns = useMemo(() => makeColumns(setOpened, !project, !actorId), [project, actorId]);
   const pageSize = actorId ? EMBEDDED_PAGE_SIZE : PAGE_SIZE;
@@ -315,8 +319,11 @@ const LogsTable = ({
   const projectId = project?.id ?? value("project")[0] ?? null;
   const projectType = project?.type ?? projects.find((entry) => entry.id === projectId)?.type;
   const hasSecrets = !projectType || !productsWithoutSecrets.has(projectType);
-  const actorType = value("actor-type")[0] as ActorType | undefined;
-  const [pickedActorType, pickedActor] = (value("actor")[0] ?? "").split(":");
+  const actorType = value("actor")[0] as ActorType | undefined;
+  const pickedActorId = value("actor_id")[0] ?? "";
+  const [pickedActorType, pickedActor] = pickedActorId.includes(":")
+    ? pickedActorId.split(":")
+    : [undefined, pickedActorId];
   const eventTypes = (projectType && projectToEventsMap[projectType]) || Object.values(EventType);
   const pickedEvents = new Set(value("event"));
   const everyEvent = eventTypes.every((type) => pickedEvents.has(type));
@@ -347,11 +354,11 @@ const LogsTable = ({
     eventType: everyEvent ? [] : (value("event") as EventType[]),
     eventClass: value("class") as AuditLogEventClass[],
     actorType: actorType ?? ((pickedActorType || undefined) as ActorType | undefined),
-    actor: actorId ?? (pickedActor || value("actor-id")[0] || undefined),
+    actor: actorId ?? (pickedActor || undefined),
     userAgentType: value("source")[0] as UserAgentType | undefined,
-    environment: (hasSecrets && value("environment")[0]) || undefined,
-    secretPath: (hasSecrets && projectId && value("secret-path")[0]) || undefined,
-    secretKey: (hasSecrets && projectId && value("secret-key")[0]) || undefined,
+    environment: (hasSecrets && projectId && value("environment")[0]) || undefined,
+    secretPath: (hasSecrets && projectId && value("secret_path")[0]) || undefined,
+    secretKey: (hasSecrets && projectId && value("secret_key")[0]) || undefined,
     projectId: projectId ?? undefined
   };
   const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
@@ -385,7 +392,7 @@ const LogsTable = ({
       ? []
       : [
           {
-            key: "actor-type",
+            key: "actor",
             label: "Actor type",
             type: "select" as const,
             options: Object.values(ActorType).map((type) => ({
@@ -397,7 +404,7 @@ const LogsTable = ({
     ...(projectId && !actorId
       ? [
           {
-            key: "actor",
+            key: "actor_id",
             label: "Actor",
             type: "select" as const,
             searchable: true,
@@ -408,7 +415,7 @@ const LogsTable = ({
     ...(!projectId && !actorId
       ? [
           {
-            key: "actor-id",
+            key: "actor_id",
             label: "Actor ID",
             type: "text" as const,
             placeholder: "Actor ID"
@@ -426,25 +433,29 @@ const LogsTable = ({
             options: projects.map((entry) => ({ value: entry.id, label: entry.name }))
           }
         ]),
-    ...(hasSecrets
+    ...(hasSecrets && (projectId || !actorId)
       ? [
           {
             key: "environment",
             label: "Environment",
             type: "text" as const,
-            placeholder: "Environment slug"
-          }
-        ]
-      : []),
-    ...(hasSecrets && projectId
-      ? [
+            verb: "is",
+            placeholder: "production"
+          },
           {
-            key: "secret-path",
+            key: "secret_path",
             label: "Secret path",
             type: "text" as const,
+            verb: "is",
             placeholder: "/app/services"
           },
-          { key: "secret-key", label: "Secret key", type: "text" as const, placeholder: "API_KEY" }
+          {
+            key: "secret_key",
+            label: "Secret key",
+            type: "text" as const,
+            verb: "is",
+            placeholder: "API_KEY"
+          }
         ]
       : []),
     {
@@ -459,6 +470,12 @@ const LogsTable = ({
   ];
 
   const reset = () => setAnchor(Date.now());
+  const applyFilters = (next: FilterBarFilter[]) => {
+    setFilters(next);
+    reset();
+  };
+  const needsProject =
+    !projectId && filters.some((filter) => projectScopedFields.has(filter.field));
 
   let empty = (
     <EmptyState
@@ -520,12 +537,36 @@ const LogsTable = ({
   const filterBar = (
     <FilterBar
       label="Audit log filters"
+      editor="batched"
       fields={fields}
       value={filters}
-      onChange={(next) => {
-        setFilters(next);
-        reset();
-      }}
+      onChange={applyFilters}
+      view={
+        actorId ? undefined : (
+          <ToggleGroup
+            type="single"
+            aria-label="Filter mode"
+            value={mode}
+            onValueChange={(next) => {
+              if (next === "builder" || next === "query") setMode(next);
+            }}
+          >
+            <ToggleGroupItem value="builder">Builder</ToggleGroupItem>
+            <ToggleGroupItem value="query">Query</ToggleGroupItem>
+          </ToggleGroup>
+        )
+      }
+      query={
+        mode === "query" && !actorId ? (
+          <QueryInput
+            label="Audit log query"
+            fields={fields}
+            value={filters}
+            onChange={applyFilters}
+            placeholder="event:get-secrets actor:user source:cli"
+          />
+        ) : undefined
+      }
       actions={
         <>
           <ToggleGroup
@@ -625,6 +666,13 @@ const LogsTable = ({
       ) : (
         <>
           {filterBar}
+          {needsProject && (
+            <Alert tone="info">
+              <AlertDescription>
+                Environment, secret path and secret key apply only with a project filter.
+              </AlertDescription>
+            </Alert>
+          )}
           <Stack gap={12}>
             <Inline gap={16} align="center" justify="between">
               <Heading level={2} size="subsection">

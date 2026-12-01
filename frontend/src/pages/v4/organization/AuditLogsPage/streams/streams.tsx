@@ -195,6 +195,7 @@ export const AuditLogStreamsTab = () => {
     <Stack gap="toolbar">
       <FilterBar
         label="Log stream filters"
+        editor="batched"
         fields={[
           {
             key: "provider",
