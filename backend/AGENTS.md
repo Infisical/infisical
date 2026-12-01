@@ -108,7 +108,7 @@ copy drifts on its own.
   orphaned by a cascade), and say why in a comment.
 - **Wait with `pollUntil`** (`poll.ts`) for anything asynchronous, never a fixed sleep.
 - **Run background jobs on demand** through a pass-through wrapper in `e2e-test/fakes/` (eg
-  `reminder-queue.ts` and `event-outbox-queue.ts`, driven by `runDailyReminders` in `reminders.ts`).
+  `reminder-queue.ts` and `events-module.ts`, driven by `runDailyReminders` in `reminders.ts`).
 
 #### Faking a third-party provider
 
@@ -250,7 +250,7 @@ New backend code goes in domain modules under `src/domains/` (one folder per cap
 
 No IoC container. Every service is a factory function that receives explicit dependencies as a typed object and returns an object of methods. Dependencies are narrowed with TypeScript `Pick` to define minimal interface contracts.
 
-The entire dependency graph is manually wired in `src/server/routes/index.ts` (5k+ lines, so search by name), in this order: `createDomains` and `await domains.license.start()` right after the cron job (legacy services depend on domains, never the reverse, and queue workers read the license as soon as they start), DAL instantiation (each DAL factory receives the `db` client), service instantiation (each factory receives its DALs + other services), `server.decorate("services", {...})` exposing them as `server.services.*`, then route registration, where `registerV<N>EERoutes` is registered before `registerV<N>Routes` for each API version.
+The domains and the cron job are built in `main()` (`src/server/app.ts`) before the routes plugin, with `domains.license.start()` and `domains.kmsCore.start(cronJob)` right after the awaited `createDomains` (legacy services depend on domains, never the reverse, and queue workers read the license as soon as a factory starts them), and passed to `registerRoutes`, so plugins registered beside it (serve-ui) can use them too. The rest of the dependency graph is manually wired in `src/server/routes/index.ts` (5k+ lines, so search by name), in this order: DAL instantiation (each DAL factory receives the `db` client), service instantiation (each factory receives its DALs + other services), `server.decorate("services", {...})` exposing them as `server.services.*`, then route registration, where `registerV<N>EERoutes` is registered before `registerV<N>Routes` for each API version.
 
 See `secretServiceFactory` in `src/services/secret/secret-service.ts` for a representative factory with ~20 dependencies. See `src/services/user/user-service.ts` for a simpler example (~8 dependencies).
 
@@ -291,13 +291,15 @@ Routes use Fastify's Zod type provider — schemas auto-generate OpenAPI docs. E
 
 See `src/server/routes/v4/secret-router.ts` for a representative router file.
 
+Register a new route group in `registerApiRoutes` (`src/server/routes/api-routes.ts`), not inline in `registerRoutes`: `npm run generate:openapi-spec` builds the spec, and from it the blackbox client, by registering those routes on a bare server with no database, Redis or services. For the same reason, read `server.services` only inside handlers. A router that needs a service while registering fails that script by name until it gets a stub in `scripts/generate-openapi-spec.ts`.
+
 ### Auth System
 
 Auth extraction happens in `src/server/plugins/auth/`:
 
 - `inject-identity.ts` — detects auth mode from request headers and attaches identity to request
 - `verify-auth.ts` — middleware that checks if the request's auth mode is in the route's allowed strategies
-- `inject-permission.ts` — attaches permission context
+- `inject-actor-context.ts`: builds `req.actor`: the actor context (`TActorContext`: principal and org) from `actorContextService.forRequest`, plus the flat `type`/`id`/`orgId`/`authMethod` fields existing services still read. New code passes `actor: req.actor` and reads `principal` / `org`. It refuses with 401 a session the org's SSO policy no longer allows. Keep it to that: it may refuse a request on facts about the session and its org, never on what the actor may do, and it does no read a single permission service needs (see `src/domains/platform/organizations/AGENTS.md` for how the org is read once).
 - `inject-assume-privilege.ts` — privilege escalation support
 - `superAdmin.ts` — super admin flag injection
 
@@ -323,23 +325,23 @@ Token detection logic in `inject-identity.ts` checks `x-api-key` header first, t
 
 A session minted by a SAML, OIDC or LDAP login carries `issuingRootOrgId`, the root org whose IdP
 issued it (`processProviderCallback` sets it; own-credential sessions never have it). An org that
-enforces SSO admits only sessions its own IdP issued: `validateOrgSSO` compares the claim with the
-org's root org on every user permission check, reading it from `userAuthInfo` in the request context
-(only when the check is for the requester), so it covers `selectOrganization`, OAuth consent, and a
-session that was already open when enforcement was turned on. Members who can bypass SSO are let
-through, and a token with no claim (issued before it existed) is taken at its auth method. Enforcement
-is org policy, not a permission: the permission service reads `authEnforced`, `googleSsoAuthEnforced`
-and `bypassOrgAuthEnabled` per request from the root org (`getOrgSsoPolicy`, through the same
-`orgFindById` request memo the auth layer fills), never from `permissionDAL.getPermission` or the
-cached project permission, so a change applies on the next request. A sub-org has no enforcement of its
-own and follows its root, and only a root org role can bypass it, so a sub-org admin role exempts no
-one. The project permission cache holds only that role-derived bypass answer.
+enforces SSO admits only sessions its own IdP issued. Enforcement is a property of the session, not a
+permission: `inject-actor-context.ts` asks the Organizations domain once per request
+(`actorContextService.forRequest`, which reads the org and its root's `authEnforced`,
+`googleSsoAuthEnforced` and `bypassOrgAuthEnabled`, then `SsoPolicy.refusalFor` the session's auth method
+and `issuingRootOrgId`), and answers a refused session with 401 (`OrgSsoRequired` or `ForeignSsoSession`),
+which the frontend treats as signed out. That covers a session that was already open when enforcement was
+turned on, and a change applies on the next request. Members who can bypass SSO are let through (the bypass is
+read only when the policy refuses, from the user's root org roles), and a token with no claim (issued before it
+existed) is taken at its auth method. A sub-org has no enforcement of its own and follows its root, and only a
+root org role can bypass it, so a sub-org admin role exempts no one. Flows that act on an org other than the
+request's (`selectOrganization`, OAuth consent, token exchange) call `ssoSessionService.findSsoSessionRefusal`
+for that org themselves. Never check SSO inside a permission service.
 
 **Every path that issues or re-issues a user token must carry the claim forward** (MFA, refresh,
 signup, org deletion, delegated OAuth codes and tokens). A dropped claim reads as a pre-claim token
 and passes every org's enforcement. `selectOrganization` audits the refusal
-(`SELECT_ORGANIZATION_REFUSED`) by catching the `FOREIGN_SSO_SESSION_ERROR_NAME` error
-`getOrgPermission` throws.
+(`SELECT_ORGANIZATION_REFUSED`) when `findSsoSessionRefusal` returns `FOREIGN_SSO_SESSION_ERROR_NAME`.
 
 #### MFA for SSO logins
 
@@ -347,6 +349,15 @@ and passes every org's enforcement. `selectOrganization` audits the refusal
 read [`src/services/auth/AGENTS.md`](src/services/auth/AGENTS.md).** For code elsewhere: `isIdpMfaTrusted`
 (`auth-fns.ts`) is the only reader of the setting, and an IdP's MFA verdict never sets `isMfaVerified`, which
 still means "proved a factor to Infisical" (step-up and PAM MFA rely on it).
+
+#### One active SSO method per organization
+
+An organization has one active SSO method at a time (SAML, OIDC or LDAP); inactive configs of the other
+methods may exist beside it. `assertNoOtherActiveSsoMethod` (`ee/services/sso-config/sso-config-fns.ts`)
+returns a 409 while another method's config is active, and every path that can turn a config on calls it: a
+create with `isActive: true`, and an update that changes `isActive` from false to true (not one that resends
+true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
+added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
 
 #### Delegated OAuth tokens
 
@@ -369,7 +380,7 @@ surfaces it covers:
 
 - **org access control** — members, groups, identities (including memberships, templates, and all
   thirteen `identity-*-auth-router.ts`), org roles, invites, external group-to-role mapping
-- **usage & billing** — `ee/v1/license-router.ts`, `ee/v1/license-v2-router.ts`
+- **usage & billing**: `domains/platform/billing/ee/router/` (`billing-router.ts`, `org-plan-router.ts`)
 - **audit logs** — the org and project log reads plus audit log streams
 - **org settings** — org update and incident contacts, SSO and provisioning (SAML, OIDC, LDAP, SCIM,
   GitHub org sync, email domains), networking (gateways, gateway pools, relays), encryption (external
@@ -427,8 +438,9 @@ above rather than by its own exception. Two of those reasons still generalize, s
   delegated caller would exit with a first-party session.
 
 **Delegation markers.** A token carries `scopes` or `delegation: "full"`, never both
-(`oauth-client-types.ts`). `permission-service` intersects the user's CASL rules with `scopes`
-(`applyOauthScopeToOrgRules` / `applyOauthScopeToProjectRules`). `inject-identity.ts` sets
+(`oauth-client-types.ts`). The org and project permissions intersect the user's rules with `scopes`
+(`OrgPermission.fromGrants`, `ProjectPermission.build`, through `RuleSet.narrowTo`), and a delegated
+token holds no roles (`hasRole` is false). `inject-identity.ts` sets
 `RequestContextKey.OauthScopes` for every scope-narrowed token (even `[]`, which denies everything) and
 leaves it unset only for full delegation. Matching full delegation **positively** is what makes a dropped
 claim fail closed instead of promoting the token.
@@ -440,6 +452,21 @@ subject must throw `UnauthorizedError` or `ForbiddenRequestError`, which `toOaut
 exchange); `BadRequestError` maps to `invalid_request`, and anything else becomes an opaque `server_error`.
 Throw `OauthTokenError` directly where that default is wrong (`invalid_client`, `unauthorized_client`,
 PKCE or redirect-URI mismatch, `invalid_scope`, `invalid_target`).
+
+**Public clients and the MCP endpoint.** A `client_id` that is an https URL (`isClientMetadataDocumentUrl`) is a
+public client such as Claude, described by an OAuth Client ID Metadata Document fetched through `safeRequest` on every
+authorization request: no row, no secret, PKCE required, and it is granted the consenting session's org. A public client
+can only be granted the MCP endpoint (`resource` = `getMcpOauthUrls().mcpResource`), and the token carries that
+resource as `aud`. That address is `MCP_SERVER_URL` when a proxy serves the endpoint elsewhere, so take it from
+`getMcpOauthUrls()`, never from `SITE_URL`. Scopes marked `mcpOnly` in `OAUTH_SCOPE_DEFINITIONS` are only granted with that resource, so OAuth
+applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
+the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
+only do what a route accepting `AuthMode.OAUTH` does. The tools call services directly, so each does what its REST
+route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
+live in `server/routes/mcp/tools/<product>.ts` and are registered in `PRODUCT_TOOLS` (`mcp-server.ts`) with that
+product's scopes, so a connection only lists the tools of products it was granted; register through the context's
+`registerTool`, which applies the scope check, the organization's MCP access switch (`mcpEnabled`, checked by
+`assertOrgMcpAccess` because turning it off keeps existing connections) and the denial audit every tool needs.
 
 **Token exchange** (`oauth-token-exchange-fns.ts`) trusts the org's OIDC SSO config plus the client's
 `tokenExchangeAudience`. `getOrgPermission` is **not** a membership check (it ignores `isActive` and
@@ -463,39 +490,58 @@ In short: resolve by exact `users.username` first and only then by `resolveUsers
 
 ### Permission System (CASL)
 
-Uses CASL (`@casl/ability`) with MongoDB-style rules. Permission logic lives in `src/ee/services/permission/`:
+Uses CASL (`@casl/ability`) with MongoDB-style rules, behind the domains' permission services. Each scope owner
+builds its own permission; read `src/domains/platform/access-control/AGENTS.md` before changing how one is built.
 
-- `permission-service.ts` — factory that builds CASL abilities from user/identity roles
-- `project-permission.ts` — defines project-level permission actions and subjects
-- `org-permission.ts` — defines org-level permission actions and subjects
+- Access Control (`domains/platform/access-control`): who holds what (`actorGrantsService.getActorGrants`), the
+  `Permission` base (`can`, `assert`), `RuleSet` (rule order) and `Grant`.
+- Organizations: `orgPermissionService.getOrgPermission({ actor })`; org actions and subjects in
+  `domains/platform/organizations/ce/models/permissions/org-permission-set.ts`.
+- Projects: `projectPermissionService.getProjectPermission({ actor, projectId, type? })` and
+  `projectResourcePermissionService`; project actions and subjects in
+  `domains/platform/projects/ce/models/permissions/project-permission-set.ts`.
+- Products: `secretsPermissionService.getSecretsPermission` (every Secret Manager check),
+  `pamPermissionService`, `accessBundlePermissionService`, `applicationPermissionService`,
+  `signerPermissionService`, `kmsPermissionService`. A product whose roles mean something else passes Projects a
+  `TProjectRoles` (PAM, Agent Vault, KMS); resource roles are a product's `TResourceRoles`.
+- Services take `actor: TActorContext` (`req.actor` in a router) and check with
+  `permission.assert({ action, subject, fields })`.
 
-**Project permission actions** include standard CRUD plus specialized ones like `DescribeSecret` (see metadata without value), `ReadValue`, `GrantPrivileges`, `AssumePrivileges`, `Lease` (for dynamic secrets). See `ProjectPermissionActions`, `ProjectPermissionSecretActions`, `ProjectPermissionDynamicSecretActions`, and `ProjectPermissionIdentityActions` enums in `project-permission.ts`.
+**Project permission actions** include standard CRUD plus specialized ones like `DescribeSecret` (see metadata without value), `ReadValue`, `GrantPrivileges`, `AssumePrivileges`, `Lease` (for dynamic secrets). See `ProjectPermissionActions`, `ProjectPermissionSecretActions`, `ProjectPermissionDynamicSecretActions`, and `ProjectPermissionIdentityActions` enums in `project-permission-set.ts`.
 
-Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedRoles` (`project-role-fns.ts`) returns only `Admin` and `Member`, because their permission dispatch resolves every other slug to the member set; the role factory delegates to that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `permission-types.ts`.
+Built-in roles: `Admin`, `Member`, `Viewer`, `NoAccess`. For PAM and Agent Vault `getPredefinedRoles` (`project-role-fns.ts`) returns only `Admin` and `Member`, because their project roles (`PamProjectRoles`, `AgentVaultProjectRoles`) resolve every other slug to the member set; the role factory delegates to that one function, so every role picker follows. Custom roles use unpacked CASL rules stored in the database. Rules can include conditions with operators `$IN`, `$EQ`, `$NEQ`, `$GLOB` (for pattern matching like `prod-*`). See `PermissionConditionSchema` in `src/lib/casl/permission-schemas.ts`.
 
-**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `validatePrivilegeChangeOperation` / `assertRoleSetBoundary` (`permission-fns.ts`) are the shim: on the new system they collapse to `actorPermission.can(action, subject)`, on the legacy one they run `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` + `assertRoleSetBoundary` over fetching the target's merged ability. It bounds each role separately, and it avoids `getProjectPermission`, which stamps whichever actor it was called for onto the request context the audit log reads.
+**Build every ability with `conditionsMatcher` from `@app/lib/casl`, and compare secret paths with `canonicalizeSecretPath` (`lib/fn/string.ts`).** Folder lookups skip empty segments, so `prod`, `//prod` and `/prod/` all resolve to the `/prod` folder; the matcher canonicalizes a subject's `secretPath` so rules see that folder, and `resolvePolicyForPath` does the same for change policies. An ability built with another matcher, or a path check outside CASL that compares raw strings, evaluates rules against a different path than the folder the request acts on.
 
-**Identity auth-method access goes through `assertIdentityAuthAccessAllowed`** (`src/services/identity/identity-auth-permission-fns.ts`), because repointing an identity's auth trust lets the caller authenticate as that identity. It's both the gate and the boundary: it checks the identity action itself on both privilege systems, and on legacy also makes the actor out-rank every grant the target holds. The boundary alone isn't enough, since it passes for any target you cover, and for an org identity it only sees org-scope grants, so a no-access org identity that's admin in projects would be open to anyone. Callers don't repeat the action check. The 13 auth services and the template update call it once per attach/update/revoke, outside the `identity.projectId` branch so both scopes are covered, and a new auth method should too. Only the fine-grained action gates these paths, at both scopes; the old coarse org checks (`edit`, `create`, `read`, `delete`) are gone. Credential issuance (`createTokenAuthToken`, `createUniversalAuthClientSecret`) goes through it under `create-token`, since minting a credential is the same escalation as repointing the trust, and so do the per-credential paths: `updateTokenAuthToken` under `create-token`, `getUniversalAuthClientSecrets` / `getUniversalAuthClientSecretById` under `get-token`, and `revokeUniversalAuthClientSecret` under `delete-token`. **`PROJECT_ACTION_BY_ORG_ACTION` must map each org action to its project equivalent**, since project identities get checked against the mapped one. `revokeTokenAuthToken` and `clearUniversalAuthLockouts` are still unbounded in both scopes (and the former gates on `edit` where its UA counterpart gates on `delete-token`); that predates the helper and is a deliberate gap, not an oversight to copy. The target's grants come from `permissionService.getActorGrantAbilities`, not from a membership lookup, and it returns one ability per grant rather than per role. Two things a role-slug resolver misses: a group-derived membership carries a NULL `actorIdentityId`, so `membershipIdentityDAL.getIdentityById` never sees it, and an additional privilege carries a raw permission blob with no slug at all, so no `*PermissionByRoles` path can express it. Either omission clears an actor that out-ranks the target's direct roles but not its effective access. `getActorGrantAbilities` reads the same `permissionDAL.getPermission` query the ability itself is built from, so the bounded set cannot drift from the effective one.
+**Privilege boundaries mean different things on the two privilege systems.** `organizations.shouldUseNewPrivilegeSystem` (default `true`, backfilled `false` for orgs predating March 2025) picks which. `permission.assertBounds({ actions, subject, fields, targets, message })` (Access Control's `ActorPermission`, which the org or project permission service builds with the actor's org flag; `boundsViolations` returns the same answer without throwing) is the shim. It throws `PermissionDeniedError` named `PermissionBoundaryError`, which the HTTP layer answers as `PermissionBoundaryError`, so match it by name (`PERMISSION_BOUNDARY_ERROR_NAME`), not by class. On the new system it collapses to `permission.can({ action, subject, fields })` for any of the actions, on the legacy one it runs `validatePermissionBoundary`, requiring the actor to out-rank every role the target holds. So a boundary at a call site that already gated on the same action is a no-op for new-system orgs and the only protection for legacy ones. Two consequences: "the route checks the action" is not a substitute for a boundary, and adding one is not a behavior change for most tenants. Prefer `getOrgPermissionByRoles` / `getProjectPermissionByRoles` + `permission.assertBounds` with one target per role over fetching the target's merged permission. It bounds each role separately, and it avoids `getProjectPermission`, which (through `recordProjectAccess` in `server/lib/project-audit-context.ts`) stamps whichever actor it was called for onto the request context the audit log reads.
+
+**Identity auth-method access goes through `assertIdentityAuthAccessAllowed`** (`src/services/identity/identity-auth-permission-fns.ts`), because repointing an identity's auth trust lets the caller authenticate as that identity. It's both the gate and the boundary: it checks the identity action itself on both privilege systems, and on legacy also makes the actor out-rank every grant the target holds. The boundary alone isn't enough, since it passes for any target you cover, and for an org identity it only sees org-scope grants, so a no-access org identity that's admin in projects would be open to anyone. Callers don't repeat the action check. The 13 auth services and the template update call it once per attach/update/revoke, outside the `identity.projectId` branch so both scopes are covered, and a new auth method should too. Only the fine-grained action gates these paths, at both scopes; the old coarse org checks (`edit`, `create`, `read`, `delete`) are gone. Credential issuance (`createTokenAuthToken`, `createUniversalAuthClientSecret`) goes through it under `create-token`, since minting a credential is the same escalation as repointing the trust, and so do the per-credential paths: `updateTokenAuthToken` under `create-token`, `getUniversalAuthClientSecrets` / `getUniversalAuthClientSecretById` under `get-token`, and `revokeUniversalAuthClientSecret` under `delete-token`. **`PROJECT_ACTION_BY_ORG_ACTION` must map each org action to its project equivalent**, since project identities get checked against the mapped one. `revokeTokenAuthToken` and `clearUniversalAuthLockouts` are still unbounded in both scopes (and the former gates on `edit` where its UA counterpart gates on `delete-token`); that predates the helper and is a deliberate gap, not an oversight to copy. The target's grants come from the domains' `getGrantPermissions` (`orgPermissionService`, or `projectPermissionService` plus `secretsPermissionService.getFolderGrantPermissions` for a project identity), not from a membership lookup, and they return one permission per distinct role and per privilege rather than per membership. Two things a role-slug resolver misses: a group-derived membership carries a NULL `actorIdentityId`, so `membershipIdentityDAL.getIdentityById` never sees it, and an additional privilege carries a raw permission blob with no slug at all, so no `*PermissionByRoles` path can express it. Either omission clears an actor that out-ranks the target's direct roles but not its effective access. They read the same `actorGrantsService.getActorGrants` the permission itself is built from, so the bounded set cannot drift from the effective one.
 
 **Auth template propagation is serialized with row locks on `identity_auth_templates`.** A template edit rewrites every linked identity's auth, and a link copies the template's values onto the identity row, so the two must not interleave: a link landing between the edit's permission loop and its writes would be rewritten by an actor never checked against it, and an edit landing between a link's validation and its insert would leave the identity holding values the template no longer has. `updateTemplate` and `deleteTemplate` take the row `FOR UPDATE` as the first statement of their transaction, and the edit re-reads usages through `tx` under that lock and returns a 409 if an identity appeared since the checked set was built; its propagation writes are also scoped to the checked ids so the privilege invariant does not rest on the lock. Every path that copies template values onto an identity (the three attaches, and the three identity updates when they load a template) calls `assertTemplateUnchangedForLink` (`ee/services/identity-auth-template/identity-auth-template-fns.ts`) as the first statement of its transaction: a `FOR SHARE` read plus an `updatedAt` comparison against the row it validated outside the transaction, 409 on mismatch. Lock order is template row first, identity row second; unlink and non-linking identity updates take no template lock and never wait on it, so no cycle is possible. Nothing slow may sit under either lock, which is why LDAP attach runs `testLDAPConfig` before its transaction opens. A new path that copies template values onto an identity must call the helper inside its transaction.
 
-**Deny an RBAC check by throwing through CASL, never with `ForbiddenRequestError`.** `audit-log-permission-denied.ts` records a permission-denied audit event for every CASL `ForbiddenError` and `PermissionBoundaryError` a request throws, and skips plain `ForbiddenRequestError` because most of those are auth-mode, plan and ownership refusals. A service that calls `permission.can()` and throws `ForbiddenRequestError` itself therefore produces no denial event, and nothing fails to tell you. When the check has a fallback (a second action, an approver, an application grant), test the fallbacks first and make `ForbiddenError.from(permission).throwUnlessCan(...)` the last check, so the denial is recorded with a real action and subject. Keep `ForbiddenRequestError` for refusals that are not about a permission.
+**Deny an RBAC check with `permission.assert(...)`, never with `ForbiddenRequestError`.** `audit-log-permission-denied.ts` records a permission-denied audit event for every refused check a request throws (the domains' `PermissionDeniedError` with a denial, CASL `ForbiddenError`, `PermissionBoundaryError`), and skips plain `ForbiddenRequestError` and a `PermissionDeniedError` with no denial, because those are auth-mode, plan, membership and ownership refusals. A service that calls `permission.can()` and throws `ForbiddenRequestError` itself therefore produces no denial event, and nothing fails to tell you. When the check has a fallback (a second action, an approver, an application grant), test the fallbacks first and make `permission.assert(...)` the last check, so the denial is recorded with a real action and subject. Keep `ForbiddenRequestError` for refusals that are not about a permission.
 
-**Project permission caching** uses a fingerprint-based two-tier cache (`withCacheFingerprint` in `src/lib/cache/with-cache.ts`):
+**Project permission caching**: each owner caches its own data with the fingerprint-based two-tier cache
+(`withCacheFingerprint` in `src/lib/cache/with-cache.ts`): a 10s marker serves cached data with 0 DB reads, a 10m
+payload holds the data and its fingerprint, and on marker expiry a fingerprint read decides between reusing the
+payload and a full re-read. Tests run with the marker off (`isTestMode`), so every read checks its fingerprint.
 
-- **Short-lived marker** (10s TTL) in Redis — while present, cached data is served with 0 DB reads.
-- **Long-lived data payload** (10m TTL) in Redis — holds the full permission blob plus a fingerprint hash.
-- On marker expiry, a lightweight **fingerprint** is computed (`getProjectPermissionFingerprint` in `permission-fns.ts`: the `getPermissionFingerprint` query in `permission-dal.ts` plus the project's folder-permission version counter). If it matches the cached payload, the marker is reset; otherwise, a full data re-fetch occurs.
-- The fingerprint covers **both project-scoped and org-scoped** memberships for the actor, so org-level changes (e.g. SSO bypass grant/revoke, org role edits) also trigger cache invalidation.
-- `filterTemporary` in `flattenActiveRolesFromMemberships` runs on every request as a real-time safety net — it filters out expired temporary access regardless of cache state, so access revocation for timed roles/privileges is immediate.
-- **Membership and role changes need no explicit invalidation call.** The fingerprint self-corrects within the marker TTL (10s eventual consistency for access granting). The old `invalidateProjectPermissionCache` / DAL version counter pattern has been removed. Folder grants are the one exception: they are covered by a version counter that writers must bump (see Folder RBAC below).
-- Cache helpers (`cacheGet`, `cacheSet`, `applyReviver`) in `src/lib/cache/with-cache.ts` are shared between the simple `withCache` and the fingerprint-based `withCacheFingerprint`.
+- `ActorGrantsCache` (Access Control): an actor's grants in one project, fingerprinted over its memberships (org,
+  project and resource), role assignments, custom roles, project privileges and attributes. Membership and role
+  changes need no invalidation call; they show within the marker TTL.
+- `ProjectCache` (Projects): the project row, fingerprinted on its deletion state.
+- `FolderGrantCache` (Secrets): the actor's folder grants, fingerprinted on the grants above plus the project's
+  folder version counter, which writers must bump (see Folder RBAC below).
+- Expired temporary roles and grants are dropped by the models on every read, whatever the cache holds.
+- Org grants and resource memberships are read on every request (memoized per request only).
 
-**Folder RBAC (folder-scoped privileges)**: `additional_privileges` rows with a `folderId` + `role` (`SecretFolderRole` in `folder-roles.ts`) ride in the same cached permission blob, covered by a per-project folder-permission version counter appended to the fingerprint (`getProjectPermissionFingerprint`). A grant's path comes from the folder tree, so a rename changes what it allows without touching its row. Therefore:
+**Folder RBAC (folder-scoped privileges)**: `additional_privileges` rows with a `folderId` + `role` (`SecretFolderRole`, rules in `domains/secrets-manager/secrets/ce/models/permissions/folder-roles.ts`) are Secrets' folder grants, covered by a per-project folder version counter (`project-folder-permission-version:<projectId>`). A grant's path comes from the folder tree, so a rename changes what it allows without touching its row. Therefore:
 
-- **Call `permissionService.invalidateProjectFolderPermissionCache`** from folder-access grant create/update/delete and from every folder rename, move or delete path.
-- **Membership teardowns must not call it**: the membership row they delete is already in the fingerprint. This holds only while a teardown reaps grants in exactly the projects the actor is losing.
-- `buildFolderScopedPrivilegeRules` emits a deny of every secretPath-capable subject at the granted path followed by the folder role's allows. Adding a secretPath-scoped subject or action fails `folder-scoped-privilege-rules.test.ts` until you extend `FOLDER_SCOPED_DENY_RULES`.
+- **Call `secretsPermissionService.within(sealKnexTransaction(tx)).invalidateFolderGrants({ projectIds })`** (or `invalidateFolderGrants` outside a transaction) from folder-access grant create/update/delete and from every folder rename, move or delete path.
+- **Membership teardowns must not call it**: the membership row they delete is already in the grants fingerprint. This holds only while a teardown reaps grants in exactly the projects the actor is losing.
+- A folder grant's rules are a deny of every secretPath-capable subject at the granted path followed by the folder role's allows (`FolderGrants.rules()`). Adding a secretPath-scoped subject or action fails the folder grant rule tests until you extend `FOLDER_SCOPED_DENY_RULES`.
+- A grant on any folder may apply to subfolders (`appliesToSubfolders`, `isPermissionRecursive` on the folder access API); creating one, updating one that is or becomes recursive, or deleting one needs `ManageAccess` over the folder's whole subtree (`assertManageFolderSubtree` in `folder-permission-fns.ts`). `FolderGrants.rulesByGrant()` orders the recursive grants shallowest first, then the exact ones, so the deepest recursive grant above a folder decides it and an exact grant overrides every recursive grant at its own folder only. Each grant's denies go right before its own allows; never group every deny ahead of every allow, or a shallow grant's allows override a deeper recursive grant's denies. The recursive Edit, Manage and FullAccess tiers (`RECURSIVE_SECRET_FOLDER_ROLE_PERMISSIONS`) also allow `SecretFolders` Create and Edit across the subtree, and an exact grant keeps them only when the nearest recursive grant above it gives them. The folder access sheet's `inheritedFolderRBACAccess` (`pickInheritedGrants` in `folder-access-roles-fns.ts`) must pick the same grant that order lets decide.
+- The folder access sheet roster is cached per `(projectId, folderId, actorType)` behind a per-project roster version (`ProjectFolderAccessRosterVersion`, read from the primary): every project-scope membership write bumps it after it commits with `invalidateFolderAccessCache` (`folder-permission-fns.ts`). Never go back to deleting keys by pattern, which scans the whole keyspace inside the request.
 
 ### Request-Scoped Memoization
 
@@ -505,10 +551,8 @@ A per-request in-memory cache that eliminates redundant DB reads within a single
 
 **Currently memoized**:
 
-- `getProjectPermission` — full-function result (keyed by projectId + actor + actorId + actorOrgId + actorAuthMethod + actionProjectType). Eliminates redundant permission checks in batch secret operations (50 secrets → 1 DB round-trip instead of 50).
-- `getOrgPermission` — full-function result (keyed by orgId + actor + actorId + actorOrgId + actorAuthMethod + scope).
-- `projectDAL.findById` — in permission-service.ts and project-bot-fns.ts. Deduplicates 4 of the 5 redundant project lookups seen per secret read request.
-- `userDAL.findById` / `identityDAL.findById` — in permission-service.ts. Eliminates the redundant actor lookup during permission resolution.
+- The project and org permission services memoize per actor context (`ActorContextMemo` in `domains/lib/actor-context`), which lives as long as the request: a batch of 50 secret checks loads the project and grants once.
+- `projectDAL.findById`: in project-bot-fns.ts.
 
 **Usage pattern**:
 
@@ -557,11 +601,13 @@ Queue handler factories (e.g., `src/services/secret/secret-queue.ts`) follow the
 
 ### Scheduled Jobs (Cron Manager)
 
-Recurring work runs through the cron manager in `src/lib/cron/cron-job.ts` (`cronJobFactory`). A single instance is constructed in `src/server/routes/index.ts` and injected as `cronJob` into any service that needs to schedule periodic work. The factory exposes `register`, `start`, and `stop`; `start` is called once after construction, and `stop` is invoked during graceful shutdown to drain in-flight handlers.
+Recurring work runs through the cron manager in `src/lib/cron/cron-job.ts` (`cronJobFactory`). A single instance is constructed in `src/server/routes/index.ts` and injected as `cronJob` into any service that needs to schedule periodic work. The factory exposes `register`, `start`, `stop`, and `runNow`; `start` is called once after construction, and `stop` is invoked during graceful shutdown to drain in-flight handlers. Routes reach it as `server.services.cronJob`.
 
 **Only `general-workers` pods start the manager's timers**, so only they execute a scheduled handler; every pod still calls `register`. The separate `cronJobs` array in `src/server/routes/index.ts` is deliberately **not** gated: those refresh the process's own caches (license, env overrides), not fleet work.
 
 **Per-process refreshes use `startLocalRefresh` (`src/lib/cron/local-refresh.ts`), never the cron manager and never a raw `new CronJob`.** The cron manager runs a job once per fleet, which would leave every other pod's in-memory state stale; a wall-clock cron pattern makes every pod fire in the same second. The helper starts each process at a random offset within one interval (random per process on purpose, unlike the manager's deterministic hash), skips a tick while the previous run is in flight, logs and swallows errors, and unrefs its timers. Its `stop()` handle is what goes in `cronJobs`. It records `infisical.local_refresh.*` on the `InfisicalCore` meter, labelled by `name` as `job.name`, so a new refresh needs no metric code; keep `name` a fixed string. A failing refresh keeps retrying on every tick rather than giving up after N failures, because stopping would freeze the pod's state at whatever it last loaded. The `consecutive_failures` gauge (reset on success) is the alerting signal.
+
+**`runNow(name)` runs a registered handler once, immediately, for tests.** It skips the schedule, slots, leases and run-hash dedupe, so it can run beside a scheduled fire of the same job or another `runNow`. It answers a handler timeout with `GatewayTimeoutError` (the handler may still be running) and an unknown name with `NotFoundError`; only pods that schedule work (`general-workers`) hold registered jobs. Its only caller is `POST /api/v1/admin/cron-jobs/:jobName/trigger` (`admin-router.ts`), which is instance-admin only, hidden from the public docs, and refused unless `ALLOW_CRON_JOB_TRIGGER=true`; only the isolated blackbox suite `tests/suitesisolated/pki/scheduled/` sets it. Do not call `runNow` from product code.
 
 **Why this exists instead of BullMQ repeatables**: cron runs are coordinated across pods via a slot-election scheme (5 participant slots backed by Redis SET NX/PX) plus per-run redlocks, so each fire executes exactly once across the fleet without the orphaned-scheduler / duplicate-execution failure modes the BullMQ `JobScheduler` had. The manager also handles crash recovery via lease TTLs, hang recovery via per-handler timeouts, and bounded exponential backoff that won't overlap with the next scheduled fire.
 
@@ -598,7 +644,7 @@ Recurring work runs through the cron manager in `src/lib/cron/cron-job.ts` (`cro
 
 **Handler contract**:
 
-- Each scheduled fire runs exactly once across the fleet: pods race for a per-run redlock, the winner executes the handler, and the others no-op. You don't need in-handler locking to guard against concurrent pods.
+- Each scheduled fire runs exactly once across the fleet: pods race for a per-run redlock, the winner executes the handler, and the others no-op. You don't need in-handler locking to guard against concurrent pods. This covers scheduled fires only: a `runNow` trigger can overlap one.
 - Handlers must be idempotent at the boundary of `handlerTimeoutMs` (default 5 min). A timeout marks the run failed-final and waits for the next fire — it does NOT retry the same fire, because the timed-out handler may still be running.
 - Failures (non-timeout) retry with exponential backoff (base 30 s, max 5 min) up to `maxAttempts`, but only if the retry would still fit before the next scheduled fire. Otherwise the next fire is treated as the natural retry.
 - Long-running handlers should override `handlerTimeoutMs` / `leaseDurationMs` per-entry (must satisfy `handlerTimeoutMs <= leaseDurationMs`).
@@ -644,14 +690,17 @@ That's it — CRUD routes, channel creation/rotation, recipient resolution, KMS 
 Invariants worth knowing before extending it:
 
 - **The alert module owns no CASL subject.** Each provider reuses its own resource's existing permissions inside `assertPermission`, so authorization stays with the domain that owns the resource.
-- **New delivery mediums are channel definitions**, not providers: add one under `src/services/alert/channels/` and register it in `ALERT_CHANNEL_REGISTRY`. `directed: true` means the channel addresses principals and needs recipients (email); undirected channels carry their destination in config. `secretFields` drives masking on read and merge-from-stored on update.
+- **New delivery mediums are channel definitions**, not providers: add one under `src/services/alert/channels/` and register it in `ALERT_CHANNEL_REGISTRY`. `directed: true` means the channel addresses principals and needs recipients (email); undirected channels carry their destination in config. `secretFields` drives masking on read and merge-from-stored on update. A channel whose config names something else the org owns implements `assertConfigInScope`, which `alert-channel-service.ts` runs on create and whenever that reference changes on update, so an alert can't post through another org's resource. A channel that posts through a workflow integration (`slack-app`) also implements `getWorkflowIntegrationId`, which mirrors the id into `alert_channels.workflowIntegrationId` (FK, `ON DELETE SET NULL`), because the config is encrypted and can't be queried.
+- **A provider's `messageResolver` lets the `slack-app` channel edit a request message once the request closes.** For an `openingEvents` key with one target, the engine sets `resolvableTargetId`, and the channel stores each posted message in `alert_slack_messages` (encrypted with the org KMS key, pruned with alert history). `resolveTargets` reads each target's current state, so `alertMessageResolution.resolveMessages` can run from both sides: the `alert-message-resolution` consumer calls it on a `closingEvents` key (whether or not an alert subscribes), and the engine calls it right after an opening event's messages are stored, for a request that closed first. Closing keys that no alert should offer (PAM's `pam.folder.access-request-cancelled` and `-expired`) stay out of the provider's `events`, or they show up as alertable events.
 - **Channel configs are encrypted** with the org/project KMS cipher (`alert-channel-crypto-fns.ts`) — never store or return them in plaintext.
 - **One alert per `(scope, resource, event)` for resource-bound alerts**, enforced by the partial `alert_unique_scope_resource_event_bound` index. A provider that sets `supportsScopeWideAlerts` also accepts alerts with no `resourceId`: such an alert watches every resource of its type in scope, several can watch the same event because they differ by condition, and `assertConditionInScope` is where the provider checks the IDs inside a condition, on create and on update (newly added IDs only). `findEnabledForEvent` matches exactly: the bound alerts for a `resourceId`, or the resource-less ones when it is null. To let a scope-wide provider hear another provider's events without a second outbox write, an event definition can declare `sourceEvent: { resourceType, eventKey }`; the consumer then runs the source resource's alerts plus the resource-less alerts of every event sourced from it (`alertProviderRegistry.findEventsBySource`), each under its own `eventType`. Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) alerts are scope-wide providers, and creating or editing either requires the project Admin role, since PKI permissions are admin or member, not granular. **Every provider hook is opt-in, and its absence must reproduce the behaviour identity alerts had before any other provider existed.** `recipientPolicy` decides who can receive: `atOrgScope` validates and resolves user and group recipients against the org instead of the alert's project, and `allowEmailAddresses` accepts plain `EMAIL` recipients and makes test sends validate recipients like create and update do, instead of silently dropping out-of-scope ones (application alerts set both). `includeLastRun` adds `lastRun` to alert responses, and `resourceName` is only returned by providers that implement `getResourceNames`, and `filters` (read-only `{ id, name }` lists for the IDs inside a condition, keyed by kind, such as `applications` and `profiles` on a Certificate Manager-wide alert, with a null name for deleted IDs, matching how approval policies return approvers) only by providers that implement `getFilters`. Resolve such names there rather than adding ID filters to another domain's list endpoint. `assertChannelTypesAllowed` is where a provider gates paid channel types on create and on update (new, retyped, or re-enabled channels only, so a downgraded org can still edit the alert). `getResourceNames` (batched) supplies the resource's display name for alert responses. `resolveProjectId` lets create, list and test sends omit `projectId` when the resource already belongs to one project (`resolveAlertProjectId` in `alert-provider-registry.ts`). `getTelemetryEvent` lets a provider map alert create, update and delete to its own PostHog event, so the shared router never branches on a resource type. Audit logs are not a provider hook: every alert, whatever its resource type, logs the generic `create-alert`, `update-alert`, `delete-alert` and `test-alert-channel` events (`getAuditEvent` in `alert-service.ts`), which carry `resourceType`, `resourceId` and `resourceName` (from `getResourceNames`, so a provider with resource-bound alerts must implement it) so admins can tell them apart. Do not add per-provider audit event types. The deprecated `pki/alerts` and `applications/:applicationId/alerts` routes only serve legacy PKI Alerts V2 rows. Add features to `/api/v1/alerts`, not to them.
 - **Email channels accept plain addresses as `EMAIL` recipients when the provider opts in** (`recipientPolicy.allowEmailAddresses`), with the address as `principalId`, besides users and groups. Every address must be on one of the org's verified email domains, checked on create, update and test sends (`alert-channel-service.ts`), and again at send time, so an address on a domain the org has since removed stops receiving alerts. The resolver sends to them directly and skips an address that a user recipient on the same channel already covers.
-- **Two recipients name a whole project rather than a principal**, both with the project id as `principalId` and only on project alerts: `project-members` (everyone in the project, directly or through a group) and `project-admins` (direct project members with an unexpired admin role, the audience the rotation failure email had; `findProjectAdminUserIds`, which the in-app rotation notification uses too). Only providers that set `recipientPolicy.allowProjectAdmins` accept `project-admins`, and today those are the secret rotation, secret sync, secret reminder and honey token providers. Both resolve at send time, so the audience follows membership changes. Instead of the resolver's direct-org-membership check, which would drop everyone in a sub-org, they use `findUsersWithOrgAccess`: an active, accepted org membership of the user's own, or without one, a finished signup (`users.isAccepted`) and a group linked into the org. A group row's `isPending` is not trusted either way, since nothing clears it after signup. Project memberships outlive a lost org path until the org access reconcile runs, so the member listings alone would still email those users. Users and groups picked by name keep the direct check. `PROJECT_WIDE_PRINCIPAL_TYPES` (`alert-types.ts`) lists them for validation and scope filtering; a new one goes there and gets its own case in `alert-recipient-resolver.ts`.
+- **Two recipients name a whole project rather than a principal**, both with the project id as `principalId` and only on project alerts: `project-members` (everyone in the project, directly or through a group) and `project-admins` (direct project members with an unexpired admin role, the audience the rotation failure email had; `findProjectAdminUserIds`, which the in-app rotation notification uses too). Only providers that set `recipientPolicy.allowProjectAdmins` accept `project-admins`, and today those are the machine identity, secret rotation, secret sync, secret reminder, honey token and secret scanning providers. Both resolve at send time, so the audience follows membership changes. Instead of the resolver's direct-org-membership check, which would drop everyone in a sub-org, they use `findUsersWithOrgAccess`: an active, accepted org membership of the user's own, or without one, a finished signup (`users.isAccepted`) and a group linked into the org. A group row's `isPending` is not trusted either way, since nothing clears it after signup. Project memberships outlive a lost org path until the org access reconcile runs, so the member listings alone would still email those users. Users and groups picked by name keep the direct check. `PROJECT_WIDE_PRINCIPAL_TYPES` (`alert-types.ts`) lists them for validation and scope filtering; a new one goes there and gets its own case in `alert-recipient-resolver.ts`.
 - **Secret rotation failures go only through this module.** The `secret.rotation` provider's single event, `secret.rotation.failed`, is emitted by `rotateGeneratedCredentials` in the transaction that marks a rotation Failed, and only on the final attempt of a scheduled rotation (the same trigger the removed admin email had). Admins still get the in-app notification from the `SecretRotationV2SendNotification` job, and the project webhook still fires. Existing rotations were given a "Rotation failure alert" emailing `project-admins` by migration `20261104120000`; new ones get theirs from the frontend, which creates the alert with a second call after the rotation is saved, so a rotation created through the API has no alert unless the caller creates one. Deleting a rotation reaps its alerts in the delete transaction, and `reapOrphanedRotationAlerts` on the daily rotation cron catches rotations removed by folder, environment or project cascades.
+- **Secret scanning notifications go only through this module**, with no in-app notification and no notification to the commit author. Its rules live in `src/ee/services/secret-scanning-v2/AGENTS.md`. A product that gives a new resource alerts nobody created (each secret scanning data source's defaults) builds them with `alertService.prepareDefaultAlert`, which skips the permission and recipient checks a user's create runs, and writes them with `applyPreparedAlert` in its own transaction; prepare before that transaction, since preparing calls KMS.
 - **Secret sync failures go only through this module.** The `secret.sync` provider's single event, `secret.sync.failed` (`services/secret-sync/secret-sync-events.ts`), is emitted by `secret-sync-queue.ts` in the transaction that marks a sync, import or remove Failed, on its final attempt or when it gives up on lock contention (the same triggers the removed admin email had), and carries the action and the failure message. Project admins still get the in-app notification, and the project's Slack and Microsoft Teams integrations still fire, from the `SecretSyncSendActionFailedNotifications` job. Existing syncs were given a "Sync failure alert" emailing `project-admins` by migration `20261113120000`; new ones get theirs from the frontend, which creates the alert with a second call after the sync is saved, so a sync created through the API has no alert unless the caller creates one. A sync whose source folder was deleted keeps its alert (`folderId` is SET NULL and the sync keeps failing), and the provider checks permissions on it without an environment or path, as the sync service does. Deleting a sync, directly or after removing its secrets, reaps its alerts in the delete transaction, and `$reapOrphanedSyncAlerts` on the daily sync retry job catches syncs removed by project cascades.
 - **Honey token triggers go only through this module.** `handleTrigger` emits `secret.honey-token.triggered` in the transaction where `tryMarkTriggered` wins the 24-hour cooldown; don't emit outside it, since event alerts are never deduped. The same win sends project admins an in-app notification (`HONEY_TOKEN_TRIGGERED`); keep it, because it is the only notice a token without an alert gets. Every path that marks a token revoked (`revokeHoneyToken`, `honey-token-cleanup-service.ts`) deletes its alerts in the same transaction, because a revoked token can never fire or be edited. Keep tokens whose environment is awaiting deletion (`includePendingDeletion` on path lookups), since deleting an environment doesn't revoke them; filter out projects awaiting deletion, whose key no longer resolves and would fail migration `20261112190000`.
+- **Gateway outages go only through this module.** Emit `networking.gateway.offline` only inside the `gatewayV2DAL.markOfflineAlerted` claim in `healthcheckNotify`, since event alerts are never deduped. Alerts are org-wide only (no `resourceId`), so deleting a gateway has nothing to reap. Read `src/ee/services/gateway-v2/AGENTS.md` before changing when a gateway counts as offline or how reconnects re-arm the alert.
 - **`findScheduledTargets` must return most-urgent-first.** The engine's per-channel `maxTargetsPerRun` cap keeps the head of the list and defers the tail, so ordering is what guarantees the closest-to-expiry targets are never the dropped ones.
 - **A `findScheduledTargets` that caps its own row count must honour `alreadyAlerted`.** The engine passes `{ alertId, channelIds, since }` (the alert's enabled channels and its dedup cutoff), and the provider drops targets every one of those channels already delivered since then, in SQL before the limit. Dedup otherwise runs after the fetch, so once more targets are due than the cap, the same head of the list comes back every run, is deduped, and nothing past it is ever alerted. For dedup windows shorter than the scan interval (daily reminders), also order least-recently-notified first. `scanExpiringCertificates` (`cert-manager-expiring-certificates-fns.ts`) does both.
 - **Deleting an alertable resource does NOT delete its alerts. You have to reap them yourself.** `alerts.resourceId` is a plain string column with **no foreign key** to the resource's table (a provider's `resourceType` can point at anything), so nothing cascades. Skip the reap and the row survives as a dangling alert whose `findScheduledTargets` matches nothing and whose "view" link 404s. Two helpers on `alertService`, and picking the wrong one is the bug:
@@ -663,20 +712,24 @@ Invariants worth knowing before extending it:
 
 ### Event Outbox (transactional and generic; alerting is its first consumer)
 
-`src/services/event-outbox/` writes "this happened" as a row inside the caller's own transaction, so
-an event is exactly as durable as the business write. Enqueueing to Redis after commit loses the event
+The Events domain (`src/domains/platform/events/`) writes "this happened" as a row inside the caller's own
+transaction, so an event is exactly as durable as the business write. Enqueueing to Redis after commit loses the event
 whenever the pod dies or Redis is down in that window. It's not alert-specific:
 `alert-event-consumer.ts` is one consumer on the shared registry, and anything else that needs
 at-least-once delivery of a domain event registers next to it. The delegated approval dispatch consumer
 (`delegated-approval/dispatch/delegated-approval-dispatch-consumer.ts`) is the second: it calls the external
 approval system inline from `handle()` and maps the outcome to `Delivered` / `Retry` / `Failed`, with no queue hop.
 
-**Naming:** the outbox is an implementation detail to both sides of it. Emitters depend on
-`TEventEmitter` and pass a `TEventInput`; consumers implement `IEventConsumer`, receive `TEvent[]` (the
-CloudEvents envelope) and return `TEventConsumerResult` with an `EventResultStatus`. Names with "outbox"
-in them (the DAL, queue, cron jobs, metrics, `EventOutboxStatus`, `TOutboxFlushKey`) describe the
-mechanism and stay inside the module and its wiring. A dependency field for the emitter is
-`eventEmitter`, not `eventOutboxService`.
+**Naming:** the outbox is an implementation detail to both sides of it. Emitters pass a `TEventInput`;
+consumers implement `TEventConsumer`, receive `TEvent[]` (the CloudEvents envelope) and return
+`TEventConsumerResult` with an `EventResultStatus`. Everything comes from
+`@app/domains/platform/events/ce/module`. Names with "outbox" in them (the store, queue, cron jobs, metrics,
+`EventOutboxStatus`) describe the mechanism and stay inside the domain.
+
+**Who takes what:** code under `src/services/` and `src/ee/services/` takes `eventEmitter: TEventEmitter`
+(`@app/lib/knex/event-emitter`) and calls `eventEmitter.emit(events, tx)` with its Knex transaction. A domain
+takes `eventEmitterService: TEventEmitterService` and calls `eventEmitterService.within(tx).emit(events)` inside its
+`run`, or `eventEmitterService.emit(events)` outside one.
 
 #### How to implement an event
 
@@ -686,11 +739,11 @@ an event about something being created, updated or deleted, the
 [CRUD Event Design ADR](https://app.notion.com/p/3ff5646922298176bd92f298433f7d60). The steps below
 summarise them.
 
-1. **Define it with `defineEvent`, in the domain that emits it.** It goes in that domain's `*-events.ts`
+1. **Define it with `EventDefinition.define`, in the domain that emits it.** It goes in that domain's `*-events.ts`
    (eg `secret-folder/secret-folder-events.ts`), never in a consumer (see "The event contract belongs to
    the domain" below). The name is `com.infisical.<domain>.<entity>.<action>.v<version>`: lower-kebab
    segments, a singular entity, a past-tense action, and words a customer recognises rather than
-   implementation detail. `defineEvent` throws on boot for a name that breaks this. Start at `v1` and
+   implementation detail. `EventDefinition.define` throws on boot for a name that breaks this. Start at `v1` and
    bump only for a breaking change to `data`; adding an optional field is not one.
 2. **Give `data` what a consumer needs to decide whether it cares and to find the thing again, not the
    thing itself.** That is ids, the owning scope (eg `projectId`) and the location where there is one
@@ -705,9 +758,9 @@ summarise them.
    (`secret-v2-bridge/secret-events.ts`, `secret-folder/secret-folder-events.ts`,
    `secret-import/secret-import-events.ts`) are the reference.
 4. **Emit it in the transaction of the write it describes**, so the event is exactly as durable as that
-   write: `SomeEventV1.emit(eventEmitter, data, tx)`, or `build` several and pass them to
-   `eventEmitter.emit(events, tx)` in one call. Omit `tx` only when there is no such write left to be
-   atomic with (eg after it already committed); the insert then runs on its own. Nothing around the emit
+   write: `eventEmitter.emit([SomeEventV1.build(data)], tx)`, with as many built events as the write
+   produced in the one call. Omit `tx` only when there is no such write left to be atomic with (eg after it
+   already committed); the insert then runs on its own. Nothing around the emit
    is caught: a swallowed insert failure hands the caller a poisoned transaction (`25P02` on its next
    statement). When several services emit the same event, give it one helper in the domain's events
    file rather than repeating the call.
@@ -715,15 +768,22 @@ summarise them.
    ```ts
    await folderDAL.transaction(async (tx) => {
      const folder = await folderDAL.create({ ... }, tx);
-     await FolderModifiedEventV1.emit(
-       eventEmitter,
-       { folderId: folder.id, projectId, environment, secretPath, modificationType: EventModificationType.Created },
+     await eventEmitter.emit(
+       [
+         FolderModifiedEventV1.build({
+           folderId: folder.id,
+           projectId,
+           environment,
+           secretPath,
+           modificationType: EventModificationType.Created
+         })
+       ],
        tx
      );
    });
    ```
 
-5. **Consume it with an `IEventConsumer`** whose `subscribesTo` matches the definition's `type` and
+5. **Consume it with a `TEventConsumer`** whose `subscribesTo` matches the definition's `type` and
    whose `dataSchema` is the definition's `data` schema. Nothing is written for an event no consumer
    subscribes to. Only `subscribesTo` runs before the insert, in memory: whether a customer configured
    anything for the resource is decided in the worker, and a row nobody wanted is marked `Delivered` and
@@ -734,8 +794,9 @@ Events named before the ADR (eg `identity.authentication.auth-method-changed`) k
 they move to it.
 
 **Before writing a consumer or changing the outbox itself, read
-[`src/services/event-outbox/AGENTS.md`](src/services/event-outbox/AGENTS.md)** (retry ownership,
-`isFinalAttempt`, fenced claims, ordering). In short: delivery is at-least-once with best-effort ordering,
+[`src/domains/platform/events/AGENTS.md`](src/domains/platform/events/AGENTS.md)** (retry ownership,
+`isFinalAttempt`, fenced claims, ordering). Register a consumer with `domains.events.registerConsumer(...)` in
+`server/routes/index.ts`, before `domains.events.start()`: a registration after it throws. In short: delivery is at-least-once with best-effort ordering,
 and one event's failure must never escape `handle` (use `runEventsSerially` / `runEventsConcurrentlyByKey`).
 
 **Adding an event-triggered alert** needs no outbox code: declare the event with
@@ -878,6 +939,8 @@ Note that `logger.ts` also has a `redactedKeys` list applied to structured-objec
 - an agent: `buildSsrfSafeAgent`, but only if the client parses its URL with the WHATWG `URL` parser. The agent pins the checked hostname, and a client using the legacy `url.parse` can read another host from the same string (`http://127.0.0.1%61.example` is `127.0.0.1` to it), which skips the pin. jwks-rsa is one: give `JwksClient` a `fetcher` from `buildSsrfSafeJwksFetcher` instead of a `requestAgent`.
 - a lookup function (openid-client): `ssrfSafeLookup`, with `validateAndPinUrl` on each URL first because Node skips the lookup for an IP literal host (not `validateSsrfUrl`, which rejects bracketed IPv6 literals), and a dedicated agent without keep-alive because a pooled socket skips it too (see `ee/services/oidc/oidc-ssrf-fns.ts`).
 - neither (ldapjs): `buildSsrfSafeUrl`, which puts a validated IP in the URL and keeps the certificate check on the original name.
+  A caller that checks the host with `verifyHostInputValidity` instead passes the addresses it returns to `buildUrlForValidatedHost`.
+- a command-line client that takes the address separately (smbclient and rpcclient `-I`): `validateAndPinUrl`, then pass the address from `pickValidatedAddress`.
 
 Do not hand such a URL to a vendor SDK that makes its own requests; it follows redirects and resolves the host again, so call the API through `safeRequest`. To prove a client is pinned, use `src/lib/validator/dns-rebinding.test-utils.ts`, whose DNS answers differently at validation and at connect.
 
@@ -892,6 +955,24 @@ Do not hand such a URL to a vendor SDK that makes its own requests; it follows r
   issued one until it expires or is revoked, and a deleted certificate is never renewed
   (`assertCertificateNotDeleted`).
 
+### PKI error messages
+
+Certificate Manager errors are written for an agent fixing its own request: quote the value sent, give the allowed
+values or limit, and say the next step in product words (no projects, templates or subscribers). A not-found message
+names the list or search endpoint to call for the right ID; other messages name no API paths. An app connection
+not-found is the exception and names no endpoint, because `/api/v1/app-connections/<app>/available` sits outside the
+Certificate Manager routes and lists that product's connections only when given a project ID.
+- Throw the shared constructors instead of writing a new message for a case they cover:
+  `certificate-authority/certificate-authority-errors.ts`, `certificate-common/certificate-errors.ts` and
+  `certificate-profile/certificate-profile-errors.ts`.
+- Join policy violations with `joinPolicyViolations` or `describePolicyViolations` (`certificate-policy-fns.ts`), so
+  every path that runs the policy check returns the same text, and quote literal policy values with
+  `quotePolicyValues`.
+- A certificate, CA, policy or profile that belongs to another organization answers the same 404 as a missing one,
+  whether it is looked up by ID or named in another request: call `assertPkiResourceInActorOrg`
+  (`certificate-common/pki-org-scope-fns.ts`) before the permission check, which would otherwise answer a foreign ID
+  with a 403 and so confirm that it exists.
+
 ### Certificate revocation: CRL and OCSP
 
 **Before touching `certificate-authority-ocsp` or `certificate-authority-crl`, read
@@ -903,7 +984,15 @@ outside system, where the CA hasn't revoked yet, calls `certificateService.revok
 upstream CA call, OCSP bump, syncs and alerts) instead of writing `status` itself, writes the `REVOKE_CERT`
 audit log with the `PLATFORM` actor, and calls `rebuildCrlsAfterPlatformRevocations` once per batch, since
 `revokeCertAsPlatform` never rebuilds the CRL itself. A sync that mirrors a revocation the CA already made (the
-DigiCert revocation sync) keeps writing `status` directly.
+DigiCert revocation sync) writes `status` through `signerService.revokeWithCertificate`, never directly, so every
+signer on the certificate is revoked, its open requests canceled and its revocation settled in the same transaction.
+
+**A revoke someone asks for goes through `certificateService.revokeCert`**, never straight to
+`$performRevocation` or a CA's revoke call, because `revokeCert` is where an Application's revocation
+approval policy holds the request (`cert-revocation` type). Only an approved request revokes through
+`revokeApprovedCertificate`. Not gated, by decision: revocations that come with another action (signer
+delete, DigiCert reissue), ones that record an upstream fact (the DigiCert revocation sync), and ones an
+outside system asks for through `revokeCertAsPlatform` (the Microsoft Intune revocation sync).
 
 ### Internal CA key sources
 
@@ -927,6 +1016,15 @@ matters: a project hard delete cascades away project-scoped connections and the 
 the same transaction. Keys are released on CA delete, on project hard delete, and when CA creation
 fails after its key was made. AWS KMS schedules deletion with a 30-day window; HSM keeps its key. A
 failure is logged, never thrown, so the original outcome stands.
+
+### DNS providers for CA domain validation
+
+ACME DNS-01 and DigiCert domain validation write TXT records through the same DNS app connections.
+A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
+(`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
+canonical zone id, or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
+`configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
+`hasDigiCertCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -959,9 +1057,19 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   `app-connection:<id>` itself, and the token is only ever sent to the provider's token endpoint, never
   returned to a caller. Never let a caller choose the ID: a deleted connection's ID would
   regain whatever the provider still trusts. So the connection is created first, without a token exchange,
-  and reconnecting verifies it once the customer has added the federated credential. The Azure Key Vault
-  `managed-identity` method is the reference consumer: copy its `getManagedIdentityAccessToken`, which
-  caches the provider's access token in the credentials like the secret-based methods do.
+  and reconnecting verifies it once the customer has added the federated credential. Every Entra-backed Azure
+  connection has a `managed-identity` method built on `getAzureManagedIdentityAccessToken`
+  (`app-connection/shared/azure/`), which takes the resource's scope; callers cache the provider's access token
+  in the credentials like the secret-based methods do. A new one also adds its method to
+  `addAppConnectionFederatedCredential`.
+- **A project connection's token also carries `project_id`**, taken from the connection row like the subject, so
+  a provider can trust every connection in one project (GCP binds `principalSet://.../attribute.project_id/<id>`).
+  Org-level connections send no `project_id`. GCP `workload-identity-federation` is the second consumer; it signs
+  a new token for every exchange, because GCP rejects a token by when it was issued.
+- **Tokens last 5 minutes unless the consumer passes `ttlSeconds`** (capped at 1 hour). Raise it only for a
+  provider that gives its access token the signed token's expiry: GCP does, so it asks for 15 minutes, which is
+  how long one operation can run without a service account. Azure exchanges the token once for its own access
+  token, so it keeps the short default, as Microsoft recommends for assertions.
 - **The API returns the values the customer copies.** Connection responses carry
   `credentials.federatedCredential` (issuer URL, subject, audience), built on every read by
   `addAppConnectionFederatedCredential` and never stored, so the UI and Terraform read them rather than rebuild them.
@@ -983,6 +1091,16 @@ for verifiers such as Okta `private_key_jwt`. `kms_keys.isPublicKeyPublished` tu
 - KMS ECDSA signatures are DER, so an ES* JWT signed through the sign API needs its signature re-encoded as raw R||S
   before a JWKS verifier accepts it.
 
+### Resource Limits (everything is bounded)
+
+Every row a tenant can create and every field a tenant can send needs an upper bound.
+
+- **Bound every field in Zod, on every instance.** Every string and array in a request body gets a plain `.max()`, matched to the column width where there is one (see [`CODE_QUALITY.md`](CODE_QUALITY.md)). A `bytea`, `text` or `jsonb` column has no width, so the route is its only bound. Put it on a request schema only: responses are validated too, so a bound on a shared response schema turns rows written before it into 500s (`SecretMetadataInputSchema` is the input-only copy of the metadata schema for this reason).
+- **Cap every count.** A create (or restore) path that adds rows resolves `getResourceLimits(licenseService, orgId)` from `src/lib/resource-limits/` and calls its `assertWithin` with a count per the parent the rows hang off (org, project, folder). Resolve the limits before opening a transaction, since a plan cache miss calls the License Server, and pass them in to code that runs inside one. Count before the insert, on the primary: with the transaction's `tx`, or through `countOnPrimary` when none is open, because a replica can lag behind the caller's own last create. Skip the count when `max(...)` returns null, so self-hosted and orgs whose plan lifts the cap pay no query. Do not take a lock for a cap: a burst of concurrent creates can end a few over, which is accepted. The caps apply on Infisical Cloud only, and to Secrets Management only: where the parent is shared across products (projects per org, project templates per org), check only when the new row is `secret-manager` and count only `secret-manager` rows, so a KMS project or Secret Scanning's lazily created project is never refused. A per-org cap counts the root org and all its sub-orgs together (`actor.org.rootOrgId`, `countActiveByTypeInOrgTree`), or every sub-org would get its own copy of the limit. A new cap needs a `ResourceLimit` member, a `PlanLimit` member and optional plan field, and a `secretManagerMappings` entry in `feature-mapping.ts`, all named with the `secrets` prefix (`secretsWebhooksPerProjectLimit`, License Server key `secrets_webhooks_per_project_limit`). Environments per project use the existing `environment_limit` (`PlanLimit.Environments`), not a `secrets_*` cap.
+- **Check only where the count grows.** Never on read, list, update or delete, so a tenant already over a new cap keeps what it has and can still clean up.
+- **Count caps apply only on Infisical Cloud** (`getConfig().isCloud`, the flag that makes plans come from the License Server) and sit on top of `PlanLimit`, which is null on most paid plans and so does not protect the database. Field bounds and folder depth (`MAX_FOLDER_DEPTH`) apply everywhere.
+- **Rows written as a side effect** (versions, commits, history, events, tokens) need a retention job or a per-parent cap before they ship.
+
 ### Enterprise (EE) Features
 
 Enterprise code lives in `src/ee/`:
@@ -996,14 +1114,16 @@ Encryption (the root key, KMS keys, org and project data keys, HSM, external KMS
 
 **PAM**: Before working on any `pam-*` service or router, read [`src/ee/services/pam/AGENTS.md`](src/ee/services/pam/AGENTS.md) for a high-level map of the PAM backend — module layout, permission model, and non-obvious invariants. It is intentionally a concept map, not a spec: read the referenced code for implementation detail. If you add a feature, keep any addition there brief (a concept or invariant, not code mechanics).
 
+**Certificate request failures**: before changing how an issuance job, CA module or approved issuance fails a certificate request, read [`src/services/certificate-request/AGENTS.md`](src/services/certificate-request/AGENTS.md).
+
 **Certificate discovery**: before working on `pki-discovery-*` or `pki-installation-*`, read [`src/ee/services/pki-discovery/AGENTS.md`](src/ee/services/pki-discovery/AGENTS.md). Linux Server discovery splits work between the backend and the gateway's certificate scanner in the CLI repo, and keystore passwords live on installations, not jobs.
 
 **Agent Vault**: the same applies to the `agent-vault-*` services and routers; the concept map is [`src/ee/services/agent-vault/AGENTS.md`](src/ee/services/agent-vault/AGENTS.md). Agent Vault projects are user-created like any other project type, but their roles collapse to admin or member like PAM's, they have their own identities meter, and they stay out of the billable-project count. So a branch on `ProjectType.PAM` for metering, predefined roles or the billable-project count usually needs an Agent Vault arm too; one about the implicit project does not.
 
 **Secret Scanning** is single-project (see the root `AGENTS.md`): `secret-scanning-v2-project-bootstrap.ts` creates the project with the org when it has a creator to make admin (like PAM), `secret-scanning-v2-project-resolver.ts` picks the active project and lazily creates it, with every org admin as project admin, for older orgs and for orgs created from the admin console, whose admins are only invited after the org exists, and routes that take `projectId` read `req.internalSecretScanningProjectId`. A data source covers the resources it has rows for (added by a user or discovered from a push); its `config` only says where to look (Bitbucket workspace, GitLab group), never which resources, so scans, "included" state and GitLab account-scope webhooks all key off rows. Stored configs may still carry the old `includeRepos` / `includeProjects` keys, which nothing reads.
 
-**Secret scanning scans and GitHub pull request checks**: before changing scan triggers,
-`secret-scanning-v2-queue.ts` or the PR check flow, read
+**Secret scanning scans, findings and GitHub pull request checks**: before changing scan triggers,
+`secret-scanning-v2-queue.ts`, how findings are saved or triaged, or the PR check flow, read
 [`src/ee/services/secret-scanning-v2/AGENTS.md`](src/ee/services/secret-scanning-v2/AGENTS.md). The queue stays
 provider-agnostic: provider behavior goes behind hooks on the data source factory, never a provider check in the
 queue.
@@ -1041,11 +1161,21 @@ on must stay editable. The check reads the setting, not the plan, so it keeps ap
 Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth in Gateway review mode does
 (`$assertCanAttachProxy` in `resource-auth-method-service.ts`), or the policy removes that mode entirely.
 
+**Gate gateway features on `capabilities`, never on `cliVersion`.** The version comes from the gateway's
+`User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
+
+### Recording Audit Logs
+
+Code in a domain records through `auditLogRecorderService.record(actor, { projectId?, event })` from the audit log
+domain, after its transaction commits, and never reads the plan, the project's retention or the audit settings: the
+actor context's `audit` key supplies them. Legacy code keeps calling `auditLogService.createAuditLog`, which goes
+through the same recorder. Read `src/domains/platform/audit-log/AGENTS.md` before changing either.
+
 ### Audit Log Storage
 
 Audit logs live in **one** store at a time. When a ClickHouse client is configured and
-`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), `insertBatch` in `audit-log-queue.ts` writes only to
-ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
+`CLICKHOUSE_AUDIT_LOG_ENABLED` is on (its default), the audit log domain's ingestion
+(`domains/platform/audit-log/ee/`) writes only to ClickHouse and Postgres `audit_logs` receives nothing new. So **every reader of audit logs has to pick
 the store the same way** (`CLICKHOUSE_AUDIT_LOG_ENABLED && clickhouseAuditLogDAL`), as `auditLogService`,
 the audit report generators and insights do. A reader that only queries Postgres goes silently empty on
 ClickHouse instances, with no error anywhere; that is how the project insights cards broke. Postgres rows
@@ -1225,5 +1355,6 @@ Migrations in `src/db/migrations/`. Auto-generated Zod schemas in `src/db/schema
 3. Wire in `src/server/routes/index.ts`: instantiate DAL → instantiate service → add to `server.decorate("services", {...})`
 4. Create router in `src/server/routes/v<N>/` (or `src/ee/routes/v<N>/` for EE) and register it
 5. Plan the blackbox tests in the root `tests/` suite (see "Every API change gets a blackbox test plan")
-6. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
-7. Run `make reviewable-api` to verify lint + types
+6. Bound the new resource: a count cap on its create path and a `.max()` on every input field (see "Resource Limits")
+7. Review the whole change against [`CODE_QUALITY.md`](CODE_QUALITY.md)
+8. Run `make reviewable-api` to verify lint + types

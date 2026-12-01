@@ -6,10 +6,10 @@ description: "Manually renew a certificate, and change its subject, names, valid
 
 Certificates expire, and the details they carry go out of date. A manual renewal issues a replacement for a certificate you already have, and lets you correct it at the same time: add a name the service now answers to, extend the validity, or decide whether the replacement keeps the current key pair.
 
-This is the counterpart to automatic renewal, which renews a certificate exactly as it is on a schedule. Reach for a manual renewal when something about the certificate needs to change, or when you want the replacement now rather than at the next renewal window.
+This is the counterpart to automatic renewal, which renews a certificate on a schedule with the same names and settings. It issues a new key pair, unless Infisical holds only a CSR for the certificate, in which case it reuses that key pair. Reach for a manual renewal when something about the certificate needs to change, or when you want the replacement now rather than at the next renewal window.
 
 <Note>
-  A certificate can be renewed when it was issued from a [certificate profile](/documentation/platform/pki/applications/enrollment-methods/api), is still active, and hasn't already been renewed. Certificates obtained through [ACME](/documentation/platform/pki/applications/enrollment-methods/acme), [EST](/documentation/platform/pki/applications/enrollment-methods/est), or [SCEP](/documentation/platform/pki/applications/enrollment-methods/scep) are renewed by the client that requested them, not from here.
+  A certificate can be renewed when it was issued from a [certificate profile](/documentation/platform/pki/applications/enrollment-methods/api), is still active, and hasn't already been renewed. Certificates obtained through [ACME](/documentation/platform/pki/applications/enrollment-methods/acme), [EST](/documentation/platform/pki/applications/enrollment-methods/est), or [SCEP](/documentation/platform/pki/applications/enrollment-methods/scep) are renewed by the client that requested them, not from here. Windows renews certificates obtained through [Microsoft Autoenrollment](/documentation/platform/pki/applications/enrollment-methods/microsoft-autoenrollment) itself.
 </Note>
 
 ## How a renewal is built
@@ -59,7 +59,7 @@ AWS Certificate Manager can't issue from a CSR, so its certificates renew only w
 
 On a private CA, Reuse works for any certificate whose private key Infisical holds. It also works without the key when Infisical holds a CSR generated from it, either the one the certificate was issued from or one you supplied at [import](/documentation/platform/pki/applications/certificates#keeping-your-private-key-on-your-own-servers). An external CA can reuse a key pair only this way.
 
-If Infisical holds a CSR but not the private key, a Reuse renewal works like **Use a CSR**. The CSR sets the subject and names, as [Renewing from a signing request](#renewing-from-a-signing-request) describes.
+If Infisical holds a CSR but not the private key, a Reuse renewal works like **Use a CSR**, as [Renewing from a signing request](#renewing-from-a-signing-request) describes. The CSR sets the subject, and the renewed certificate keeps the SANs the current certificate has, except on Microsoft AD CS and Venafi TPP, which sign the CSR as sent.
 
 ## What you can change
 
@@ -95,7 +95,7 @@ If a [DigiCert CA](/documentation/platform/pki/ca/digicert-direct) issued the ce
 
 A reissue requests the same validity as the current certificate, capped at 199 days and at the end of the order, so the **Validity (TTL)** field is read-only and the API rejects `ttl`. The profile's policy still applies to it, so a validity the policy doesn't allow is flagged before you submit. If you need a certificate that lasts longer than the order, select **Place a new order** instead.
 
-If you add a name that DigiCert hasn't validated yet, validate it in DigiCert CertCentral within 24 hours. Otherwise the reissue is canceled and the request fails.
+If you add a name that DigiCert hasn't validated yet, and it isn't in one of the CA's [linked DNS zones](/documentation/platform/pki/ca/digicert-direct#domain-validation-with-dns-zones) or the request's status message says its zone couldn't be validated automatically, validate it in DigiCert CertCentral within 24 hours. Otherwise the request fails, and the reissue is canceled. If DigiCert doesn't accept the cancellation, the request's error says so, and you cancel the reissue in CertCentral.
 
 Automatic renewal always places a new order. To reissue on the existing order, renew the certificate manually.
 
@@ -153,18 +153,20 @@ Automatic renewal always places a new order. To reissue on the existing order, r
 
     `renewalKeySource` accepts `new`, `reuse`, or `csr`. Supply `csr` alongside `renewalKeySource: "csr"`. To clear an attribute, send it as `null`.
 
-    If Infisical holds a CSR for the certificate but not its private key, a `reuse` renewal accepts only `ttl`, `basicConstraints`, and `customExtensions` in `attributes`, because the CSR sets everything else.
+    If Infisical holds a CSR for the certificate but not its private key, a `reuse` renewal accepts only `ttl`, `basicConstraints`, and `customExtensions` in `attributes`, because the CSR and the current certificate set everything else.
 
     To reissue a DigiCert certificate on its current order, send `"externalConfiguration": { "reissue": true }` and leave out `ttl`.
 
-    A request with no body renews the certificate as it is with a new key pair, so existing automation keeps working unchanged.
+    A request with no body renews the certificate as it is with a new key pair.
+
+    If an [approval policy](/documentation/platform/pki/applications/approvals#renewals) holds the renewal for approval, the response has the status `pending_approval`, an empty `certificate`, and a `certificateRequestId`. Poll the [Get certificate request](/api-reference/endpoints/certificates/certificate-request) endpoint with that ID to check the request's status and get the renewed certificate once it's issued.
 
     See the [Renew Certificate endpoint](/api-reference/endpoints/certificates/renew) for the full request and response.
 
   </Tab>
 </Tabs>
 
-If an [approval policy](/documentation/platform/pki/applications/approvals#renewals) covers the certificate's profile, some renewals wait for approval before the certificate is issued.
+If an **Issuance** or **Renewal** [approval policy](/documentation/platform/pki/applications/approvals#renewals) covers the certificate's profile, the policy decides which renewals wait for approval before the certificate is issued.
 
 ## After a renewal
 
@@ -201,7 +203,9 @@ Deploy the renewed certificate before the previous one expires. Renewing doesn't
     Yes. Choose a new key pair, or supply a CSR generated from the existing key. Infisical keeps the CSR a certificate was issued from, and any CSR supplied at import. If it holds one, **Reuse the existing key pair** renews from that CSR and keeps the key.
   </Accordion>
   <Accordion title="Where can I see why a renewal failed?">
-    If a manual renewal fails, Infisical shows the reason when you submit it and records a [`certificate-issuance-failed` audit log event](/documentation/platform/audit-logs#certificate-issuance-failures) that links to the certificate being renewed. If an automatic renewal fails, Infisical records an `automated-renew-certificate-failed` event instead, unless the renewal had already been sent to an external CA, in which case the failure is recorded as `certificate-issuance-failed`.
+    If a manual renewal fails when you submit it, Infisical shows the error right away. A renewal that goes to an external CA, or one held for approval, can also fail after you submit it. Infisical then marks its certificate request as failed. To see why, find the request in the Application's **Certificate Requests** tab, where its **Failed** status shows the reason in a tooltip. Through the API, call the [Get certificate request](/api-reference/endpoints/certificates/certificate-request) endpoint with the `certificateRequestId` from the renewal's response. The reason is in `errorMessage`.
+
+    Infisical also records a manual renewal's failure as a [`certificate-issuance-failed` audit log event](/documentation/platform/audit-logs#certificate-issuance-failures) that links to the certificate being renewed. If an automatic renewal fails, Infisical records an `automated-renew-certificate-failed` event instead, unless the renewal had already been sent to an external CA or held for approval. In those cases, Infisical records the failure as `certificate-issuance-failed`. Infisical doesn't record `certificate-issuance-failed` when it refuses a renewal because your role doesn't allow it.
   </Accordion>
   <Accordion title="Can I renew several certificates at once?">
     Manual renewal handles one certificate at a time. To keep many certificates current without intervention, enable [automatic renewal](/documentation/platform/pki/applications/certificates) so they renew before they expire.

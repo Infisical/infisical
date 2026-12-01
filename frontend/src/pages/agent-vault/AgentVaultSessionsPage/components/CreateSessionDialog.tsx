@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { SiPython, SiTypescript } from "react-icons/si";
+import { SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { Link } from "@tanstack/react-router";
 import axios from "axios";
 import {
@@ -32,6 +32,7 @@ import {
   Item,
   ItemMedia,
   ItemTitle,
+  ProviderIcon,
   Tabs,
   TabsList,
   TabsTrigger
@@ -66,7 +67,7 @@ import {
   SandboxPlatformPanel,
   setupPrompt
 } from "./SandboxPlatformPanel";
-import { hasScriptLanguages, ScriptLanguage } from "./sandboxSnippets";
+import { hasScriptLanguages, resolveScriptLanguage, ScriptLanguage } from "./sandboxSnippets";
 import { formatSessionExpiry } from "./SessionExpiry";
 import { sessionFieldErrorOf } from "./sessionFormErrors";
 import {
@@ -92,7 +93,16 @@ type TCreateSessionTab = SnippetLanguage | typeof CREATE_NOW_TAB;
 const SNIPPET_CODE_LANGUAGES: Record<SnippetLanguage, CodeLanguage> = {
   [SnippetLanguage.TypeScript]: CodeLanguage.TypeScript,
   [SnippetLanguage.Python]: CodeLanguage.Python,
+  [SnippetLanguage.Go]: CodeLanguage.Go,
   [SnippetLanguage.Cli]: CodeLanguage.Shell
+};
+
+// One stored choice serves both the session snippets and the platform scripts, so the CLI
+// snippet and the Bash scripts share it.
+const SCRIPT_LANGUAGES: Partial<Record<TCreateSessionTab, ScriptLanguage>> = {
+  [SnippetLanguage.Python]: ScriptLanguage.Python,
+  [SnippetLanguage.Go]: ScriptLanguage.Go,
+  [SnippetLanguage.Cli]: ScriptLanguage.Bash
 };
 
 const TAB_STORAGE_KEY = "agentVaultCreateSessionTab";
@@ -205,8 +215,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
   const isOwnSandbox = platform === OWN_SANDBOX;
   const isCreateNow = isOwnSandbox && tab === CREATE_NOW_TAB;
   const language = tab === CREATE_NOW_TAB ? SnippetLanguage.Cli : tab;
-  const scriptLanguage =
-    tab === SnippetLanguage.Python ? ScriptLanguage.Python : ScriptLanguage.TypeScript;
+  const preferredScriptLanguage = SCRIPT_LANGUAGES[tab] ?? ScriptLanguage.TypeScript;
+  const scriptLanguage = isOwnSandbox
+    ? preferredScriptLanguage
+    : resolveScriptLanguage(platform, preferredScriptLanguage);
 
   const onPlatformPick = (value: TPlatformTab) => {
     setPlatform(value);
@@ -267,7 +279,13 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
     ...Object.values(SandboxPlatform).map((value) => ({
       value,
       name: PLATFORMS[value].name,
-      icon: <img src={PLATFORMS[value].logo} alt="" className="size-8 rounded-sm object-contain" />
+      icon: (
+        <ProviderIcon
+          icon={PLATFORMS[value].logo}
+          alt=""
+          className="size-8 rounded-sm object-contain"
+        />
+      )
     })),
     {
       value: OWN_SANDBOX,
@@ -393,6 +411,10 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
             <SiPython />
             Python
           </TabsTrigger>
+          <TabsTrigger value={SnippetLanguage.Go} disabled={isLocked}>
+            <SiGo />
+            Go
+          </TabsTrigger>
           <TabsTrigger value={SnippetLanguage.Cli} disabled={isLocked}>
             <TerminalIcon />
             CLI
@@ -514,8 +536,8 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {platformDetails ? (
-                <img
-                  src={platformDetails.logo}
+                <ProviderIcon
+                  icon={platformDetails.logo}
                   alt=""
                   className="size-5 shrink-0 rounded-sm object-contain"
                 />
@@ -554,7 +576,9 @@ export const CreateSessionDialog = ({ isOpen, onOpenChange }: Props) => {
                 key={platform}
                 platform={platform}
                 language={scriptLanguage}
-                onLanguageChange={onTabChange}
+                onLanguageChange={(value) =>
+                  onTabChange(value === ScriptLanguage.Bash ? SnippetLanguage.Cli : value)
+                }
                 siteUrl={siteUrl}
                 projectId={projectId}
                 accessBundle={accessBundleName}

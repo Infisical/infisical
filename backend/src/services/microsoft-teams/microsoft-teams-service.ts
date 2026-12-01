@@ -1,4 +1,3 @@
-import { ForbiddenError } from "@casl/ability";
 import {
   CloudAdapter,
   ConfigurationBotFrameworkAuthentication,
@@ -8,16 +7,18 @@ import {
 } from "botbuilder";
 import { FastifyReply, FastifyRequest } from "fastify";
 
-import { OrganizationActionScope } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { KmsDataKey, TKmsDataKeyService, TKmsRootKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { OrgPermissionActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  OrgPermissionActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
-import { TSuperAdminDALFactory } from "../super-admin/super-admin-dal";
 import { TWorkflowIntegrationDALFactory } from "../workflow-integration/workflow-integration-dal";
 import { WorkflowIntegration, WorkflowIntegrationStatus } from "../workflow-integration/workflow-integration-types";
 import {
@@ -66,31 +67,38 @@ type TMicrosoftTeamsServiceFactoryDep = {
     | "findWithWorkflowIntegrationDetails"
     | "update"
   >;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission" | "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
   kmsDataKeyService: TKmsDataKeyService;
-  kmsRootKeyService: TKmsRootKeyService;
   workflowIntegrationDAL: Pick<
     TWorkflowIntegrationDALFactory,
     "transaction" | "create" | "updateById" | "deleteById" | "update" | "findOne"
   >;
-  serverCfgDAL: Pick<TSuperAdminDALFactory, "findById">;
+  instanceConfigService: TInstanceConfigService;
 };
 
 export type TMicrosoftTeamsServiceFactory = ReturnType<typeof microsoftTeamsServiceFactory>;
 
-const ADMIN_CONFIG_DB_UUID = "00000000-0000-0000-0000-000000000000";
-
 export const microsoftTeamsServiceFactory = ({
-  permissionService,
-  serverCfgDAL,
+  orgPermissionService,
+  instanceConfigService,
   kmsDataKeyService,
-  kmsRootKeyService,
   microsoftTeamsIntegrationDAL,
   workflowIntegrationDAL
 }: TMicrosoftTeamsServiceFactoryDep) => {
   let teamsBot: TeamsBot | null = null;
   let adapter: CloudAdapter | null = null;
   let lastKnownUpdatedAt = new Date();
+
+  // The instance's Teams app credentials, refused with a readable message when any of them is not set.
+  const $getConfiguredCredentials = async () => {
+    const { credentials } = await instanceConfigService.getMicrosoftTeamsCredentials();
+    if (!credentials.isComplete()) {
+      throw new BadRequestError({
+        message: "Microsoft Teams app ID, client secret, or bot ID is not set"
+      });
+    }
+    return credentials;
+  };
 
   const initializeTeamsBot = async ({
     botAppId,
@@ -127,36 +135,23 @@ export const microsoftTeamsServiceFactory = ({
 
   // Throws, so the local refresh sees the failure; the startup sync in initializeBackgroundSync catches instead.
   const $syncMicrosoftTeamsIntegrationConfiguration = async () => {
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
+    const { credentials, configUpdatedAt } = await instanceConfigService.getMicrosoftTeamsCredentials();
 
-    if (lastKnownUpdatedAt.getTime() === serverCfg.updatedAt.getTime()) {
+    if (lastKnownUpdatedAt.getTime() === configUpdatedAt.getTime()) {
       logger.info("No changes to Microsoft Teams integration configuration, skipping sync");
       return;
     }
 
-    if (
-      serverCfg.encryptedMicrosoftTeamsAppId &&
-      serverCfg.encryptedMicrosoftTeamsClientSecret &&
-      serverCfg.encryptedMicrosoftTeamsBotId
-    ) {
-      const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-      const decryptedAppId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-      const decryptedAppPassword = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsClientSecret);
-
+    if (credentials.isComplete()) {
       await initializeTeamsBot({
-        botAppId: decryptedAppId.toString(),
-        botAppPassword: decryptedAppPassword.toString()
+        botAppId: credentials.appId,
+        botAppPassword: credentials.clientSecret
       });
     }
 
     // Recorded only once the bot is up: marking the config seen before a failed init would make every
     // later run skip it as unchanged, so a failure would never be retried.
-    lastKnownUpdatedAt = serverCfg.updatedAt;
+    lastKnownUpdatedAt = configUpdatedAt;
   };
 
   const initializeBackgroundSync = async () => {
@@ -177,20 +172,12 @@ export const microsoftTeamsServiceFactory = ({
 
   const start = async () => {
     try {
-      const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
+      const { credentials } = await instanceConfigService.getMicrosoftTeamsCredentials();
 
-      if (
-        serverCfg?.encryptedMicrosoftTeamsAppId &&
-        serverCfg?.encryptedMicrosoftTeamsClientSecret &&
-        serverCfg?.encryptedMicrosoftTeamsBotId
-      ) {
-        const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-        const decryptedAppId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-        const decryptedAppPassword = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsClientSecret);
-
+      if (credentials.isComplete()) {
         await initializeTeamsBot({
-          botAppId: decryptedAppId.toString(),
-          botAppPassword: decryptedAppPassword.toString()
+          botAppId: credentials.appId,
+          botAppPassword: credentials.clientSecret
         });
       }
     } catch (err) {
@@ -198,13 +185,7 @@ export const microsoftTeamsServiceFactory = ({
     }
   };
 
-  const checkInstallationStatus = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    workflowIntegrationId
-  }: TCheckInstallationStatusDTO) => {
+  const checkInstallationStatus = async ({ actor, workflowIntegrationId }: TCheckInstallationStatusDTO) => {
     const microsoftTeamsIntegration =
       await microsoftTeamsIntegrationDAL.findByIdWithWorkflowIntegrationDetails(workflowIntegrationId);
 
@@ -214,43 +195,17 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: microsoftTeamsIntegration.orgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: microsoftTeamsIntegration.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
 
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
-
-    if (
-      !serverCfg.encryptedMicrosoftTeamsAppId ||
-      !serverCfg.encryptedMicrosoftTeamsClientSecret ||
-      !serverCfg.encryptedMicrosoftTeamsBotId
-    ) {
-      throw new BadRequestError({
-        message: "Microsoft Teams app ID, client secret, or bot ID is not set"
-      });
-    }
-    const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const decryptedAppId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-    const decryptedAppPassword = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsClientSecret);
-    const decryptedBotId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsBotId);
+    const credentials = await $getConfiguredCredentials();
 
     const teamsBotInfo = await isBotInstalledInTenant({
       tenantId: microsoftTeamsIntegration.tenantId,
-      botAppId: decryptedAppId.toString(),
-      botAppPassword: decryptedAppPassword.toString(),
-      botId: decryptedBotId.toString(),
+      botAppId: credentials.appId,
+      botAppPassword: credentials.clientSecret,
+      botId: credentials.botId,
       orgId: microsoftTeamsIntegration.orgId,
       kmsDataKeyService,
       microsoftTeamsIntegrationDAL,
@@ -281,53 +236,24 @@ export const microsoftTeamsServiceFactory = ({
   const completeMicrosoftTeamsIntegration = async ({
     code,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     tenantId,
     slug,
     description,
     redirectUri
   }: TCreateMicrosoftTeamsIntegrationDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
 
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
+    const { appId: botAppId, clientSecret: botAppPassword, botId } = await $getConfiguredCredentials();
 
-    const { encryptedMicrosoftTeamsAppId, encryptedMicrosoftTeamsClientSecret, encryptedMicrosoftTeamsBotId } =
-      serverCfg;
-
-    if (!encryptedMicrosoftTeamsAppId || !encryptedMicrosoftTeamsClientSecret || !encryptedMicrosoftTeamsBotId) {
-      throw new BadRequestError({
-        message: "Microsoft Teams app ID, client secret, or bot ID is not set"
-      });
-    }
-
-    const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const botAppId = decryptWithRoot(encryptedMicrosoftTeamsAppId);
-    const botAppPassword = decryptWithRoot(encryptedMicrosoftTeamsClientSecret);
-    const botId = decryptWithRoot(encryptedMicrosoftTeamsBotId);
-
-    await verifyTenantFromCode(tenantId, code, redirectUri, botAppId.toString(), botAppPassword.toString());
+    await verifyTenantFromCode(tenantId, code, redirectUri, botAppId, botAppPassword);
 
     await workflowIntegrationDAL.transaction(async (tx) => {
       const workflowIntegration = await workflowIntegrationDAL.create(
         {
           description,
-          orgId: actorOrgId,
+          orgId: actor.org.id,
           slug,
           integration: WorkflowIntegration.MICROSOFT_TEAMS,
           status: WorkflowIntegrationStatus.PENDING
@@ -357,9 +283,9 @@ export const microsoftTeamsServiceFactory = ({
       const teamsBotInfo = await isBotInstalledInTenant(
         {
           tenantId: microsoftTeamsIntegration.tenantId,
-          botAppId: botAppId.toString(),
-          botAppPassword: botAppPassword.toString(),
-          botId: botId.toString(),
+          botAppId,
+          botAppPassword,
+          botId,
           orgId: workflowIntegration.orgId,
           kmsDataKeyService,
           microsoftTeamsIntegrationDAL,
@@ -402,55 +328,27 @@ export const microsoftTeamsServiceFactory = ({
       }
     });
   };
-  const getClientId = async ({ actorId, actor, actorOrgId, actorAuthMethod }: TGetClientIdDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+  const getClientId = async ({ actor }: TGetClientIdDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
 
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
-
-    if (!serverCfg.encryptedMicrosoftTeamsAppId) {
+    const { credentials } = await instanceConfigService.getMicrosoftTeamsCredentials();
+    if (!credentials.appId) {
       throw new BadRequestError({
         message: "Microsoft Teams app ID is not set"
       });
     }
 
-    const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const clientId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-
-    return clientId.toString();
+    return credentials.appId;
   };
-  const getMicrosoftTeamsIntegrationsByOrg = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod
-  }: TGetMicrosoftTeamsIntegrationByOrgDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+  const getMicrosoftTeamsIntegrationsByOrg = async ({ actor }: TGetMicrosoftTeamsIntegrationByOrgDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Create, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Settings });
 
     const microsoftTeamsIntegrations = await microsoftTeamsIntegrationDAL.findWithWorkflowIntegrationDetails({
-      orgId: actorOrgId,
+      orgId: actor.org.id,
       status: WorkflowIntegrationStatus.INSTALLED
     });
 
@@ -461,13 +359,7 @@ export const microsoftTeamsServiceFactory = ({
     }));
   };
 
-  const getMicrosoftTeamsIntegrationById = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    id
-  }: TGetMicrosoftTeamsIntegrationByIdDTO) => {
+  const getMicrosoftTeamsIntegrationById = async ({ actor, id }: TGetMicrosoftTeamsIntegrationByIdDTO) => {
     const microsoftTeamsIntegration = await microsoftTeamsIntegrationDAL.findByIdWithWorkflowIntegrationDetails(id);
     if (!microsoftTeamsIntegration) {
       throw new NotFoundError({
@@ -475,16 +367,9 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: microsoftTeamsIntegration.orgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: microsoftTeamsIntegration.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
 
     return {
       ...microsoftTeamsIntegration,
@@ -493,10 +378,7 @@ export const microsoftTeamsServiceFactory = ({
   };
 
   const updateMicrosoftTeamsIntegration = async ({
-    actorId,
     actor,
-    actorOrgId,
-    actorAuthMethod,
     id,
     slug,
     description
@@ -508,16 +390,9 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: microsoftTeamsIntegration.orgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: microsoftTeamsIntegration.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Edit, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.Settings });
 
     const updatedIntegration = await workflowIntegrationDAL.transaction(async (tx) => {
       await workflowIntegrationDAL.updateById(
@@ -549,13 +424,7 @@ export const microsoftTeamsServiceFactory = ({
     return updatedIntegration;
   };
 
-  const deleteMicrosoftTeamsIntegration = async ({
-    actorId,
-    actor,
-    actorOrgId,
-    actorAuthMethod,
-    id
-  }: TDeleteMicrosoftTeamsIntegrationDTO) => {
+  const deleteMicrosoftTeamsIntegration = async ({ actor, id }: TDeleteMicrosoftTeamsIntegrationDTO) => {
     const microsoftTeamsIntegration = await microsoftTeamsIntegrationDAL.findByIdWithWorkflowIntegrationDetails(id);
     if (!microsoftTeamsIntegration) {
       throw new NotFoundError({
@@ -563,16 +432,9 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: microsoftTeamsIntegration.orgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: microsoftTeamsIntegration.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Delete, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Delete, subject: OrgPermissionSubjects.Settings });
 
     await workflowIntegrationDAL.deleteById(id);
 
@@ -582,7 +444,7 @@ export const microsoftTeamsServiceFactory = ({
     };
   };
 
-  const getTeams = async ({ actorId, actor, actorOrgId, actorAuthMethod, workflowIntegrationId }: TGetTeamsDTO) => {
+  const getTeams = async ({ actor, workflowIntegrationId }: TGetTeamsDTO) => {
     const microsoftTeamsIntegration =
       await microsoftTeamsIntegrationDAL.findByIdWithWorkflowIntegrationDetails(workflowIntegrationId);
 
@@ -592,16 +454,9 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: microsoftTeamsIntegration.orgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: microsoftTeamsIntegration.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionActions.Read, OrgPermissionSubjects.Settings);
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Settings });
 
     if (!teamsBot || !adapter) {
       throw new BadRequestError({
@@ -609,33 +464,13 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
-
-    if (
-      !serverCfg.encryptedMicrosoftTeamsAppId ||
-      !serverCfg.encryptedMicrosoftTeamsClientSecret ||
-      !serverCfg.encryptedMicrosoftTeamsBotId
-    ) {
-      throw new BadRequestError({
-        message: "Microsoft Teams app ID, client secret, or bot ID is not set"
-      });
-    }
-
-    const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const decryptedAppId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-    const decryptedAppPassword = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsClientSecret);
-    const decryptedBotId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsBotId);
+    const credentials = await $getConfiguredCredentials();
 
     const { installed, internalId, accessToken } = await isBotInstalledInTenant({
       tenantId: microsoftTeamsIntegration.tenantId,
-      botAppId: decryptedAppId.toString(),
-      botAppPassword: decryptedAppPassword.toString(),
-      botId: decryptedBotId.toString(),
+      botAppId: credentials.appId,
+      botAppPassword: credentials.clientSecret,
+      botId: credentials.botId,
       orgId: microsoftTeamsIntegration.orgId,
       kmsDataKeyService,
       microsoftTeamsIntegrationDAL,
@@ -733,31 +568,12 @@ export const microsoftTeamsServiceFactory = ({
       });
     }
 
-    const serverCfg = await serverCfgDAL.findById(ADMIN_CONFIG_DB_UUID);
-    if (!serverCfg) {
-      throw new BadRequestError({
-        message: "Failed to get server configuration."
-      });
-    }
-
-    if (
-      !serverCfg.encryptedMicrosoftTeamsAppId ||
-      !serverCfg.encryptedMicrosoftTeamsClientSecret ||
-      !serverCfg.encryptedMicrosoftTeamsBotId
-    ) {
-      throw new BadRequestError({
-        message: "Microsoft Teams app ID, client secret, or bot ID is not set"
-      });
-    }
-
-    const decryptWithRoot = kmsRootKeyService.decryptWithRootKey();
-    const botAppId = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsAppId);
-    const botAppPassword = decryptWithRoot(serverCfg.encryptedMicrosoftTeamsClientSecret);
+    const credentials = await $getConfiguredCredentials();
 
     const botAccessToken = await getMicrosoftTeamsAccessToken({
       tenantId,
-      clientId: botAppId.toString(),
-      clientSecret: botAppPassword.toString(),
+      clientId: credentials.appId,
+      clientSecret: credentials.clientSecret,
       getBotFrameworkToken: true,
       orgId,
       kmsDataKeyService,

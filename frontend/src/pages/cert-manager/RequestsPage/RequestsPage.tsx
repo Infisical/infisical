@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { FilterIcon, SearchIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
 import {
   Badge,
   Card,
@@ -45,7 +46,10 @@ import {
   approvalRequestQuery,
   ApprovalRequestStatus,
   CertRequestRequestData,
+  CertRevocationRequestData,
   CodeSigningRequestData,
+  getRenewedCertificateName,
+  isCertRenewalRequest,
   TApprovalRequest
 } from "@app/hooks/api/approvalRequests";
 import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
@@ -102,6 +106,30 @@ const isCertRequestData = (data: unknown): data is { requestData: CertRequestReq
   );
 };
 
+// Issuance, renewal and revocation requests all belong to an Application, so they share one table.
+const getApplicationRequestSummary = (request: TApprovalRequest) => {
+  if (request.type === ApprovalPolicyType.CertRevocation) {
+    const data = request.requestData.requestData as CertRevocationRequestData;
+    return {
+      typeLabel: "Revocation",
+      commonName: data.commonName || data.serialNumber,
+      renewedCertificateName: "",
+      displayName: data.commonName || truncateSerialNumber(data.serialNumber),
+      profileName: data.profileName
+    };
+  }
+
+  const data = isCertRequestData(request.requestData) ? request.requestData.requestData : null;
+  const commonName = data?.certificateRequest?.commonName ?? "";
+  return {
+    typeLabel: data && isCertRenewalRequest(data) ? "Renewal" : "Issuance",
+    commonName,
+    renewedCertificateName: (data && getRenewedCertificateName(data)) || "",
+    displayName: commonName,
+    profileName: data?.profileName ?? ""
+  };
+};
+
 const getCodeSigningData = (data: unknown): CodeSigningRequestData | null => {
   if (!data || typeof data !== "object") return null;
   const wrapped = (data as { requestData?: unknown }).requestData;
@@ -151,12 +179,27 @@ export const RequestsPage = () => {
   };
   const isSigningFiltered = signingStatusFilters.size > 0;
 
-  const { data: requests = [], isPending: isRequestsLoading } = useQuery(
+  const { data: issuanceRequests = [], isPending: isIssuanceRequestsLoading } = useQuery(
     approvalRequestQuery.list({
       policyType: ApprovalPolicyType.CertRequest,
       scope: ApprovalPolicyScope.Project,
       scopeId: projectId
     })
+  );
+  const { data: revocationRequests = [], isPending: isRevocationRequestsLoading } = useQuery(
+    approvalRequestQuery.list({
+      policyType: ApprovalPolicyType.CertRevocation,
+      scope: ApprovalPolicyScope.Project,
+      scopeId: projectId
+    })
+  );
+  const isRequestsLoading = isIssuanceRequestsLoading || isRevocationRequestsLoading;
+  const requests = useMemo(
+    () =>
+      [...issuanceRequests, ...revocationRequests].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
+    [issuanceRequests, revocationRequests]
   );
 
   const { data: signingRequests = [], isPending: isSigningRequestsLoading } = useQuery(
@@ -211,16 +254,14 @@ export const RequestsPage = () => {
       .filter((r) => matchesStatus(r.status as ApprovalRequestStatus))
       .filter((r) => {
         if (!norm) return true;
-        const cn = isCertRequestData(r.requestData)
-          ? (r.requestData.requestData.certificateRequest?.commonName ?? "")
-          : "";
-        const profile = isCertRequestData(r.requestData)
-          ? (r.requestData.requestData.profileName ?? "")
-          : "";
+        const { typeLabel, commonName, renewedCertificateName, profileName } =
+          getApplicationRequestSummary(r);
         const requester = `${r.requesterName} ${r.requesterEmail}`;
         return (
-          cn.toLowerCase().includes(norm) ||
-          profile.toLowerCase().includes(norm) ||
+          commonName.toLowerCase().includes(norm) ||
+          renewedCertificateName.toLowerCase().includes(norm) ||
+          profileName.toLowerCase().includes(norm) ||
+          typeLabel.toLowerCase().includes(norm) ||
           requester.toLowerCase().includes(norm)
         );
       });
@@ -288,7 +329,8 @@ export const RequestsPage = () => {
                   <CardHeader>
                     <CardTitle>Application Requests</CardTitle>
                     <CardDescription>
-                      Pending certificate issuance requests from your applications.
+                      Pending certificate issuance, renewal and revocation requests from your
+                      applications.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -298,7 +340,7 @@ export const RequestsPage = () => {
                           <SearchIcon />
                         </InputGroupAddon>
                         <InputGroupInput
-                          placeholder="Search by common name, profile, or requester…"
+                          placeholder="Search by common name, type, profile, or requester…"
                           value={searchInput}
                           onChange={(e) => setSearchInput(e.target.value)}
                         />
@@ -346,7 +388,8 @@ export const RequestsPage = () => {
                               : "No requests"}
                           </EmptyTitle>
                           <EmptyDescription>
-                            Certificate requests from any application will appear here.
+                            Certificate requests and revocations from any application will appear
+                            here.
                           </EmptyDescription>
                         </EmptyHeader>
                       </Empty>
@@ -356,6 +399,7 @@ export const RequestsPage = () => {
                         <TableHeader>
                           <TableRow>
                             <TableHead>Common Name</TableHead>
+                            <TableHead>Type</TableHead>
                             <TableHead>Profile</TableHead>
                             <TableHead>Application</TableHead>
                             <TableHead>Requester</TableHead>
@@ -365,11 +409,9 @@ export const RequestsPage = () => {
                         </TableHeader>
                         <TableBody>
                           {filtered.map((r) => {
-                            const certData = isCertRequestData(r.requestData)
-                              ? r.requestData.requestData
-                              : null;
-                            const cn = certData?.certificateRequest?.commonName ?? "—";
-                            const profile = certData?.profileName ?? "—";
+                            const summary = getApplicationRequestSummary(r);
+                            const cn = summary.displayName || "—";
+                            const profile = summary.profileName || "—";
                             const requestAppId =
                               r.scopeType === ApprovalPolicyScope.PkiApplication ? r.scopeId : null;
                             const app = requestAppId ? appById.get(requestAppId) : null;
@@ -389,7 +431,7 @@ export const RequestsPage = () => {
                                     )!}
                                     search={
                                       {
-                                        policyType: ApprovalPolicyType.CertRequest,
+                                        policyType: r.type,
                                         from: "root-requests"
                                       } as never
                                     }
@@ -397,6 +439,7 @@ export const RequestsPage = () => {
                                     {cn}
                                   </RowLink>
                                 </TableCell>
+                                <TableCell>{summary.typeLabel}</TableCell>
                                 <TableCell className="font-mono text-xs">{profile}</TableCell>
                                 <TableCell className="font-mono text-xs">
                                   {app ? (

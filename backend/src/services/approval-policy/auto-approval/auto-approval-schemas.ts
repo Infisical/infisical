@@ -169,7 +169,8 @@ export const AutoApprovalCatalogSchema = z.object({
               id: z.string(),
               label: z.string(),
               value: z.nativeEnum(AutoApprovalConstraintValue),
-              hasOptions: z.boolean()
+              hasOptions: z.boolean(),
+              requires: z.object({ constraint: z.string(), name: z.string(), reason: z.string() }).array()
             })
             .array()
         })

@@ -6,7 +6,6 @@ import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { buildFindFilter, ormify, selectAllTableCols, TFindFilter } from "@app/lib/knex";
 import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { ActorType } from "@app/services/auth/auth-type";
 
 export type TAdditionalPrivilegeDALFactory = ReturnType<typeof additionalPrivilegeDALFactory>;
 
@@ -103,44 +102,14 @@ export const additionalPrivilegeDALFactory = (db: TDbClient) => {
     return Boolean(result);
   };
 
-  // Without an actor, returns the folder grants of every user and identity in the project.
-  const findFolderScopedPrivileges = async (
-    {
-      projectId,
-      actorId,
-      actorType
-    }: { projectId: string; actorId?: string; actorType?: ActorType.USER | ActorType.IDENTITY },
-    tx?: Knex
-  ) => {
-    const docs = await (tx || db)(TableName.AdditionalPrivilege)
-      .where({ projectId })
-      .whereNotNull("folderId")
-      .where((qb) => {
-        if (actorId) {
-          void qb.where(actorType === ActorType.IDENTITY ? { actorIdentityId: actorId } : { actorUserId: actorId });
-        }
-      })
-      .select(
-        "id",
-        "name",
-        "folderId",
-        "role",
-        "isTemporary",
-        "temporaryAccessEndTime",
-        "actorUserId",
-        "actorIdentityId"
-      );
-
-    return docs as {
-      id: string;
-      name: string;
-      folderId: string;
-      role: string | null;
-      isTemporary: boolean;
-      temporaryAccessEndTime: Date | null;
-      actorUserId: string | null;
-      actorIdentityId: string | null;
-    }[];
+  const findOneForUpdate = async (filter: Partial<TAdditionalPrivileges>, tx: Knex) => {
+    try {
+      return (await tx(TableName.AdditionalPrivilege).where(filter).forUpdate().first()) as
+        | TAdditionalPrivileges
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find additional privilege for update" });
+    }
   };
 
   const remapFolderIds = async (pairs: { oldFolderId: string; newFolderId: string }[], tx: Knex) => {
@@ -200,7 +169,7 @@ export const additionalPrivilegeDALFactory = (db: TDbClient) => {
     delete: deleteFn,
     findWithAccessApprovalStatus,
     isLinkedToAccessApproval,
-    findFolderScopedPrivileges,
+    findOneForUpdate,
     remapFolderIds
   };
 };

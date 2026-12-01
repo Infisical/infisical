@@ -77,6 +77,7 @@ import {
   useDeleteApprovalPolicy
 } from "@app/hooks/api/approvalPolicies";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
+import { enrollmentTypeToNameMap } from "@app/hooks/api/certificates/constants";
 import {
   PkiApplicationResourceActions,
   PkiApplicationResourceSub,
@@ -87,6 +88,10 @@ import {
   useGetPkiApplicationPermissions
 } from "@app/hooks/api/pkiApplications";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
+import {
+  getCertPolicyTypeLabel,
+  getPolicyOperation
+} from "@app/pages/cert-manager/ApprovalsPage/components/PolicyTab/components/policyConstraints";
 import { PolicyModal } from "@app/pages/cert-manager/ApprovalsPage/components/PolicyTab/components/PolicyModal";
 import { CertificateAlertsCard } from "@app/pages/cert-manager/components/CertificateAlerts/CertificateAlertsCard";
 import { CertificateAlertScopeKind } from "@app/pages/cert-manager/components/CertificateAlerts/types";
@@ -94,11 +99,7 @@ import { CreateProfileModal } from "@app/pages/cert-manager/PoliciesPage/compone
 import { useProfileCreation } from "@app/pages/cert-manager/PoliciesPage/components/CertificateProfilesTab/useProfileCreation";
 
 import { PkiDocsUrls } from "../../pki-docs-urls";
-import {
-  ConfigureEnrollmentModal,
-  EnrollmentMethod,
-  METHOD_LABELS
-} from "./ConfigureEnrollmentModal";
+import { ConfigureEnrollmentModal, EnrollmentMethod } from "./ConfigureEnrollmentModal";
 import { LegacyApplicationAlertsCard } from "./LegacyApplicationAlertsCard";
 
 type Props = { application: TPkiApplication; profiles: TPkiApplicationProfile[] };
@@ -111,6 +112,7 @@ const methodBadges = (p: TPkiApplicationProfile) => {
   if (p.estConfigId) methods.push("est");
   if (p.acmeConfigId) methods.push("acme");
   if (p.scepConfigId) methods.push("scep");
+  if (p.microsoftAutoenrollmentConfigId) methods.push("microsoft-autoenrollment");
   return methods;
 };
 
@@ -187,20 +189,28 @@ const ApplicationPoliciesTable = ({
   canEdit,
   canDelete
 }: ApplicationPoliciesTableProps) => {
-  const { data: policies = [], isPending } = useQuery(
+  const { data: issuancePolicies = [], isPending: isIssuancePending } = useQuery(
     approvalPolicyQuery.list({
       policyType: ApprovalPolicyType.CertRequest,
       scope: ApprovalPolicyScope.PkiApplication,
       scopeId: applicationId
     })
   );
+  const { data: revocationPolicies = [], isPending: isRevocationPending } = useQuery(
+    approvalPolicyQuery.list({
+      policyType: ApprovalPolicyType.CertRevocation,
+      scope: ApprovalPolicyScope.PkiApplication,
+      scopeId: applicationId
+    })
+  );
+  const isPending = isIssuancePending || isRevocationPending;
 
   const sortedPolicies = useMemo(
     () =>
-      [...policies].sort(
+      [...issuancePolicies, ...revocationPolicies].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       ),
-    [policies]
+    [issuancePolicies, revocationPolicies]
   );
 
   if (!isPending && sortedPolicies.length === 0) {
@@ -209,7 +219,8 @@ const ApplicationPoliciesTable = ({
         <EmptyHeader>
           <EmptyTitle>No approval policies</EmptyTitle>
           <EmptyDescription>
-            Create one to require approval before certificates are issued for this application.
+            Create one to require approval before certificates are issued or revoked in this
+            application.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -221,6 +232,7 @@ const ApplicationPoliciesTable = ({
       <TableHeader>
         <TableRow>
           <TableHead>Policy Name</TableHead>
+          <TableHead>Type</TableHead>
           <TableHead>Profile Name</TableHead>
           <TableHead>Approval Steps</TableHead>
           <TableHead>Created</TableHead>
@@ -231,7 +243,7 @@ const ApplicationPoliciesTable = ({
         {isPending &&
           Array.from({ length: 3 }, (_, idx) => (
             <TableRow key={`policy-skeleton-${idx + 1}`}>
-              {Array.from({ length: 5 }, (__, cellIdx) => (
+              {Array.from({ length: 6 }, (__, cellIdx) => (
                 <TableCell key={`policy-skeleton-cell-${cellIdx + 1}`}>
                   <Skeleton className="h-4 w-24" />
                 </TableCell>
@@ -252,6 +264,9 @@ const ApplicationPoliciesTable = ({
                       </Badge>
                     ) : null}
                   </div>
+                </TableCell>
+                <TableCell className="text-accent">
+                  {getCertPolicyTypeLabel(policy.type, getPolicyOperation(policy))}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-1">
@@ -401,12 +416,12 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
   const deletePolicy = useDeleteApprovalPolicy();
 
   const handleDeletePolicy = async () => {
-    const p = popUp.deletePolicy.data as { policyId: string } | undefined;
-    if (!p?.policyId) return;
+    const p = popUp.deletePolicy.data as TApprovalPolicy | undefined;
+    if (!p?.id) return;
     try {
       await deletePolicy.mutateAsync({
-        policyType: ApprovalPolicyType.CertRequest,
-        policyId: p.policyId
+        policyType: p.type,
+        policyId: p.id
       });
       createNotification({ type: "success", text: "Policy deleted" });
       handlePopUpClose("deletePolicy");
@@ -483,7 +498,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
           </CardTitle>
           <CardDescription>
             For each profile, configure how this application will issue certificates via API, EST,
-            ACME, or SCEP.
+            ACME, SCEP, or Microsoft Autoenrollment.
           </CardDescription>
           {canManageProfileAttachments ? (
             <CardAction>
@@ -566,9 +581,9 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
                                   <button
                                     type="button"
                                     onClick={() => openEnrollment(p, m)}
-                                    aria-label={`Edit ${METHOD_LABELS[m]} enrollment for ${p.profileSlug}`}
+                                    aria-label={`Edit ${enrollmentTypeToNameMap[m]} enrollment for ${p.profileSlug}`}
                                   >
-                                    {METHOD_LABELS[m]}
+                                    {enrollmentTypeToNameMap[m]}
                                   </button>
                                 </Badge>
                               ))
@@ -588,7 +603,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
                           <div className="flex flex-wrap gap-1.5">
                             {methods.map((m) => (
                               <Badge key={m} variant="neutral">
-                                {METHOD_LABELS[m]}
+                                {enrollmentTypeToNameMap[m]}
                               </Badge>
                             ))}
                           </div>
@@ -640,7 +655,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
             <DocumentationLinkBadge href={PkiDocsUrls.applications.approvals} />
           </CardTitle>
           <CardDescription>
-            Require approval before certificates are issued for this application.
+            Require approval before certificates are issued or revoked in this application.
           </CardDescription>
           <CardAction>
             <Tooltip>
@@ -669,7 +684,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
           <ApplicationPoliciesTable
             applicationId={application.id}
             onEdit={(policy) => handlePopUpOpen("policy", { policyId: policy.id, policy })}
-            onDelete={(policy) => handlePopUpOpen("deletePolicy", { policyId: policy.id })}
+            onDelete={(policy) => handlePopUpOpen("deletePolicy", policy)}
             canEdit={canEditPolicies}
             canDelete={canDeletePolicies}
           />

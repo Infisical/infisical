@@ -11,8 +11,14 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  Input
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
 } from "@app/components/v3";
+import { ApprovalPolicyType, CertRequestPolicyOperation } from "@app/hooks/api/approvalPolicies";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
 import {
   PkiApplicationResourceActions,
@@ -23,6 +29,7 @@ import {
 } from "@app/hooks/api/pkiApplications";
 import { useProfileCreation } from "@app/pages/cert-manager/PoliciesPage/components/CertificateProfilesTab/useProfileCreation";
 
+import { getCertPolicyTypeLabel } from "../policyConstraints";
 import { TPolicyForm } from "../PolicySchema";
 
 type ProfileOption = {
@@ -32,10 +39,28 @@ type ProfileOption = {
 
 type Props = {
   applicationId?: string;
+  isEditing?: boolean;
 };
 
-export const PolicyDetailsStep = ({ applicationId }: Props) => {
-  const { control, getValues, setValue } = useFormContext<TPolicyForm>();
+const REVOCATION_PICKER_VALUE = "revocation";
+
+const POLICY_TYPE_DESCRIPTION = {
+  [CertRequestPolicyOperation.Issuance]:
+    "Issuance covers new certificates, and renewals that change the certificate, come with a new CSR, or renew an imported or discovered certificate",
+  [CertRequestPolicyOperation.Renewal]:
+    "Renewal covers every renewal, including automatic renewals",
+  [REVOCATION_PICKER_VALUE]: "Revocation covers revoking certificates"
+};
+
+const BYPASS_ACTION = {
+  [CertRequestPolicyOperation.Issuance]: "issue or renew",
+  [CertRequestPolicyOperation.Renewal]: "renew"
+};
+
+export const PolicyDetailsStep = ({ applicationId, isEditing }: Props) => {
+  const { control, getValues, setValue, watch } = useFormContext<TPolicyForm>();
+  const isRevocationPolicy = watch("policyType") === ApprovalPolicyType.CertRevocation;
+  const operation = watch("operation");
 
   const { data: profilesData, isPending: isProfilesLoading } = useListCertificateProfiles({
     enabled: !applicationId
@@ -174,6 +199,65 @@ export const PolicyDetailsStep = ({ applicationId }: Props) => {
 
       <Controller
         control={control}
+        name="policyType"
+        render={({ field: { onChange, ...field } }) => {
+          const pickerValue = isRevocationPolicy
+            ? REVOCATION_PICKER_VALUE
+            : (operation ?? CertRequestPolicyOperation.Issuance);
+          return (
+            <Field>
+              <FieldLabel htmlFor="policy-type">Policy Type</FieldLabel>
+              <FieldContent>
+                <Select
+                  value={pickerValue}
+                  name={field.name}
+                  onValueChange={(value) => {
+                    if (value === REVOCATION_PICKER_VALUE) {
+                      onChange(ApprovalPolicyType.CertRevocation);
+                      setValue("operation", undefined);
+                      return;
+                    }
+                    onChange(ApprovalPolicyType.CertRequest);
+                    setValue("operation", value as CertRequestPolicyOperation);
+                  }}
+                  disabled={isEditing}
+                >
+                  <SelectTrigger id="policy-type" ref={field.ref} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={CertRequestPolicyOperation.Issuance}>
+                      {getCertPolicyTypeLabel(
+                        ApprovalPolicyType.CertRequest,
+                        CertRequestPolicyOperation.Issuance
+                      )}
+                    </SelectItem>
+                    <SelectItem value={CertRequestPolicyOperation.Renewal}>
+                      {getCertPolicyTypeLabel(
+                        ApprovalPolicyType.CertRequest,
+                        CertRequestPolicyOperation.Renewal
+                      )}
+                    </SelectItem>
+                    {applicationId && (
+                      <SelectItem value={REVOCATION_PICKER_VALUE}>
+                        {getCertPolicyTypeLabel(ApprovalPolicyType.CertRevocation)}
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  {isEditing
+                    ? "A policy's type can't be changed after it's created."
+                    : POLICY_TYPE_DESCRIPTION[pickerValue]}
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          );
+        }}
+      />
+
+      <Controller
+        control={control}
         name="conditions.0.profileNames"
         render={({ field: profileField, fieldState: { error } }) => (
           <Field>
@@ -208,7 +292,9 @@ export const PolicyDetailsStep = ({ applicationId }: Props) => {
                 }
               />
               <FieldDescription isOpen={!error}>
-                Policy applies to certificates issued from these selected profiles
+                {isRevocationPolicy
+                  ? "Revoking a certificate issued from these selected profiles requires approval"
+                  : "Policy applies to certificates issued from these selected profiles"}
               </FieldDescription>
               <FieldError errors={[error]} />
             </FieldContent>
@@ -216,28 +302,31 @@ export const PolicyDetailsStep = ({ applicationId }: Props) => {
         )}
       />
 
-      <Controller
-        control={control}
-        name="bypassForMachineIdentities"
-        render={({ field: { value, onChange } }) => (
-          <Field orientation="horizontal" className="mt-2">
-            <Checkbox
-              id="bypassForMachineIdentities"
-              variant="project"
-              isChecked={value}
-              onCheckedChange={onChange}
-            />
-            <FieldContent>
-              <FieldLabel htmlFor="bypassForMachineIdentities" className="cursor-pointer">
-                Bypass approval for machine identities
-              </FieldLabel>
-              <FieldDescription>
-                When enabled, machine identities can issue certificates without requiring approval
-              </FieldDescription>
-            </FieldContent>
-          </Field>
-        )}
-      />
+      {!isRevocationPolicy && (
+        <Controller
+          control={control}
+          name="bypassForMachineIdentities"
+          render={({ field: { value, onChange } }) => (
+            <Field orientation="horizontal" className="mt-2">
+              <Checkbox
+                id="bypassForMachineIdentities"
+                variant="project"
+                isChecked={value}
+                onCheckedChange={onChange}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor="bypassForMachineIdentities" className="cursor-pointer">
+                  Bypass approval for machine identities
+                </FieldLabel>
+                <FieldDescription>
+                  When enabled, this policy doesn&apos;t hold certificates that machine identities{" "}
+                  {BYPASS_ACTION[operation ?? CertRequestPolicyOperation.Issuance]}
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          )}
+        />
+      )}
     </div>
   );
 };

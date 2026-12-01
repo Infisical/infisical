@@ -1,16 +1,16 @@
-import { ForbiddenError } from "@casl/ability";
-
-import { AccessScope, OrganizationActionScope, ProjectMembershipRole } from "@app/db/schemas";
-import { OrgPermissionAdminConsoleAction, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import {
+  OrgPermissionAdminConsoleAction,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
@@ -18,51 +18,36 @@ import { TAccessProjectDTO, TListOrgProjectsDTO } from "./org-admin-types";
 
 type TOrgAdminServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess">;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
   projectDAL: Pick<TProjectDALFactory, "find" | "findById" | "findProjectGhostUser" | "findOne">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
 };
 
 export type TOrgAdminServiceFactory = ReturnType<typeof orgAdminServiceFactory>;
 
 export const orgAdminServiceFactory = ({
-  permissionService,
+  orgPermissionService,
   projectDAL,
   projectMembershipDAL,
   smtpService,
-  notificationService,
+  inAppNotificationService,
   membershipUserDAL,
   membershipRoleDAL,
   orgDAL
 }: TOrgAdminServiceFactoryDep) => {
-  const listOrgProjects = async ({
-    actor,
-    limit,
-    actorId,
-    offset,
-    search,
-    actorOrgId,
-    actorAuthMethod
-  }: TListOrgProjectsDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
+  const listOrgProjects = async ({ actor, limit, offset, search }: TListOrgProjectsDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionAdminConsoleAction.AccessAllProjects,
+      subject: OrgPermissionSubjects.AdminConsole
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionAdminConsoleAction.AccessAllProjects,
-      OrgPermissionSubjects.AdminConsole
-    );
     const projects = await projectDAL.find(
       {
-        orgId: actorOrgId,
+        orgId: actor.org.id,
         $search: {
           name: search || undefined
         }
@@ -74,26 +59,15 @@ export const orgAdminServiceFactory = ({
     return { projects, count };
   };
 
-  const grantProjectAdminAccess = async ({
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    projectId
-  }: TAccessProjectDTO) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor,
-      actorId,
-      orgId: actorOrgId,
-      actorAuthMethod,
-      actorOrgId,
-      scope: OrganizationActionScope.Any
+  const grantProjectAdminAccess = async ({ actor, projectId }: TAccessProjectDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionAdminConsoleAction.AccessAllProjects,
+      subject: OrgPermissionSubjects.AdminConsole
     });
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionAdminConsoleAction.AccessAllProjects,
-      OrgPermissionSubjects.AdminConsole
-    );
 
+    const actorId = actor.principal.id;
+    const actorOrgId = actor.org.id;
     const project = await projectDAL.findOne({ id: projectId, orgId: actorOrgId });
     if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
 
@@ -138,7 +112,7 @@ export const orgAdminServiceFactory = ({
     const actorEmail = projectMembers.find((el) => el.userId === actorId)?.user?.username;
 
     if (actorEmail) {
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         projectAdmins.map((member) => ({
           userId: member.userId,
           orgId: project.orgId,

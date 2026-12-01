@@ -105,7 +105,8 @@ describe("resolveAccessControls", () => {
     allowBreakGlass: false,
     requireReason: false,
     requireMfa: false,
-    maxSessionDurationSeconds: null
+    maxSessionDurationSeconds: null,
+    maxAccessDurationSeconds: null
   };
 
   test("falls back to defaults for a missing or non-object map", () => {
@@ -183,6 +184,26 @@ describe("resolveAccessControls", () => {
     expect(resolveAccessControls({ [PamPolicyType.MaxSessionDuration]: 60.5 }).maxSessionDurationSeconds).toBeNull();
   });
 
+  test("max access duration only resolves alongside the approval it limits", () => {
+    expect(
+      resolveAccessControls({
+        [PamPolicyType.RequiresApproval]: true,
+        [PamPolicyType.MaxAccessDuration]: 3600
+      }).maxAccessDurationSeconds
+    ).toBe(3600);
+    expect(resolveAccessControls({ [PamPolicyType.MaxAccessDuration]: 3600 }).maxAccessDurationSeconds).toBeNull();
+  });
+
+  test("drops a stored max access duration outside 60 seconds to 7 days", () => {
+    const resolve = (value: unknown) =>
+      resolveAccessControls({ [PamPolicyType.RequiresApproval]: true, [PamPolicyType.MaxAccessDuration]: value })
+        .maxAccessDurationSeconds;
+    expect(resolve(59)).toBeNull();
+    expect(resolve(604_801)).toBeNull();
+    expect(resolve(604_800)).toBe(604_800);
+    expect(resolve("3600")).toBeNull();
+  });
+
   test("ignores unknown keys in the stored map", () => {
     expect(resolveAccessControls({ "not-a-policy": true, [PamPolicyType.RequireMfa]: true })).toEqual({
       ...DEFAULTS,
@@ -233,8 +254,8 @@ describe("buildPamPolicyRules", () => {
 });
 
 describe("accountTypeSupportsSessionLogMasking", () => {
-  // RDP recordings are base64 frames, and AWS IAM is gateway-less so it has no session log.
-  const unmaskable = [PamAccountType.Windows, PamAccountType.WindowsAd, PamAccountType.AwsIam];
+  // RDP recordings are base64 frames.
+  const unmaskable = [PamAccountType.Windows, PamAccountType.WindowsAd];
 
   test("is false for types with no maskable session log", () => {
     expect(unmaskable.every((type) => !accountTypeSupportsSessionLogMasking(type))).toBe(true);
