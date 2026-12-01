@@ -952,7 +952,12 @@ const AcmePanel = ({
       </fieldset>
       <SheetFooter className="justify-end border-t">
         {enabled && (
-          <DisableEnrollmentButton method="ACME" onConfirmed={onDisable} isPending={isPending} />
+          <DisableEnrollmentButton
+            method="ACME"
+            consequence="They can't answer challenges or finalize orders already in progress either. An order that was already finalized can still finish, and certificates already issued can still be downloaded. If you enable ACME enrollment again, registered clients can order again."
+            onConfirmed={onDisable}
+            isPending={isPending}
+          />
         )}
         <Button type="button" variant="ghost" onClick={onCancelPending} isDisabled={isPending}>
           Cancel
