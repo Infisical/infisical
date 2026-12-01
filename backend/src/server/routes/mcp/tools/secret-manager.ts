@@ -5,7 +5,7 @@ import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/
 import { ENVIRONMENTS, FOLDERS, PROJECTS, RAW_SECRETS, SECRET_IMPORTS } from "@app/lib/api-docs";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { ForbiddenRequestError } from "@app/lib/errors";
-import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
+import { canonicalizeSecretPath, prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { BaseSecretNameSchema, GenericResourceNameSchema, SecretNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
@@ -45,7 +45,7 @@ const SecretTypeSchema = z
     "shared is the secret everyone with access uses. personal is your own value for the shared secret with the same name, which only you can see."
   );
 
-const SourcePathSchema = z.string().trim().min(1).max(1024).transform(prefixWithSlash).transform(removeTrailingSlash);
+const SourcePathSchema = z.string().trim().min(1).max(1000).transform(canonicalizeSecretPath);
 const EnvironmentNameSchema = z.string().trim().min(1).max(255);
 const NewEnvironmentSlugSchema = slugSchema({ max: 64, field: "Environment slug" });
 const PositionSchema = z.number().int().min(1);
