@@ -16702,7 +16702,7 @@ type CreateAlertJSONBody struct {
 	// Condition The settings of the alert's event, for example `alertBefore` on an expiry event. The accepted fields depend on `eventType`.
 	Condition interface{} `json:"condition,omitempty"`
 
-	// Description The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it.
+	// Description The description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent.
 	Description *string `json:"description,omitempty"`
 
 	// Enabled Whether the alert is enabled. Defaults to true.
@@ -16743,7 +16743,7 @@ type TestAlertChannelJSONBody struct {
 	ChannelType TestAlertChannelJSONBodyChannelType `json:"channelType"`
 	Config      *map[string]interface{}             `json:"config,omitempty"`
 
-	// Description The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted and `alertId` is set, the test uses the saved alert's description. Set to an empty string to send the test without a description.
+	// Description The description to show in the test notification. Only Certificate Manager alerts show it; for other resource types the test leaves it out. If omitted, the test uses the saved alert's description when `alertId` is set, and sends none otherwise. Set to an empty or blank string to send the test without a description.
 	Description *string `json:"description,omitempty"`
 
 	// ProjectId The ID of the project the alert belongs to.
@@ -16787,7 +16787,7 @@ type UpdateAlertJSONBody struct {
 	// Condition The new settings of the alert's event. The accepted fields depend on the alert's `eventType`.
 	Condition interface{} `json:"condition,omitempty"`
 
-	// Description The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Set to null to remove it.
+	// Description The new description of the alert. Certificate Manager alerts include it in every notification; other alert types store it without sending it. Notifications send it without leading or trailing whitespace, and a blank description isn't sent. Set to null to remove it.
 	Description *string `json:"description,omitempty"`
 
 	// Enabled Whether the alert is enabled.
