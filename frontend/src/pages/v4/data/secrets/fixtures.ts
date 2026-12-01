@@ -553,6 +553,23 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
     secrets
   );
   secretsAt("web-dashboard", "/flags", [{ name: "NEW_CHECKOUT", envs: ["staging"] }], secrets);
+  if (large)
+    secretsAt(
+      "web-dashboard",
+      "/services/partner-settlement-reconciliation",
+      [
+        "SETTLEMENT_FX_RATE_PROVIDER_API_KEY_PRIMARY_FALLBACK",
+        "SETTLEMENT_FX_RATE_PROVIDER_API_KEY_SECONDARY_FALLBACK",
+        "PARTNER_SETTLEMENT_WEBHOOK_SIGNING_SECRET",
+        "EU_WEST_LEGACY_READ_REPLICA_CONNECTION_STRING",
+        "LEDGER_EXPORT_S3_BUCKET",
+        "KAFKA_TOPIC"
+      ].map((name, index) => ({
+        name,
+        envs: many.filter((_, position) => (position + index) % 4 !== 3)
+      })),
+      secrets
+    );
 
   const dynamicSecrets = [
     dynamicSecret("/", "dev", "payments-db-readonly"),
@@ -630,7 +647,19 @@ export const createSecretsFixtures = (large: boolean): SecretsFixtures => {
           ]
         : []),
       ...folders("web-dashboard", "/", "shared", ["prod"]),
-      ...folders("web-dashboard", "/", "flags", ["staging"])
+      ...folders("web-dashboard", "/", "flags", ["staging"]),
+      ...(large
+        ? [
+            ...folders("web-dashboard", "/", "services", many),
+            ...folders("web-dashboard", "/services", "partner-settlement-reconciliation", many),
+            ...folders(
+              "web-dashboard",
+              "/services/partner-settlement-reconciliation",
+              "reconciliation-ledger-exports-archive-2024",
+              many
+            )
+          ]
+        : [])
     ],
     imports: withPositions([
       secretImport("/", "dev", { environment: "dev", path: "/workers" }),

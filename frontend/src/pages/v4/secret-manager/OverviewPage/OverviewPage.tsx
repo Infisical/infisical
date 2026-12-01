@@ -20,6 +20,7 @@ import {
 import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
+import { ColumnPager, useColumnWindow } from "@infisical/cipher/ui/column-window";
 import {
   Dialog,
   DialogContent,
@@ -280,6 +281,18 @@ const filterRowTypes: Record<ResourceKind, string> = {
   honey: "honeyToken",
   proxy: "proxiedService"
 };
+const SELECTION_COLUMN = 40;
+const actionsColumn = (width: number) => (width < 640 ? 40 : 68);
+const environmentColumnMin = (width: number) => {
+  if (width < 640) return 80;
+  return width <= 800 ? 112 : 160;
+};
+const nameColumnMin = (width: number) => {
+  if (width < 640) return 160;
+  return width <= 800 ? 240 : 400;
+};
+const pinnedColumns = (width: number) =>
+  SELECTION_COLUMN + nameColumnMin(width) + actionsColumn(width);
 const parseList = (value?: string) =>
   (value ?? "")
     .split(",")
@@ -1266,8 +1279,17 @@ export const OverviewPage = () => {
     onRevertPending: (id) =>
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
+  const columnWindow = useColumnWindow({
+    total: single ? 0 : visibleEnvironments.length,
+    columnMinWidth: environmentColumnMin,
+    reserve: pinnedColumns
+  });
+  const columns = columnWindow.slice(visibleEnvironments);
+  const narrow = !single && columnWindow.width !== null && columnWindow.width < 640;
   const ctx: RowContext = {
     environments: visibleEnvironments,
+    columns,
+    narrow,
     single,
     path,
     writeBlock,
@@ -1654,7 +1676,7 @@ export const OverviewPage = () => {
     if (!envSecrets(activeEnvironment).length) return "No secrets in this folder";
     return undefined;
   })();
-  const colSpan = visibleEnvironments.length + 3;
+  const colSpan = columns.length + 3;
   const createDenied = (environment: string) =>
     Boolean(
       blockFor(
@@ -2133,8 +2155,13 @@ export const OverviewPage = () => {
               : `${environment.label} column menu`
           }
         >
-          <TruncatedLabel>{environment.label}</TruncatedLabel>
-          <span className={styles.push}>
+          <span className={styles.envLabel}>
+            <TruncatedLabel>{environment.label}</TruncatedLabel>
+          </span>
+          <span className={styles.envSlug}>
+            <TruncatedLabel>{environment.value}</TruncatedLabel>
+          </span>
+          <span className={`${styles.push} ${styles.envChevron}`}>
             <Icon
               name={sort.environment === environment.value ? sortIcon : "chev-down"}
               size="var(--cipher-size-icon-xs)"
@@ -2401,6 +2428,11 @@ export const OverviewPage = () => {
                             )}
                             {!single && (
                               <>
+                                <ColumnPager
+                                  columnWindow={columnWindow}
+                                  label="Environments"
+                                  shortLabel="Env"
+                                />
                                 <Button
                                   variant="ghost"
                                   size="xs"
@@ -2414,7 +2446,9 @@ export const OverviewPage = () => {
                                   }
                                 >
                                   <Icon icon={allOpen ? ChevronsDownUpIcon : ChevronsUpDownIcon} />
-                                  {allOpen ? "Close all" : "Open all"}
+                                  <span className={styles.bandLabel}>
+                                    {allOpen ? "Close all" : "Open all"}
+                                  </span>
                                 </Button>
                                 <Tooltip
                                   content={
@@ -2436,7 +2470,9 @@ export const OverviewPage = () => {
                                     }}
                                   >
                                     <Icon icon={showValues ? EyeOffIcon : EyeIcon} />
-                                    {showValues ? "Hide values" : "Show values"}
+                                    <span className={styles.bandLabel}>
+                                      {showValues ? "Hide values" : "Show values"}
+                                    </span>
                                   </Button>
                                 </Tooltip>
                               </>
@@ -2450,9 +2486,10 @@ export const OverviewPage = () => {
                       <Table
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
+                        columnWindow={columnWindow}
                         style={
                           {
-                            "--secrets-env-count": single ? 0 : visibleEnvironments.length
+                            "--secrets-env-count": single ? 0 : columns.length
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
@@ -2463,9 +2500,7 @@ export const OverviewPage = () => {
                           {single ? (
                             <col />
                           ) : (
-                            visibleEnvironments.map((environment) => (
-                              <col key={environment.value} />
-                            ))
+                            columns.map((environment) => <col key={environment.value} />)
                           )}
                         </colgroup>
                         <TableHeader ground="paper">
@@ -2493,13 +2528,13 @@ export const OverviewPage = () => {
                             {single ? (
                               <TableHead>Value</TableHead>
                             ) : (
-                              visibleEnvironments.map((environment) => (
+                              columns.map((environment) => (
                                 <TableHead key={environment.value}>
                                   {environmentMenu(environment)}
                                 </TableHead>
                               ))
                             )}
-                            <TableActionsHead slots={ROW_ACTION_SLOTS} />
+                            <TableActionsHead slots={narrow ? 1 : ROW_ACTION_SLOTS} />
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -2543,7 +2578,7 @@ export const OverviewPage = () => {
                               environments={visibleEnvironments.map(
                                 (environment) => environment.value
                               )}
-                              colSpan={(single ? 1 : visibleEnvironments.length) + 1}
+                              colSpan={(single ? 1 : columns.length) + 1}
                               existing={ordered
                                 .filter(([, entries]) => entries[0].kind === "secret")
                                 .map(([, entries]) => entries[0].name)}
