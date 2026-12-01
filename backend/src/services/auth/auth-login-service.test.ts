@@ -4,6 +4,7 @@ import { FakeInstanceConfigService } from "@app/domains/platform/instance-config
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 
 import { authLoginServiceFactory } from "./auth-login-service";
 import { ProviderAuthResult } from "./auth-type";
@@ -261,5 +262,19 @@ describe("verifyMfaToken", () => {
 
     expect(smtpService.sendMail).toHaveBeenCalledWith(expect.objectContaining({ recipients: ["new@corp.com"] }));
     expect(user.email).toBe("new@corp.com");
+  });
+});
+
+describe("login", () => {
+  test("leaves the typed email out of the log when no user has it", async () => {
+    const service = authLoginServiceFactory({
+      userDAL: { findOne: vi.fn().mockResolvedValue(undefined) },
+      instanceConfigService: new FakeInstanceConfigService()
+    } as unknown as TDeps);
+
+    await expect(
+      service.login({ email: "nobody@example.com", password: "x", ip: "127.0.0.1", userAgent: "test" })
+    ).rejects.toThrow("Invalid credentials");
+    expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain("nobody@example.com");
   });
 });
