@@ -2349,27 +2349,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections124App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections124AppLinear ListAppConnections200JSONResponseBodyAppConnections124App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections124Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodApiKey ListAppConnections200JSONResponseBodyAppConnections124Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections125App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections125Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -9245,6 +9261,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKempLoadmaster        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kemp-loadmaster"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLaravelForge          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "laravel-forge"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLdap                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "ldap"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLinear                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "linear"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLitellm               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "litellm"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppMicrosoftIntune       ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "microsoft-intune"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppMongodb               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "mongodb"
@@ -9365,6 +9382,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLdap                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppLinear                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLitellm               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "litellm"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppMicrosoftIntune       GetPkiDiscovery200JSONResponseBodyConnectionsApp = "microsoft-intune"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppMongodb               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "mongodb"
@@ -10622,6 +10640,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kemp-loadmaster"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "ldap"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "linear"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLitellm               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "litellm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsMicrosoftIntune       ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "microsoft-intune"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsMongodb               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "mongodb"
@@ -10726,6 +10745,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kemp-loadmaster"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "ldap"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "linear"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLitellm               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "litellm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionMicrosoftIntune       ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "microsoft-intune"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionMongodb               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "mongodb"
@@ -15292,26 +15312,6 @@ const (
 	CreateSecretRequestJSONBodyAccessTypeOrganization CreateSecretRequestJSONBodyAccessType = "organization"
 )
 
-// Defines values for UpdateSamlConfigJSONBodyAuthProvider.
-const (
-	UpdateSamlConfigJSONBodyAuthProviderAuth0Saml     UpdateSamlConfigJSONBodyAuthProvider = "auth0-saml"
-	UpdateSamlConfigJSONBodyAuthProviderAzureSaml     UpdateSamlConfigJSONBodyAuthProvider = "azure-saml"
-	UpdateSamlConfigJSONBodyAuthProviderGoogleSaml    UpdateSamlConfigJSONBodyAuthProvider = "google-saml"
-	UpdateSamlConfigJSONBodyAuthProviderJumpcloudSaml UpdateSamlConfigJSONBodyAuthProvider = "jumpcloud-saml"
-	UpdateSamlConfigJSONBodyAuthProviderKeycloakSaml  UpdateSamlConfigJSONBodyAuthProvider = "keycloak-saml"
-	UpdateSamlConfigJSONBodyAuthProviderOktaSaml      UpdateSamlConfigJSONBodyAuthProvider = "okta-saml"
-)
-
-// Defines values for CreateSamlConfigJSONBodyAuthProvider.
-const (
-	CreateSamlConfigJSONBodyAuthProviderAuth0Saml     CreateSamlConfigJSONBodyAuthProvider = "auth0-saml"
-	CreateSamlConfigJSONBodyAuthProviderAzureSaml     CreateSamlConfigJSONBodyAuthProvider = "azure-saml"
-	CreateSamlConfigJSONBodyAuthProviderGoogleSaml    CreateSamlConfigJSONBodyAuthProvider = "google-saml"
-	CreateSamlConfigJSONBodyAuthProviderJumpcloudSaml CreateSamlConfigJSONBodyAuthProvider = "jumpcloud-saml"
-	CreateSamlConfigJSONBodyAuthProviderKeycloakSaml  CreateSamlConfigJSONBodyAuthProvider = "keycloak-saml"
-	CreateSamlConfigJSONBodyAuthProviderOktaSaml      CreateSamlConfigJSONBodyAuthProvider = "okta-saml"
-)
-
 // Defines values for UpdateOidcConfigJSONBodyConfigurationType.
 const (
 	UpdateOidcConfigJSONBodyConfigurationTypeCustom       UpdateOidcConfigJSONBodyConfigurationType = "custom"
@@ -15338,6 +15338,26 @@ const (
 	CreateOidcConfigJSONBodyJwtSignatureAlgorithmHS256 CreateOidcConfigJSONBodyJwtSignatureAlgorithm = "HS256"
 	CreateOidcConfigJSONBodyJwtSignatureAlgorithmRS256 CreateOidcConfigJSONBodyJwtSignatureAlgorithm = "RS256"
 	CreateOidcConfigJSONBodyJwtSignatureAlgorithmRS512 CreateOidcConfigJSONBodyJwtSignatureAlgorithm = "RS512"
+)
+
+// Defines values for UpdateSamlConfigJSONBodyAuthProvider.
+const (
+	UpdateSamlConfigJSONBodyAuthProviderAuth0Saml     UpdateSamlConfigJSONBodyAuthProvider = "auth0-saml"
+	UpdateSamlConfigJSONBodyAuthProviderAzureSaml     UpdateSamlConfigJSONBodyAuthProvider = "azure-saml"
+	UpdateSamlConfigJSONBodyAuthProviderGoogleSaml    UpdateSamlConfigJSONBodyAuthProvider = "google-saml"
+	UpdateSamlConfigJSONBodyAuthProviderJumpcloudSaml UpdateSamlConfigJSONBodyAuthProvider = "jumpcloud-saml"
+	UpdateSamlConfigJSONBodyAuthProviderKeycloakSaml  UpdateSamlConfigJSONBodyAuthProvider = "keycloak-saml"
+	UpdateSamlConfigJSONBodyAuthProviderOktaSaml      UpdateSamlConfigJSONBodyAuthProvider = "okta-saml"
+)
+
+// Defines values for CreateSamlConfigJSONBodyAuthProvider.
+const (
+	CreateSamlConfigJSONBodyAuthProviderAuth0Saml     CreateSamlConfigJSONBodyAuthProvider = "auth0-saml"
+	CreateSamlConfigJSONBodyAuthProviderAzureSaml     CreateSamlConfigJSONBodyAuthProvider = "azure-saml"
+	CreateSamlConfigJSONBodyAuthProviderGoogleSaml    CreateSamlConfigJSONBodyAuthProvider = "google-saml"
+	CreateSamlConfigJSONBodyAuthProviderJumpcloudSaml CreateSamlConfigJSONBodyAuthProvider = "jumpcloud-saml"
+	CreateSamlConfigJSONBodyAuthProviderKeycloakSaml  CreateSamlConfigJSONBodyAuthProvider = "keycloak-saml"
+	CreateSamlConfigJSONBodyAuthProviderOktaSaml      CreateSamlConfigJSONBodyAuthProvider = "okta-saml"
 )
 
 // Defines values for ListSubOrganizationsParamsOrderBy.
@@ -24766,21 +24786,9 @@ type ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections124 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections124App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -24829,14 +24837,85 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 // ListAppConnections200JSONResponseBodyAppConnections124App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124App string
 
-// ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections124Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections125 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections125Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections125App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125App string
+
+// ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections125Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -44388,70 +44467,6 @@ type VerifyMacWithKmsKeyJSONBody struct {
 // VerifyMacWithKmsKey200JSONResponseBodyMacAlgorithm defines parameters for VerifyMacWithKmsKey.
 type VerifyMacWithKmsKey200JSONResponseBodyMacAlgorithm string
 
-// GetLdapConfigParams defines parameters for GetLdapConfig.
-type GetLdapConfigParams struct {
-	// OrganizationId The ID of the organization to get the LDAP config for.
-	OrganizationId string `form:"organizationId" json:"organizationId"`
-}
-
-// CreateLdapConfigJSONBody defines parameters for CreateLdapConfig.
-type CreateLdapConfigJSONBody struct {
-	// BindDN The distinguished name of the object to bind when performing the user search such as `cn=infisical,ou=Users,dc=acme,dc=com`
-	BindDN string `json:"bindDN"`
-
-	// BindPass The password to use along with Bind DN when performing the user search.
-	BindPass string `json:"bindPass"`
-
-	// CaCert The CA certificate to use when verifying the LDAP server certificate.
-	CaCert *string `json:"caCert,omitempty"`
-
-	// ClientCertificate PEM-encoded client certificate presented during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientKeyCertificate.
-	ClientCertificate *string `json:"clientCertificate,omitempty"`
-
-	// ClientKeyCertificate PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate.
-	ClientKeyCertificate *string `json:"clientKeyCertificate,omitempty"`
-
-	// GroupSearchBase LDAP search base to use for group membership search such as `ou=Groups,dc=acme,dc=com`
-	GroupSearchBase string `json:"groupSearchBase"`
-
-	// GroupSearchFilter The template used when constructing the group membership query such as `(&(objectClass=posixGroup)(memberUid={{.Username}}))`. The template can access the following context variables: `[UserDN, UserName]`. The default is `(|(memberUid={{.Username}})(member={{.UserDN}})(uniqueMember={{.UserDN}}))` which is compatible with several common directory schemas.
-	GroupSearchFilter *string `json:"groupSearchFilter,omitempty"`
-
-	// IsActive Whether to enable or disable this LDAP configuration.
-	IsActive bool `json:"isActive"`
-
-	// OrganizationId The ID of the organization to create the LDAP config for.
-	OrganizationId string `json:"organizationId"`
-
-	// SearchBase The base DN to use for the user search such as `ou=Users,dc=acme,dc=com`
-	SearchBase string `json:"searchBase"`
-
-	// SearchFilter The template used to construct the LDAP user search filter such as `(uid={{username}})` uses literal `{{username}}` to have the given username used in the search. The default is `(uid={{username}})` which is compatible with several common directory schemas.
-	SearchFilter *string `json:"searchFilter,omitempty"`
-
-	// UniqueUserAttribute The attribute to use as the unique identifier of LDAP users such as `sAMAccountName`, `cn`, `uid`, `objectGUID`. If left blank, defaults to uidNumber
-	UniqueUserAttribute *string `json:"uniqueUserAttribute,omitempty"`
-
-	// Url The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.
-	Url string `json:"url"`
-}
-
-// TestLdapConnectionJSONBody defines parameters for TestLdapConnection.
-type TestLdapConnectionJSONBody struct {
-	BindDN               string  `json:"bindDN"`
-	BindPass             string  `json:"bindPass"`
-	CaCert               string  `json:"caCert"`
-	ClientCertificate    *string `json:"clientCertificate,omitempty"`
-	ClientKeyCertificate *string `json:"clientKeyCertificate,omitempty"`
-	Url                  string  `json:"url"`
-}
-
-// LoginWithLdapSsoJSONBody defines parameters for LoginWithLdapSso.
-type LoginWithLdapSsoJSONBody struct {
-	CallbackPort     *float32 `json:"callbackPort,omitempty"`
-	OrganizationSlug string   `json:"organizationSlug"`
-}
-
 // UpdateUserNotificationJSONBody defines parameters for UpdateUserNotification.
 type UpdateUserNotificationJSONBody struct {
 	IsRead bool `json:"isRead"`
@@ -49392,84 +49407,6 @@ type AccessSharedSecretJSONBody struct {
 	Password *string `json:"password,omitempty"`
 }
 
-// GetSamlConfigParams defines parameters for GetSamlConfig.
-type GetSamlConfigParams struct {
-	// OrganizationId The ID of the organization to get the SAML config for.
-	OrganizationId string `form:"organizationId" json:"organizationId"`
-}
-
-// UpdateSamlConfigJSONBody defines parameters for UpdateSamlConfig.
-type UpdateSamlConfigJSONBody struct {
-	// AuthProvider Authentication provider to use for SAML authentication.
-	AuthProvider *UpdateSamlConfigJSONBodyAuthProvider `json:"authProvider,omitempty"`
-
-	// Cert The certificate to use for SAML authentication.
-	Cert *string `json:"cert,omitempty"`
-
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
-	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
-
-	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
-	EntryPoint *string `json:"entryPoint,omitempty"`
-
-	// IsActive Whether to enable or disable this SAML configuration.
-	IsActive *bool `json:"isActive,omitempty"`
-
-	// Issuer The SAML provider issuer URL or entity ID.
-	Issuer *string `json:"issuer,omitempty"`
-
-	// MfaAttributeValues Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey.
-	MfaAttributeValues *[]string `json:"mfaAttributeValues,omitempty"`
-
-	// MfaAuthnContexts Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.
-	MfaAuthnContexts *[]string `json:"mfaAuthnContexts,omitempty"`
-
-	// MfaSignalAttribute The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.
-	MfaSignalAttribute *string `json:"mfaSignalAttribute,omitempty"`
-
-	// OrganizationId The ID of the organization to update the SAML config for.
-	OrganizationId string `json:"organizationId"`
-}
-
-// UpdateSamlConfigJSONBodyAuthProvider defines parameters for UpdateSamlConfig.
-type UpdateSamlConfigJSONBodyAuthProvider string
-
-// CreateSamlConfigJSONBody defines parameters for CreateSamlConfig.
-type CreateSamlConfigJSONBody struct {
-	// AuthProvider Authentication provider to use for SAML authentication.
-	AuthProvider CreateSamlConfigJSONBodyAuthProvider `json:"authProvider"`
-
-	// Cert The certificate to use for SAML authentication.
-	Cert string `json:"cert"`
-
-	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
-	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
-
-	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
-	EntryPoint string `json:"entryPoint"`
-
-	// IsActive Whether to enable or disable this SAML configuration.
-	IsActive bool `json:"isActive"`
-
-	// Issuer The SAML provider issuer URL or entity ID.
-	Issuer string `json:"issuer"`
-
-	// MfaAttributeValues Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey.
-	MfaAttributeValues *[]string `json:"mfaAttributeValues,omitempty"`
-
-	// MfaAuthnContexts Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.
-	MfaAuthnContexts *[]string `json:"mfaAuthnContexts,omitempty"`
-
-	// MfaSignalAttribute The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.
-	MfaSignalAttribute *string `json:"mfaSignalAttribute,omitempty"`
-
-	// OrganizationId The ID of the organization to create the SAML config for.
-	OrganizationId string `json:"organizationId"`
-}
-
-// CreateSamlConfigJSONBodyAuthProvider defines parameters for CreateSamlConfig.
-type CreateSamlConfigJSONBodyAuthProvider string
-
 // GithubLoginCallbackParams defines parameters for GithubLoginCallback.
 type GithubLoginCallbackParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -49489,6 +49426,109 @@ type GoogleLoginCallbackParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
 	State *string `form:"state,omitempty" json:"state,omitempty"`
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// UpdateLdapConfigJSONBody defines parameters for UpdateLdapConfig.
+type UpdateLdapConfigJSONBody struct {
+	// BindDN The distinguished name of object to bind when performing the user search such as `cn=infisical,ou=Users,dc=acme,dc=com`
+	BindDN *string `json:"bindDN,omitempty"`
+
+	// BindPass The password to use along with Bind DN when performing the user search.
+	BindPass *string `json:"bindPass,omitempty"`
+
+	// CaCert The CA certificate to use when verifying the LDAP server certificate.
+	CaCert *string `json:"caCert,omitempty"`
+
+	// ClientCertificate PEM-encoded client certificate presented during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientKeyCertificate.
+	ClientCertificate *string `json:"clientCertificate,omitempty"`
+
+	// ClientKeyCertificate PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate.
+	ClientKeyCertificate *string `json:"clientKeyCertificate,omitempty"`
+
+	// GroupSearchBase LDAP search base to use for group membership search such as `ou=Groups,dc=acme,dc=com`
+	GroupSearchBase *string `json:"groupSearchBase,omitempty"`
+
+	// GroupSearchFilter The template used when constructing the group membership query such as `(&(objectClass=posixGroup)(memberUid={{.Username}}))`. The template can access the following context variables: `[UserDN, UserName]`. The default is `(|(memberUid={{.Username}})(member={{.UserDN}})(uniqueMember={{.UserDN}}))` which is compatible with several common directory schemas.
+	GroupSearchFilter *string `json:"groupSearchFilter,omitempty"`
+
+	// IsActive Whether to enable or disable this LDAP configuration.
+	IsActive *bool `json:"isActive,omitempty"`
+
+	// SearchBase The base DN to use for the user search such as `ou=Users,dc=acme,dc=com`
+	SearchBase *string `json:"searchBase,omitempty"`
+
+	// SearchFilter The template used to construct the LDAP user search filter such as `(uid={{username}})` uses literal `{{username}}` to have the given username used in the search. The default is `(uid={{username}})` which is compatible with several common directory schemas.
+	SearchFilter *string `json:"searchFilter,omitempty"`
+
+	// UniqueUserAttribute The attribute to use as the unique identifier of LDAP users such as `sAMAccountName`, `cn`, `uid`, `objectGUID`. If left blank, defaults to uidNumber
+	UniqueUserAttribute *string `json:"uniqueUserAttribute,omitempty"`
+
+	// Url The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.
+	Url *string `json:"url,omitempty"`
+}
+
+// CreateLdapConfigJSONBody defines parameters for CreateLdapConfig.
+type CreateLdapConfigJSONBody struct {
+	// BindDN The distinguished name of the object to bind when performing the user search such as `cn=infisical,ou=Users,dc=acme,dc=com`
+	BindDN string `json:"bindDN"`
+
+	// BindPass The password to use along with Bind DN when performing the user search.
+	BindPass string `json:"bindPass"`
+
+	// CaCert The CA certificate to use when verifying the LDAP server certificate.
+	CaCert *string `json:"caCert,omitempty"`
+
+	// ClientCertificate PEM-encoded client certificate presented during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientKeyCertificate.
+	ClientCertificate *string `json:"clientCertificate,omitempty"`
+
+	// ClientKeyCertificate PEM-encoded private key matching the client certificate, used during the TLS handshake for mutual TLS (mTLS). Must be provided together with clientCertificate.
+	ClientKeyCertificate *string `json:"clientKeyCertificate,omitempty"`
+
+	// GroupSearchBase LDAP search base to use for group membership search such as `ou=Groups,dc=acme,dc=com`
+	GroupSearchBase string `json:"groupSearchBase"`
+
+	// GroupSearchFilter The template used when constructing the group membership query such as `(&(objectClass=posixGroup)(memberUid={{.Username}}))`. The template can access the following context variables: `[UserDN, UserName]`. The default is `(|(memberUid={{.Username}})(member={{.UserDN}})(uniqueMember={{.UserDN}}))` which is compatible with several common directory schemas.
+	GroupSearchFilter *string `json:"groupSearchFilter,omitempty"`
+
+	// IsActive Whether to enable or disable this LDAP configuration.
+	IsActive bool `json:"isActive"`
+
+	// SearchBase The base DN to use for the user search such as `ou=Users,dc=acme,dc=com`
+	SearchBase string `json:"searchBase"`
+
+	// SearchFilter The template used to construct the LDAP user search filter such as `(uid={{username}})` uses literal `{{username}}` to have the given username used in the search. The default is `(uid={{username}})` which is compatible with several common directory schemas.
+	SearchFilter *string `json:"searchFilter,omitempty"`
+
+	// UniqueUserAttribute The attribute to use as the unique identifier of LDAP users such as `sAMAccountName`, `cn`, `uid`, `objectGUID`. If left blank, defaults to uidNumber
+	UniqueUserAttribute *string `json:"uniqueUserAttribute,omitempty"`
+
+	// Url The LDAP server to connect to such as `ldap://ldap.your-org.com`, `ldaps://ldap.myorg.com:636` (for connection over SSL/TLS), etc.
+	Url string `json:"url"`
+}
+
+// TestLdapConnectionJSONBody defines parameters for TestLdapConnection.
+type TestLdapConnectionJSONBody struct {
+	BindDN               string  `json:"bindDN"`
+	BindPass             string  `json:"bindPass"`
+	CaCert               string  `json:"caCert"`
+	ClientCertificate    *string `json:"clientCertificate,omitempty"`
+	ClientKeyCertificate *string `json:"clientKeyCertificate,omitempty"`
+	Url                  string  `json:"url"`
+}
+
+// CreateLdapGroupMapJSONBody defines parameters for CreateLdapGroupMap.
+type CreateLdapGroupMapJSONBody struct {
+	// GroupSlug The slug of the Infisical group that members of the LDAP group are added to.
+	GroupSlug string `json:"groupSlug"`
+
+	// LdapGroupCN The common name (CN) of the LDAP group to map, such as `engineering`.
+	LdapGroupCN string `json:"ldapGroupCN"`
+}
+
+// LoginWithLdapSsoJSONBody defines parameters for LoginWithLdapSso.
+type LoginWithLdapSsoJSONBody struct {
+	CallbackPort     *float32 `json:"callbackPort,omitempty"`
+	OrganizationSlug string   `json:"organizationSlug"`
 }
 
 // OidcCallbackParams defines parameters for OidcCallback.
@@ -49650,6 +49690,72 @@ type RedirectSamlByOrgSlugParams struct {
 type RedirectSamlByConfigIdParams struct {
 	CallbackPort *string `form:"callback_port,omitempty" json:"callback_port,omitempty"`
 }
+
+// UpdateSamlConfigJSONBody defines parameters for UpdateSamlConfig.
+type UpdateSamlConfigJSONBody struct {
+	// AuthProvider Authentication provider to use for SAML authentication.
+	AuthProvider *UpdateSamlConfigJSONBodyAuthProvider `json:"authProvider,omitempty"`
+
+	// Cert The certificate to use for SAML authentication.
+	Cert *string `json:"cert,omitempty"`
+
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
+
+	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
+	EntryPoint *string `json:"entryPoint,omitempty"`
+
+	// IsActive Whether to enable or disable this SAML configuration.
+	IsActive *bool `json:"isActive,omitempty"`
+
+	// Issuer The SAML provider issuer URL or entity ID.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// MfaAttributeValues Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey.
+	MfaAttributeValues *[]string `json:"mfaAttributeValues,omitempty"`
+
+	// MfaAuthnContexts Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.
+	MfaAuthnContexts *[]string `json:"mfaAuthnContexts,omitempty"`
+
+	// MfaSignalAttribute The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.
+	MfaSignalAttribute *string `json:"mfaSignalAttribute,omitempty"`
+}
+
+// UpdateSamlConfigJSONBodyAuthProvider defines parameters for UpdateSamlConfig.
+type UpdateSamlConfigJSONBodyAuthProvider string
+
+// CreateSamlConfigJSONBody defines parameters for CreateSamlConfig.
+type CreateSamlConfigJSONBody struct {
+	// AuthProvider Authentication provider to use for SAML authentication.
+	AuthProvider CreateSamlConfigJSONBodyAuthProvider `json:"authProvider"`
+
+	// Cert The certificate to use for SAML authentication.
+	Cert string `json:"cert"`
+
+	// EnableGroupSync Whether to enable automatic synchronization of group memberships from the SAML provider to Infisical groups.
+	EnableGroupSync *bool `json:"enableGroupSync,omitempty"`
+
+	// EntryPoint The entry point for the SAML authentication. This is the URL that the user will be redirected to after they have authenticated with the SAML provider.
+	EntryPoint string `json:"entryPoint"`
+
+	// IsActive Whether to enable or disable this SAML configuration.
+	IsActive bool `json:"isActive"`
+
+	// Issuer The SAML provider issuer URL or entity ID.
+	Issuer string `json:"issuer"`
+
+	// MfaAttributeValues Additional values of the MFA attribute, besides 'mfa' and 'http://schemas.microsoft.com/claims/multipleauthn', that prove the identity provider completed MFA, such as 'swk' for an Okta login whose second factor was a passkey.
+	MfaAttributeValues *[]string `json:"mfaAttributeValues,omitempty"`
+
+	// MfaAuthnContexts Additional AuthnContextClassRef values, besides the built-in two-factor classes, that prove the identity provider completed MFA.
+	MfaAuthnContexts *[]string `json:"mfaAuthnContexts,omitempty"`
+
+	// MfaSignalAttribute The SAML attribute that lists the authentication methods the user completed, such as an Okta attribute with value session.amr. Set to null to use the provider's default: http://schemas.microsoft.com/claims/authnmethodsreferences for Azure / Entra ID, amr for every other provider.
+	MfaSignalAttribute *string `json:"mfaSignalAttribute,omitempty"`
+}
+
+// CreateSamlConfigJSONBodyAuthProvider defines parameters for CreateSamlConfig.
+type CreateSamlConfigJSONBodyAuthProvider string
 
 // SamlAcsFormdataBody defines parameters for SamlAcs.
 type SamlAcsFormdataBody struct {
@@ -53124,15 +53230,6 @@ type VerifyWithKmsKeyJSONRequestBody VerifyWithKmsKeyJSONBody
 // VerifyMacWithKmsKeyJSONRequestBody defines body for VerifyMacWithKmsKey for application/json ContentType.
 type VerifyMacWithKmsKeyJSONRequestBody VerifyMacWithKmsKeyJSONBody
 
-// CreateLdapConfigJSONRequestBody defines body for CreateLdapConfig for application/json ContentType.
-type CreateLdapConfigJSONRequestBody CreateLdapConfigJSONBody
-
-// TestLdapConnectionJSONRequestBody defines body for TestLdapConnection for application/json ContentType.
-type TestLdapConnectionJSONRequestBody TestLdapConnectionJSONBody
-
-// LoginWithLdapSsoJSONRequestBody defines body for LoginWithLdapSso for application/json ContentType.
-type LoginWithLdapSsoJSONRequestBody LoginWithLdapSsoJSONBody
-
 // UpdateUserNotificationJSONRequestBody defines body for UpdateUserNotification for application/json ContentType.
 type UpdateUserNotificationJSONRequestBody UpdateUserNotificationJSONBody
 
@@ -53386,17 +53483,32 @@ type SetSecretRequestValueJSONRequestBody SetSecretRequestValueJSONBody
 // AccessSharedSecretJSONRequestBody defines body for AccessSharedSecret for application/json ContentType.
 type AccessSharedSecretJSONRequestBody AccessSharedSecretJSONBody
 
-// UpdateSamlConfigJSONRequestBody defines body for UpdateSamlConfig for application/json ContentType.
-type UpdateSamlConfigJSONRequestBody UpdateSamlConfigJSONBody
+// UpdateLdapConfigJSONRequestBody defines body for UpdateLdapConfig for application/json ContentType.
+type UpdateLdapConfigJSONRequestBody UpdateLdapConfigJSONBody
 
-// CreateSamlConfigJSONRequestBody defines body for CreateSamlConfig for application/json ContentType.
-type CreateSamlConfigJSONRequestBody CreateSamlConfigJSONBody
+// CreateLdapConfigJSONRequestBody defines body for CreateLdapConfig for application/json ContentType.
+type CreateLdapConfigJSONRequestBody CreateLdapConfigJSONBody
+
+// TestLdapConnectionJSONRequestBody defines body for TestLdapConnection for application/json ContentType.
+type TestLdapConnectionJSONRequestBody TestLdapConnectionJSONBody
+
+// CreateLdapGroupMapJSONRequestBody defines body for CreateLdapGroupMap for application/json ContentType.
+type CreateLdapGroupMapJSONRequestBody CreateLdapGroupMapJSONBody
+
+// LoginWithLdapSsoJSONRequestBody defines body for LoginWithLdapSso for application/json ContentType.
+type LoginWithLdapSsoJSONRequestBody LoginWithLdapSsoJSONBody
 
 // UpdateOidcConfigJSONRequestBody defines body for UpdateOidcConfig for application/json ContentType.
 type UpdateOidcConfigJSONRequestBody UpdateOidcConfigJSONBody
 
 // CreateOidcConfigJSONRequestBody defines body for CreateOidcConfig for application/json ContentType.
 type CreateOidcConfigJSONRequestBody CreateOidcConfigJSONBody
+
+// UpdateSamlConfigJSONRequestBody defines body for UpdateSamlConfig for application/json ContentType.
+type UpdateSamlConfigJSONRequestBody UpdateSamlConfigJSONBody
+
+// CreateSamlConfigJSONRequestBody defines body for CreateSamlConfig for application/json ContentType.
+type CreateSamlConfigJSONRequestBody CreateSamlConfigJSONBody
 
 // SamlAcsFormdataRequestBody defines body for SamlAcs for application/x-www-form-urlencoded ContentType.
 type SamlAcsFormdataRequestBody SamlAcsFormdataBody
@@ -57371,6 +57483,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections124 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections124
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections124(v ListAppConnections200JSONResponseBodyAppConnections124) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections125 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections125
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections125() (ListAppConnections200JSONResponseBodyAppConnections125, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections125
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections125 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections125 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -105324,105 +105462,6 @@ func (c *ClientWithResponses) VerifyMacWithKmsKeyWithBodyWithResponse(ctx contex
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// GetLdapConfigResponse is the answer to GetLdapConfig.
-type GetLdapConfigResponse struct {
-	Response
-	JSON200 *struct {
-		BindDN                  string `json:"bindDN"`
-		BindPass                string `json:"bindPass"`
-		CaCert                  string `json:"caCert"`
-		ClientCertificate       string `json:"clientCertificate"`
-		GroupSearchBase         string `json:"groupSearchBase"`
-		GroupSearchFilter       string `json:"groupSearchFilter"`
-		HasClientKeyCertificate bool   `json:"hasClientKeyCertificate"`
-		Id                      string `json:"id"`
-		IsActive                bool   `json:"isActive"`
-		Organization            string `json:"organization"`
-		SearchBase              string `json:"searchBase"`
-		SearchFilter            string `json:"searchFilter"`
-		UniqueUserAttribute     string `json:"uniqueUserAttribute"`
-		Url                     string `json:"url"`
-	}
-}
-
-// GetLdapConfigWithResponse calls GET /api/v1/ldap/config.
-func (c *ClientWithResponses) GetLdapConfigWithResponse(ctx context.Context, params *GetLdapConfigParams, reqEditors ...RequestEditorFn) (*GetLdapConfigResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/ldap/config")
-	if params != nil {
-		req.queryParam("organizationId", params.OrganizationId)
-	}
-	res := new(GetLdapConfigResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// CreateLdapConfigResponse is the answer to CreateLdapConfig.
-type CreateLdapConfigResponse struct {
-	Response
-	JSON200 *struct {
-		CreatedAt           time.Time          `json:"createdAt"`
-		GroupSearchBase     *string            `json:"groupSearchBase,omitempty"`
-		GroupSearchFilter   *string            `json:"groupSearchFilter,omitempty"`
-		Id                  openapi_types.UUID `json:"id"`
-		IsActive            bool               `json:"isActive"`
-		OrgId               openapi_types.UUID `json:"orgId"`
-		SearchBase          string             `json:"searchBase"`
-		SearchFilter        *string            `json:"searchFilter,omitempty"`
-		UniqueUserAttribute *string            `json:"uniqueUserAttribute,omitempty"`
-		UpdatedAt           time.Time          `json:"updatedAt"`
-		Url                 string             `json:"url"`
-	}
-}
-
-// CreateLdapConfigWithResponse calls POST /api/v1/ldap/config with a typed body.
-func (c *ClientWithResponses) CreateLdapConfigWithResponse(ctx context.Context, body CreateLdapConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLdapConfigResponse, error) {
-	return c.CreateLdapConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// CreateLdapConfigWithBodyWithResponse calls POST /api/v1/ldap/config.
-func (c *ClientWithResponses) CreateLdapConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLdapConfigResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/ldap/config")
-	req.setBody(contentType, body)
-	res := new(CreateLdapConfigResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// TestLdapConnectionResponse is the answer to TestLdapConnection.
-type TestLdapConnectionResponse struct {
-	Response
-	JSON200 *bool
-}
-
-// TestLdapConnectionWithResponse calls POST /api/v1/ldap/config/test-connection with a typed body.
-func (c *ClientWithResponses) TestLdapConnectionWithResponse(ctx context.Context, body TestLdapConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*TestLdapConnectionResponse, error) {
-	return c.TestLdapConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// TestLdapConnectionWithBodyWithResponse calls POST /api/v1/ldap/config/test-connection.
-func (c *ClientWithResponses) TestLdapConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestLdapConnectionResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/ldap/config/test-connection")
-	req.setBody(contentType, body)
-	res := new(TestLdapConnectionResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// LoginWithLdapSsoResponse is the answer to LoginWithLdapSso.
-type LoginWithLdapSsoResponse struct {
-	Response
-}
-
-// LoginWithLdapSsoWithResponse calls POST /api/v1/ldap/login with a typed body.
-func (c *ClientWithResponses) LoginWithLdapSsoWithResponse(ctx context.Context, body LoginWithLdapSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginWithLdapSsoResponse, error) {
-	return c.LoginWithLdapSsoWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// LoginWithLdapSsoWithBodyWithResponse calls POST /api/v1/ldap/login.
-func (c *ClientWithResponses) LoginWithLdapSsoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginWithLdapSsoResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/ldap/login")
-	req.setBody(contentType, body)
-	res := new(LoginWithLdapSsoResponse)
-	return send(ctx, req, reqEditors, res)
-}
-
 // ListUserNotificationsResponse is the answer to ListUserNotifications.
 type ListUserNotificationsResponse struct {
 	Response
@@ -114055,96 +114094,6 @@ func (c *ClientWithResponses) AccessSharedSecretWithBodyWithResponse(ctx context
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// GetSamlConfigResponse is the answer to GetSamlConfig.
-type GetSamlConfigResponse struct {
-	Response
-	JSON200 *struct {
-		AuthProvider       string     `json:"authProvider"`
-		Cert               string     `json:"cert"`
-		EnableGroupSync    *bool      `json:"enableGroupSync,omitempty"`
-		EntryPoint         string     `json:"entryPoint"`
-		Id                 string     `json:"id"`
-		IsActive           bool       `json:"isActive"`
-		Issuer             string     `json:"issuer"`
-		LastUsed           *time.Time `json:"lastUsed,omitempty"`
-		MfaAttributeValues *[]string  `json:"mfaAttributeValues,omitempty"`
-		MfaAuthnContexts   *[]string  `json:"mfaAuthnContexts,omitempty"`
-		MfaSignalAttribute *string    `json:"mfaSignalAttribute,omitempty"`
-		OrgId              string     `json:"orgId"`
-		Organization       string     `json:"organization"`
-	}
-}
-
-// GetSamlConfigWithResponse calls GET /api/v1/sso/config.
-func (c *ClientWithResponses) GetSamlConfigWithResponse(ctx context.Context, params *GetSamlConfigParams, reqEditors ...RequestEditorFn) (*GetSamlConfigResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/sso/config")
-	if params != nil {
-		req.queryParam("organizationId", params.OrganizationId)
-	}
-	res := new(GetSamlConfigResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// UpdateSamlConfigResponse is the answer to UpdateSamlConfig.
-type UpdateSamlConfigResponse struct {
-	Response
-	JSON200 *struct {
-		AuthProvider       string             `json:"authProvider"`
-		CreatedAt          time.Time          `json:"createdAt"`
-		Id                 openapi_types.UUID `json:"id"`
-		IsActive           bool               `json:"isActive"`
-		LastUsed           *time.Time         `json:"lastUsed,omitempty"`
-		MfaAttributeValues *[]string          `json:"mfaAttributeValues,omitempty"`
-		MfaAuthnContexts   *[]string          `json:"mfaAuthnContexts,omitempty"`
-		MfaSignalAttribute *string            `json:"mfaSignalAttribute,omitempty"`
-		OrgId              openapi_types.UUID `json:"orgId"`
-		UpdatedAt          time.Time          `json:"updatedAt"`
-	}
-}
-
-// UpdateSamlConfigWithResponse calls PATCH /api/v1/sso/config with a typed body.
-func (c *ClientWithResponses) UpdateSamlConfigWithResponse(ctx context.Context, body UpdateSamlConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSamlConfigResponse, error) {
-	return c.UpdateSamlConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UpdateSamlConfigWithBodyWithResponse calls PATCH /api/v1/sso/config.
-func (c *ClientWithResponses) UpdateSamlConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSamlConfigResponse, error) {
-	req := c.newRequest(http.MethodPatch, "/api/v1/sso/config")
-	req.setBody(contentType, body)
-	res := new(UpdateSamlConfigResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// CreateSamlConfigResponse is the answer to CreateSamlConfig.
-type CreateSamlConfigResponse struct {
-	Response
-	JSON200 *struct {
-		AuthProvider       string             `json:"authProvider"`
-		CreatedAt          time.Time          `json:"createdAt"`
-		Id                 openapi_types.UUID `json:"id"`
-		IsActive           bool               `json:"isActive"`
-		LastUsed           *time.Time         `json:"lastUsed,omitempty"`
-		MfaAttributeValues *[]string          `json:"mfaAttributeValues,omitempty"`
-		MfaAuthnContexts   *[]string          `json:"mfaAuthnContexts,omitempty"`
-		MfaSignalAttribute *string            `json:"mfaSignalAttribute,omitempty"`
-		OrgId              openapi_types.UUID `json:"orgId"`
-		UpdatedAt          time.Time          `json:"updatedAt"`
-	}
-}
-
-// CreateSamlConfigWithResponse calls POST /api/v1/sso/config with a typed body.
-func (c *ClientWithResponses) CreateSamlConfigWithResponse(ctx context.Context, body CreateSamlConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSamlConfigResponse, error) {
-	return c.CreateSamlConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
-}
-
-// CreateSamlConfigWithBodyWithResponse calls POST /api/v1/sso/config.
-func (c *ClientWithResponses) CreateSamlConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSamlConfigResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/sso/config")
-	req.setBody(contentType, body)
-	res := new(CreateSamlConfigResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // GithubLoginCallbackResponse is the answer to GithubLoginCallback.
 type GithubLoginCallbackResponse struct {
 	Response
@@ -114193,6 +114142,234 @@ func (c *ClientWithResponses) GoogleLoginCallbackWithResponse(ctx context.Contex
 		req.queryParam("error", params.Error)
 	}
 	res := new(GoogleLoginCallbackResponse)
+	return send(ctx, req, reqEditors, res)
+}
+
+// DeleteLdapConfigResponse is the answer to DeleteLdapConfig.
+type DeleteLdapConfigResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt           time.Time          `json:"createdAt"`
+		GroupSearchBase     *string            `json:"groupSearchBase,omitempty"`
+		GroupSearchFilter   *string            `json:"groupSearchFilter,omitempty"`
+		Id                  openapi_types.UUID `json:"id"`
+		IsActive            bool               `json:"isActive"`
+		OrgId               openapi_types.UUID `json:"orgId"`
+		SearchBase          string             `json:"searchBase"`
+		SearchFilter        *string            `json:"searchFilter,omitempty"`
+		UniqueUserAttribute *string            `json:"uniqueUserAttribute,omitempty"`
+		UpdatedAt           time.Time          `json:"updatedAt"`
+		Url                 string             `json:"url"`
+	}
+}
+
+// DeleteLdapConfigWithResponse calls DELETE /api/v1/sso/ldap/config.
+func (c *ClientWithResponses) DeleteLdapConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteLdapConfigResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/sso/ldap/config")
+	res := new(DeleteLdapConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetLdapConfigResponse is the answer to GetLdapConfig.
+type GetLdapConfigResponse struct {
+	Response
+	JSON200 *struct {
+		BindDN                  string `json:"bindDN"`
+		BindPass                string `json:"bindPass"`
+		CaCert                  string `json:"caCert"`
+		ClientCertificate       string `json:"clientCertificate"`
+		GroupSearchBase         string `json:"groupSearchBase"`
+		GroupSearchFilter       string `json:"groupSearchFilter"`
+		HasClientKeyCertificate bool   `json:"hasClientKeyCertificate"`
+		Id                      string `json:"id"`
+		IsActive                bool   `json:"isActive"`
+		OrgId                   string `json:"orgId"`
+		Organization            string `json:"organization"`
+		SearchBase              string `json:"searchBase"`
+		SearchFilter            string `json:"searchFilter"`
+		UniqueUserAttribute     string `json:"uniqueUserAttribute"`
+		Url                     string `json:"url"`
+	}
+}
+
+// GetLdapConfigWithResponse calls GET /api/v1/sso/ldap/config.
+func (c *ClientWithResponses) GetLdapConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLdapConfigResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/sso/ldap/config")
+	res := new(GetLdapConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateLdapConfigResponse is the answer to UpdateLdapConfig.
+type UpdateLdapConfigResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt           time.Time          `json:"createdAt"`
+		GroupSearchBase     *string            `json:"groupSearchBase,omitempty"`
+		GroupSearchFilter   *string            `json:"groupSearchFilter,omitempty"`
+		Id                  openapi_types.UUID `json:"id"`
+		IsActive            bool               `json:"isActive"`
+		OrgId               openapi_types.UUID `json:"orgId"`
+		SearchBase          string             `json:"searchBase"`
+		SearchFilter        *string            `json:"searchFilter,omitempty"`
+		UniqueUserAttribute *string            `json:"uniqueUserAttribute,omitempty"`
+		UpdatedAt           time.Time          `json:"updatedAt"`
+		Url                 string             `json:"url"`
+	}
+}
+
+// UpdateLdapConfigWithResponse calls PATCH /api/v1/sso/ldap/config with a typed body.
+func (c *ClientWithResponses) UpdateLdapConfigWithResponse(ctx context.Context, body UpdateLdapConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateLdapConfigResponse, error) {
+	return c.UpdateLdapConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateLdapConfigWithBodyWithResponse calls PATCH /api/v1/sso/ldap/config.
+func (c *ClientWithResponses) UpdateLdapConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateLdapConfigResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/sso/ldap/config")
+	req.setBody(contentType, body)
+	res := new(UpdateLdapConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateLdapConfigResponse is the answer to CreateLdapConfig.
+type CreateLdapConfigResponse struct {
+	Response
+	JSON200 *struct {
+		CreatedAt           time.Time          `json:"createdAt"`
+		GroupSearchBase     *string            `json:"groupSearchBase,omitempty"`
+		GroupSearchFilter   *string            `json:"groupSearchFilter,omitempty"`
+		Id                  openapi_types.UUID `json:"id"`
+		IsActive            bool               `json:"isActive"`
+		OrgId               openapi_types.UUID `json:"orgId"`
+		SearchBase          string             `json:"searchBase"`
+		SearchFilter        *string            `json:"searchFilter,omitempty"`
+		UniqueUserAttribute *string            `json:"uniqueUserAttribute,omitempty"`
+		UpdatedAt           time.Time          `json:"updatedAt"`
+		Url                 string             `json:"url"`
+	}
+}
+
+// CreateLdapConfigWithResponse calls POST /api/v1/sso/ldap/config with a typed body.
+func (c *ClientWithResponses) CreateLdapConfigWithResponse(ctx context.Context, body CreateLdapConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLdapConfigResponse, error) {
+	return c.CreateLdapConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateLdapConfigWithBodyWithResponse calls POST /api/v1/sso/ldap/config.
+func (c *ClientWithResponses) CreateLdapConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLdapConfigResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/sso/ldap/config")
+	req.setBody(contentType, body)
+	res := new(CreateLdapConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// TestLdapConnectionResponse is the answer to TestLdapConnection.
+type TestLdapConnectionResponse struct {
+	Response
+	JSON200 *bool
+}
+
+// TestLdapConnectionWithResponse calls POST /api/v1/sso/ldap/config/test-connection with a typed body.
+func (c *ClientWithResponses) TestLdapConnectionWithResponse(ctx context.Context, body TestLdapConnectionJSONRequestBody, reqEditors ...RequestEditorFn) (*TestLdapConnectionResponse, error) {
+	return c.TestLdapConnectionWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// TestLdapConnectionWithBodyWithResponse calls POST /api/v1/sso/ldap/config/test-connection.
+func (c *ClientWithResponses) TestLdapConnectionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TestLdapConnectionResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/sso/ldap/config/test-connection")
+	req.setBody(contentType, body)
+	res := new(TestLdapConnectionResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListLdapGroupMapsResponse is the answer to ListLdapGroupMaps.
+type ListLdapGroupMapsResponse struct {
+	Response
+	JSON200 *[]struct {
+		// Group The Infisical group the LDAP group is mapped to.
+		Group struct {
+			Id   string `json:"id"`
+			Name string `json:"name"`
+			Slug string `json:"slug"`
+		} `json:"group"`
+
+		// Id The ID of the LDAP group mapping.
+		Id string `json:"id"`
+
+		// LdapConfigId The ID of the LDAP config the group mapping belongs to.
+		LdapConfigId string `json:"ldapConfigId"`
+
+		// LdapGroupCN The common name (CN) of the LDAP group to map, such as `engineering`.
+		LdapGroupCN string `json:"ldapGroupCN"`
+	}
+}
+
+// ListLdapGroupMapsWithResponse calls GET /api/v1/sso/ldap/config/{configId}/group-maps.
+func (c *ClientWithResponses) ListLdapGroupMapsWithResponse(ctx context.Context, configId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListLdapGroupMapsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/sso/ldap/config/{configId}/group-maps")
+	req.pathParam("configId", configId)
+	res := new(ListLdapGroupMapsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateLdapGroupMapResponse is the answer to CreateLdapGroupMap.
+type CreateLdapGroupMapResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      openapi_types.UUID `json:"groupId"`
+		Id           openapi_types.UUID `json:"id"`
+		LdapConfigId openapi_types.UUID `json:"ldapConfigId"`
+		LdapGroupCN  string             `json:"ldapGroupCN"`
+	}
+}
+
+// CreateLdapGroupMapWithResponse calls POST /api/v1/sso/ldap/config/{configId}/group-maps with a typed body.
+func (c *ClientWithResponses) CreateLdapGroupMapWithResponse(ctx context.Context, configId openapi_types.UUID, body CreateLdapGroupMapJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateLdapGroupMapResponse, error) {
+	return c.CreateLdapGroupMapWithBodyWithResponse(ctx, configId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateLdapGroupMapWithBodyWithResponse calls POST /api/v1/sso/ldap/config/{configId}/group-maps.
+func (c *ClientWithResponses) CreateLdapGroupMapWithBodyWithResponse(ctx context.Context, configId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateLdapGroupMapResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/sso/ldap/config/{configId}/group-maps")
+	req.pathParam("configId", configId)
+	req.setBody(contentType, body)
+	res := new(CreateLdapGroupMapResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteLdapGroupMapResponse is the answer to DeleteLdapGroupMap.
+type DeleteLdapGroupMapResponse struct {
+	Response
+	JSON200 *struct {
+		GroupId      openapi_types.UUID `json:"groupId"`
+		Id           openapi_types.UUID `json:"id"`
+		LdapConfigId openapi_types.UUID `json:"ldapConfigId"`
+		LdapGroupCN  string             `json:"ldapGroupCN"`
+	}
+}
+
+// DeleteLdapGroupMapWithResponse calls DELETE /api/v1/sso/ldap/config/{configId}/group-maps/{groupMapId}.
+func (c *ClientWithResponses) DeleteLdapGroupMapWithResponse(ctx context.Context, configId openapi_types.UUID, groupMapId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteLdapGroupMapResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/sso/ldap/config/{configId}/group-maps/{groupMapId}")
+	req.pathParam("configId", configId)
+	req.pathParam("groupMapId", groupMapId)
+	res := new(DeleteLdapGroupMapResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// LoginWithLdapSsoResponse is the answer to LoginWithLdapSso.
+type LoginWithLdapSsoResponse struct {
+	Response
+}
+
+// LoginWithLdapSsoWithResponse calls POST /api/v1/sso/ldap/login with a typed body.
+func (c *ClientWithResponses) LoginWithLdapSsoWithResponse(ctx context.Context, body LoginWithLdapSsoJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginWithLdapSsoResponse, error) {
+	return c.LoginWithLdapSsoWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// LoginWithLdapSsoWithBodyWithResponse calls POST /api/v1/sso/ldap/login.
+func (c *ClientWithResponses) LoginWithLdapSsoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LoginWithLdapSsoResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/sso/ldap/login")
+	req.setBody(contentType, body)
+	res := new(LoginWithLdapSsoResponse)
 	return send(ctx, req, reqEditors, res)
 }
 
@@ -114470,6 +114647,122 @@ func (c *ClientWithResponses) RedirectSamlByConfigIdWithResponse(ctx context.Con
 	}
 	res := new(RedirectSamlByConfigIdResponse)
 	return send(ctx, req, reqEditors, res)
+}
+
+// DeleteSamlConfigResponse is the answer to DeleteSamlConfig.
+type DeleteSamlConfigResponse struct {
+	Response
+	JSON200 *struct {
+		AuthProvider       string             `json:"authProvider"`
+		CreatedAt          time.Time          `json:"createdAt"`
+		Id                 openapi_types.UUID `json:"id"`
+		IsActive           bool               `json:"isActive"`
+		LastUsed           *time.Time         `json:"lastUsed,omitempty"`
+		MfaAttributeValues *[]string          `json:"mfaAttributeValues,omitempty"`
+		MfaAuthnContexts   *[]string          `json:"mfaAuthnContexts,omitempty"`
+		MfaSignalAttribute *string            `json:"mfaSignalAttribute,omitempty"`
+		OrgId              openapi_types.UUID `json:"orgId"`
+		UpdatedAt          time.Time          `json:"updatedAt"`
+	}
+}
+
+// DeleteSamlConfigWithResponse calls DELETE /api/v1/sso/saml/config.
+func (c *ClientWithResponses) DeleteSamlConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteSamlConfigResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/sso/saml/config")
+	res := new(DeleteSamlConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetSamlConfigResponse is the answer to GetSamlConfig.
+type GetSamlConfigResponse struct {
+	Response
+	JSON200 *struct {
+		// AcsUrl The Assertion Consumer Service (ACS) URL to enter in the identity provider. The provider sends SAML responses to this URL.
+		AcsUrl             string     `json:"acsUrl"`
+		AuthProvider       string     `json:"authProvider"`
+		Cert               string     `json:"cert"`
+		EnableGroupSync    *bool      `json:"enableGroupSync,omitempty"`
+		EntryPoint         string     `json:"entryPoint"`
+		Id                 string     `json:"id"`
+		IsActive           bool       `json:"isActive"`
+		Issuer             string     `json:"issuer"`
+		LastUsed           *time.Time `json:"lastUsed,omitempty"`
+		MfaAttributeValues *[]string  `json:"mfaAttributeValues,omitempty"`
+		MfaAuthnContexts   *[]string  `json:"mfaAuthnContexts,omitempty"`
+		MfaSignalAttribute *string    `json:"mfaSignalAttribute,omitempty"`
+		OrgId              string     `json:"orgId"`
+		Organization       string     `json:"organization"`
+
+		// SpEntityId The service provider entity ID (audience) to enter in the identity provider.
+		SpEntityId string `json:"spEntityId"`
+	}
+}
+
+// GetSamlConfigWithResponse calls GET /api/v1/sso/saml/config.
+func (c *ClientWithResponses) GetSamlConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSamlConfigResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/sso/saml/config")
+	res := new(GetSamlConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateSamlConfigResponse is the answer to UpdateSamlConfig.
+type UpdateSamlConfigResponse struct {
+	Response
+	JSON200 *struct {
+		AuthProvider       string             `json:"authProvider"`
+		CreatedAt          time.Time          `json:"createdAt"`
+		Id                 openapi_types.UUID `json:"id"`
+		IsActive           bool               `json:"isActive"`
+		LastUsed           *time.Time         `json:"lastUsed,omitempty"`
+		MfaAttributeValues *[]string          `json:"mfaAttributeValues,omitempty"`
+		MfaAuthnContexts   *[]string          `json:"mfaAuthnContexts,omitempty"`
+		MfaSignalAttribute *string            `json:"mfaSignalAttribute,omitempty"`
+		OrgId              openapi_types.UUID `json:"orgId"`
+		UpdatedAt          time.Time          `json:"updatedAt"`
+	}
+}
+
+// UpdateSamlConfigWithResponse calls PATCH /api/v1/sso/saml/config with a typed body.
+func (c *ClientWithResponses) UpdateSamlConfigWithResponse(ctx context.Context, body UpdateSamlConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSamlConfigResponse, error) {
+	return c.UpdateSamlConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateSamlConfigWithBodyWithResponse calls PATCH /api/v1/sso/saml/config.
+func (c *ClientWithResponses) UpdateSamlConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSamlConfigResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/sso/saml/config")
+	req.setBody(contentType, body)
+	res := new(UpdateSamlConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateSamlConfigResponse is the answer to CreateSamlConfig.
+type CreateSamlConfigResponse struct {
+	Response
+	JSON200 *struct {
+		AuthProvider       string             `json:"authProvider"`
+		CreatedAt          time.Time          `json:"createdAt"`
+		Id                 openapi_types.UUID `json:"id"`
+		IsActive           bool               `json:"isActive"`
+		LastUsed           *time.Time         `json:"lastUsed,omitempty"`
+		MfaAttributeValues *[]string          `json:"mfaAttributeValues,omitempty"`
+		MfaAuthnContexts   *[]string          `json:"mfaAuthnContexts,omitempty"`
+		MfaSignalAttribute *string            `json:"mfaSignalAttribute,omitempty"`
+		OrgId              openapi_types.UUID `json:"orgId"`
+		UpdatedAt          time.Time          `json:"updatedAt"`
+	}
+}
+
+// CreateSamlConfigWithResponse calls POST /api/v1/sso/saml/config with a typed body.
+func (c *ClientWithResponses) CreateSamlConfigWithResponse(ctx context.Context, body CreateSamlConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSamlConfigResponse, error) {
+	return c.CreateSamlConfigWithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateSamlConfigWithBodyWithResponse calls POST /api/v1/sso/saml/config.
+func (c *ClientWithResponses) CreateSamlConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSamlConfigResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/sso/saml/config")
+	req.setBody(contentType, body)
+	res := new(CreateSamlConfigResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
 // SamlAcsResponse is the answer to SamlAcs.

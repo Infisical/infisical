@@ -133,6 +133,7 @@ output-options:
     - getSamlConfig
     - createSamlConfig
     - updateSamlConfig
+    - deleteSamlConfig
     - redirectSamlByOrgSlug
     - redirectSamlByDomain
     - redirectSamlByConfigId
@@ -542,6 +543,11 @@ output-options:
     - loginWithLdapSso
     - getLdapConfig
     - createLdapConfig
+    - updateLdapConfig
+    - deleteLdapConfig
+    - listLdapGroupMaps
+    - createLdapGroupMap
+    - deleteLdapGroupMap
     - testLdapConnection
     - listExternalKms
     - createAwsExternalKms

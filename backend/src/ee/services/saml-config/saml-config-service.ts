@@ -31,12 +31,16 @@ import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-ty
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { isPatchValueChanged } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { recordSsoConfigChangeMetric, SsoConfigAction, SsoProvider } from "@app/lib/telemetry/metrics";
+import { recordSsoConfigChangeMetric, SsoConfigAction } from "@app/lib/telemetry/metrics";
+import { SsoProvider } from "@app/lib/types";
 import { sanitizeEmail, validateEmail } from "@app/lib/validator/validate-email";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
@@ -75,10 +79,14 @@ import { TGroupDALFactory } from "../group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "../group/group-fns";
 import { TIdentityGroupMembershipDALFactory } from "../group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
+import { TLdapConfigDALFactory } from "../ldap-config/ldap-config-dal";
+import { TOidcConfigDALFactory } from "../oidc/oidc-config-dal";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamSessionDALFactory } from "../pam-session/pam-session-dal";
+import { assertNoOtherActiveSsoMethod } from "../sso-config/sso-config-fns";
 import { getSamlAssertionReplayDetails, getSamlAssertionReplayWindow } from "./saml-assertion-fns";
 import { TSamlConfigDALFactory } from "./saml-config-dal";
+import { buildSamlAcsUrl, getSamlSpEntityId } from "./saml-config-fns";
 import { SamlProviders, TSamlConfigServiceFactory } from "./saml-config-types";
 
 // SAML providers that support group sync
@@ -86,7 +94,12 @@ const GROUP_SYNC_SUPPORTED_PROVIDERS = [SamlProviders.GOOGLE_SAML] as SamlProvid
 
 type TSamlConfigServiceFactoryDep = {
   instanceConfigService: TInstanceConfigService;
-  samlConfigDAL: Pick<TSamlConfigDALFactory, "create" | "findOne" | "update" | "findById">;
+  samlConfigDAL: Pick<
+    TSamlConfigDALFactory,
+    "create" | "findOne" | "update" | "findById" | "deleteById" | "transaction"
+  >;
+  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne">;
+  ldapConfigDAL: Pick<TLdapConfigDALFactory, "findOne">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   userDAL: Pick<
     TUserDALFactory,
@@ -145,6 +158,8 @@ type TSamlConfigServiceFactoryDep = {
 export const samlConfigServiceFactory = ({
   instanceConfigService,
   samlConfigDAL,
+  oidcConfigDAL,
+  ldapConfigDAL,
   auditLogService,
   orgDAL,
   userDAL,
@@ -348,7 +363,6 @@ export const samlConfigServiceFactory = ({
   const createSamlCfg: TSamlConfigServiceFactory["createSamlCfg"] = async ({
     idpCert,
     actor,
-    orgId,
     issuer,
     isActive,
     entryPoint,
@@ -358,6 +372,7 @@ export const samlConfigServiceFactory = ({
     mfaAuthnContexts,
     mfaAttributeValues
   }) => {
+    const orgId = actor.org.id;
     const permission = await orgPermissionService.getOrgPermission({
       actor,
       orgId,
@@ -387,6 +402,23 @@ export const samlConfigServiceFactory = ({
       });
     }
 
+    // Inactive drafts may omit the cert: the UI creates one to get the config ID the ACS URL is built from,
+    // which the admin needs before their identity provider issues the certificate.
+    if (isActive && !idpCert) {
+      throw new BadRequestError({
+        message:
+          "A certificate is required to activate SAML SSO. Add your identity provider's X.509 certificate and try again."
+      });
+    }
+
+    if (isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Saml,
+        otherMethods: { [SsoProvider.Oidc]: oidcConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
+      });
+    }
+
     if (enableGroupSync && !GROUP_SYNC_SUPPORTED_PROVIDERS.includes(authProvider)) {
       throw new BadRequestError({
         message: "Group sync is not supported for this SAML provider."
@@ -404,26 +436,34 @@ export const samlConfigServiceFactory = ({
       orgId
     });
 
-    const samlConfig = await samlConfigDAL.create({
-      orgId,
-      authProvider,
-      isActive,
-      encryptedSamlCertificate: encryptor({ plainText: Buffer.from(idpCert) }).cipherTextBlob,
-      encryptedSamlEntryPoint: encryptor({ plainText: Buffer.from(entryPoint) }).cipherTextBlob,
-      encryptedSamlIssuer: encryptor({ plainText: Buffer.from(issuer) }).cipherTextBlob,
-      enableGroupSync: enableGroupSync || false,
-      mfaSignalAttribute,
-      mfaAuthnContexts,
-      mfaAttributeValues
-    });
+    const samlConfig = await samlConfigDAL
+      .create({
+        orgId,
+        authProvider,
+        isActive,
+        encryptedSamlCertificate: encryptor({ plainText: Buffer.from(idpCert) }).cipherTextBlob,
+        encryptedSamlEntryPoint: encryptor({ plainText: Buffer.from(entryPoint) }).cipherTextBlob,
+        encryptedSamlIssuer: encryptor({ plainText: Buffer.from(issuer) }).cipherTextBlob,
+        enableGroupSync: enableGroupSync || false,
+        mfaSignalAttribute,
+        mfaAuthnContexts,
+        mfaAttributeValues
+      })
+      .catch((err: unknown) => {
+        if (hasPostgresErrorCode(err, DatabaseErrorCode.UniqueViolation)) {
+          throw new ConflictError({
+            message: `A SAML configuration already exists for organization with ID '${orgId}'.`
+          });
+        }
+        throw err;
+      });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Saml, action: SsoConfigAction.Create, orgId });
 
-    return samlConfig;
+    return { ...samlConfig, organizationName: org.name };
   };
 
   const updateSamlCfg: TSamlConfigServiceFactory["updateSamlCfg"] = async ({
-    orgId,
     actor,
     idpCert,
     issuer,
@@ -435,6 +475,7 @@ export const samlConfigServiceFactory = ({
     mfaAuthnContexts,
     mfaAttributeValues
   }) => {
+    const orgId = actor.org.id;
     const permission = await orgPermissionService.getOrgPermission({
       actor,
       orgId,
@@ -454,10 +495,23 @@ export const samlConfigServiceFactory = ({
       throw new NotFoundError({ message: `Could not find organization with ID "${orgId}"` });
     }
 
+    const existingCfg = await samlConfigDAL.findOne({ orgId });
+    if (!existingCfg) {
+      throw new NotFoundError({ message: `SAML configuration for organization with ID '${orgId}' not found` });
+    }
+
     if (org.googleSsoAuthEnforced && isActive) {
       throw new BadRequestError({
         message:
           "Cannot enable SAML SSO while Google OAuth is enforced. Disable Google OAuth enforcement to enable SAML SSO."
+      });
+    }
+
+    if (isActive && !existingCfg.isActive) {
+      await assertNoOtherActiveSsoMethod({
+        orgId,
+        method: SsoProvider.Saml,
+        otherMethods: { [SsoProvider.Oidc]: oidcConfigDAL, [SsoProvider.Ldap]: ldapConfigDAL }
       });
     }
 
@@ -473,14 +527,40 @@ export const samlConfigServiceFactory = ({
       });
     }
 
-    const isMfaSignalOnlyUpdate = [authProvider, isActive, entryPoint, issuer, idpCert, enableGroupSync].every(
-      (value) => value === undefined
-    );
+    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.Organization,
+      orgId
+    });
+    const decrypt = (cipherTextBlob?: Buffer | null) =>
+      cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
+
+    const willBeActive = isActive ?? existingCfg.isActive;
+    const resultingCert = idpCert ?? decrypt(existingCfg.encryptedSamlCertificate);
+    if (willBeActive && !resultingCert) {
+      throw new BadRequestError({
+        message:
+          "A certificate is required to activate SAML SSO. Add your identity provider's X.509 certificate and try again."
+      });
+    }
+
+    // Any change to SAML config should not lock users out, if auth/scim is enforced prior to it
+    const samlConnectionConfigs: [unknown, unknown][] = [
+      [authProvider, existingCfg.authProvider],
+      [isActive, existingCfg.isActive],
+      [enableGroupSync, existingCfg.enableGroupSync],
+      [entryPoint, decrypt(existingCfg.encryptedSamlEntryPoint)],
+      [issuer, decrypt(existingCfg.encryptedSamlIssuer)],
+      [idpCert, decrypt(existingCfg.encryptedSamlCertificate)]
+    ];
+    const isConnectionChanged = samlConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
+
+    const shouldDisableEnforcement =
+      isConnectionChanged && existingCfg.isActive && Boolean(org.authEnforced || org.scimEnabled);
 
     const updateQuery: TSamlConfigsUpdate = {
       authProvider,
       isActive,
-      ...(!isMfaSignalOnlyUpdate && { lastUsed: null })
+      ...(isConnectionChanged && { lastUsed: null })
     };
 
     if (enableGroupSync !== undefined) {
@@ -495,10 +575,6 @@ export const samlConfigServiceFactory = ({
     if (mfaAttributeValues !== undefined) {
       updateQuery.mfaAttributeValues = mfaAttributeValues;
     }
-    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
 
     if (entryPoint !== undefined) {
       updateQuery.encryptedSamlEntryPoint = encryptor({ plainText: Buffer.from(entryPoint) }).cipherTextBlob;
@@ -512,23 +588,58 @@ export const samlConfigServiceFactory = ({
       updateQuery.encryptedSamlCertificate = encryptor({ plainText: Buffer.from(idpCert) }).cipherTextBlob;
     }
 
-    const [ssoConfig] = await samlConfigDAL.update({ orgId }, updateQuery);
-    if (!isMfaSignalOnlyUpdate) {
-      await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false });
-    }
+    const ssoConfig = await samlConfigDAL.transaction(async (tx) => {
+      const [cfg] = await samlConfigDAL.update({ orgId }, updateQuery, tx);
+      if (shouldDisableEnforcement) {
+        await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
+      }
+      return cfg;
+    });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Saml, action: SsoConfigAction.Update, orgId });
 
-    return ssoConfig;
+    return { ...ssoConfig, organizationName: org.name, ssoEnforcementDisabled: shouldDisableEnforcement };
+  };
+
+  const deleteSamlCfg: TSamlConfigServiceFactory["deleteSamlCfg"] = async ({ actor }) => {
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({
+      actor,
+      orgId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
+
+    const samlConfig = await samlConfigDAL.findOne({ orgId });
+    if (!samlConfig) {
+      throw new NotFoundError({ message: `SAML configuration for organization with ID '${orgId}' not found` });
+    }
+
+    const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    const deletedCfg = await samlConfigDAL.transaction(async (tx) => {
+      const deleted = await samlConfigDAL.deleteById(samlConfig.id, tx);
+      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out.
+      // An inactive config may sit beside another method's active one, whose enforcement must stay.
+      if (samlConfig.isActive) {
+        await orgDAL.updateById(orgId, { authEnforced: false, scimEnabled: false }, tx);
+      }
+      return { ...deleted, organizationName: org.name };
+    });
+
+    recordSsoConfigChangeMetric({ provider: SsoProvider.Saml, action: SsoConfigAction.Delete, orgId });
+
+    return deletedCfg;
   };
 
   const getSaml: TSamlConfigServiceFactory["getSaml"] = async (dto) => {
     let samlConfig: TSamlConfigs | undefined;
     if (dto.type === "org") {
-      samlConfig = await samlConfigDAL.findOne({ orgId: dto.orgId });
+      const orgId = dto.actor.org.id;
+      samlConfig = await samlConfigDAL.findOne({ orgId });
       if (!samlConfig) {
         throw new NotFoundError({
-          message: `SAML configuration for organization with ID '${dto.orgId}' not found`
+          message: `SAML configuration for organization with ID '${orgId}' not found`
         });
       }
     } else if (dto.type === "domain") {
@@ -607,7 +718,9 @@ export const samlConfigServiceFactory = ({
       enableGroupSync: samlConfig.enableGroupSync,
       mfaSignalAttribute: samlConfig.mfaSignalAttribute,
       mfaAuthnContexts: samlConfig.mfaAuthnContexts,
-      mfaAttributeValues: samlConfig.mfaAttributeValues
+      mfaAttributeValues: samlConfig.mfaAttributeValues,
+      acsUrl: buildSamlAcsUrl(samlConfig.id),
+      spEntityId: getSamlSpEntityId()
     };
   };
 
@@ -967,6 +1080,7 @@ export const samlConfigServiceFactory = ({
   return {
     createSamlCfg,
     updateSamlCfg,
+    deleteSamlCfg,
     getSaml,
     samlLogin,
     consumeSamlAssertion
