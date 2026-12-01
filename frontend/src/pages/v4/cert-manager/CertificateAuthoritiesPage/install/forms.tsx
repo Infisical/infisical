@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
+import { DatePicker } from "@infisical/cipher/ui/date-picker";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
@@ -9,7 +10,7 @@ import { Select } from "@infisical/cipher/ui/select";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Textarea } from "@infisical/cipher/ui/textarea";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 import { downloadTxtFile } from "@app/helpers/download";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
@@ -184,11 +185,9 @@ export const InternalInstallForm = ({
           )}
         </Field>
         <Field label="Valid until" error={errors.notAfter}>
-          <Input
-            type="date"
-            value={validUntil}
-            invalid={Boolean(errors.notAfter)}
-            onChange={(event) => setNotAfter(event.target.value)}
+          <DatePicker
+            value={validUntil ? parseISO(validUntil) : undefined}
+            onValueChange={(date) => setNotAfter(date ? format(date, "yyyy-MM-dd") : "")}
           />
         </Field>
         <Field label="Path length">
