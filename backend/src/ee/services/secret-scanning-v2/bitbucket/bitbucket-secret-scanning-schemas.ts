@@ -7,12 +7,12 @@ import {
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
   GitRepositoryScanFindingDetailsSchema,
-  SecretScanningDataSourceSettingsSchema
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-export const BitbucketDataSourceConfigSchema = z.object({
+export const BitbucketDataSourceConfigSchema = SecretScanningSharedConfigSchema.extend({
   workspaceSlug: z
     .string()
     .min(1, "Workspace slug required")
@@ -25,8 +25,7 @@ export const BitbucketDataSourceSchema = BaseSecretScanningDataSourceSchema({
   isConnectionRequired: true
 })
   .extend({
-    config: BitbucketDataSourceConfigSchema,
-    settings: SecretScanningDataSourceSettingsSchema
+    config: BitbucketDataSourceConfigSchema
   })
   .describe(
     JSON.stringify({
@@ -39,10 +38,7 @@ export const CreateBitbucketDataSourceSchema = BaseCreateSecretScanningDataSourc
   isConnectionRequired: true
 })
   .extend({
-    config: BitbucketDataSourceConfigSchema,
-    settings: SecretScanningDataSourceSettingsSchema.optional().describe(
-      SecretScanningDataSources.CREATE(SecretScanningDataSource.Bitbucket).settings
-    )
+    config: BitbucketDataSourceConfigSchema
   })
   .describe(
     JSON.stringify({
@@ -54,10 +50,7 @@ export const UpdateBitbucketDataSourceSchema = BaseUpdateSecretScanningDataSourc
   SecretScanningDataSource.Bitbucket
 )
   .extend({
-    config: BitbucketDataSourceConfigSchema.optional(),
-    settings: SecretScanningDataSourceSettingsSchema.partial()
-      .optional()
-      .describe(SecretScanningDataSources.UPDATE(SecretScanningDataSource.Bitbucket).settings)
+    config: BitbucketDataSourceConfigSchema.optional()
   })
   .describe(
     JSON.stringify({

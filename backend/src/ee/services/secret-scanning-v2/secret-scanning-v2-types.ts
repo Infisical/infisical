@@ -50,15 +50,12 @@ import {
 import { SecretScanningAlertEvent } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-events";
 import {
   GitRepositoryScanFindingDetailsSchema,
-  SecretScanningFindingLocationSchema,
-  SecretScanningDataSourceSettingsSchema
+  SecretScanningFindingLocationSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import { TAlertChannelInput } from "@app/services/alert/alert-channel-service-types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 export type TSecretScanningDataSource = TGitHubDataSource | TBitbucketDataSource | TGitLabDataSource;
-
-export type TSecretScanningDataSourceSettings = z.infer<typeof SecretScanningDataSourceSettingsSchema>;
 
 export type TSecretScanningDataSourceWithDetails = TSecretScanningDataSource & {
   lastScannedAt?: Date | null;
@@ -130,7 +127,6 @@ export type TCreateSecretScanningDataSourceDTO = Pick<
   isScanNewCommitsEnabled?: boolean;
   isDiscoveryEnabled?: boolean;
   config: Partial<TSecretScanningDataSourceInput["config"]>;
-  settings?: Partial<TSecretScanningDataSourceSettings>;
   alerts?: { eventType: SecretScanningAlertEvent; channels: TAlertChannelInput[] }[];
 };
 

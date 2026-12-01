@@ -18,7 +18,6 @@ import {
 } from "../enums";
 import { TBitbucketDataSource, TBitbucketDataSourceOption } from "./bitbucket-data-source";
 import { TGitHubDataSource, TGitHubDataSourceOption } from "./github-data-source";
-import { TSecretScanningDataSourceSettings } from "./shared";
 
 export type TSecretScanningDataSource =
   | TGitHubDataSource
@@ -66,7 +65,6 @@ export type TCreateSecretScanningDataSourceDTO = DiscriminativePick<
   | "isDiscoveryEnabled"
   | "projectId"
 > & {
-  settings?: Partial<TSecretScanningDataSourceSettings>;
   // Left out, the data source gets the default alerts.
   alerts?: { eventType: AlertEventType; channels: TAlertChannelInput[] }[];
 };

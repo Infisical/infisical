@@ -11,7 +11,7 @@ import {
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
-import { getSecretScanningDataSourceSettings } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
+import { getSecretScanningSharedConfig } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
@@ -437,7 +437,7 @@ export const GitLabSecretScanningFactory = ({
     );
 
     const { commits, project } = payload;
-    const { isScanMergeCommitsEnabled } = getSecretScanningDataSourceSettings(dataSource);
+    const { isScanMergeCommitsEnabled } = getSecretScanningSharedConfig(dataSource);
 
     const allFindings: SecretMatch[] = [];
 

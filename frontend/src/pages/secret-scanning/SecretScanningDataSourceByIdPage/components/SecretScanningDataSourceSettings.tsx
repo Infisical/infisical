@@ -39,7 +39,7 @@ import { DataSourceDetailsCard } from "./DataSourceDetailsCard";
 
 type TScanToggleUpdate = Pick<
   TUpdateSecretScanningDataSourceDTO,
-  "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled" | "settings"
+  "isHistoricalScanEnabled" | "isScanNewCommitsEnabled" | "isDiscoveryEnabled" | "config"
 >;
 
 type TScanToggle = {
@@ -101,9 +101,12 @@ export const SecretScanningDataSourceSettings = ({ dataSource, onDeleted }: Prop
       label: "Scan Merge Commits",
       description:
         "Scan the changes merge commits bring in. If this is off, changes made while resolving a merge conflict aren't scanned.",
-      isEnabled: dataSource.settings.isScanMergeCommitsEnabled,
+      isEnabled: dataSource.config.isScanMergeCommitsEnabled,
       isDisabled: !dataSource.isScanNewCommitsEnabled,
-      toUpdate: (isEnabled) => ({ settings: { isScanMergeCommitsEnabled: isEnabled } })
+      // An update replaces the whole config, so the rest of it is sent unchanged.
+      toUpdate: (isEnabled) => ({
+        config: { ...dataSource.config, isScanMergeCommitsEnabled: isEnabled }
+      })
     },
     {
       name: "isHistoricalScanEnabled",

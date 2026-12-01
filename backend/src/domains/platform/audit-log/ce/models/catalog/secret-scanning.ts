@@ -146,7 +146,6 @@ export type TAuditLogSecretScanningDataSourceCreate = {
   isHistoricalScanEnabled?: boolean;
   isScanNewCommitsEnabled?: boolean;
   isDiscoveryEnabled?: boolean;
-  settings?: Record<string, unknown>;
   config: Record<string, unknown>;
 };
 

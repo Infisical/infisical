@@ -25,8 +25,7 @@ export const SecretScanningDataSourcesSchema = z.object({
   isDisconnected: z.boolean().default(false),
   isHistoricalScanEnabled: z.boolean().default(true),
   isScanNewCommitsEnabled: z.boolean().default(true),
-  isDiscoveryEnabled: z.boolean().default(true),
-  settings: z.unknown()
+  isDiscoveryEnabled: z.boolean().default(true)
 });
 
 export type TSecretScanningDataSources = z.infer<typeof SecretScanningDataSourcesSchema>;

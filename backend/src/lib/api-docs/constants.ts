@@ -4579,7 +4579,6 @@ export const SecretScanningDataSources = {
       isScanNewCommitsEnabled: `Whether a scan runs when a ${autoScanDescription.verb} occurs to ${autoScanDescription.noun} associated with this Data Source. Defaults to true.`,
       isDiscoveryEnabled: `Whether ${autoScanDescription.noun} added to the provider after setup are scanned automatically. Defaults to true, except for GitLab project scope, which does not support it.`,
       config: `The configuration parameters to use for this Data Source.`,
-      settings: `The settings for how this Data Source scans. Settings left out take their defaults.`,
       alerts: `The alerts to create with this Data Source, at most one per event. Leave it out to get the default alerts, which email project admins when secrets are detected and when a scan fails. Pass an empty list to create none.`,
       alertEventType: `The event the alert fires on.`,
       alertChannels: `Where the alert is sent. Takes the same channels as the alert API.`
@@ -4597,12 +4596,8 @@ export const SecretScanningDataSources = {
       isHistoricalScanEnabled: `Whether a full scan of existing history runs for ${autoScanDescription.noun} added to this Data Source's configuration.`,
       isScanNewCommitsEnabled: `Whether a scan runs when a ${autoScanDescription.verb} occurs to ${autoScanDescription.noun} associated with this Data Source.`,
       isDiscoveryEnabled: `Whether ${autoScanDescription.noun} added to the provider after setup are scanned automatically. Not supported for GitLab project scope.`,
-      config: `The updated configuration parameters to use for this Data Source.`,
-      settings: `The settings to change for how this Data Source scans. Settings left out keep their current values.`
+      config: `The updated configuration parameters to use for this Data Source.`
     };
-  },
-  SETTINGS: {
-    isScanMergeCommitsEnabled: `Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. Defaults to true.`
   },
   DELETE: (type: SecretScanningDataSource) => ({
     dataSourceId: `The ID of the ${SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type]} Data Source to be deleted.`
@@ -4632,6 +4627,10 @@ export const SecretScanningDataSources = {
     resourceId: "The ID of the resource to remove. Its scans and findings are deleted with it."
   }),
   CONFIG: {
+    SHARED: {
+      isScanMergeCommitsEnabled:
+        "Whether realtime scans include merge commits. Turning it off leaves out changes made while resolving a merge conflict. An update replaces the whole configuration, so leaving this out of one turns it back on. Defaults to true."
+    },
     GITLAB: {
       scope:
         "Where projects are added from: account (projects the connection can read, added one at a time), group, or project (deprecated, kept for existing Data Sources).",

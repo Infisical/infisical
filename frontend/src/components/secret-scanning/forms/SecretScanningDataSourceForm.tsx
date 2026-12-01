@@ -79,11 +79,11 @@ enum FormStep {
 const getDefaultConfig = (type: SecretScanningDataSource) => {
   switch (type) {
     case SecretScanningDataSource.GitHub:
-      return {};
+      return { isScanMergeCommitsEnabled: true };
     case SecretScanningDataSource.Bitbucket:
-      return { workspaceSlug: "" };
+      return { isScanMergeCommitsEnabled: true, workspaceSlug: "" };
     case SecretScanningDataSource.GitLab:
-      return { scope: GitLabDataSourceScope.Account };
+      return { isScanMergeCommitsEnabled: true, scope: GitLabDataSourceScope.Account };
     default:
       throw new Error(`Unhandled data source type: ${type}`);
   }
@@ -129,7 +129,6 @@ const getDefaultValues = (type: SecretScanningDataSource, projectId: string) =>
     type,
     isHistoricalScanEnabled: true,
     isScanNewCommitsEnabled: true,
-    settings: { isScanMergeCommitsEnabled: true },
     isDiscoveryEnabled: doesDataSourceSupportDiscovery({
       type,
       config: getDefaultConfig(type)
@@ -193,7 +192,7 @@ const getSteps = (type: SecretScanningDataSource, isEdit: boolean) => {
       fields: [
         "isHistoricalScanEnabled",
         "isScanNewCommitsEnabled",
-        "settings.isScanMergeCommitsEnabled",
+        "config.isScanMergeCommitsEnabled",
         "isDiscoveryEnabled"
       ] as TFormField[]
     },
@@ -441,7 +440,6 @@ const SecretScanningDataSourceFormContent = ({
         config: formData.config,
         isHistoricalScanEnabled: formData.isHistoricalScanEnabled,
         isScanNewCommitsEnabled: formData.isScanNewCommitsEnabled,
-        settings: formData.settings,
         isDiscoveryEnabled
       });
 

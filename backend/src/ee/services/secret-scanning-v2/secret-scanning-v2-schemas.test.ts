@@ -1,16 +1,18 @@
 import { describe, expect, test } from "vitest";
 
-import { getSecretScanningDataSourceSettings } from "./secret-scanning-v2-schemas";
+import { getSecretScanningSharedConfig } from "./secret-scanning-v2-schemas";
 
-describe("getSecretScanningDataSourceSettings", () => {
-  test("scans merge commits for a data source saved before the setting existed", () => {
-    expect(getSecretScanningDataSourceSettings({ settings: {} }).isScanMergeCommitsEnabled).toBe(true);
-    expect(getSecretScanningDataSourceSettings({ settings: null }).isScanMergeCommitsEnabled).toBe(true);
+describe("getSecretScanningSharedConfig", () => {
+  test("scans merge commits for a data source saved before the option existed", () => {
+    expect(getSecretScanningSharedConfig({ config: {} }).isScanMergeCommitsEnabled).toBe(true);
+    expect(getSecretScanningSharedConfig({ config: { workspaceSlug: "acme" } }).isScanMergeCommitsEnabled).toBe(true);
+    expect(getSecretScanningSharedConfig({ config: null }).isScanMergeCommitsEnabled).toBe(true);
   });
 
-  test("keeps a saved setting", () => {
+  test("keeps a saved option alongside the type's own config", () => {
     expect(
-      getSecretScanningDataSourceSettings({ settings: { isScanMergeCommitsEnabled: false } }).isScanMergeCommitsEnabled
+      getSecretScanningSharedConfig({ config: { scope: "group", groupId: 1, isScanMergeCommitsEnabled: false } })
+        .isScanMergeCommitsEnabled
     ).toBe(false);
   });
 });

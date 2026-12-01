@@ -15,8 +15,7 @@ import {
 import {
   TCreateSecretScanningDataSourceDTO,
   TSecretScanningDataSource,
-  TSecretScanningDataSourceInput,
-  TSecretScanningDataSourceSettings
+  TSecretScanningDataSourceInput
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { ApiDocsTags, SecretScanningDataSources } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -50,7 +49,6 @@ export const registerSecretScanningEndpoints = <
     isHistoricalScanEnabled?: boolean;
     isScanNewCommitsEnabled?: boolean;
     isDiscoveryEnabled?: boolean;
-    settings?: Partial<TSecretScanningDataSourceSettings>;
     alerts?: TCreateSecretScanningDataSourceDTO["alerts"];
   }>;
   updateSchema: z.ZodType<{
@@ -61,7 +59,6 @@ export const registerSecretScanningEndpoints = <
     isHistoricalScanEnabled?: boolean;
     isScanNewCommitsEnabled?: boolean;
     isDiscoveryEnabled?: boolean;
-    settings?: Partial<TSecretScanningDataSourceSettings>;
   }>;
   responseSchema: z.ZodTypeAny;
 }) => {

@@ -1,7 +1,7 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
 import { SecretScanningDataSource } from "../enums";
-import { TSecretScanningDataSourceBase } from "./shared";
+import { TSecretScanningDataSourceBase, TSecretScanningSharedConfig } from "./shared";
 
 export enum GitLabDataSourceScope {
   Account = "account",
@@ -12,20 +12,22 @@ export enum GitLabDataSourceScope {
 
 export type TGitLabDataSource = TSecretScanningDataSourceBase & {
   type: SecretScanningDataSource.GitLab;
-  config:
-    | {
-        groupId: number;
-        groupName?: string;
-        scope: GitLabDataSourceScope.Group;
-      }
-    | {
-        scope: GitLabDataSourceScope.Account;
-      }
-    | {
-        projectName?: string;
-        projectId: number;
-        scope: GitLabDataSourceScope.Project;
-      };
+  config: TSecretScanningSharedConfig &
+    (
+      | {
+          groupId: number;
+          groupName?: string;
+          scope: GitLabDataSourceScope.Group;
+        }
+      | {
+          scope: GitLabDataSourceScope.Account;
+        }
+      | {
+          projectName?: string;
+          projectId: number;
+          scope: GitLabDataSourceScope.Project;
+        }
+    );
 };
 
 export type TGitLabDataSourceOption = {

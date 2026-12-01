@@ -7,21 +7,20 @@ import {
   BaseSecretScanningFindingSchema,
   BaseUpdateSecretScanningDataSourceSchema,
   GitRepositoryScanFindingDetailsSchema,
-  SecretScanningDataSourceSettingsSchema
+  SecretScanningSharedConfigSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
+import { SecretScanningFindings } from "@app/lib/api-docs";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
-// Which repositories are scanned is the data source's resources, so a GitHub data source has nothing to configure.
-export const GitHubDataSourceConfigSchema = z.object({});
+// Which repositories are scanned is the data source's resources, so a GitHub data source has only the shared config.
+export const GitHubDataSourceConfigSchema = SecretScanningSharedConfigSchema;
 
 export const GitHubDataSourceSchema = BaseSecretScanningDataSourceSchema({
   type: SecretScanningDataSource.GitHub,
   isConnectionRequired: true
 })
   .extend({
-    config: GitHubDataSourceConfigSchema,
-    settings: SecretScanningDataSourceSettingsSchema
+    config: GitHubDataSourceConfigSchema
   })
   .describe(
     JSON.stringify({
@@ -34,10 +33,7 @@ export const CreateGitHubDataSourceSchema = BaseCreateSecretScanningDataSourceSc
   isConnectionRequired: true
 })
   .extend({
-    config: GitHubDataSourceConfigSchema,
-    settings: SecretScanningDataSourceSettingsSchema.optional().describe(
-      SecretScanningDataSources.CREATE(SecretScanningDataSource.GitHub).settings
-    )
+    config: GitHubDataSourceConfigSchema
   })
   .describe(
     JSON.stringify({
@@ -47,10 +43,7 @@ export const CreateGitHubDataSourceSchema = BaseCreateSecretScanningDataSourceSc
 
 export const UpdateGitHubDataSourceSchema = BaseUpdateSecretScanningDataSourceSchema(SecretScanningDataSource.GitHub)
   .extend({
-    config: GitHubDataSourceConfigSchema.optional(),
-    settings: SecretScanningDataSourceSettingsSchema.partial()
-      .optional()
-      .describe(SecretScanningDataSources.UPDATE(SecretScanningDataSource.GitHub).settings)
+    config: GitHubDataSourceConfigSchema.optional()
   })
   .describe(
     JSON.stringify({

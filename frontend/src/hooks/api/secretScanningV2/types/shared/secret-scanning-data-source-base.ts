@@ -1,7 +1,7 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 
-// The settings every data source type shares; a type with settings of its own adds to them.
-export type TSecretScanningDataSourceSettings = {
+// The config keys every data source type has; each type adds its own.
+export type TSecretScanningSharedConfig = {
   isScanMergeCommitsEnabled: boolean;
 };
 
@@ -22,6 +22,5 @@ export type TSecretScanningDataSourceBase = {
   isHistoricalScanEnabled: boolean;
   isScanNewCommitsEnabled: boolean;
   isDiscoveryEnabled: boolean;
-  settings: TSecretScanningDataSourceSettings;
   isDisconnected: boolean;
 };

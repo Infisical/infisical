@@ -638,7 +638,6 @@ export const secretScanningV2ServiceFactory = ({
     try {
       updatedDataSource = (await secretScanningV2DAL.dataSources.updateById(dataSourceId, {
         ...payload,
-        ...(payload.settings && { settings: { ...(dataSource.settings as object), ...payload.settings } }),
         ...(encryptedCredentials !== undefined && { encryptedCredentials })
       })) as TSecretScanningDataSource;
     } catch (err) {
