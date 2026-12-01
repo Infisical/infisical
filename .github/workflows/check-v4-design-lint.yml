@@ -22,7 +22,8 @@ jobs:
         id: changes
         shell: bash
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(frontend/src/pages/v4/|frontend/\.oxlintrc\.v4\.json$|frontend/components\.json$|frontend/scripts/check-v4|frontend/package(-lock)?\.json$|\.github/workflows/check-v4-design-lint\.yml$)'; then
+          changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          if grep -qE '^(frontend/src/pages/v4/|frontend/\.oxlintrc\.v4\.json$|frontend/components\.json$|frontend/scripts/check-v4|frontend/package(-lock)?\.json$|\.github/workflows/check-v4-design-lint\.yml$)' <<< "$changed"; then
             echo "v4=true" >> "$GITHUB_OUTPUT"
           else
             echo "v4=false" >> "$GITHUB_OUTPUT"
