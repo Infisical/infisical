@@ -78,13 +78,7 @@ import { type KindOverlay, ResourceKindIcon } from "../../resource-kind-icon";
 import { useRequestBreadth } from "../bridge/scopes";
 import { useValueLoader } from "../bridge/values";
 import { valueKey } from "../bridge/view-model";
-import {
-  readableValue,
-  type Resource,
-  type Scope,
-  type Secret,
-  selectionKey
-} from "../secrets-model";
+import { readableValue, type Scope, type Secret, selectionKey } from "../secrets-model";
 import type { PendingType } from "./batch/pending";
 import {
   draftKey,
@@ -138,7 +132,6 @@ export type SecretRowHandlers = {
   onNavigate: (environment: string, path: string, key: string) => void;
   onRefresh: () => void;
   importedFrom: (environment: string, key: string) => string | undefined;
-  resources: readonly Resource[];
   tagOptions: string[];
   autoCapitalize: boolean;
   secretNames: string[];
