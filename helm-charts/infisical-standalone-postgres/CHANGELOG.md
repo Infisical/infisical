@@ -3,7 +3,8 @@ Changes:
 * Updated the default Infisical image (`appVersion`) from `v0.167.17` to `v0.167.18`.
 
 Upgrade notes:
-* Encryption key rollback (`v0.167.18`): After rotating to a newly generated 256-bit ENCRYPTION_KEY, older versions cannot start with that key. Rollback behavior now depends on whether the previous key was retained or a pre-rotation backup exists. If you may roll back to an older version, do not rotate ENCRYPTION_KEY before upgrading. If startup fails after rollback, restore the previous key before retrying.
+* Encryption key rollback (`v0.167.18`): Outside FIPS mode, encryption key rotation now generates a base64 256-bit ENCRYPTION_KEY instead of a 32-character key, and older versions cannot start with it. FIPS deployments are unaffected. If you may roll back to an older version, do not rotate ENCRYPTION_KEY after upgrading until you no longer need that option. After a rotation you can roll back only to a version whose Server Console Encryption page has a Generate New Key button, by setting ENCRYPTION_KEY back to the previous 32-character key while it is still kept. It stops being kept when you remove it, when you rotate again, or at the weekly cleanup after KMS_ROOT_KEY_RETENTION_DAYS (7 by default). Otherwise, rolling back needs a database backup taken before the rotation, restored with the key that was active when the backup was taken.
+* Snowflake dynamic secrets reject PUT and GET (`v0.167.18`): Creation, renewal and revocation statements that start with PUT or GET (after any leading comments) are now refused, so every lease create, renew and revoke on such a dynamic secret fails. Before upgrading, move any PUT or GET file transfer out of your Snowflake dynamic secret statements and run it outside Infisical.
 
 ## 1.12.7
 Changes:
