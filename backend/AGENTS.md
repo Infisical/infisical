@@ -359,6 +359,10 @@ create with `isActive: true`, and an update that changes `isActive` from false t
 true, so a Terraform apply on an active config never fails). A new SSO method must call it from both and be
 added to the other methods' `otherMethods`, or API and Terraform clients can leave an org with two active.
 
+`orgAuthMethod` (computed in `org-dal.ts`, not a column) names that active method: `saml`, `oidc`, `ldap`, or
+empty. Check SCIM preconditions with `isScimCapableOrgAuthMethod` (`services/org/org-types.ts`), never with a
+truthiness test, because SCIM provisions SAML and OIDC aliases only and an LDAP org would otherwise pass.
+
 #### Delegated OAuth tokens
 
 Two grants issue them: the authorization code flow (consented `scopes`) and the RFC 8693 token exchange
