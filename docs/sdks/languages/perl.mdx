@@ -5,7 +5,7 @@ description: "Fetch and manage secrets in a Perl application with the official I
 icon: "/images/sdks/languages/perl.svg"
 ---
 
-The Infisical Perl SDK, `Infisical::SDK`, lets a Perl application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and create, update, fetch, and list secrets. It can also load a folder of secrets into `%ENV`, so that the programs your application starts inherit them.
+The Infisical Perl SDK, `Infisical::SDK`, lets a Perl application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and create, update, fetch, and list secrets. It can also store the secrets of a folder in `%ENV`, so that every program your application starts gets the secrets as environment variables.
 
 This page covers the main methods of the SDK. For every method and option, see the [Infisical::SDK documentation on MetaCPAN](https://metacpan.org/pod/Infisical::SDK).
 
@@ -66,7 +66,7 @@ If a request changes a secret, the SDK retries the request only if it never reac
 The client's methods are in two groups:
 
 - `auth`: logs the client in
-- `secrets`: creates, updates, fetches, and lists secrets
+- `secrets`: creates, updates, fetches, and lists secrets (to delete a secret, call the secrets [Delete](/api-reference/endpoints/secrets/delete) endpoint)
 
 Every method takes named arguments. Argument names are in snake case, such as `project_id`. If you pass an argument that the method doesn't take, such as `projectId`, the method throws an error and sends nothing to Infisical.
 
@@ -94,7 +94,7 @@ $client->auth->universal_auth->login(
 my $client = Infisical::SDK->new->auth->universal_auth->login;
 ```
 
-The SDK doesn't renew the access token that `login` gets. If your application runs longer than the token's TTL, call `login` again.
+The SDK doesn't renew the access token that `login` gets. The token lasts as long as the **Access Token TTL** in the machine identity's Universal Auth settings. If your application runs longer than that, call `login` again.
 
 ### `secrets`
 
@@ -104,9 +104,7 @@ Each `secrets` method works on one folder, which these arguments select:
 - `environment` (string): the slug of the environment, such as `dev`
 - `secret_path` (string, optional): the path of the folder, such as `/backend` (defaults to `/`)
 
-`list` and `get` replace each [secret reference](/documentation/platform/secret-reference#secret-referencing) in a value, such as `${dev.DB_HOST}`, with the value that the reference points to.
-
-The Perl SDK doesn't delete secrets. To delete a secret, call the secrets [Delete](/api-reference/endpoints/secrets/delete) endpoint.
+`list` and `get` replace each [secret reference](/documentation/platform/secret-reference#secret-referencing), such as `${dev.DB_HOST}`, with the value that the reference points to.
 
 For the full reference of these methods, see [Infisical::SDK::Secrets](https://metacpan.org/pod/Infisical::SDK::Secrets).
 
