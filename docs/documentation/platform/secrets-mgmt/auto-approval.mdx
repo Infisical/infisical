@@ -1,0 +1,193 @@
+---
+title: "Change request auto-approval"
+sidebarTitle: "Auto-approval"
+description: "Approve secret change requests without a review when they pass one of the change policy's rules."
+---
+
+<Info>
+  This feature is available under the **Enterprise Tier** on Infisical Cloud.
+
+  If you're self-hosting Infisical, contact sales@infisical.com to purchase an
+  enterprise license.
+</Info>
+
+Auto-approval approves a change request without a review from the [change policy's](/documentation/platform/pr-workflows) approvers, if the request passes one of the policy's rules. For example, a rule can require that the requester's Jira ticket is assigned to them and approved in Jira.
+
+Auto-approval only approves the request. The requester still merges it to apply the changes. If no rule passes, the request waits for the policy's approvers, as it would without auto-approval, and the policy's **Bypass Approvals** settings still apply.
+
+## Supported services
+
+Infisical reads each service through an [app connection](/integrations/app-connections/overview):
+
+| Service | What rules check | App connection |
+| --- | --- | --- |
+| Jira Cloud and Jira Data Center | A Jira ticket that the requester submits on the change request | [Jira connection](/integrations/app-connections/jira) |
+| incident.io | Whether the requester is on call | [incident.io connection](/integrations/app-connections/incident-io) |
+
+Rules that check who the requester is don't need an app connection.
+
+## Prerequisites
+
+- A [change policy](/documentation/platform/pr-workflows) on the environment and folders you want to auto-approve changes for
+- The **Create** permission on **Secret Approval** for the project, or the **Edit** permission to add rules to an existing policy
+- If your rules check a Jira ticket or an on-call schedule, an app connection to a [supported service](#supported-services)
+- If your rules use [AI checks](#ai-checks), your organization's [AI model](/documentation/platform/pam/access-requests/auto-approval#set-up-the-ai-model)
+
+## Add rules to a change policy
+
+The **Auto-Approval** section of a change policy has two parts:
+
+- **Request Form Fields**: the fields on the change request where the requester enters a record from another service, such as a Jira ticket
+- **Rules**: the conditions a change request has to meet to be approved without a review
+
+A request is approved if every condition in at least one rule passes.
+
+To add rules:
+
+<Steps>
+  <Step>
+    In your project, go to **Approvals** and open the **Policies** tab. Select **Add Policy** and choose **Change Policy**, or open an existing change policy.
+  </Step>
+  <Step>
+    Turn on **Auto-Approval**.
+  </Step>
+  <Step>
+    If the rules check a Jira ticket, select **Add Field** under **Request Form Fields** and choose **Jira ticket** for your Jira connection.
+  </Step>
+  <Step>
+    Under **Rules**, select **Add Rule**, then replace the rule's default name with one that describes what the rule checks, such as `Approved change ticket`. Approvers see this name on every request the rule approves. A new rule starts with the **hasn't been used before** and **is assigned to the requester** checks on each field the policy asks for.
+  </Step>
+  <Step>
+    Select **Add Condition** and choose a [check](#checks), such as **Jira ticket has status** or **Requester is on call in incident.io schedule**, then choose its values if it takes any.
+  </Step>
+  <Step>
+    Repeat the previous step for each check the rule needs, then select **Update Policy**, or **Add Policy** for a new policy.
+  </Step>
+</Steps>
+
+A policy can have up to 10 request form fields and 20 rules, and each rule can have up to 20 conditions.
+
+To remove every rule, turn off **Auto-Approval** and save the policy.
+
+## Checks
+
+Each condition runs one check on the Jira ticket or on the requester, and the checks available depend on the service. If a check takes values, the check passes when any of the values matches.
+
+<Warning>
+  If a rule checks a Jira ticket, keep the **is assigned to the requester** check in it. Without it, a requester can submit a ticket that belongs to someone else and still pass the rule. Keep the **hasn't been used before** check too. Without it, one approved ticket can approve any number of change requests.
+</Warning>
+
+### Jira ticket
+
+| Check | Passes when |
+| --- | --- |
+| **is assigned to the requester** | The ticket's assignee has the same email address in Jira as the requester has in Infisical (it never passes if Jira hides the assignee's email address, through the assignee's profile on Jira Cloud or the **User email visibility** setting on Jira Data Center) |
+| **is approved in Jira** | The ticket is a Jira Service Management request, and its latest approval was approved |
+| **has status** | The ticket's status is one of the values |
+| **is in project** | The ticket is in one of the projects |
+| **is of type** | The ticket's type is one of the values |
+| **has label** | The ticket has at least one of the labels |
+| **was created after the secret change** | The ticket was created after the change request was opened |
+| **was created before the secret change** | The ticket was created before the change request was opened |
+| **hasn't been used before** | No earlier change request on the same policy was auto-approved with the ticket (the ticket stops counting as used if an approver rejects that request) |
+
+To require sign-off in Jira, use **is approved in Jira** rather than **has status**. Only the approvers on a Jira Service Management request can decide its approval, while the requester might be able to change the ticket's status.
+
+### Requester in incident.io
+
+| Check | Passes when |
+| --- | --- |
+| **is on call in incident.io schedule** | The requester is on call in one of the schedules, including through an override, and has the same email address in incident.io as in Infisical |
+
+### Requester in Infisical
+
+| Check | Passes when |
+| --- | --- |
+| **is** | The requester is one of the users or machine identities, or a member of at least one of the [groups](/documentation/platform/groups) |
+
+Every user, group, and machine identity you choose has to be a member of the project. For example, to let a deployment pipeline change secrets without waiting for a review, add a rule with a single **Requester is** condition and choose the pipeline's machine identity.
+
+## AI checks
+
+An AI check has your organization's AI model review a change request against instructions you write. Use it for criteria the other checks can't express, such as whether the Jira ticket describes the change being made.
+
+Before you add an AI check, someone with permission to edit organization settings has to [set up your organization's AI model](/documentation/platform/pam/access-requests/auto-approval#set-up-the-ai-model) under **Organization Settings** > **General**.
+
+To add an AI check to a rule:
+
+<Steps>
+  <Step>
+    In a rule, select **Add Condition**, then select **AI approves the request**.
+  </Step>
+  <Step>
+    Under **Instructions**, describe when to approve, such as `Approve if the linked Jira ticket is assigned to the requester and asks for this change.`
+  </Step>
+  <Step>
+    Under **Additional Context**, choose any connections the AI can read from beyond the ones your request form fields use, then save the policy.
+  </Step>
+</Steps>
+
+The AI reads the change request's details, the commit message, the environment and secret path, and the keys of the changed secrets with whether each one was created, updated, or deleted. It never reads secret values. Through the Jira ticket's connection and any connections under **Additional Context**, the AI can also look up tickets and users, but it can't change anything in those services.
+
+A rule can have one AI check, and Infisical runs it only after the rule's other checks pass. The AI check passes only if the model approves. If the model declines or errors, the check fails like any other check. Infisical allows 30 seconds for all of a request's AI checks together.
+
+<Warning>
+  The requester writes the commit message and chooses the Jira ticket, so they can try to give the AI instructions. Keep the **is assigned to the requester** and **hasn't been used before** checks in every rule with an AI check.
+</Warning>
+
+## Request auto-approval for a change
+
+When you change a secret in an environment that has a change policy with auto-approval rules, Infisical creates the change request and shows a message that the request can be auto-approved. Rules that don't need a Jira ticket, such as **Requester is** and incident.io checks, run as soon as the request is created.
+
+To submit a Jira ticket for a rule that checks one:
+
+<Steps>
+  <Step>
+    In your project, go to **Approvals** and open the **Change Requests** tab, then open your change request.
+  </Step>
+  <Step>
+    In the **Auto-approve** card, enter the ticket key, such as `PAY-123`, or a link to the ticket under **Jira ticket**. If the link points to a different Jira site from the one the policy's connection uses, Infisical shows an error and doesn't check the rules.
+  </Step>
+  <Step>
+    Select **Submit**.
+  </Step>
+</Steps>
+
+If no rule approves the request:
+
+- The **Auto-approve** card shows how many attempts you have left
+- If the policy has no request form fields, the card shows **Check again** instead, so you can run the rules again if a service was unavailable the first time
+- After the last attempt, the request needs a review from its approvers
+
+Each change request has 3 attempts. The check when the request is created doesn't use one, and neither does a ticket that Infisical rejects before checking the rules, such as a key in the wrong format.
+
+Only the user or machine identity that opened the change request can submit it for auto-approval. The **Auto-approve** card no longer shows after an approver rejects the request.
+
+## Merge an auto-approved request
+
+When a rule approves a change request, the request stays open, its reviewers show as **Not needed**, and the merge section shows **Good to merge**. Merge the request to apply its changes, as you would after the approvers' reviews.
+
+If an approver rejects an auto-approved request, the auto-approval no longer counts, and the request can't be merged or auto-approved again until it gets the approvals the policy requires.
+
+## How Infisical checks the rules
+
+Each time Infisical checks the rules, it reads the Jira ticket and on-call schedules from each service at that moment:
+
+- Later changes don't affect the result, so closing a ticket or going off call doesn't undo an auto-approval, and a waiting request isn't approved when its ticket passes later
+- If Infisical can't read the ticket (Jira doesn't respond or rejects the connection's credentials, the ticket doesn't exist, or the connection's user can't see it), every condition on the ticket fails
+- If Infisical can't read a schedule from incident.io, the requester doesn't count as on call in that schedule
+
+<Warning>
+  Infisical trusts what each service reports. It can't tell whether a requester approved their own ticket, assigned another person's ticket to themselves before submitting it, or added themselves to an incident.io schedule. Prevent these in the service itself. For example, in Jira Service Management, exclude the reporter and assignee from approving requests, and limit who can assign tickets. In incident.io, limit who can edit the schedules your rules name and add overrides to them.
+</Warning>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Approval workflows" icon="git-pull-request" href="/documentation/platform/pr-workflows">
+    Set up change policies and review change requests.
+  </Card>
+  <Card title="App connections" icon="plug" href="/integrations/app-connections/overview">
+    Connect Infisical to the services that auto-approval reads tickets and schedules from.
+  </Card>
+</CardGroup>
