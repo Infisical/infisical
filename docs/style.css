@@ -143,6 +143,12 @@
   background-color: #08090b;
 }
 
+/* Sidebar icons can't swap files per theme, so logos drawn in dark ink end in -mono and flip
+   here. The hue rotation undoes the invert's hue shift, so accents like the AWS smile stay orange. */
+.dark img[src*="/images/integrations/logos/"][src*="-mono."] {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 #topbar-cta-button .group .absolute {
   background-color: black;
 }
