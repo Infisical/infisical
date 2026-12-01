@@ -17,7 +17,7 @@ import {
 
 import { ChannelRecipientSchema, CreateChannelInputSchema, UpdateChannelInputSchema } from "./alert-channel-schemas";
 
-const alertDescriptionSchema = z.string().trim().max(1000);
+const alertDescriptionSchema = z.string().max(1000);
 
 const AlertResponseSchema = z.object({
   id: z.string().uuid(),

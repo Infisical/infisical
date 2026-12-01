@@ -12,7 +12,8 @@ const getBodySchema = async (method: string, url: string) => {
   return schema;
 };
 
-const PADDED_AT_LIMIT = `${"x".repeat(1000)}\n `;
+const PADDED = "\n  on-call: #pki-help  \n";
+const AT_LIMIT = "x".repeat(1000);
 const OVER_LIMIT = "x".repeat(1001);
 
 describe("alert description", () => {
@@ -35,11 +36,12 @@ describe("alert description", () => {
       url: "/channels/test",
       body: { resourceType: "cert-manager.application", channelType: "webhook" }
     }
-  ])("$route trims the description before checking its length", async ({ method, url, body }) => {
+  ])("$route keeps the description as sent and allows up to 1,000 characters", async ({ method, url, body }) => {
     const schema = await getBodySchema(method, url);
     const parse = (description: string) => schema.safeParse({ ...body, description });
 
-    expect(parse(PADDED_AT_LIMIT)).toMatchObject({ success: true, data: { description: "x".repeat(1000) } });
+    expect(parse(PADDED)).toMatchObject({ success: true, data: { description: PADDED } });
+    expect(parse(AT_LIMIT).success).toBe(true);
     expect(parse(OVER_LIMIT).success).toBe(false);
   });
 });
