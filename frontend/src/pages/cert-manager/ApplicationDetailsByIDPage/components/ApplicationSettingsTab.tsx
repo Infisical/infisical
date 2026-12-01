@@ -1,11 +1,19 @@
-import { ReactNode, useCallback, useMemo, useState } from "react";
-import { components, MenuListProps } from "react-select";
+import { ReactNode, useId, useMemo, useState } from "react";
+import { subject } from "@casl/ability";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { formatDistance } from "date-fns";
-import { MoreHorizontalIcon, PencilIcon, PlusIcon, Settings2Icon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PlusIcon,
+  Settings2Icon,
+  Trash2Icon
+} from "lucide-react";
 
 import {
   CertificateApprovalPoliciesUpgradeIntent,
@@ -21,13 +29,16 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Combobox,
   ConfirmationAlertDialog,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   DocumentationLinkBadge,
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +48,8 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-  FilterableSelect,
+  Field,
+  FieldLabel,
   IconButton,
   Skeleton,
   Table,
@@ -55,7 +67,7 @@ import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import { usePopUp } from "@app/hooks";
+import { usePopUp, useToggle } from "@app/hooks";
 import {
   approvalPolicyQuery,
   ApprovalPolicyScope,
@@ -65,6 +77,7 @@ import {
   useDeleteApprovalPolicy
 } from "@app/hooks/api/approvalPolicies";
 import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
+import { enrollmentTypeToNameMap } from "@app/hooks/api/certificates/constants";
 import {
   PkiApplicationResourceActions,
   PkiApplicationResourceSub,
@@ -74,17 +87,15 @@ import {
   useDetachPkiApplicationProfile,
   useGetPkiApplicationPermissions
 } from "@app/hooks/api/pkiApplications";
+import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { PolicyModal } from "@app/pages/cert-manager/ApprovalsPage/components/PolicyTab/components/PolicyModal";
 import { CertificateAlertsCard } from "@app/pages/cert-manager/components/CertificateAlerts/CertificateAlertsCard";
 import { CertificateAlertScopeKind } from "@app/pages/cert-manager/components/CertificateAlerts/types";
 import { CreateProfileModal } from "@app/pages/cert-manager/PoliciesPage/components/CertificateProfilesTab/CreateProfileModal";
+import { useProfileCreation } from "@app/pages/cert-manager/PoliciesPage/components/CertificateProfilesTab/useProfileCreation";
 
 import { PkiDocsUrls } from "../../pki-docs-urls";
-import {
-  ConfigureEnrollmentModal,
-  EnrollmentMethod,
-  METHOD_LABELS
-} from "./ConfigureEnrollmentModal";
+import { ConfigureEnrollmentModal, EnrollmentMethod } from "./ConfigureEnrollmentModal";
 import { LegacyApplicationAlertsCard } from "./LegacyApplicationAlertsCard";
 
 type Props = { application: TPkiApplication; profiles: TPkiApplicationProfile[] };
@@ -97,12 +108,66 @@ const methodBadges = (p: TPkiApplicationProfile) => {
   if (p.estConfigId) methods.push("est");
   if (p.acmeConfigId) methods.push("acme");
   if (p.scepConfigId) methods.push("scep");
+  if (p.microsoftAutoenrollmentConfigId) methods.push("microsoft-autoenrollment");
   return methods;
 };
 
 const getPolicyProfileNames = (policy: TApprovalPolicy): string[] => {
   const conditions = policy.conditions.conditions as CertRequestPolicyConditions;
   return conditions.flatMap((c: { profileNames: string[] }) => c.profileNames);
+};
+
+type ApplicationPolicyActionsMenuProps = {
+  policy: TApprovalPolicy;
+  onEdit: (policy: TApprovalPolicy) => void;
+  onDelete: (policy: TApprovalPolicy) => void;
+  canEdit: boolean;
+  canDelete: boolean;
+};
+
+const ApplicationPolicyActionsMenu = ({
+  policy,
+  onEdit,
+  onDelete,
+  canEdit,
+  canDelete
+}: ApplicationPolicyActionsMenuProps) => {
+  const [isIdCopied, setIsIdCopied] = useToggle(false);
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(policy.id);
+      setIsIdCopied.on();
+      createNotification({ type: "info", text: "Approval policy ID copied to clipboard" });
+      setTimeout(() => setIsIdCopied.off(), 2000);
+    } catch {
+      createNotification({ type: "error", text: "Could not copy to clipboard" });
+    }
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton variant="ghost" size="xs" aria-label="Policy actions">
+          <MoreHorizontalIcon />
+        </IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
+        <DropdownMenuItem onClick={handleCopyId}>
+          {isIdCopied ? <CheckIcon /> : <CopyIcon />}
+          Copy ID
+        </DropdownMenuItem>
+        <DropdownMenuItem isDisabled={!canEdit} onClick={() => onEdit(policy)}>
+          <PencilIcon />
+          Edit Policy
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="danger" isDisabled={!canDelete} onClick={() => onDelete(policy)}>
+          <Trash2Icon />
+          Delete Policy
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 };
 
 type ApplicationPoliciesTableProps = {
@@ -120,20 +185,28 @@ const ApplicationPoliciesTable = ({
   canEdit,
   canDelete
 }: ApplicationPoliciesTableProps) => {
-  const { data: policies = [], isPending } = useQuery(
+  const { data: issuancePolicies = [], isPending: isIssuancePending } = useQuery(
     approvalPolicyQuery.list({
       policyType: ApprovalPolicyType.CertRequest,
       scope: ApprovalPolicyScope.PkiApplication,
       scopeId: applicationId
     })
   );
+  const { data: revocationPolicies = [], isPending: isRevocationPending } = useQuery(
+    approvalPolicyQuery.list({
+      policyType: ApprovalPolicyType.CertRevocation,
+      scope: ApprovalPolicyScope.PkiApplication,
+      scopeId: applicationId
+    })
+  );
+  const isPending = isIssuancePending || isRevocationPending;
 
   const sortedPolicies = useMemo(
     () =>
-      [...policies].sort(
+      [...issuancePolicies, ...revocationPolicies].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       ),
-    [policies]
+    [issuancePolicies, revocationPolicies]
   );
 
   if (!isPending && sortedPolicies.length === 0) {
@@ -142,7 +215,8 @@ const ApplicationPoliciesTable = ({
         <EmptyHeader>
           <EmptyTitle>No approval policies</EmptyTitle>
           <EmptyDescription>
-            Create one to require approval before certificates are issued for this application.
+            Create one to require approval before certificates are issued or revoked in this
+            application.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -154,6 +228,7 @@ const ApplicationPoliciesTable = ({
       <TableHeader>
         <TableRow>
           <TableHead>Policy Name</TableHead>
+          <TableHead>Type</TableHead>
           <TableHead>Profile Name</TableHead>
           <TableHead>Approval Steps</TableHead>
           <TableHead>Created</TableHead>
@@ -164,7 +239,7 @@ const ApplicationPoliciesTable = ({
         {isPending &&
           Array.from({ length: 3 }, (_, idx) => (
             <TableRow key={`policy-skeleton-${idx + 1}`}>
-              {Array.from({ length: 5 }, (__, cellIdx) => (
+              {Array.from({ length: 6 }, (__, cellIdx) => (
                 <TableCell key={`policy-skeleton-cell-${cellIdx + 1}`}>
                   <Skeleton className="h-4 w-24" />
                 </TableCell>
@@ -186,6 +261,9 @@ const ApplicationPoliciesTable = ({
                     ) : null}
                   </div>
                 </TableCell>
+                <TableCell className="text-accent">
+                  {policy.type === ApprovalPolicyType.CertRevocation ? "Revocation" : "Issuance"}
+                </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-1">
                     {profileNames.slice(0, 3).map((name) => (
@@ -205,27 +283,13 @@ const ApplicationPoliciesTable = ({
                   {formatDistance(new Date(policy.createdAt), new Date(), { addSuffix: true })}
                 </TableCell>
                 <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton variant="ghost" size="xs" aria-label="Policy actions">
-                        <MoreHorizontalIcon />
-                      </IconButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
-                      <DropdownMenuItem isDisabled={!canEdit} onClick={() => onEdit(policy)}>
-                        <PencilIcon />
-                        Edit Policy
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        variant="danger"
-                        isDisabled={!canDelete}
-                        onClick={() => onDelete(policy)}
-                      >
-                        <Trash2Icon />
-                        Delete Policy
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ApplicationPolicyActionsMenu
+                    policy={policy}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                    canEdit={canEdit}
+                    canDelete={canDelete}
+                  />
                 </TableCell>
               </TableRow>
             );
@@ -278,6 +342,19 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
   const [isAttachOpen, setIsAttachOpen] = useState(false);
   const [isCreateProfileOpen, setIsCreateProfileOpen] = useState(false);
   const [profilesToAttach, setProfilesToAttach] = useState<TProfileOption[]>([]);
+  const profileInputId = useId();
+  const closeAttach = () => {
+    setIsAttachOpen(false);
+    setProfilesToAttach([]);
+  };
+  const { requestDiscard, confirmDiscard, isDiscardDialogOpen, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty: profilesToAttach.length > 0, onDiscard: closeAttach });
+  const profileCreation = useProfileCreation((createdProfile) =>
+    setProfilesToAttach((previous) => [
+      ...previous,
+      { value: createdProfile.id, label: createdProfile.slug }
+    ])
+  );
   const [profileToDetach, setProfileToDetach] = useState<TPkiApplicationProfile | null>(null);
   const [profileToConfigure, setProfileToConfigure] = useState<TPkiApplicationProfile | null>(null);
   const [enrollmentMethodToOpen, setEnrollmentMethodToOpen] = useState<EnrollmentMethod>();
@@ -288,10 +365,26 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
   };
 
   const { permission } = useProjectPermission();
-  const canCreateProfile = permission.can(
-    ProjectPermissionCertificateProfileActions.Create,
-    ProjectPermissionSub.CertificateProfiles
-  );
+  const canCreateAndAttachProfile =
+    permission.can(
+      ProjectPermissionCertificateProfileActions.Create,
+      ProjectPermissionSub.CertificateProfiles
+    ) &&
+    permission.can(
+      ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+      ProjectPermissionSub.CertificateProfiles
+    );
+  const validateCreatedProfileSlug = (slug: string) => {
+    const profileSubject = subject(ProjectPermissionSub.CertificateProfiles, { slug });
+    return canManageProfileAttachments &&
+      permission.can(ProjectPermissionCertificateProfileActions.Create, profileSubject) &&
+      permission.can(
+        ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+        profileSubject
+      )
+      ? undefined
+      : "You don't have permission to create and attach a profile with this name. Choose an allowed name.";
+  };
 
   const { data: profileList } = useListCertificateProfiles({ limit: 100 });
   const attachMutation = useAttachPkiApplicationProfiles();
@@ -319,12 +412,12 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
   const deletePolicy = useDeleteApprovalPolicy();
 
   const handleDeletePolicy = async () => {
-    const p = popUp.deletePolicy.data as { policyId: string } | undefined;
-    if (!p?.policyId) return;
+    const p = popUp.deletePolicy.data as TApprovalPolicy | undefined;
+    if (!p?.id) return;
     try {
       await deletePolicy.mutateAsync({
-        policyType: ApprovalPolicyType.CertRequest,
-        policyId: p.policyId
+        policyType: p.type,
+        policyId: p.id
       });
       createNotification({ type: "success", text: "Policy deleted" });
       handlePopUpClose("deletePolicy");
@@ -349,36 +442,12 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
   const totalProfileCount = profileList?.totalCount ?? 0;
   const hasAttachableProfiles = totalProfileCount > profiles.length;
   let attachDisabledReason: ReactNode | null = null;
-  if (!hasAttachableProfiles && !canCreateProfile) {
+  if (!hasAttachableProfiles && !canCreateAndAttachProfile) {
     attachDisabledReason =
       totalProfileCount === 0
-        ? "No certificate profiles exist yet, and you do not have permission to create one."
+        ? "No certificate profiles exist yet, and you do not have permission to create and attach one."
         : "All certificate profiles are already attached.";
   }
-
-  // Pinned above the scrolling option list, so creating a profile is not a selectable option
-  // masquerading as one.
-  const ProfileMenuList = useCallback(
-    (menuProps: MenuListProps<TProfileOption, true>) => (
-      <>
-        {canCreateProfile ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            isFullWidth
-            className="justify-start"
-            onClick={() => setIsCreateProfileOpen(true)}
-          >
-            <PlusIcon />
-            Add Certificate Profile
-          </Button>
-        ) : null}
-        <components.MenuList {...menuProps} />
-      </>
-    ),
-    [canCreateProfile]
-  );
 
   const handleAttach = async () => {
     if (profilesToAttach.length === 0) return;
@@ -425,7 +494,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
           </CardTitle>
           <CardDescription>
             For each profile, configure how this application will issue certificates via API, EST,
-            ACME, or SCEP.
+            ACME, SCEP, or Microsoft Autoenrollment.
           </CardDescription>
           {canManageProfileAttachments ? (
             <CardAction>
@@ -508,9 +577,9 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
                                   <button
                                     type="button"
                                     onClick={() => openEnrollment(p, m)}
-                                    aria-label={`Edit ${METHOD_LABELS[m]} enrollment for ${p.profileSlug}`}
+                                    aria-label={`Edit ${enrollmentTypeToNameMap[m]} enrollment for ${p.profileSlug}`}
                                   >
-                                    {METHOD_LABELS[m]}
+                                    {enrollmentTypeToNameMap[m]}
                                   </button>
                                 </Badge>
                               ))
@@ -530,7 +599,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
                           <div className="flex flex-wrap gap-1.5">
                             {methods.map((m) => (
                               <Badge key={m} variant="neutral">
-                                {METHOD_LABELS[m]}
+                                {enrollmentTypeToNameMap[m]}
                               </Badge>
                             ))}
                           </div>
@@ -582,7 +651,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
             <DocumentationLinkBadge href={PkiDocsUrls.applications.approvals} />
           </CardTitle>
           <CardDescription>
-            Require approval before certificates are issued for this application.
+            Require approval before certificates are issued or revoked in this application.
           </CardDescription>
           <CardAction>
             <Tooltip>
@@ -611,7 +680,7 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
           <ApplicationPoliciesTable
             applicationId={application.id}
             onEdit={(policy) => handlePopUpOpen("policy", { policyId: policy.id, policy })}
-            onDelete={(policy) => handlePopUpOpen("deletePolicy", { policyId: policy.id })}
+            onDelete={(policy) => handlePopUpOpen("deletePolicy", policy)}
             canEdit={canEditPolicies}
             canDelete={canDeletePolicies}
           />
@@ -649,42 +718,69 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
       <Dialog
         open={isAttachOpen}
         onOpenChange={(open) => {
-          setIsAttachOpen(open);
-          if (!open) setProfilesToAttach([]);
+          if (open) setIsAttachOpen(true);
+          else requestDiscard();
         }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent isPending={attachMutation.isPending}>
           <DialogHeader>
             <DialogTitle>Attach Profiles</DialogTitle>
             <DialogDescription>
               Select one or more profiles to attach to this application.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-2">
-            <FilterableSelect
-              isMulti
-              value={profilesToAttach}
-              onChange={(val) => setProfilesToAttach((val ?? []) as TProfileOption[])}
-              options={availableProfiles}
-              components={{ MenuList: ProfileMenuList }}
-              placeholder="Select profiles..."
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsAttachOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="project"
-              onClick={handleAttach}
-              isDisabled={profilesToAttach.length === 0 || attachMutation.isPending}
-              isPending={attachMutation.isPending}
-            >
-              Attach
-            </Button>
-          </DialogFooter>
+          <form
+            className="flex min-h-0 flex-1 flex-col gap-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (profilesToAttach.length && !attachMutation.isPending) handleAttach();
+            }}
+          >
+            <DialogBody>
+              <fieldset disabled={attachMutation.isPending} className="min-w-0">
+                <Field>
+                  <FieldLabel htmlFor={profileInputId}>Certificate Profiles</FieldLabel>
+                  <Combobox
+                    id={profileInputId}
+                    multiple
+                    value={profilesToAttach}
+                    onValueChange={setProfilesToAttach}
+                    getOptionValue={(option) => option.value}
+                    getOptionLabel={(option) => option.label}
+                    options={availableProfiles}
+                    creation={profileCreation}
+                    placeholder="Select profiles..."
+                  />
+                </Field>
+              </fieldset>
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                variant="ghost"
+                isDisabled={attachMutation.isPending}
+                onClick={requestDiscard}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="project"
+                type="submit"
+                isDisabled={profilesToAttach.length === 0 || attachMutation.isPending}
+                isPending={attachMutation.isPending}
+              >
+                Attach
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Profile Selection?"
+        description="Your pending profile attachments will be lost."
+      />
 
       <ConfirmationAlertDialog
         isOpen={Boolean(profileToDetach)}
@@ -700,19 +796,20 @@ export const ApplicationSettingsTab = ({ application, profiles }: Props) => {
       <CreateProfileModal
         isOpen={isCreateProfileOpen}
         onClose={() => setIsCreateProfileOpen(false)}
-        onComplete={(createdProfile) => {
-          setIsCreateProfileOpen(false);
-          // Created from inside the attach dialog: add it to the pending selection so it is
-          // attached alongside whatever else was picked. Created straight from the card, there is
-          // no selection to submit, so attach it now.
-          if (isAttachOpen) {
-            setProfilesToAttach((prev) => [
-              ...prev,
-              { value: createdProfile.id, label: createdProfile.slug }
-            ]);
-            return;
+        validateSlug={validateCreatedProfileSlug}
+        onComplete={async (createdProfile) => {
+          if (
+            !canManageProfileAttachments ||
+            !permission.can(
+              ProjectPermissionCertificateProfileActions.ManageApplicationAttachments,
+              subject(ProjectPermissionSub.CertificateProfiles, { slug: createdProfile.slug })
+            )
+          ) {
+            throw new Error(
+              "The profile was created, but you no longer have permission to attach it to this application."
+            );
           }
-          attachMutation.mutate({
+          await attachMutation.mutateAsync({
             applicationId: application.id,
             profileIds: [createdProfile.id]
           });

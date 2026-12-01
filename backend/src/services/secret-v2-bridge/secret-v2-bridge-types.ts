@@ -1,15 +1,17 @@
-import { MongoAbility } from "@casl/ability";
 import { Knex } from "knex";
 
 import { SecretType, TSecretFolders, TSecretsV2, TSecretsV2Insert, TSecretsV2Update } from "@app/db/schemas";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ProjectPermissionSecretActions, ProjectPermissionSet } from "@app/ee/services/permission/project-permission";
-import { TSecretApprovalPolicyServiceFactory } from "@app/ee/services/secret-approval-policy/secret-approval-policy-service";
-import { TSecretApprovalRequestCreationFnsFactory } from "@app/ee/services/secret-approval-request/secret-approval-request-creation-fns";
-import { OrderByDirection, TProjectPermission } from "@app/lib/types";
-import { ActorAuthMethod, ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
+import { TCipherPair, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ProjectPermission, ProjectPermissionSecretActions } from "@app/domains/platform/projects/ce/module";
+import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
+import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { OrderByDirection, TActorInput } from "@app/lib/types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
+import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import {
   PersonalOverridesBehavior,
@@ -17,15 +19,14 @@ import {
   type SecretsOrderBy,
   SecretSortField
 } from "@app/services/secret/secret-types";
-import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
-import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 
 import { TCommitResourceChangeDTO, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TReminderServiceFactory } from "../reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretValidationRuleServiceFactory } from "../secret-validation-rule/secret-validation-rule-service";
-import { TSecretValueBlindIndexes } from "./secret-blind-index-fns";
+import { TSecretBlindIndexer, TSecretValueBlindIndexes } from "./secret-blind-index-fns";
+import { TSecretEventScope } from "./secret-events";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
 import { TSecretVersionV2TagDALFactory } from "./secret-version-tag-dal";
@@ -71,7 +72,10 @@ export type TGetSecretsDTO = {
   excludeRotatedSecrets?: boolean;
   ifNoneMatch?: string;
   abortSignal?: AbortSignal;
-} & TProjectPermission;
+  // Called with each secret in the project a reference resolved to, a personal override included.
+  onSecretReferenced?: (secretId: string) => void;
+  projectId: string;
+} & TActorInput;
 
 export type TGetSecretsMissingReadValuePermissionDTO = Omit<
   TGetSecretsDTO,
@@ -89,49 +93,51 @@ export type TGetASecretDTO = {
   version?: number;
   projectId: string;
   viewSecretValue: boolean;
-} & Omit<TProjectPermission, "projectId">;
+  // Called with each secret in the project a reference resolved to, a personal override included.
+  onSecretReferenced?: (secretId: string) => void;
+} & TActorInput;
 
-export type TCreateSecretDTO = TProjectPermission & {
-  secretName: string;
-  secretPath: string;
-  environment: string;
-  secretValue: string;
-  type: SecretType;
-  tagIds?: string[];
-  secretComment?: string;
-  skipMultilineEncoding?: boolean | null;
-  secretReminderRepeatDays?: number | null;
-  secretReminderNote?: string | null;
-  secretMetadata?: ResourceMetadataWithEncryptionDTO;
-};
-
-export type TUpdateSecretDTO = TProjectPermission & {
-  secretPath: string;
-  environment: string;
-  secretName: string;
-  secretValue?: string;
-  newSecretName?: string;
-  secretComment?: string;
-  type: SecretType;
-  tagIds?: string[];
-  skipMultilineEncoding?: boolean | null;
-  secretReminderRepeatDays?: number | null;
-  secretReminderNote?: string | null;
-  secretReminderRecipients?: string[] | null;
-  metadata?: {
-    source?: string;
+export type TCreateSecretDTO = { projectId: string } & TActorInput & {
+    secretName: string;
+    secretPath: string;
+    environment: string;
+    secretValue: string;
+    type: SecretType;
+    tagIds?: string[];
+    secretComment?: string;
+    skipMultilineEncoding?: boolean | null;
+    secretReminderRepeatDays?: number | null;
+    secretReminderNote?: string | null;
+    secretMetadata?: ResourceMetadataWithEncryptionDTO;
   };
-  secretMetadata?: ResourceMetadataWithEncryptionDTO;
-};
 
-export type TDeleteSecretDTO = TProjectPermission & {
-  secretPath: string;
-  environment: string;
-  secretName: string;
-  type: SecretType;
-};
+export type TUpdateSecretDTO = { projectId: string } & TActorInput & {
+    secretPath: string;
+    environment: string;
+    secretName: string;
+    secretValue?: string;
+    newSecretName?: string;
+    secretComment?: string;
+    type: SecretType;
+    tagIds?: string[];
+    skipMultilineEncoding?: boolean | null;
+    secretReminderRepeatDays?: number | null;
+    secretReminderNote?: string | null;
+    secretReminderRecipients?: string[] | null;
+    metadata?: {
+      source?: string;
+    };
+    secretMetadata?: ResourceMetadataWithEncryptionDTO;
+  };
 
-export type TCreateManySecretDTO = Omit<TProjectPermission, "projectId"> & {
+export type TDeleteSecretDTO = { projectId: string } & TActorInput & {
+    secretPath: string;
+    environment: string;
+    secretName: string;
+    type: SecretType;
+  };
+
+export type TCreateManySecretDTO = TActorInput & {
   secretPath: string;
   projectId: string;
   environment: string;
@@ -149,7 +155,7 @@ export type TCreateManySecretDTO = Omit<TProjectPermission, "projectId"> & {
   }[];
 };
 
-export type TUpdateManySecretDTO = Omit<TProjectPermission, "projectId"> & {
+export type TUpdateManySecretDTO = TActorInput & {
   secretPath: string;
   projectId: string;
   environment: string;
@@ -168,7 +174,7 @@ export type TUpdateManySecretDTO = Omit<TProjectPermission, "projectId"> & {
   }[];
 };
 
-export type TDeleteManySecretDTO = Omit<TProjectPermission, "projectId"> & {
+export type TDeleteManySecretDTO = TActorInput & {
   secretPath: string;
   projectId: string;
   environment: string;
@@ -178,7 +184,7 @@ export type TDeleteManySecretDTO = Omit<TProjectPermission, "projectId"> & {
   }[];
 };
 
-export type TGetSecretVersionsDTO = Omit<TProjectPermission, "projectId"> & {
+export type TGetSecretVersionsDTO = TActorInput & {
   limit?: number;
   offset?: number;
   secretId: string;
@@ -207,6 +213,8 @@ export type TFnSecretBulkInsert = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "find">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
+  eventEmitter: TEventEmitter;
+  eventScope: TSecretEventScope;
   actor?: {
     type: string;
     actorId?: string;
@@ -243,6 +251,8 @@ export type TFnSecretBulkUpdate = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2" | "deleteTagsToSecretV2" | "find">;
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
+  eventEmitter: TEventEmitter;
+  eventScope: TSecretEventScope;
   actor?: {
     type: string;
     actorId?: string;
@@ -264,11 +274,18 @@ export type TFnSecretBulkDelete = {
     removeSecretReminder: (data: TRemoveSecretReminderDTO, tx?: Knex) => Promise<void>;
   };
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
+  eventEmitter: TEventEmitter;
+  eventScope: TSecretEventScope;
   secretVersionDAL: Pick<TSecretVersionV2DALFactory, "findLatestVersionMany">;
 };
 
 // a source/destination folder resolved by folderDAL.findBySecretPath (carries id, path and environment)
 export type TMoveSecretResolvedFolder = NonNullable<Awaited<ReturnType<TSecretFolderDALFactory["findBySecretPath"]>>>;
+
+export type TSecretWriteCiphers = {
+  secretManager: TCipherPair;
+  blindIndexer: TSecretBlindIndexer;
+};
 
 // performs the two-step move (create/update at destination + delete at source) inside the caller-supplied
 // transaction. does no snapshot/sync/cache-invalidation — the caller runs those after the tx commits.
@@ -283,9 +300,9 @@ export type TFnSecretMove = {
   actor: ActorType;
   actorId: string;
   actorOrgId: string;
-  permission: MongoAbility<ProjectPermissionSet>;
+  permission: ProjectPermission;
   tx: Knex;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds">;
   secretDAL: Pick<
     TSecretV2BridgeDALFactory,
@@ -305,11 +322,9 @@ export type TFnSecretMove = {
   secretVersionTagDAL: Pick<TSecretVersionV2TagDALFactory, "insertMany">;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "insertMany" | "delete">;
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
-  secretApprovalPolicyService: Pick<TSecretApprovalPolicyServiceFactory, "getSecretApprovalPolicy">;
-  secretApprovalRequestCreationFns: Pick<
-    TSecretApprovalRequestCreationFnsFactory,
-    "createSecretApprovalRequestV2Bridge"
-  >;
+  eventEmitter: TEventEmitter;
+  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
+  secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalRequestV2Bridge">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
   reminderService: Pick<TReminderServiceFactory, "moveReminders" | "copyReminders">;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
@@ -322,10 +337,10 @@ export type TFnSecretMoveResult = {
   destinationFolder: TMoveSecretResolvedFolder;
 };
 
-export type TFnSecretMoveInTransaction = Omit<TFnSecretMove, "permission"> & {
-  actorAuthMethod: ActorAuthMethod;
-  permissionService: Pick<TPermissionServiceFactory, "getProjectPermission">;
-};
+export type TFnSecretMoveInTransaction = Omit<TFnSecretMove, "permission" | "actor" | "actorId" | "actorOrgId"> &
+  TActorInput & {
+    secretsPermissionService: TSecretsPermissionService;
+  };
 
 // post-commit side effects for a single move: sync the affected source/destination folders.
 export type TDispatchSecretMoveSideEffectsDTO = {
@@ -364,7 +379,7 @@ export type TRemoveSecretReminderDTO = {
   projectId: string;
 };
 
-export type TBackFillSecretReferencesDTO = TProjectPermission;
+export type TBackFillSecretReferencesDTO = { projectId: string } & TActorInput;
 
 export type TCreateManySecretsFnFactory = {
   projectDAL: TProjectDALFactory;
@@ -444,7 +459,7 @@ export type TMoveSecretsDTO = {
   destinationSecretPath: string;
   secretIds: string[];
   shouldOverwrite: boolean;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TDuplicateSecretAttributes = {
   value?: boolean;
@@ -463,7 +478,7 @@ export type TDuplicateSecretDTO = {
   secretIds: string[];
   shouldOverwrite: boolean;
   attributesToCopy: TDuplicateSecretAttributes;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TAttachSecretTagsDTO = {
   projectId: string;
@@ -472,21 +487,21 @@ export type TAttachSecretTagsDTO = {
   environment: string;
   secretPath: string;
   type: SecretType;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetSecretReferencesTreeDTO = {
   projectId: string;
   secretName: string;
   environment: string;
   secretPath: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TGetSecretReferencesDTO = {
   projectId: string;
   secretName: string;
   environment: string;
   secretPath: string;
-} & Omit<TProjectPermission, "projectId">;
+} & TActorInput;
 
 export type TFindSecretsByFolderIdsFilter = {
   limit?: number;
@@ -505,22 +520,19 @@ export type TFindSecretsByFolderIdsFilter = {
 
 export type TGetSecretsMultiEnvDTO = Pick<
   TGetSecretsDTO,
-  | "actorId"
-  | "actor"
-  | "path"
-  | "projectId"
-  | "actorOrgId"
-  | "actorAuthMethod"
-  | "search"
-  | "tagSlugs"
-  | "orderDirection"
-  | "limit"
-  | "offset"
+  "actor" | "path" | "projectId" | "search" | "tagSlugs" | "orderDirection" | "limit" | "offset"
 > & {
   orderBy?: SecretSortField;
   sortEnvironment?: string;
   environments: string[];
   isInternal?: boolean;
+};
+
+export type TGetSecretKeyEnvironmentsDTO = Pick<
+  TGetSecretsMultiEnvDTO,
+  "actor" | "path" | "projectId" | "environments"
+> & {
+  secretKey: string;
 };
 
 export type TGetSecretsRawByFolderMappingsDTO = {
@@ -530,14 +542,6 @@ export type TGetSecretsRawByFolderMappingsDTO = {
   filters: TFindSecretsByFolderIdsFilter;
   filterByAction?: ProjectPermissionSecretActions.DescribeSecret | ProjectPermissionSecretActions.ReadValue;
 };
-
-export type TGetAccessibleSecretsDTO = {
-  environment: string;
-  projectId: string;
-  secretPath: string;
-  recursive?: boolean;
-  filterByAction: ProjectPermissionSecretActions.DescribeSecret | ProjectPermissionSecretActions.ReadValue;
-} & TProjectPermission;
 
 export type TUpdateLinkedSecretReferencesDTO = {
   projectId: string;

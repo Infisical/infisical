@@ -13,18 +13,19 @@ import {
   SecretScanningScanSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
+  TCreateSecretScanningDataSourceDTO,
   TSecretScanningDataSource,
   TSecretScanningDataSourceInput
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { ApiDocsTags, SecretScanningDataSources } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { startsWithVowel } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
-import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
+import { PostHogEventTypes, TSecretScanningResourcesAddedEvent } from "@app/services/telemetry/telemetry-types";
 
 export const registerSecretScanningEndpoints = <
   T extends TSecretScanningDataSource,
@@ -48,6 +49,7 @@ export const registerSecretScanningEndpoints = <
     isHistoricalScanEnabled?: boolean;
     isScanNewCommitsEnabled?: boolean;
     isDiscoveryEnabled?: boolean;
+    alerts?: TCreateSecretScanningDataSourceDTO["alerts"];
   }>;
   updateSchema: z.ZodType<{
     name?: string;
@@ -63,19 +65,38 @@ export const registerSecretScanningEndpoints = <
   const sourceType = SECRET_SCANNING_DATA_SOURCE_NAME_MAP[type];
   const sourceTypeId = sourceType.replace(/\s+/g, "");
 
+  const sendResourcesAddedTelemetry = (
+    req: FastifyRequest,
+    resourceCount: number,
+    source: TSecretScanningResourcesAddedEvent["properties"]["source"]
+  ) => {
+    if (!resourceCount) return;
+
+    void server.services.telemetry
+      .sendPostHogEvents({
+        event: PostHogEventTypes.SecretScanningResourcesAdded,
+        distinctId: getTelemetryDistinctId(req),
+        organizationId: req.actor.orgId,
+        properties: { type, resourceCount, source }
+      })
+      .catch(() => {});
+  };
+
   // Discovery only picks up resources that push after it is turned on, so it starts from everything already
   // accessible. Best effort: the data source is saved either way, and the rest can be added from its resources tab.
   const addAllAccessibleResources = async (
-    req: Pick<FastifyRequest, "auditLogInfo" | "permission">,
+    req: FastifyRequest,
     dataSource: Pick<TSecretScanningDataSource, "id" | "projectId">
   ) => {
     try {
       const { resources, dataSourceName } = await server.services.secretScanningV2.addAllSecretScanningResources(
         { type, dataSourceId: dataSource.id },
-        req.permission
+        req.actor
       );
 
       if (!resources.length) return;
+
+      sendResourcesAddedTelemetry(req, resources.length, "discovery");
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -127,7 +148,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSources = (await server.services.secretScanningV2.listSecretScanningDataSourcesByProjectId(
         { projectId, type },
-        req.permission
+        req.actor
       )) as T[];
 
       await server.services.auditLog.createAuditLog({
@@ -171,7 +192,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSource = (await server.services.secretScanningV2.findSecretScanningDataSourceById(
         { dataSourceId, type },
-        req.permission
+        req.actor
       )) as T;
 
       await server.services.auditLog.createAuditLog({
@@ -227,7 +248,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSource = (await server.services.secretScanningV2.findSecretScanningDataSourceByName(
         { sourceName, projectId, type },
-        req.permission
+        req.actor
       )) as T;
 
       await server.services.auditLog.createAuditLog({
@@ -269,9 +290,11 @@ export const registerSecretScanningEndpoints = <
       const projectId = req.internalSecretScanningProjectId;
       const dataSource = (await server.services.secretScanningV2.createSecretScanningDataSource(
         { ...req.body, projectId, type },
-        req.permission
+        req.actor
       )) as T;
 
+      // Channel configs can hold webhook URLs and secrets, so the log records only where each alert is sent.
+      const { alerts, ...body } = req.body;
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
         projectId: dataSource.projectId,
@@ -280,7 +303,13 @@ export const registerSecretScanningEndpoints = <
           metadata: {
             dataSourceId: dataSource.id,
             type,
-            ...req.body
+            ...body,
+            ...(alerts && {
+              alerts: alerts.map((alert) => ({
+                eventType: alert.eventType,
+                channelTypes: alert.channels.map((channel) => channel.channelType)
+              }))
+            })
           }
         }
       });
@@ -289,7 +318,7 @@ export const registerSecretScanningEndpoints = <
         .sendPostHogEvents({
           event: PostHogEventTypes.SecretScanningDataSourceCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             dataSourceId: dataSource.id,
             projectId: dataSource.projectId,
@@ -330,7 +359,7 @@ export const registerSecretScanningEndpoints = <
       const { dataSource: updatedDataSource, isDiscoveryNewlyEnabled } =
         await server.services.secretScanningV2.updateSecretScanningDataSource(
           { ...req.body, dataSourceId, type },
-          req.permission
+          req.actor
         );
       const dataSource = updatedDataSource as T;
 
@@ -377,7 +406,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSource = (await server.services.secretScanningV2.deleteSecretScanningDataSource(
         { type, dataSourceId },
-        req.permission
+        req.actor
       )) as T;
 
       await server.services.auditLog.createAuditLog({
@@ -420,7 +449,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSource = (await server.services.secretScanningV2.triggerSecretScanningDataSourceScan(
         { type, dataSourceId },
-        req.permission
+        req.actor
       )) as T;
 
       await server.services.auditLog.createAuditLog({
@@ -464,7 +493,7 @@ export const registerSecretScanningEndpoints = <
 
       const dataSource = (await server.services.secretScanningV2.triggerSecretScanningDataSourceScan(
         { type, dataSourceId, resourceId },
-        req.permission
+        req.actor
       )) as T;
 
       await server.services.auditLog.createAuditLog({
@@ -508,7 +537,7 @@ export const registerSecretScanningEndpoints = <
 
       const { resources, projectId } = await server.services.secretScanningV2.listSecretScanningResourcesByDataSourceId(
         { dataSourceId, type },
-        req.permission
+        req.actor
       );
 
       await server.services.auditLog.createAuditLog({
@@ -561,8 +590,10 @@ export const registerSecretScanningEndpoints = <
 
       const { resources, projectId, dataSourceName } = await server.services.secretScanningV2.addSecretScanningResource(
         { type, dataSourceId, resourceName: req.body.resourceName },
-        req.permission
+        req.actor
       );
+
+      sendResourcesAddedTelemetry(req, resources.length, "manual");
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -606,7 +637,9 @@ export const registerSecretScanningEndpoints = <
       const { dataSourceId } = req.params;
 
       const { resources, projectId, dataSourceName } =
-        await server.services.secretScanningV2.addAllSecretScanningResources({ type, dataSourceId }, req.permission);
+        await server.services.secretScanningV2.addAllSecretScanningResources({ type, dataSourceId }, req.actor);
+
+      sendResourcesAddedTelemetry(req, resources.length, "all");
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -652,7 +685,7 @@ export const registerSecretScanningEndpoints = <
       const { resource, projectId, dataSourceName } =
         await server.services.secretScanningV2.removeSecretScanningResource(
           { type, dataSourceId, resourceId },
-          req.permission
+          req.actor
         );
 
       await server.services.auditLog.createAuditLog({
@@ -698,7 +731,7 @@ export const registerSecretScanningEndpoints = <
 
       const { scans, projectId } = await server.services.secretScanningV2.listSecretScanningScansByDataSourceId(
         { dataSourceId, type },
-        req.permission
+        req.actor
       );
 
       await server.services.auditLog.createAuditLog({
@@ -774,7 +807,7 @@ export const registerSecretScanningEndpoints = <
       const { resources, totalCount, projectId } =
         await server.services.secretScanningV2.listSecretScanningResourcesWithDetailsByDataSourceId(
           { dataSourceId, type, ...req.query },
-          req.permission
+          req.actor
         );
 
       await server.services.auditLog.createAuditLog({
@@ -826,7 +859,7 @@ export const registerSecretScanningEndpoints = <
 
       const { resources } = await server.services.secretScanningV2.listSecretScanningAvailableResourcesByDataSourceId(
         { dataSourceId, type },
-        req.permission
+        req.actor
       );
 
       return { resources };
@@ -862,7 +895,7 @@ export const registerSecretScanningEndpoints = <
       const { scans, projectId } =
         await server.services.secretScanningV2.listSecretScanningScansWithDetailsByDataSourceId(
           { dataSourceId, type },
-          req.permission
+          req.actor
         );
 
       await server.services.auditLog.createAuditLog({

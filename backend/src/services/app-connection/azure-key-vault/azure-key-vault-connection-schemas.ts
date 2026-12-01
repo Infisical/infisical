@@ -9,6 +9,8 @@ import {
 } from "@app/services/app-connection/app-connection-schemas";
 
 import { APP_CONNECTION_NAME_MAP } from "../app-connection-maps";
+import { refineCredentialRotationMethod } from "../credential-rotation/app-connection-credential-rotation-schemas";
+import { AzureConnectionFederatedCredentialSchema } from "../shared/azure/azure-managed-identity-schemas";
 import { AzureKeyVaultConnectionMethod } from "./azure-key-vault-connection-enums";
 
 export const AzureKeyVaultConnectionOAuthInputCredentialsSchema = z.object({
@@ -71,6 +73,18 @@ export const AzureKeyVaultConnectionCertificateOutputCredentialsSchema = z.objec
   expiresAt: z.number()
 });
 
+export const AzureKeyVaultConnectionManagedIdentityInputCredentialsSchema = z.object({
+  tenantId: z.string().uuid().trim().min(1, "Tenant ID required"),
+  clientId: z.string().uuid().trim().min(1, "Client ID required")
+});
+
+export const AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema = z.object({
+  tenantId: z.string(),
+  clientId: z.string(),
+  accessToken: z.string().optional(),
+  expiresAt: z.number().optional()
+});
+
 export const ValidateAzureKeyVaultConnectionCredentialsSchema = z.discriminatedUnion("method", [
   z.object({
     method: z
@@ -95,6 +109,14 @@ export const ValidateAzureKeyVaultConnectionCredentialsSchema = z.discriminatedU
     credentials: AzureKeyVaultConnectionCertificateInputCredentialsSchema.describe(
       AppConnections.CREATE(AppConnection.AzureKeyVault).credentials
     )
+  }),
+  z.object({
+    method: z
+      .literal(AzureKeyVaultConnectionMethod.ManagedIdentity)
+      .describe(AppConnections.CREATE(AppConnection.AzureKeyVault).method),
+    credentials: AzureKeyVaultConnectionManagedIdentityInputCredentialsSchema.describe(
+      AppConnections.CREATE(AppConnection.AzureKeyVault).credentials
+    )
   })
 ]);
 
@@ -103,15 +125,7 @@ export const CreateAzureKeyVaultConnectionSchema = ValidateAzureKeyVaultConnecti
     supportsCredentialRotation: true,
     supportsGateways: true
   })
-).superRefine((data, ctx) => {
-  if (data.method !== AzureKeyVaultConnectionMethod.ClientSecret && data.isAutoRotationEnabled) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "Credential rotation is only supported for the client-secret method",
-      path: ["isAutoRotationEnabled"]
-    });
-  }
-});
+).superRefine(refineCredentialRotationMethod(AzureKeyVaultConnectionMethod.ClientSecret));
 
 export const UpdateAzureKeyVaultConnectionSchema = z
   .object({
@@ -119,7 +133,8 @@ export const UpdateAzureKeyVaultConnectionSchema = z
       .union([
         AzureKeyVaultConnectionOAuthInputCredentialsSchema,
         AzureKeyVaultConnectionClientSecretInputCredentialsSchema,
-        AzureKeyVaultConnectionCertificateInputCredentialsSchema
+        AzureKeyVaultConnectionCertificateInputCredentialsSchema,
+        AzureKeyVaultConnectionManagedIdentityInputCredentialsSchema
       ])
       .optional()
       .describe(AppConnections.UPDATE(AppConnection.AzureKeyVault).credentials)
@@ -149,6 +164,10 @@ export const AzureKeyVaultConnectionSchema = z.intersection(
     z.object({
       method: z.literal(AzureKeyVaultConnectionMethod.Certificate),
       credentials: AzureKeyVaultConnectionCertificateOutputCredentialsSchema
+    }),
+    z.object({
+      method: z.literal(AzureKeyVaultConnectionMethod.ManagedIdentity),
+      credentials: AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema
     })
   ])
 );
@@ -173,7 +192,16 @@ export const SanitizedAzureKeyVaultConnectionSchema = z.discriminatedUnion("meth
       clientId: true,
       tenantId: true
     })
-  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.AzureKeyVault]} (Certificate)` }))
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.AzureKeyVault]} (Certificate)` })),
+  BaseAzureKeyVaultConnectionSchema.extend({
+    method: z.literal(AzureKeyVaultConnectionMethod.ManagedIdentity),
+    credentials: AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema.pick({
+      clientId: true,
+      tenantId: true
+    }).extend({
+      federatedCredential: AzureConnectionFederatedCredentialSchema
+    })
+  }).describe(JSON.stringify({ title: `${APP_CONNECTION_NAME_MAP[AppConnection.AzureKeyVault]} (Managed Identity)` }))
 ]);
 
 export const AzureKeyVaultConnectionListItemSchema = z

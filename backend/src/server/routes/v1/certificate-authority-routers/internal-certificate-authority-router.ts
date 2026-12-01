@@ -3,10 +3,10 @@ import { z } from "zod";
 import { CaSigningConfigsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, CERTIFICATE_AUTHORITIES } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { CaSigningConfigType } from "@app/services/certificate-authority/ca-signing-config/ca-signing-config-enums";
 import {
   AdcsDestinationConfigSchema,
@@ -19,6 +19,7 @@ import { validateCaDateField } from "@app/services/certificate-authority/certifi
 import {
   CreateInternalCertificateAuthoritySchema,
   InternalCertificateAuthoritySchema,
+  UpdateInternalCertificateAuthorityResponseSchema,
   UpdateInternalCertificateAuthoritySchema
 } from "@app/services/certificate-authority/internal/internal-certificate-authority-schemas";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -33,11 +34,25 @@ const CaAutoRenewalResponseSchema = z.object({
   lastRenewalAt: z.date().nullable()
 });
 
+const CROSS_SIGNED_CERT_PEM_MAX_LENGTH = 100_000;
+const CROSS_SIGNED_CERT_CHAIN_PEM_MAX_LENGTH = 500_000;
+
+const CaCrossSignedCertResponseSchema = z.object({
+  caId: z.string().uuid().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.caId),
+  certificate: z.string().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.certificate),
+  certificateChain: z.string().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.certificateChain),
+  issuer: z.string().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.issuer),
+  serialNumber: z.string().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.serialNumber),
+  notBefore: z.date().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.notBefore),
+  notAfter: z.date().describe(CERTIFICATE_AUTHORITIES.CROSS_SIGNED_CERT.notAfter)
+});
+
 export const registerInternalCertificateAuthorityRouter = async (server: FastifyZodProvider) => {
   registerCertificateAuthorityEndpoints({
     caType: CaType.INTERNAL,
     server,
     responseSchema: InternalCertificateAuthoritySchema,
+    updateResponseSchema: UpdateInternalCertificateAuthorityResponseSchema,
     createSchema: CreateInternalCertificateAuthoritySchema,
     updateSchema: UpdateInternalCertificateAuthoritySchema
   });
@@ -55,7 +70,16 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get CA CSR",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_CSR.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CSR.caId)
+      }),
+      querystring: z.object({
+        maxPathLength: z.coerce
+          .number()
+          .int()
+          .min(-1)
+          .max(255)
+          .optional()
+          .describe(CERTIFICATE_AUTHORITIES.GET_CSR.maxPathLength)
       }),
       response: {
         200: z.object({
@@ -64,12 +88,10 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       }
     },
     handler: async (req) => {
-      const { ca, csr } = await server.services.internalCertificateAuthority.getCaCsr({
+      const { ca, csr, maxPathLength } = await server.services.internalCertificateAuthority.getCaCsr({
         caId: req.params.caId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        maxPathLength: req.query.maxPathLength,
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -79,7 +101,8 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
           type: EventType.GET_CA_CSR,
           metadata: {
             caId: ca.id,
-            dn: ca.dn
+            dn: ca.dn,
+            maxPathLength
           }
         }
       });
@@ -103,7 +126,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Perform CA certificate renewal",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.RENEW_CA_CERT.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.RENEW_CA_CERT.caId)
       }),
       body: z.object({
         type: z.nativeEnum(CaRenewalType).describe(CERTIFICATE_AUTHORITIES.RENEW_CA_CERT.type),
@@ -122,10 +145,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { certificate, certificateChain, serialNumber, certId, ca } =
         await server.services.internalCertificateAuthority.renewCaCert({
           caId: req.params.caId,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           ...req.body
         });
 
@@ -144,10 +164,10 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.CaRenewed,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           caType: CaType.INTERNAL,
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: ca.projectId
         }
       });
@@ -170,10 +190,11 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
       hide: false,
+      operationId: "generateCaCertificate",
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Generate certificate for a Certificate Authority",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GENERATE_CA_CERTIFICATE.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GENERATE_CA_CERTIFICATE.caId)
       }),
       body: z.object({
         notBefore: validateCaDateField.describe(CERTIFICATE_AUTHORITIES.GENERATE_CA_CERTIFICATE.notBefore),
@@ -183,7 +204,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
           .min(-1)
           .default(-1)
           .describe(CERTIFICATE_AUTHORITIES.GENERATE_CA_CERTIFICATE.maxPathLength),
-        parentCaId: z.string().trim().optional().describe("Parent CA ID for intermediate certificate generation")
+        parentCaId: z.string().trim().uuid().optional().describe("Parent CA ID for intermediate certificate generation")
       }),
       response: {
         200: z.object({
@@ -213,10 +234,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
           notBefore: certificateData.notBefore,
           notAfter: certificateData.notAfter,
           maxPathLength: certificateData.maxPathLength,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId
+          actor: req.actor
         });
 
         certificate = intermediateCert.certificate;
@@ -226,10 +244,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
 
         ca = await server.services.internalCertificateAuthority.getCaById({
           caId: req.params.caId,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId
+          actor: req.actor
         });
       } else {
         const rootCert = await server.services.internalCertificateAuthority.generateRootCaCertificate({
@@ -237,10 +252,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
           notBefore: certificateData.notBefore,
           notAfter: certificateData.notAfter,
           maxPathLength: certificateData.maxPathLength,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId
+          actor: req.actor
         });
 
         certificate = rootCert.certificate;
@@ -354,6 +366,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     },
     schema: {
       hide: false,
+      operationId: "getCaCertificateById",
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get a specific CA certificate by ID",
       params: z.object({
@@ -408,7 +421,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Create intermediate CA certificate from parent CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.SIGN_INTERMEDIATE.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.SIGN_INTERMEDIATE.caId)
       }),
       body: z.object({
         csr: z.string().trim().min(1).describe(CERTIFICATE_AUTHORITIES.SIGN_INTERMEDIATE.csr),
@@ -432,10 +445,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { certificate, certificateChain, issuingCaCertificate, serialNumber, ca } =
         await server.services.internalCertificateAuthority.signIntermediate({
           caId: req.params.caId,
-          actor: req.permission.type,
-          actorId: req.permission.id,
-          actorAuthMethod: req.permission.authMethod,
-          actorOrgId: req.permission.orgId,
+          actor: req.actor,
           ...req.body
         });
 
@@ -474,7 +484,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Import certificate and chain to CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.IMPORT_CERT.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.IMPORT_CERT.caId)
       }),
       body: z.object({
         certificate: z.string().trim().describe(CERTIFICATE_AUTHORITIES.IMPORT_CERT.certificate),
@@ -490,10 +500,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     handler: async (req) => {
       const { ca } = await server.services.internalCertificateAuthority.importCertToCa({
         caId: req.params.caId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body
       });
 
@@ -517,6 +524,152 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
   });
 
   server.route({
+    method: "PUT",
+    url: "/:caId/cross-signed-certificate",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      operationId: "importCaCrossSignedCertificate",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      description:
+        "Import or replace the cross-signed certificate of an internal CA. Certificates the CA and its internal sub-CAs issue afterwards carry it in their chain. An intermediate CA signed through sign-intermediate gets the CA's own chain without it. Certificates already issued keep their chain.",
+      params: z.object({
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.IMPORT_CROSS_SIGNED_CERT.caId)
+      }),
+      body: z.object({
+        certificate: z
+          .string()
+          .trim()
+          .min(1)
+          .max(CROSS_SIGNED_CERT_PEM_MAX_LENGTH)
+          .describe(CERTIFICATE_AUTHORITIES.IMPORT_CROSS_SIGNED_CERT.certificate),
+        certificateChain: z
+          .string()
+          .trim()
+          .max(CROSS_SIGNED_CERT_CHAIN_PEM_MAX_LENGTH)
+          .describe(CERTIFICATE_AUTHORITIES.IMPORT_CROSS_SIGNED_CERT.certificateChain)
+      }),
+      response: {
+        200: z.object({
+          crossSignedCertificate: CaCrossSignedCertResponseSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const { ca, crossSignedCertificate, replacedSerialNumber } =
+        await server.services.certificateAuthorityCrossSignedCert.importCaCrossSignedCert({
+          caId: req.params.caId,
+          certificate: req.body.certificate,
+          certificateChain: req.body.certificateChain,
+          actor: req.actor
+        });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        projectId: ca.projectId,
+        event: {
+          type: EventType.IMPORT_CA_CROSS_SIGNED_CERT,
+          metadata: {
+            caId: ca.id,
+            caName: ca.name,
+            issuer: crossSignedCertificate.issuer,
+            serialNumber: crossSignedCertificate.serialNumber,
+            notAfter: crossSignedCertificate.notAfter.toISOString(),
+            ...(replacedSerialNumber && { replacedSerialNumber })
+          }
+        }
+      });
+
+      return { crossSignedCertificate };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:caId/cross-signed-certificate",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      operationId: "getCaCrossSignedCertificate",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      description:
+        "Get the cross-signed certificate of an internal CA. `crossSignedCertificate` is null when the CA has none.",
+      params: z.object({
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CROSS_SIGNED_CERT.caId)
+      }),
+      response: {
+        200: z.object({
+          crossSignedCertificate: CaCrossSignedCertResponseSchema.nullable()
+        })
+      }
+    },
+    handler: async (req) => {
+      const { crossSignedCertificate } = await server.services.certificateAuthorityCrossSignedCert.getCaCrossSignedCert(
+        {
+          caId: req.params.caId,
+          actor: req.actor
+        }
+      );
+
+      return { crossSignedCertificate };
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/:caId/cross-signed-certificate",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      operationId: "deleteCaCrossSignedCertificate",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      description:
+        "Remove the cross-signed certificate of an internal CA. Certificates issued afterwards no longer carry it. Certificates already issued keep their chain.",
+      params: z.object({
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.DELETE_CROSS_SIGNED_CERT.caId)
+      }),
+      response: {
+        200: z.object({
+          crossSignedCertificate: CaCrossSignedCertResponseSchema.omit({ certificate: true, certificateChain: true })
+        })
+      }
+    },
+    handler: async (req) => {
+      const { ca, crossSignedCertificate } =
+        await server.services.certificateAuthorityCrossSignedCert.deleteCaCrossSignedCert({
+          caId: req.params.caId,
+          actor: req.actor
+        });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        projectId: ca.projectId,
+        event: {
+          type: EventType.DELETE_CA_CROSS_SIGNED_CERT,
+          metadata: {
+            caId: ca.id,
+            caName: ca.name,
+            issuer: crossSignedCertificate.issuer,
+            serialNumber: crossSignedCertificate.serialNumber,
+            notAfter: crossSignedCertificate.notAfter.toISOString()
+          }
+        }
+      });
+
+      return { crossSignedCertificate };
+    }
+  });
+
+  server.route({
     method: "GET",
     url: "/:caId/crls",
     config: {
@@ -529,13 +682,16 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get list of CRLs of the CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.caId)
       }),
       response: {
         200: z.array(
           z.object({
             id: z.string().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.id),
-            crl: z.string().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.crl)
+            crl: z.string().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.crl),
+            thisUpdate: z.date().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.thisUpdate),
+            nextUpdate: z.date().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.nextUpdate),
+            crlNumber: z.number().nullable().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.crlNumber)
           })
         )
       }
@@ -543,10 +699,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     handler: async (req) => {
       const { ca, crls } = await server.services.certificateAuthorityCrl.getCaCrls({
         caId: req.params.caId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -565,6 +718,42 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     }
   });
 
+  server.route({
+    method: "POST",
+    url: "/:caId/crls/regenerate",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    schema: {
+      hide: false,
+      operationId: "regenerateCaCrl",
+      tags: [ApiDocsTags.PkiCertificateAuthorities],
+      description: "Regenerate the CRL of an internal CA and return it",
+      params: z.object({
+        caId: z.string().uuid().describe(CERTIFICATE_AUTHORITIES.REGENERATE_CRL.caId)
+      }),
+      response: {
+        200: z.object({
+          crl: z.object({
+            id: z.string().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.id),
+            crl: z.string().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.crl),
+            thisUpdate: z.date().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.thisUpdate),
+            nextUpdate: z.date().describe(CERTIFICATE_AUTHORITIES.GET_CRLS.nextUpdate),
+            crlNumber: z.number().describe(CERTIFICATE_AUTHORITIES.REGENERATE_CRL.crlNumber)
+          })
+        })
+      }
+    },
+    handler: async (req) => {
+      return server.services.certificateAuthorityCrl.regenerateCrl({
+        caId: req.params.caId,
+        actor: req.actor,
+        auditLogInfo: req.auditLogInfo
+      });
+    }
+  });
+
   // this endpoint will be used to serve the CA certificate when a client makes a request
   // against the Authority Information Access CA Issuer URL
   server.route({
@@ -579,8 +768,8 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get DER-encoded certificate of CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_CERT_BY_ID.caId),
-        caCertId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_CERT_BY_ID.caCertId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CERT_BY_ID.caId),
+        caCertId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_CERT_BY_ID.caCertId)
       }),
       response: {
         200: z.instanceof(Buffer)
@@ -608,7 +797,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Install a CA certificate via Venafi TLS Protect Cloud",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_VENAFI.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_VENAFI.caId)
       }),
       body: z.object({
         maxPathLength: z.number().min(-1).default(-1)
@@ -624,10 +813,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { ca } = await server.services.caSigningConfig.installCertificateVenafi({
         caId: req.params.caId,
         maxPathLength: req.body.maxPathLength,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -662,7 +848,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Install a CA certificate via Azure AD CS (Web Enrollment)",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_ADCS.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_ADCS.caId)
       }),
       body: z.object({
         maxPathLength: z.number().min(-1).default(-1)
@@ -678,10 +864,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { ca } = await server.services.caSigningConfig.installCertificateAzureAdCs({
         caId: req.params.caId,
         maxPathLength: req.body.maxPathLength,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -716,7 +899,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Install a CA certificate via ADCS",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_ADCS_NATIVE.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.INSTALL_CERT_ADCS_NATIVE.caId)
       }),
       body: z.object({
         maxPathLength: z.number().min(-1).default(-1)
@@ -732,10 +915,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { ca } = await server.services.caSigningConfig.installCertificateAdcsNative({
         caId: req.params.caId,
         maxPathLength: req.body.maxPathLength,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -770,7 +950,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Create a signing configuration for a CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.CREATE_SIGNING_CONFIG.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.CREATE_SIGNING_CONFIG.caId)
       }),
       body: z.discriminatedUnion("type", [
         z.object({
@@ -804,11 +984,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { config, ca } = await server.services.caSigningConfig.createSigningConfig({
         caId: req.params.caId,
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        permissionActor: req.permission
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -841,7 +1017,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get the signing configuration for a CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_SIGNING_CONFIG.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_SIGNING_CONFIG.caId)
       }),
       response: {
         200: CaSigningConfigsSchema.nullable()
@@ -850,10 +1026,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     handler: async (req) => {
       const { config, ca } = await server.services.caSigningConfig.getSigningConfig({
         caId: req.params.caId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -885,7 +1058,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Update the signing configuration for a CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.UPDATE_SIGNING_CONFIG.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.UPDATE_SIGNING_CONFIG.caId)
       }),
       body: z.object({
         parentCaId: z.string().uuid().optional(),
@@ -902,11 +1075,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
         parentCaId: req.body.parentCaId,
         appConnectionId: req.body.appConnectionId,
         destinationConfig: req.body.destinationConfig,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        permissionActor: req.permission
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -939,7 +1108,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Get auto-renewal configuration for a CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.GET_AUTO_RENEWAL.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.GET_AUTO_RENEWAL.caId)
       }),
       response: {
         200: CaAutoRenewalResponseSchema
@@ -948,10 +1117,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
     handler: async (req) => {
       const { ca, ...autoRenewalConfig } = await server.services.caSigningConfig.getAutoRenewalConfig({
         caId: req.params.caId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -983,7 +1149,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       description: "Update auto-renewal configuration for a CA",
       params: z.object({
-        caId: z.string().trim().describe(CERTIFICATE_AUTHORITIES.UPDATE_AUTO_RENEWAL.caId)
+        caId: z.string().trim().uuid().describe(CERTIFICATE_AUTHORITIES.UPDATE_AUTO_RENEWAL.caId)
       }),
       body: z.object({
         autoRenewalEnabled: z.boolean().optional(),
@@ -997,10 +1163,7 @@ export const registerInternalCertificateAuthorityRouter = async (server: Fastify
       const { ca, ...autoRenewalConfig } = await server.services.caSigningConfig.updateAutoRenewalConfig({
         caId: req.params.caId,
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({

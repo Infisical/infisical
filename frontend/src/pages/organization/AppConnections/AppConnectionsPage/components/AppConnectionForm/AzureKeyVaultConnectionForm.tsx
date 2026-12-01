@@ -1,5 +1,4 @@
 import crypto from "crypto";
-
 import { useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,6 +9,7 @@ import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Button,
   Field,
+  FieldDescription,
   FieldError,
   FieldLabel,
   Input,
@@ -45,17 +45,22 @@ import {
 } from "@app/hooks/api/appConnections/types/azure-key-vault-connection";
 
 import { AzureKeyVaultFormData } from "../../../OauthCallbackPage/OauthCallbackPage.types";
-import { CredentialRotationForm } from "./shared/CredentialRotationForm";
 import { useAppConnectionForm, useAppConnectionFormDirtyState } from "./AppConnectionFormContext";
 import {
   genericAppConnectionFieldsSchema,
   GenericAppConnectionsFields
 } from "./GenericAppConnectionFields";
+import {
+  AzureManagedIdentityConnectionDetails,
+  AzureManagedIdentityFields
+} from "./shared/AzureManagedIdentityFields";
+import { CredentialRotationForm } from "./shared/CredentialRotationForm";
 
 type ClientSecretForm = z.infer<typeof clientSecretSchema>;
 type CertificateForm = z.infer<typeof certificateSchema>;
+type ManagedIdentityForm = z.infer<typeof managedIdentitySchema>;
 
-type TInputFormData = ClientSecretForm | CertificateForm;
+type TInputFormData = ClientSecretForm | CertificateForm | ManagedIdentityForm;
 
 type Props = {
   appConnection?: TAzureKeyVaultConnection;
@@ -93,10 +98,19 @@ const certificateSchema = baseSchema.extend({
   })
 });
 
+const managedIdentitySchema = baseSchema.extend({
+  method: z.literal(AzureKeyVaultConnectionMethod.ManagedIdentity),
+  credentials: z.object({
+    clientId: z.string().trim().min(1, "Client ID is required"),
+    tenantId: z.string().trim().min(1, "Tenant ID is required")
+  })
+});
+
 const formSchema = z.discriminatedUnion("method", [
   oauthSchema,
   clientSecretSchema,
-  certificateSchema
+  certificateSchema,
+  managedIdentitySchema
 ]);
 
 type FormData = z.infer<typeof formSchema>;
@@ -170,6 +184,18 @@ const getDefaultValues = (appConnection?: TAzureKeyVaultConnection): Partial<For
         };
       }
       break;
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+      if ("clientId" in credentials && "tenantId" in credentials) {
+        return {
+          ...base,
+          method: AzureKeyVaultConnectionMethod.ManagedIdentity,
+          credentials: {
+            clientId: credentials.clientId,
+            tenantId: credentials.tenantId
+          }
+        };
+      }
+      break;
     default:
       return base;
   }
@@ -179,8 +205,9 @@ const getDefaultValues = (appConnection?: TAzureKeyVaultConnection): Partial<For
 
 export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId }: Props) => {
   const isUpdate = Boolean(appConnection);
-  const { onCancel } = useAppConnectionForm();
+  const { onCancel, isNewConnection } = useAppConnectionForm();
   const [isRedirecting, setIsRedirecting] = useState(false);
+  const [hasVerifyFailed, setHasVerifyFailed] = useState(false);
 
   const {
     option: { oauthClientId },
@@ -212,6 +239,11 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
 
   const { subscription } = useSubscription();
 
+  const federatedCredential =
+    appConnection?.method === AzureKeyVaultConnectionMethod.ManagedIdentity
+      ? appConnection.credentials.federatedCredential
+      : undefined;
+
   const onSubmitHandler = async (formData: FormData) => {
     const state = crypto.randomBytes(16).toString("hex");
 
@@ -238,6 +270,19 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
       case AzureKeyVaultConnectionMethod.Certificate:
         await onSubmit(formData);
         break;
+      case AzureKeyVaultConnectionMethod.ManagedIdentity:
+        if (!isUpdate) {
+          await onSubmit(formData);
+          break;
+        }
+        setHasVerifyFailed(false);
+        try {
+          await onSubmit(formData);
+        } catch {
+          // The request's error toast already explains the failure
+          setHasVerifyFailed(true);
+        }
+        break;
       default:
         throw new Error(`Unhandled Azure Connection method: ${(formData as FormData).method}`);
     }
@@ -253,6 +298,7 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
       isMissingConfig = false;
       break;
     case AzureKeyVaultConnectionMethod.Certificate:
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
       isMissingConfig = false;
       break;
     default:
@@ -261,10 +307,22 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
 
   const methodDetails = getAppConnectionMethodDetails(selectedMethod);
 
+  const isManagedIdentity = selectedMethod === AzureKeyVaultConnectionMethod.ManagedIdentity;
+  // Azure needs the connection ID in the subject, so a new connection is created from the federated credential step
+  const isConfiguringManagedIdentity = isManagedIdentity && !isUpdate;
+
+  let submitLabel = isUpdate ? "Reconnect to Azure" : "Connect to Azure";
+  if (isManagedIdentity) {
+    submitLabel = hasVerifyFailed ? "Retry Verification" : "Verify Connection";
+  }
+
   return (
     <FormProvider {...form}>
       <form onSubmit={handleSubmit(onSubmitHandler)}>
         {!isUpdate && <GenericAppConnectionsFields />}
+        {appConnection && isManagedIdentity && (
+          <AzureManagedIdentityConnectionDetails appConnection={appConnection} />
+        )}
 
         <Controller
           name="method"
@@ -284,7 +342,16 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
                   </TooltipContent>
                 </Tooltip>
               </FieldLabel>
-              <Select disabled={isUpdate} value={value} onValueChange={(val) => onChange(val)}>
+              <Select
+                disabled={isUpdate}
+                value={value}
+                onValueChange={(val) => {
+                  onChange(val);
+                  if (val === AzureKeyVaultConnectionMethod.ManagedIdentity) {
+                    setValue("isAutoRotationEnabled", false);
+                  }
+                }}
+              >
                 <SelectTrigger
                   id="method"
                   className="w-full"
@@ -302,6 +369,11 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
                   })}
                 </SelectContent>
               </Select>
+              {isUpdate && isManagedIdentity && (
+                <FieldDescription>
+                  Name and method are fixed once the connection is created.
+                </FieldDescription>
+              )}
               <FieldError>
                 {!isLoading && isMissingConfig
                   ? `Environment variables have not been configured. ${
@@ -327,7 +399,7 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
                   <TooltipTrigger asChild>
                     <div>
                       <GatewayPicker
-                        isDisabled={!isAllowed}
+                        isDisabled={!isAllowed || isNewConnection}
                         value={{
                           gatewayId: gatewayId ?? null,
                           gatewayPoolId: gatewayPoolId ?? null
@@ -581,20 +653,34 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
           </>
         )}
 
+        {selectedMethod === AzureKeyVaultConnectionMethod.ManagedIdentity && (
+          <AzureManagedIdentityFields
+            isUpdate={isUpdate}
+            federatedCredential={federatedCredential}
+            onCredentialsChange={() => setHasVerifyFailed(false)}
+          />
+        )}
+
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
-          <Button
-            type="submit"
-            variant={scopeVariant}
-            isPending={isSubmitting || isRedirecting}
-            isDisabled={
-              isSubmitting ||
-              (!isUpdate && !isDirty && selectedMethod !== AzureKeyVaultConnectionMethod.OAuth) ||
-              isMissingConfig ||
-              isRedirecting
-            }
-          >
-            {isUpdate ? "Reconnect to Azure" : "Connect to Azure"}
-          </Button>
+          {isConfiguringManagedIdentity ? (
+            <Button variant={scopeVariant} isDisabled>
+              Create Connection
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              variant={scopeVariant}
+              isPending={isSubmitting || isRedirecting}
+              isDisabled={
+                isSubmitting ||
+                (!isUpdate && !isDirty && selectedMethod !== AzureKeyVaultConnectionMethod.OAuth) ||
+                isMissingConfig ||
+                isRedirecting
+              }
+            >
+              {submitLabel}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -603,6 +689,9 @@ export const AzureKeyVaultConnectionForm = ({ appConnection, onSubmit, projectId
           >
             Cancel
           </Button>
+          {isConfiguringManagedIdentity && (
+            <span className="text-xs text-muted">Configure the federated credential first.</span>
+          )}
         </SheetFooter>
       </form>
     </FormProvider>

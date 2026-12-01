@@ -1,45 +1,47 @@
 import net from "node:net";
 
-import { ForbiddenError } from "@casl/ability";
 import * as x509 from "@peculiar/x509";
 
-import { OrganizationActionScope, OrgMembershipRole, OrgMembershipStatus, TRelays } from "@app/db/schemas";
+import { OrgMembershipRole, OrgMembershipStatus, TGatewaysV2, TGatewaysV2Update, TRelays } from "@app/db/schemas";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  OrgPermissionGatewayActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import { assertHostNotInfisicalInfrastructure } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { PgSqlLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { getReportedCliVersion } from "@app/lib/cli-version/cli-version-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
-import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
+import { BadRequestError, DatabaseError, NotFoundError, UnauthorizedError } from "@app/lib/errors";
+import { chunkArray, groupBy } from "@app/lib/fn";
 import { getGatewayLoadTracker } from "@app/lib/gateway-v2/gateway-load-tracker";
 import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
 import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { OrgServiceActor } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { ActorAuthMethod, ActorType } from "@app/services/auth/auth-type";
-import { constructPemChainFromCerts } from "@app/services/certificate/certificate-fns";
-import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import {
   createSerialNumber,
   getNotAfterWithClockSkew,
   getNotBeforeWithClockSkew,
   keyAlgorithmToAlgCfg
 } from "@app/services/certificate-authority/certificate-authority-fns";
+import { constructPemChainFromCerts } from "@app/services/certificate/certificate-fns";
+import { CertExtendedKeyUsage, CertKeyAlgorithm, CertKeyUsage } from "@app/services/certificate/certificate-types";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
 import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
-import { TSmtpService } from "@app/services/smtp/smtp-service";
 
 import { TDynamicSecretDALFactory } from "../dynamic-secret/dynamic-secret-dal";
-import { PamAccountType } from "../pam/pam-enums";
-import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamAccountTemplateDALFactory } from "../pam-account-template/pam-account-template-dal";
-import { OrgPermissionGatewayActions, OrgPermissionSubjects } from "../permission/org-permission";
-import { TPermissionServiceFactory } from "../permission/permission-service-types";
+import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
+import { PamAccountType } from "../pam/pam-enums";
 import { TPkiDiscoveryConfigDALFactory } from "../pki-discovery/pki-discovery-config-dal";
 import { TRelayDALFactory } from "../relay/relay-dal";
 import { TRelayServiceFactory } from "../relay/relay-service";
@@ -57,8 +59,14 @@ import {
   GatewayTransport,
   PAM_INFO_OID
 } from "./gateway-v2-constants";
-import { TGatewayV2DALFactory } from "./gateway-v2-dal";
-import { parseDirectAddress, resolveClientTransports, resolveTransports } from "./gateway-v2-transport-fns";
+import { TGatewayV2DALFactory, TOfflineGateway } from "./gateway-v2-dal";
+import { emitGatewayOffline, GATEWAY_OFFLINE_BATCH_SIZE } from "./gateway-v2-events";
+import {
+  parseDirectAddress,
+  rearmsOfflineAlert,
+  resolveClientTransports,
+  resolveTransports
+} from "./gateway-v2-transport-fns";
 import { TGatewayV2ConnectionDetails } from "./gateway-v2-types";
 import { TOrgGatewayConfigV2DALFactory } from "./org-gateway-config-v2-dal";
 
@@ -67,14 +75,14 @@ const MAX_GATEWAYS_PER_ORG = 50;
 
 type TGatewayV2ServiceFactoryDep = {
   orgGatewayConfigV2DAL: Pick<TOrgGatewayConfigV2DALFactory, "findOne" | "create" | "transaction" | "findById">;
-  kmsService: TKmsServiceFactory;
+  kmsDataKeyService: TKmsDataKeyService;
   relayService: TRelayServiceFactory;
   gatewayV2DAL: TGatewayV2DALFactory;
   relayDAL: TRelayDALFactory;
-  permissionService: TPermissionServiceFactory;
+  orgPermissionService: TOrgPermissionService;
   orgDAL: Pick<TOrgDALFactory, "findOrgMembersByRole">;
   notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
-  smtpService: Pick<TSmtpService, "sendMail">;
+  eventEmitter: TEventEmitter;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findByGatewayId" | "countByGatewayId">;
   dynamicSecretDAL: Pick<TDynamicSecretDALFactory, "findByGatewayId" | "countByGatewayId">;
   identityKubernetesAuthDAL: Pick<TIdentityKubernetesAuthDALFactory, "findByGatewayId" | "countByGatewayId">;
@@ -93,17 +101,33 @@ type TGatewayV2ServiceFactoryDep = {
   >;
 };
 
+// Written on every connect, register and heartbeat, nulls included, so a downgrade or a non-CLI caller clears
+// a stale version instead of leaving it on display.
+//
+// cliVersionReportedAt is its own column because the Last Seen timestamps (heartbeat, directHeartbeat) can't
+// stand in: $checkGatewayHealth writes them only when Infisical's health check reaches the gateway, so using
+// them on the gateway detail page would
+// - date the version tooltip from a stale health check, or not at all after Revoke Access clears them,
+// - show a dash, not "Older than v0.43.131", for an old CLI whose health check fails,
+// - show "Older than v0.43.131" for a current gateway behind a proxy that rewrites its User-Agent,
+// - show "Older than v0.43.131" for every healthy gateway until its next heartbeat (up to 3 minutes).
+const getCliVersionFields = (userAgent?: string) => {
+  const { cliVersion, fromCli } = getReportedCliVersion(userAgent);
+  return { cliVersion, cliVersionReportedAt: fromCli ? new Date() : null };
+};
+
 export type TGatewayV2ServiceFactory = ReturnType<typeof gatewayV2ServiceFactory>;
 
 export const gatewayV2ServiceFactory = ({
   orgGatewayConfigV2DAL,
-  kmsService,
+  kmsDataKeyService,
   relayService,
   gatewayV2DAL,
   relayDAL,
-  permissionService,
+  orgPermissionService,
   orgDAL,
   notificationService,
+  eventEmitter,
   appConnectionDAL,
   dynamicSecretDAL,
   identityKubernetesAuthDAL,
@@ -112,33 +136,27 @@ export const gatewayV2ServiceFactory = ({
   pamAccountTemplateDAL,
   resourceAuthMethodService
 }: TGatewayV2ServiceFactoryDep) => {
-  const $validateIdentityAccessToGateway = async (orgId: string, actorId: string, actorAuthMethod: ActorAuthMethod) => {
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.Any,
-      actor: ActorType.IDENTITY,
-      actorId,
-      orgId,
-      actorAuthMethod,
-      actorOrgId: orgId
-    });
+  const $validateIdentityAccessToGateway = async (actor: TActorContext) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.CreateGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
   };
 
   const $getOrgCAs = async (orgId: string) => {
-    const { encryptor: orgKmsEncryptor, decryptor: orgKmsDecryptor } = await kmsService.createCipherPairWithDataKey({
-      type: KmsDataKey.Organization,
-      orgId
-    });
+    const { encryptor: orgKmsEncryptor, decryptor: orgKmsDecryptor } =
+      await kmsDataKeyService.createCipherPairWithDataKey({
+        type: KmsDataKey.Organization,
+        orgId
+      });
 
     const orgCAs = await orgGatewayConfigV2DAL.transaction(async (tx) => {
       const orgGatewayConfigV2 = await orgGatewayConfigV2DAL.findOne({ orgId });
       if (orgGatewayConfigV2) return orgGatewayConfigV2;
 
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.OrgGatewayV2Init(orgId)]);
+      // Re-read under the lock: a request that waited on it must not create a second one.
+      const lockedOrgGatewayConfigV2 = await orgGatewayConfigV2DAL.findOne({ orgId }, tx);
+      if (lockedOrgGatewayConfigV2) return lockedOrgGatewayConfigV2;
 
       // generate root CA
       const rootCaKeyAlgorithm = CertKeyAlgorithm.RSA_2048;
@@ -298,23 +316,13 @@ export const gatewayV2ServiceFactory = ({
     };
   };
 
-  const listGateways = async ({ orgPermission }: { orgPermission: OrgServiceActor }) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: orgPermission.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
-      scope: OrganizationActionScope.Any
-    });
+  const listGateways = async ({ orgPermission }: { orgPermission: TActorContext }) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.ListGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.ListGateways, subject: OrgPermissionSubjects.Gateway });
 
     const gateways = await gatewayV2DAL.find({
-      orgId: orgPermission.orgId
+      orgId: orgPermission.org.id
     });
 
     if (gateways.length === 0) {
@@ -400,7 +408,7 @@ export const gatewayV2ServiceFactory = ({
       });
     }
 
-    const { decryptor: orgKmsDecryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor: orgKmsDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: orgGatewayConfig.orgId
     });
@@ -575,7 +583,7 @@ export const gatewayV2ServiceFactory = ({
       });
     }
 
-    const { decryptor: orgKmsDecryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor: orgKmsDecryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: orgGatewayConfig.orgId
     });
@@ -778,22 +786,45 @@ export const gatewayV2ServiceFactory = ({
     };
   };
 
+  // Revoking clears a gateway's transports and bumps its token version. A connect authenticated just
+  // before the revoke would otherwise write them back after it, so the write only lands while the
+  // version the request authenticated with is still current.
+  const $writeAgentTransports = async (
+    gateway: Pick<TGatewaysV2, "id" | "heartbeat" | "directHeartbeat" | "healthAlertedAt">,
+    tokenVersion: number | undefined,
+    transports: Pick<
+      TGatewaysV2Update,
+      "cliVersion" | "cliVersionReportedAt" | "directAddress" | "directHeartbeat" | "heartbeat" | "relayId"
+    >
+  ) => {
+    if (tokenVersion === undefined) {
+      throw new UnauthorizedError({ message: "Gateway token has been revoked" });
+    }
+    const [updated] = await gatewayV2DAL.update(
+      { id: gateway.id, tokenVersion },
+      rearmsOfflineAlert(gateway, transports) ? { ...transports, healthAlertedAt: null } : transports
+    );
+    if (!updated) {
+      throw new UnauthorizedError({ message: "Gateway token has been revoked" });
+    }
+    return updated;
+  };
+
   const registerGateway = async ({
-    orgId,
-    actorId,
-    actorType,
-    actorAuthMethod,
+    actor,
     relayName,
     directAddress,
-    name
+    name,
+    tokenVersion,
+    userAgent
   }: {
-    orgId: string;
-    actorId: string;
-    actorType: ActorType;
-    actorAuthMethod: ActorAuthMethod;
+    actor: TActorContext;
     relayName?: string;
     directAddress?: string;
     name?: string;
+    /** The gateway access token's version, when a gateway agent is the actor. */
+    tokenVersion?: number;
+    userAgent?: string;
   }) => {
     if (directAddress) {
       if (getConfig().isCloud) {
@@ -803,11 +834,13 @@ export const gatewayV2ServiceFactory = ({
       // Once per address change rather than once per dial, since this resolves DNS.
       await assertHostNotInfisicalInfrastructure({ host });
     }
+    const orgId = actor.org.id;
+    const actorId = actor.principal.id;
     const orgCAs = await $getOrgCAs(orgId);
 
     // Enrollment-flow gateways authenticate with GATEWAY_ACCESS_TOKEN — the gateway row
     // already exists, so we just look it up and issue fresh certs using its stored relay.
-    if (actorType === ActorType.GATEWAY) {
+    if (actor.principal.type === ActorType.GATEWAY) {
       const gateway = await gatewayV2DAL.findById(actorId);
       if (!gateway || gateway.orgId !== orgId) {
         throw new NotFoundError({ message: `Gateway ${actorId} not found` });
@@ -826,7 +859,8 @@ export const gatewayV2ServiceFactory = ({
       }
 
       // The gateway declares its full transport set every call, so an omitted transport is removed.
-      const registeredGateway = await gatewayV2DAL.updateById(gateway.id, {
+      const registeredGateway = await $writeAgentTransports(gateway, tokenVersion, {
+        ...getCliVersionFields(userAgent),
         directAddress: directAddress ?? null,
         directHeartbeat: directAddress === gateway.directAddress ? gateway.directHeartbeat : null,
         heartbeat: resolvedRelay?.id === gateway.relayId ? gateway.heartbeat : null,
@@ -837,7 +871,7 @@ export const gatewayV2ServiceFactory = ({
     }
 
     // Identity-based flow: upsert the gateway row then issue certs.
-    await $validateIdentityAccessToGateway(orgId, actorId, actorAuthMethod);
+    await $validateIdentityAccessToGateway(actor);
 
     if (!name) {
       throw new BadRequestError({ message: "Gateway name is required" });
@@ -862,6 +896,7 @@ export const gatewayV2ServiceFactory = ({
               orgId,
               name,
               identityId: actorId,
+              ...getCliVersionFields(userAgent),
               relayId: relay?.id ?? null,
               directAddress: directAddress ?? null,
               directHeartbeat: null,
@@ -1025,65 +1060,62 @@ export const gatewayV2ServiceFactory = ({
     }
   };
 
-  const triggerHeartbeat = async ({ orgPermission, id }: { orgPermission: OrgServiceActor; id: string }) => {
-    const gateway = await gatewayV2DAL.findOne({ id, orgId: orgPermission.orgId });
+  const triggerHeartbeat = async ({ orgPermission, id }: { orgPermission: TActorContext; id: string }) => {
+    const gateway = await gatewayV2DAL.findOne({ id, orgId: orgPermission.org.id });
     if (!gateway) {
       throw new NotFoundError({ message: `Gateway ${id} not found` });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: gateway.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission, orgId: gateway.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.ListGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.ListGateways, subject: OrgPermissionSubjects.Gateway });
 
     await $checkAllGatewayTransports(gateway.id);
   };
 
   const heartbeat = async ({
     orgPermission,
-    capabilities
+    capabilities,
+    userAgent
   }: {
-    orgPermission: OrgServiceActor;
+    orgPermission: TActorContext;
+    userAgent?: string;
     capabilities?: {
       pkcs11?: boolean;
+      pkcs11MlDsa?: boolean;
       sessionLogMaskingBuiltInDetection?: boolean;
       clickhouseNativeProtocol?: boolean;
+      outputMasking?: boolean;
+      certificateScan?: boolean;
+      windowsCertificateScan?: boolean;
       supported_account_types?: string[];
     };
   }) => {
     const nextCapabilities = capabilities ?? {};
+    const cliVersionFields = getCliVersionFields(userAgent);
 
-    if (orgPermission.type === ActorType.GATEWAY) {
-      const gateway = await gatewayV2DAL.findById(orgPermission.id);
-      if (!gateway || gateway.orgId !== orgPermission.orgId) {
-        throw new NotFoundError({ message: `Gateway ${orgPermission.id} not found.` });
+    if (orgPermission.principal.type === ActorType.GATEWAY) {
+      const gateway = await gatewayV2DAL.findById(orgPermission.principal.id);
+      if (!gateway || gateway.orgId !== orgPermission.org.id) {
+        throw new NotFoundError({ message: `Gateway ${orgPermission.principal.id} not found.` });
       }
-      await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities });
+      await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities, ...cliVersionFields });
       await $checkAllGatewayTransports(gateway.id);
       return;
     }
 
-    await $validateIdentityAccessToGateway(orgPermission.orgId, orgPermission.id, orgPermission.authMethod);
+    await $validateIdentityAccessToGateway(orgPermission);
 
     const gateway = await gatewayV2DAL.findOne({
-      orgId: orgPermission.orgId,
-      identityId: orgPermission.id
+      orgId: orgPermission.org.id,
+      identityId: orgPermission.principal.id
     });
 
     if (!gateway) {
-      throw new NotFoundError({ message: `Gateway for identity ${orgPermission.id} not found.` });
+      throw new NotFoundError({ message: `Gateway for identity ${orgPermission.principal.id} not found.` });
     }
 
-    await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities });
+    await gatewayV2DAL.updateById(gateway.id, { capabilities: nextCapabilities, ...cliVersionFields });
     await $checkAllGatewayTransports(gateway.id);
   };
 
@@ -1091,21 +1123,21 @@ export const gatewayV2ServiceFactory = ({
     orgPermission,
     activeChannels
   }: {
-    orgPermission: OrgServiceActor;
+    orgPermission: TActorContext;
     activeChannels: number;
   }) => {
     let gateway;
-    if (orgPermission.type === ActorType.GATEWAY) {
-      gateway = await gatewayV2DAL.findById(orgPermission.id);
+    if (orgPermission.principal.type === ActorType.GATEWAY) {
+      gateway = await gatewayV2DAL.findById(orgPermission.principal.id);
     } else {
       // Same check heartbeat makes: an identity whose gateway permission was revoked must not keep
       // submitting occupancy values and steering pool routing.
-      await $validateIdentityAccessToGateway(orgPermission.orgId, orgPermission.id, orgPermission.authMethod);
-      gateway = await gatewayV2DAL.findOne({ orgId: orgPermission.orgId, identityId: orgPermission.id });
+      await $validateIdentityAccessToGateway(orgPermission);
+      gateway = await gatewayV2DAL.findOne({ orgId: orgPermission.org.id, identityId: orgPermission.principal.id });
     }
 
-    if (!gateway || gateway.orgId !== orgPermission.orgId) {
-      throw new NotFoundError({ message: `Gateway with ID '${orgPermission.id}' not found` });
+    if (!gateway || gateway.orgId !== orgPermission.org.id) {
+      throw new NotFoundError({ message: `Gateway with ID '${orgPermission.principal.id}' not found` });
     }
 
     // Do not mark the gateway alive here. A load report only proves the gateway can reach us;
@@ -1116,30 +1148,29 @@ export const gatewayV2ServiceFactory = ({
     return { gatewayId: gateway.id, activeChannels };
   };
 
-  const deleteGatewayById = async ({ orgPermission, id }: { orgPermission: OrgServiceActor; id: string }) => {
-    const gateway = await gatewayV2DAL.findOne({ id, orgId: orgPermission.orgId });
+  const deleteGatewayById = async ({ orgPermission, id }: { orgPermission: TActorContext; id: string }) => {
+    const gateway = await gatewayV2DAL.findOne({ id, orgId: orgPermission.org.id });
     if (!gateway) {
       throw new NotFoundError({ message: `Gateway ${id} not found` });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: gateway.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission, orgId: gateway.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.DeleteGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.DeleteGateways, subject: OrgPermissionSubjects.Gateway });
 
     const proxyDependents = await resourceAuthMethodService.findKubernetesProxyDependents(gateway.id);
     if (proxyDependents.length) {
       throw new BadRequestError({
         message: `Gateway '${gateway.name}' reviews Kubernetes tokens for ${proxyDependents.map((name) => `'${name}'`).join(", ")}. Point those gateways at a different reviewer before deleting this one.`
+      });
+    }
+
+    // app_connections.gatewayId has no foreign key, so nothing in the database stops a delete that
+    // would leave a connection routing through a gateway that no longer exists.
+    const appConnections = await appConnectionDAL.findByGatewayId(gateway.id);
+    if (appConnections.length) {
+      throw new BadRequestError({
+        message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((c) => `'${c.name}'`).join(", ")}. Remove the gateway from those connections before deleting it.`
       });
     }
 
@@ -1159,27 +1190,25 @@ export const gatewayV2ServiceFactory = ({
     }
   };
 
-  const getPamSessionKey = async ({ orgPermission }: { orgPermission: OrgServiceActor }) => {
+  const getPamSessionKey = async ({ orgPermission }: { orgPermission: TActorContext }) => {
     // Gateway actors are already authenticated via GATEWAY_ACCESS_TOKEN JWT — skip org permission check.
-    if (orgPermission.type !== ActorType.GATEWAY) {
-      const { permission } = await permissionService.getOrgPermission({
-        actor: orgPermission.type,
-        actorId: orgPermission.id,
-        orgId: orgPermission.orgId,
-        actorAuthMethod: orgPermission.authMethod,
-        actorOrgId: orgPermission.orgId,
-        scope: OrganizationActionScope.Any
-      });
+    if (orgPermission.principal.type !== ActorType.GATEWAY) {
+      const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission });
 
-      ForbiddenError.from(permission).throwUnlessCan(
-        OrgPermissionGatewayActions.CreateGateways,
-        OrgPermissionSubjects.Gateway
-      );
+      permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
     }
+
+    // Fetched before the transaction: calling KMS Core inside it without joining would grab a second pool connection.
+    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
+      type: KmsDataKey.Organization,
+      orgId: orgPermission.org.id
+    });
 
     return gatewayV2DAL.transaction(async (tx) => {
       const gateway = await gatewayV2DAL.findOne(
-        orgPermission.type === ActorType.GATEWAY ? { id: orgPermission.id } : { identityId: orgPermission.id },
+        orgPermission.principal.type === ActorType.GATEWAY
+          ? { id: orgPermission.principal.id }
+          : { identityId: orgPermission.principal.id },
         tx
       );
 
@@ -1187,16 +1216,17 @@ export const gatewayV2ServiceFactory = ({
         throw new NotFoundError({ message: "Gateway not found" });
       }
 
-      const { encryptor, decryptor } = await kmsService.createCipherPairWithDataKey({
-        type: KmsDataKey.Organization,
-        orgId: orgPermission.orgId
-      });
-
       if (gateway.encryptedPamSessionKey) {
         return decryptor({ cipherTextBlob: gateway.encryptedPamSessionKey });
       }
 
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.GatewayPamSessionKey(gateway.id)]);
+      // Re-read under the lock: a request that waited on it must return the key the first one
+      // stored rather than replace it.
+      const lockedGateway = await gatewayV2DAL.findById(gateway.id, tx);
+      if (lockedGateway?.encryptedPamSessionKey) {
+        return decryptor({ cipherTextBlob: lockedGateway.encryptedPamSessionKey });
+      }
 
       const newPamSessionKey = crypto.randomBytes(32);
       const { cipherTextBlob: encryptedPamSessionKey } = encryptor({ plainText: newPamSessionKey });
@@ -1208,20 +1238,40 @@ export const gatewayV2ServiceFactory = ({
   };
 
   const healthcheckNotify = async () => {
-    const unhealthyGateways = await gatewayV2DAL.find({
-      isHeartbeatStale: true
-    });
-
-    if (unhealthyGateways.length === 0) return;
+    const dueGateways = await gatewayV2DAL.findOfflineDueForAlert();
+    if (dueGateways.length === 0) return;
 
     logger.warn(
-      { gatewayIds: unhealthyGateways.map((g) => g.id) },
+      { gatewayIds: dueGateways.map((g) => g.id) },
       "Found gateways that may be offline or unreachable. Sending notifications."
     );
 
-    const gatewaysByOrg = groupBy(unhealthyGateways, (gw) => gw.orgId);
+    const gatewaysByOrg = groupBy(dueGateways, (gw) => gw.orgId);
 
-    for await (const [orgId, gateways] of Object.entries(gatewaysByOrg)) {
+    for await (const [orgId, candidates] of Object.entries(gatewaysByOrg)) {
+      const gateways: TOfflineGateway[] = [];
+      for await (const batch of chunkArray(candidates, GATEWAY_OFFLINE_BATCH_SIZE)) {
+        try {
+          const claimed = await gatewayV2DAL.transaction(async (tx) => {
+            const batchClaimed = await gatewayV2DAL.markOfflineAlerted(
+              batch.map((gw) => gw.id),
+              tx
+            );
+            if (batchClaimed.length > 0) {
+              await emitGatewayOffline(eventEmitter, { orgId, gateways: batchClaimed }, tx);
+            }
+            return batchClaimed;
+          });
+          gateways.push(...claimed);
+        } catch (error) {
+          logger.error(error, `Failed to raise gateway offline alerts for organization [orgId=${orgId}]`);
+        }
+      }
+      if (gateways.length === 0) {
+        // eslint-disable-next-line no-continue
+        continue;
+      }
+
       try {
         const admins = (await orgDAL.findOrgMembersByRole(orgId, OrgMembershipRole.Admin)).filter(
           (admin) => admin.status !== OrgMembershipStatus.Invited
@@ -1245,20 +1295,6 @@ export const gatewayV2ServiceFactory = ({
             link: `/organizations/${orgId}/networking`
           }))
         );
-
-        // Temporarily disabled email notifications due to excessive noise. Will be revised later
-        //
-        // await smtpService.sendMail({
-        //   recipients: admins.map((admin) => admin.user.email).filter((v): v is string => !!v),
-        //   subjectLine: "Gateway Health Alert",
-        //   substitutions: {
-        //     type: "gateway",
-        //     names: gatewayNames
-        //   },
-        //   template: SmtpTemplates.HealthAlert
-        // });
-
-        await Promise.all(gateways.map((gw) => gatewayV2DAL.updateById(gw.id, { healthAlertedAt: new Date() })));
       } catch (error) {
         logger.error(error, `Failed to send gateway health notifications for organization [orgId=${orgId}]`);
       }
@@ -1269,27 +1305,17 @@ export const gatewayV2ServiceFactory = ({
     orgPermission,
     gatewayId
   }: {
-    orgPermission: OrgServiceActor;
+    orgPermission: TActorContext;
     gatewayId: string;
   }) => {
-    const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: orgPermission.orgId });
+    const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: orgPermission.org.id });
     if (!gateway) {
       throw new NotFoundError({ message: `Gateway ${gatewayId} not found` });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: gateway.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission, orgId: gateway.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.ListGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.ListGateways, subject: OrgPermissionSubjects.Gateway });
 
     const [appConnections, dynamicSecrets, kubernetesAuths, pkiDiscoveryConfigs, pamAccounts, pamAccountTemplates] =
       await Promise.all([
@@ -1321,25 +1347,15 @@ export const gatewayV2ServiceFactory = ({
 
   // --- V3 service methods ---
 
-  const $assertCanEditGateway = async (orgPermission: OrgServiceActor, gatewayId: string) => {
-    const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: orgPermission.orgId });
+  const $assertCanEditGateway = async (orgPermission: TActorContext, gatewayId: string) => {
+    const gateway = await gatewayV2DAL.findOne({ id: gatewayId, orgId: orgPermission.org.id });
     if (!gateway) {
       throw new NotFoundError({ message: `Gateway ${gatewayId} not found` });
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor: orgPermission.type,
-      actorId: orgPermission.id,
-      orgId: gateway.orgId,
-      actorAuthMethod: orgPermission.authMethod,
-      actorOrgId: orgPermission.orgId,
-      scope: OrganizationActionScope.Any
-    });
+    const permission = await orgPermissionService.getOrgPermission({ actor: orgPermission, orgId: gateway.orgId });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.EditGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.EditGateways, subject: OrgPermissionSubjects.Gateway });
 
     return gateway;
   };
@@ -1352,14 +1368,14 @@ export const gatewayV2ServiceFactory = ({
     gatewayId,
     name
   }: {
-    orgPermission: OrgServiceActor;
+    orgPermission: TActorContext;
     gatewayId: string;
     name: string;
   }) => {
     const gateway = await $assertCanEditGateway(orgPermission, gatewayId);
     if (gateway.name === name) return;
 
-    const existing = await gatewayV2DAL.findOne({ orgId: orgPermission.orgId, name });
+    const existing = await gatewayV2DAL.findOne({ orgId: orgPermission.org.id, name });
     if (existing && existing.id !== gatewayId) {
       throw new BadRequestError({ message: `A gateway named "${name}" already exists` });
     }
@@ -1370,7 +1386,7 @@ export const gatewayV2ServiceFactory = ({
     gatewayId,
     name
   }: {
-    orgPermission: OrgServiceActor;
+    orgPermission: TActorContext;
     gatewayId: string;
     name: string;
   }) => {
@@ -1390,17 +1406,11 @@ export const gatewayV2ServiceFactory = ({
   };
 
   const createGateway = async ({
-    orgId,
-    actorId,
-    actorType,
-    actorAuthMethod,
+    actor,
     name,
     authMethod
   }: {
-    orgId: string;
-    actorId: string;
-    actorType: ActorType;
-    actorAuthMethod: ActorAuthMethod;
+    actor: TActorContext;
     name: string;
     authMethod:
       | { method: "aws"; config: TAwsAuthMethodConfig }
@@ -1408,30 +1418,16 @@ export const gatewayV2ServiceFactory = ({
       | { method: "kubernetes"; config: TKubernetesAuthMethodConfig }
       | { method: "token" };
   }) => {
-    const { permission } = await permissionService.getOrgPermission({
-      actor: actorType,
-      actorId,
-      orgId,
-      actorAuthMethod,
-      actorOrgId: orgId,
-      scope: OrganizationActionScope.Any
-    });
+    const orgId = actor.org.id;
+    const permission = await orgPermissionService.getOrgPermission({ actor });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      OrgPermissionGatewayActions.CreateGateways,
-      OrgPermissionSubjects.Gateway
-    );
+    permission.assert({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway });
 
     // The host check (DNS) and the secret encryption (possibly an external KMS) both reach
     // the network, so they run before the transaction is opened rather than inside it.
     let authMethodArg = authMethod;
     if (authMethod.method === "kubernetes") {
-      await resourceAuthMethodService.preflightKubernetesConfig(authMethod.config, orgId, undefined, {
-        type: actorType,
-        id: actorId,
-        orgId,
-        authMethod: actorAuthMethod
-      });
+      await resourceAuthMethodService.preflightKubernetesConfig(authMethod.config, orgId, undefined, actor);
       authMethodArg = {
         method: authMethod.method,
         config: {
@@ -1482,13 +1478,18 @@ export const gatewayV2ServiceFactory = ({
     actorId,
     actorType,
     relayName,
-    directAddress
+    directAddress,
+    tokenVersion,
+    userAgent
   }: {
     orgId: string;
     actorId: string;
     actorType: ActorType;
     relayName?: string;
     directAddress?: string;
+    /** The gateway access token's version the request authenticated with. */
+    tokenVersion?: number;
+    userAgent?: string;
   }) => {
     if (directAddress) {
       if (getConfig().isCloud) {
@@ -1519,7 +1520,10 @@ export const gatewayV2ServiceFactory = ({
       }
 
       // The gateway declares its full transport set every call, so an omitted transport is removed.
-      const registeredGateway = await gatewayV2DAL.updateById(gateway.id, {
+      const registeredGateway = await $writeAgentTransports(gateway, tokenVersion, {
+        // In relay mode the CLI only starts heartbeating once it reaches the relay, so a gateway that
+        // connects but cannot reach its relay reports its version here and nowhere else.
+        ...getCliVersionFields(userAgent),
         directAddress: directAddress ?? null,
         directHeartbeat: directAddress === gateway.directAddress ? gateway.directHeartbeat : null,
         heartbeat: resolvedRelay?.id === gateway.relayId ? gateway.heartbeat : null,

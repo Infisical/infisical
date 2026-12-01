@@ -8,6 +8,7 @@ import { z } from "zod";
 import { createNotification } from "@app/components/notifications";
 import {
   Button,
+  Combobox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -19,7 +20,6 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  FilterableSelect,
   Item,
   ItemContent,
   ItemDescription,
@@ -40,7 +40,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization, useProject, useSubscription } from "@app/context";
-import { useCreateSecretImport } from "@app/hooks/api";
+import { useCreateSecretImport, useGetSecretApprovalPolicyOfABoard } from "@app/hooks/api";
 import { useListProjectFolderGrantsReceived } from "@app/hooks/api/projectFolderGrants";
 
 const typeSchema = z.object({
@@ -83,7 +83,10 @@ export const CreateSecretImportForm = ({
     reset,
     watch,
     formState: { isSubmitting, errors }
-  } = useForm<TFormSchema>({ resolver: zodResolver(typeSchema) });
+  } = useForm<TFormSchema>({
+    resolver: zodResolver(typeSchema),
+    defaultValues: { secretPath: "/", isReplication: false }
+  });
 
   const { currentProject } = useProject();
   const { currentOrg } = useOrganization();
@@ -92,6 +95,21 @@ export const CreateSecretImportForm = ({
   const { subscription } = useSubscription();
 
   const { mutateAsync: createSecretImport, isPending: isCreatingImport } = useCreateSecretImport();
+
+  const {
+    data: destinationPolicy,
+    isLoading: isLoadingPolicy,
+    isError: isPolicyError
+  } = useGetSecretApprovalPolicyOfABoard({
+    projectId,
+    environment,
+    secretPath,
+    options: { enabled: Boolean(isOpen) }
+  });
+  const enforcingPolicy = destinationPolicy?.enforceOnSecretImports ? destinationPolicy : undefined;
+  // the choice only matters where a change policy covers the destination. when the lookup fails, offer it anyway
+  // and let the server refuse an import the policy does not allow.
+  const isReplicationChoiceShown = Boolean(destinationPolicy) || isPolicyError;
 
   const canCrossProjectShare =
     subscription?.crossProjectSecretSharing && currentOrg?.allowCrossProjectSecretSharing;
@@ -158,8 +176,10 @@ export const CreateSecretImportForm = ({
   const handleFormSubmit = async ({
     environment: importedEnv,
     secretPath: importedSecPath,
-    isReplication
+    isReplication: isReplicationSelected
   }: TFormSchema) => {
+    const isReplication =
+      Boolean(enforcingPolicy) || (isReplicationChoiceShown && isReplicationSelected);
     try {
       if (isReplication && !subscription?.secretApproval) {
         onUpgradePlan();
@@ -177,6 +197,13 @@ export const CreateSecretImportForm = ({
         }
       });
       handleClose();
+      if (enforcingPolicy) {
+        createNotification({
+          type: "success",
+          text: `Import created. The policy ${enforcingPolicy.name} requires approval for imported secrets, so its values arrive as a change request.`
+        });
+        return;
+      }
       createNotification({
         type: "success",
         text: `Successfully linked. ${isReplication ? "Please refresh the dashboard to view changes" : ""}`
@@ -202,18 +229,18 @@ export const CreateSecretImportForm = ({
           const selectedItem = environments.find((e) => e.slug === field.value?.slug);
           return (
             <Field>
-              <FieldLabel>Environment</FieldLabel>
+              <FieldLabel htmlFor="secret-import-environment">Environment</FieldLabel>
               <FieldContent>
-                <FilterableSelect
+                <Combobox
+                  id="secret-import-environment"
+                  isClearable={false}
                   options={environments}
                   getOptionLabel={(option) => option.name}
                   getOptionValue={(option) => option.slug}
+                  getOptionKeywords={(option) => [option.slug]}
                   placeholder="Select environment..."
                   value={selectedItem || null}
-                  onChange={(newValue) => {
-                    const single = Array.isArray(newValue) ? newValue[0] : newValue;
-                    field.onChange(single || null);
-                  }}
+                  onValueChange={field.onChange}
                 />
               </FieldContent>
               <FieldError>{errors.environment?.message}</FieldError>
@@ -224,7 +251,6 @@ export const CreateSecretImportForm = ({
       <Controller
         control={control}
         name="secretPath"
-        defaultValue="/"
         render={({ field }) => (
           <Field>
             <FieldLabel>Secret Path</FieldLabel>
@@ -235,16 +261,17 @@ export const CreateSecretImportForm = ({
           </Field>
         )}
       />
-      <Controller
-        name="isReplication"
-        control={control}
-        defaultValue={false}
-        render={({ field: { value, onChange } }) => (
-          <Field>
-            <FieldContent>
+      {isReplicationChoiceShown && (
+        <Controller
+          name="isReplication"
+          control={control}
+          render={({ field: { value, onChange } }) => {
+            const isRespectingPolicies = Boolean(enforcingPolicy) || value;
+            const replicationSelect = (
               <Select
-                value={value ? "true" : "false"}
+                value={isRespectingPolicies ? "true" : "false"}
                 onValueChange={(val) => onChange(val === "true")}
+                disabled={Boolean(enforcingPolicy)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -254,20 +281,53 @@ export const CreateSecretImportForm = ({
                   <SelectItem value="true">Respect secret approval policies</SelectItem>
                 </SelectContent>
               </Select>
-            </FieldContent>
-            <FieldDescription>
-              {value
-                ? "Secrets from the source will be automatically sent to the destination. If approval policies exist at the destination, the secrets will be sent as approval requests instead of being applied immediately."
-                : "Secrets from the source location will be imported to the selected destination immediately, ignoring any approval policies at the destination."}
-            </FieldDescription>
-          </Field>
-        )}
-      />
+            );
+
+            const getDescription = () => {
+              if (enforcingPolicy)
+                return "Secrets from the source are sent to the destination as change requests. Nothing is imported until a request is approved.";
+
+              if (!value)
+                return "Secrets from the source location will be imported to the selected destination immediately, ignoring any approval policies at the destination.";
+
+              return destinationPolicy
+                ? `Secrets from the source are sent to the destination as change requests for the policy ${destinationPolicy.name}. Nothing is imported until a request is approved.`
+                : "Secrets from the source will be automatically sent to the destination. If approval policies exist at the destination, the secrets will be sent as approval requests instead of being applied immediately.";
+            };
+
+            return (
+              <Field>
+                <FieldContent>
+                  {enforcingPolicy ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="block w-full">{replicationSelect}</span>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-sm">
+                        The policy {enforcingPolicy.name} requires approval for imported secrets in
+                        this folder.
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    replicationSelect
+                  )}
+                </FieldContent>
+                <FieldDescription>{getDescription()}</FieldDescription>
+              </Field>
+            );
+          }}
+        />
+      )}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={handleClose}>
           Cancel
         </Button>
-        <Button type="submit" variant="project" isPending={isSubmitting} isDisabled={isSubmitting}>
+        <Button
+          type="submit"
+          variant="project"
+          isPending={isSubmitting}
+          isDisabled={isSubmitting || isLoadingPolicy}
+        >
           Create Import
         </Button>
       </DialogFooter>
@@ -293,9 +353,11 @@ export const CreateSecretImportForm = ({
     return (
       <div className="space-y-4">
         <Field>
-          <FieldLabel>Project</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-project">Project</FieldLabel>
           <FieldContent>
-            <FilterableSelect
+            <Combobox
+              id="secret-import-source-project"
+              isClearable={false}
               options={sourceProjectOptions}
               getOptionLabel={(o) => o.label}
               getOptionValue={(o) => o.value}
@@ -305,9 +367,8 @@ export const CreateSecretImportForm = ({
                   ? (sourceProjectOptions.find((o) => o.value === selectedSourceProjectId) ?? null)
                   : null
               }
-              onChange={(newValue) => {
-                const single = Array.isArray(newValue) ? newValue[0] : newValue;
-                setSelectedSourceProjectId(single && "value" in single ? single.value : null);
+              onValueChange={(option) => {
+                setSelectedSourceProjectId(option.value);
                 setSelectedEnvironmentSlug(null);
                 setSelectedSecretPath(null);
               }}
@@ -316,12 +377,15 @@ export const CreateSecretImportForm = ({
         </Field>
 
         <Field>
-          <FieldLabel>Environment</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-environment">Environment</FieldLabel>
           <FieldContent>
-            <FilterableSelect
+            <Combobox
+              id="secret-import-source-environment"
+              isClearable={false}
               options={environmentOptions}
               getOptionLabel={(o) => o.label}
               getOptionValue={(o) => o.value}
+              getOptionKeywords={(o) => [o.value]}
               placeholder="Select environment..."
               isDisabled={!selectedSourceProjectId}
               value={
@@ -329,9 +393,8 @@ export const CreateSecretImportForm = ({
                   ? (environmentOptions.find((o) => o.value === selectedEnvironmentSlug) ?? null)
                   : null
               }
-              onChange={(newValue) => {
-                const single = Array.isArray(newValue) ? newValue[0] : newValue;
-                setSelectedEnvironmentSlug(single && "value" in single ? single.value : null);
+              onValueChange={(option) => {
+                setSelectedEnvironmentSlug(option.value);
                 setSelectedSecretPath(null);
               }}
             />
@@ -339,9 +402,11 @@ export const CreateSecretImportForm = ({
         </Field>
 
         <Field>
-          <FieldLabel>Folder path</FieldLabel>
+          <FieldLabel htmlFor="secret-import-source-folder">Folder path</FieldLabel>
           <FieldContent>
-            <FilterableSelect
+            <Combobox
+              id="secret-import-source-folder"
+              isClearable={false}
               options={folderOptions}
               getOptionLabel={(o) => o.label}
               getOptionValue={(o) => o.value}
@@ -352,10 +417,7 @@ export const CreateSecretImportForm = ({
                   ? (folderOptions.find((o) => o.value === selectedSecretPath) ?? null)
                   : null
               }
-              onChange={(newValue) => {
-                const single = Array.isArray(newValue) ? newValue[0] : newValue;
-                setSelectedSecretPath(single && "value" in single ? single.value : null);
-              }}
+              onValueChange={(option) => setSelectedSecretPath(option.value)}
             />
           </FieldContent>
         </Field>

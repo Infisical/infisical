@@ -1,13 +1,14 @@
-import { ForbiddenError } from "@casl/ability";
-
-import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
+import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType, TApprovalRequestGrants } from "@app/db/schemas";
+import {
+  SignerPermissionActions,
+  SignerPermissionSub,
+  TSignerPermissionService
+} from "@app/domains/certificates/code-signing/ce/module";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import {
-  ResourcePermissionSignerActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 
@@ -39,9 +40,7 @@ import {
   TCodeSigningRequestScopeInput,
   TCodeSigningScope
 } from "../approval-policy/code-signing/code-signing-policy-types";
-import { ActorType } from "../auth/auth-type";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TKmsServiceFactory } from "../kms/kms-service";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TNotificationServiceFactory } from "../notification/notification-service";
@@ -50,6 +49,7 @@ import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TSignerDALFactory } from "./signer-dal";
 import { TSignerRequestDALFactory } from "./signer-request-dal";
+import { isSignerRequestRevocable } from "./signer-request-fns";
 import {
   TGetSignerPolicyDTO,
   TListSignerRequestsDTO,
@@ -67,22 +67,25 @@ type TSignerPolicyServiceFactoryDep = {
   approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "create" | "delete">;
   approvalRequestDAL: Pick<
     TApprovalRequestDALFactory,
-    "create" | "find" | "findById" | "findStepsByRequestId" | "updateById" | "transaction"
+    "create" | "find" | "findById" | "findByIdForUpdate" | "findStepsByRequestId" | "updateById" | "transaction"
   >;
   signerRequestDAL: TSignerRequestDALFactory;
   approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
   approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "create" | "find" | "updateById">;
+  approvalRequestGrantsDAL: Pick<
+    TApprovalRequestGrantsDALFactory,
+    "create" | "find" | "findByIdForUpdate" | "updateById"
+  >;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "transaction">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   approvalResources: TApprovalResourceRegistry;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
-  permissionService: Pick<TPermissionServiceFactory, "getResourcePermission">;
+  signerPermissionService: TSignerPermissionService;
   notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
 };
@@ -120,7 +123,7 @@ const $loadSignerOrThrow = async (signerDAL: TSignerPolicyServiceFactoryDep["sig
 
 const $resolveRequestedScope = (
   scope: TCodeSigningRequestScopeInput | undefined,
-  actor: ActorType,
+  actor: TActorContext,
   requestIpAddress: string | undefined
 ): TCodeSigningScope | undefined => {
   if (!scope) return undefined;
@@ -128,7 +131,7 @@ const $resolveRequestedScope = (
   const { [CodeSigningScopeField.IpAddress]: declaredIpAddress, ...rest } = scope;
   if (declaredIpAddress === null) return rest;
   if (declaredIpAddress !== undefined) return { ...rest, [CodeSigningScopeField.IpAddress]: declaredIpAddress };
-  if (actor === ActorType.IDENTITY && requestIpAddress) {
+  if (actor.principal.type === ActorType.IDENTITY && requestIpAddress) {
     return { ...rest, [CodeSigningScopeField.IpAddress]: requestIpAddress };
   }
   return rest;
@@ -148,34 +151,23 @@ export const signerPolicyServiceFactory = ({
   membershipRoleDAL,
   userGroupMembershipDAL,
   slackIntegrationDAL,
-  kmsService,
+  kmsDataKeyService,
   approvalResources,
   identityGroupMembershipDAL,
   userDAL,
   identityDAL,
-  permissionService,
+  signerPermissionService,
   notificationService,
   smtpService
 }: TSignerPolicyServiceFactoryDep) => {
   const $assertResourcePermission = async (
     signerId: string,
     projectId: string,
-    actor: TGetSignerPolicyDTO["actor"],
-    actorId: string,
-    actorAuthMethod: TGetSignerPolicyDTO["actorAuthMethod"],
-    actorOrgId: string | undefined,
-    action: ResourcePermissionSignerActions
+    actor: TActorContext,
+    action: SignerPermissionActions
   ) => {
-    const { permission } = await permissionService.getResourcePermission({
-      actor,
-      actorId,
-      projectId,
-      resourceType: ResourceType.Signer,
-      resourceId: signerId,
-      actorAuthMethod,
-      actorOrgId
-    });
-    ForbiddenError.from(permission).throwUnlessCan(action, ResourcePermissionSub.Signer);
+    const permission = await signerPermissionService.getSignerPermission({ actor, projectId, signerId });
+    permission.assert({ action, subject: SignerPermissionSub.Signer });
   };
 
   const $resolveActorDisplay = async ({
@@ -251,26 +243,24 @@ export const signerPolicyServiceFactory = ({
     policyId,
     signerId,
     actor,
-    actorId,
     scope,
     effectiveSignings,
     effectiveWindowDuration
   }: {
     policyId: string;
     signerId: string;
-    actor: TRequestToSignDTO["actor"];
-    actorId: string;
+    actor: TActorContext;
     scope: TCodeSigningScope;
     effectiveSignings?: number;
     effectiveWindowDuration?: string;
   }) => {
-    const isHumanRequester = actor === ActorType.USER;
+    const isHumanRequester = actor.principal.type === ActorType.USER;
     const pendingRequests = await approvalRequestDAL.find({
       policyId,
       status: ApprovalRequestStatus.Pending,
       scopeType: ApprovalPolicyScope.Signer,
       scopeId: signerId,
-      ...(isHumanRequester ? { requesterId: actorId } : { machineIdentityId: actorId })
+      ...(isHumanRequester ? { requesterId: actor.principal.id } : { machineIdentityId: actor.principal.id })
     });
 
     return pendingRequests.find((request) => {
@@ -333,15 +323,7 @@ export const signerPolicyServiceFactory = ({
 
   const getPolicy = async (dto: TGetSignerPolicyDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.Read
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.Read);
 
     if (!signer.approvalPolicyId) {
       throw new NotFoundError({ message: `Signer '${signer.name}' has no approval policy.` });
@@ -437,15 +419,7 @@ export const signerPolicyServiceFactory = ({
 
   const updatePolicy = async (dto: TUpdateSignerPolicyDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.ManagePolicy
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.ManagePolicy);
 
     const effectiveConstraints = dto.constraints ?? {};
 
@@ -529,24 +503,13 @@ export const signerPolicyServiceFactory = ({
 
     return getPolicy({
       signerId: dto.signerId,
-      actor: dto.actor,
-      actorId: dto.actorId,
-      actorAuthMethod: dto.actorAuthMethod,
-      actorOrgId: dto.actorOrgId
+      actor: dto.actor
     });
   };
 
   const listRequests = async (dto: TListSignerRequestsDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.Read
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.Read);
 
     const UI_TO_DB_STATUS: Record<Exclude<TSignerRequestStatusFilter, "revoked">, ApprovalRequestStatus> = {
       pending: ApprovalRequestStatus.Pending,
@@ -589,15 +552,7 @@ export const signerPolicyServiceFactory = ({
 
   const requestToSign = async (dto: TRequestToSignDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.RequestSign
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.RequestSign);
 
     if (!signer.approvalPolicyId) {
       throw new BadRequestError({
@@ -631,7 +586,6 @@ export const signerPolicyServiceFactory = ({
         policyId: policy.id,
         signerId: signer.id,
         actor: dto.actor,
-        actorId: dto.actorId,
         scope,
         effectiveSignings,
         effectiveWindowDuration
@@ -642,11 +596,11 @@ export const signerPolicyServiceFactory = ({
     }
 
     const requester = await $resolveActorDisplay({
-      userId: dto.actor === ActorType.USER ? dto.actorId : null,
-      identityId: dto.actor === ActorType.IDENTITY ? dto.actorId : null
+      userId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null,
+      identityId: dto.actor.principal.type === ActorType.IDENTITY ? dto.actor.principal.id : null
     });
 
-    const orgId = dto.actorOrgId;
+    const orgId = dto.actor.org.id;
     const requestWithSteps = await createApprovalRequestWithSteps(
       {
         projectId: signer.projectId,
@@ -665,8 +619,8 @@ export const signerPolicyServiceFactory = ({
           scope
         },
         justification: dto.justification,
-        requesterUserId: dto.actor === ActorType.USER ? dto.actorId : null,
-        machineIdentityId: dto.actor === ActorType.IDENTITY ? dto.actorId : null,
+        requesterUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null,
+        machineIdentityId: dto.actor.principal.type === ActorType.IDENTITY ? dto.actor.principal.id : null,
         requesterName: requester.name,
         requesterEmail: requester.email,
         scopeType: ApprovalPolicyScope.Signer,
@@ -686,7 +640,7 @@ export const signerPolicyServiceFactory = ({
         resource: approvalResources[ApprovalPolicyType.CertCodeSigning]!,
         approvers: requestWithSteps.steps[0]?.approvers ?? []
       },
-      { userGroupMembershipDAL, userDAL, notificationService, smtpService, slackIntegrationDAL, kmsService }
+      { userGroupMembershipDAL, userDAL, notificationService, smtpService, slackIntegrationDAL, kmsDataKeyService }
     );
 
     return requestWithSteps;
@@ -694,15 +648,7 @@ export const signerPolicyServiceFactory = ({
 
   const preApproveSigning = async (dto: TPreApproveSigningDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.PreApprove
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.PreApprove);
 
     if (!dto.granteeUserId && !dto.granteeIdentityId) {
       throw new BadRequestError({ message: "granteeUserId or granteeIdentityId is required." });
@@ -745,7 +691,7 @@ export const signerPolicyServiceFactory = ({
       identityId: dto.granteeIdentityId
     });
 
-    const orgId = dto.actorOrgId;
+    const orgId = dto.actor.org.id;
     const windowStart = new Date();
     const windowDurationMs = effectiveWindowDuration ? $parseDurationMs(effectiveWindowDuration) : null;
     const result = await membershipDAL.transaction(async (tx) => {
@@ -808,15 +754,7 @@ export const signerPolicyServiceFactory = ({
 
   const revokeRequest = async (dto: TRevokeSignerRequestDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId);
-    await $assertResourcePermission(
-      signer.id,
-      signer.projectId,
-      dto.actor,
-      dto.actorId,
-      dto.actorAuthMethod,
-      dto.actorOrgId,
-      ResourcePermissionSignerActions.RevokeRequest
-    );
+    await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.RevokeRequest);
 
     const request = await approvalRequestDAL.findById(dto.requestId);
     if (!request || request.scopeId !== signer.id) {
@@ -824,10 +762,27 @@ export const signerPolicyServiceFactory = ({
     }
 
     await membershipDAL.transaction(async (tx) => {
-      const grants = await approvalRequestGrantsDAL.find(
+      // Decide on rows locked in this transaction: the request read above can come from a lagging replica, and a
+      // reject or the last allowed signing can change the request or its grant while this runs.
+      const lockedRequest = await approvalRequestDAL.findByIdForUpdate(dto.requestId, tx);
+      if (!lockedRequest) {
+        throw new NotFoundError({ message: `Request '${dto.requestId}' not found on this signer.` });
+      }
+      const activeGrants = await approvalRequestGrantsDAL.find(
         { requestId: dto.requestId, status: ApprovalRequestGrantStatus.Active },
         { tx }
       );
+      const grants: TApprovalRequestGrants[] = [];
+      for (const activeGrant of activeGrants) {
+        // eslint-disable-next-line no-await-in-loop
+        const lockedGrant = await approvalRequestGrantsDAL.findByIdForUpdate(activeGrant.id, tx);
+        if (lockedGrant?.status === ApprovalRequestGrantStatus.Active) grants.push(lockedGrant);
+      }
+      if (!isSignerRequestRevocable(lockedRequest, grants)) {
+        throw new BadRequestError({
+          message: `Request '${dto.requestId}' has no signing access left to revoke. Its access already expired, was revoked, or was never approved.`
+        });
+      }
       for (const grant of grants) {
         // eslint-disable-next-line no-await-in-loop
         await approvalRequestGrantsDAL.updateById(
@@ -835,7 +790,7 @@ export const signerPolicyServiceFactory = ({
           {
             status: ApprovalRequestGrantStatus.Revoked,
             revokedAt: new Date(),
-            revokedByUserId: dto.actor === ActorType.USER ? dto.actorId : null
+            revokedByUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null
           },
           tx
         );

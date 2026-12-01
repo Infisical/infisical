@@ -1,12 +1,27 @@
 import * as asn1js from "asn1js";
-import { Certificate, type CertificateSetItem, ContentInfo, SignedData, type SignerInfo as PkiSignerInfo } from "pkijs";
+import {
+  AlgorithmIdentifier,
+  Certificate,
+  type CertificateSetItem,
+  ContentInfo,
+  RSAESOAEPParams,
+  SignedData,
+  type SignerInfo as PkiSignerInfo
+} from "pkijs";
 
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 
 import { extractScepAttributes } from "./pki-scep-attributes";
-import { rsaPkcs1Decrypt, rsaVerify, symmetricDecrypt } from "./pki-scep-crypto";
-import { CIPHER_OID_MAP, DIGEST_OID_TO_HASH, ScepMessageType, TParsedScepMessage } from "./pki-scep-types";
+import { CmsSignedAttributesEncoding, CmsSignedAttributesFailure, verifyCmsSignedAttributes } from "./pki-scep-cms-fns";
+import { rsaOaepDecrypt, rsaPkcs1Decrypt, rsaVerify, symmetricDecrypt } from "./pki-scep-crypto";
+import {
+  CIPHER_OID_MAP,
+  DIGEST_OID_TO_HASH,
+  KEY_TRANSPORT_OIDS,
+  ScepMessageType,
+  TParsedScepMessage
+} from "./pki-scep-types";
 
 export const parseScepMessage = (derMessage: Buffer, raPrivateKeyDer: Buffer): TParsedScepMessage => {
   // Parse the outer ContentInfo
@@ -48,31 +63,35 @@ export const parseScepMessage = (derMessage: Buffer, raPrivateKeyDer: Buffer): T
 
   const scepAttrs = extractScepAttributes(signerInfo.signedAttrs.attributes);
 
-  // RFC 5652 §11.2: messageDigest MUST be present when signedAttrs is present
-  const messageDigestAttr = signerInfo.signedAttrs.attributes.find((a) => a.type === "1.2.840.113549.1.9.4");
-  if (!messageDigestAttr || messageDigestAttr.values.length === 0) {
-    throw new BadRequestError({ message: "Missing required messageDigest attribute in signed attributes" });
-  }
-
   const digestAlgoOid = signerInfo.digestAlgorithm.algorithmId;
   const hashAlgo = DIGEST_OID_TO_HASH[digestAlgoOid];
   if (!hashAlgo) {
     throw new BadRequestError({ message: `Unsupported digest algorithm OID: ${digestAlgoOid}` });
   }
 
+  let eContentBytes: Buffer | null = null;
   if (signedData.encapContentInfo?.eContent) {
-    const claimedDigest = Buffer.from((messageDigestAttr.values[0] as asn1js.OctetString).valueBlock.valueHexView);
     const eContentBer = signedData.encapContentInfo.eContent.toBER(false);
     const eContentParsed = asn1js.fromBER(Buffer.from(eContentBer));
-    const eContentBytes =
+    eContentBytes =
       eContentParsed.result instanceof asn1js.OctetString
         ? Buffer.from(eContentParsed.result.getValue())
         : Buffer.from(eContentBer);
-    const computedDigest = crypto.nativeCrypto.createHash(hashAlgo).update(eContentBytes).digest();
+  }
 
-    if (!claimedDigest.equals(computedDigest)) {
-      throw new BadRequestError({ message: "SCEP message integrity check failed: messageDigest mismatch" });
-    }
+  const signedAttributesCheck = verifyCmsSignedAttributes({
+    signedAttributes: signerInfo.signedAttrs,
+    hash: hashAlgo,
+    content: eContentBytes,
+    encoding: CmsSignedAttributesEncoding.Reencoded
+  });
+  if ("failure" in signedAttributesCheck) {
+    throw new BadRequestError({
+      message:
+        signedAttributesCheck.failure === CmsSignedAttributesFailure.MissingMessageDigest
+          ? "Missing required messageDigest attribute in signed attributes"
+          : "SCEP message integrity check failed: messageDigest mismatch"
+    });
   }
 
   // RFC 5652 §5.3: signature field is mandatory in SignerInfo
@@ -80,9 +99,7 @@ export const parseScepMessage = (derMessage: Buffer, raPrivateKeyDer: Buffer): T
     throw new BadRequestError({ message: "Missing signature in SCEP SignerInfo" });
   }
 
-  const signedAttrsDer = Buffer.from(signerInfo.signedAttrs.toSchema().toBER(false));
-  // CMS spec (RFC 5652 §5.4): signed attributes are encoded as SET (0x31) for verification
-  signedAttrsDer[0] = 0x31;
+  const signedAttrsDer = signedAttributesCheck.signedBytes;
   const signatureBytes = Buffer.from(signerInfo.signature.valueBlock.valueHexView);
 
   if (!rsaVerify(signedAttrsDer, signatureBytes, signerCertDer, digestAlgoOid)) {
@@ -252,6 +269,84 @@ const extractRawBytes = (element: asn1js.BaseBlock): Buffer => {
   return extractTlvValueBytes(fullDer);
 };
 
+enum KeyTransportScheme {
+  RsaPkcs1 = "rsa-pkcs1",
+  RsaOaep = "rsa-oaep"
+}
+
+type TKeyTransport = { algorithmOid?: string } & (
+  | { scheme: KeyTransportScheme.RsaPkcs1 }
+  | { scheme: KeyTransportScheme.RsaOaep; hash: string; label?: Buffer }
+);
+
+const MAX_REPORTED_OID_LENGTH = 64;
+
+const OAEP_P_SOURCE_TAG_NUMBER = 2;
+
+const parseOaepParams = (oaepParamsSchema?: asn1js.Sequence) => {
+  try {
+    const oaepParams = oaepParamsSchema ? new RSAESOAEPParams({ schema: oaepParamsSchema }) : new RSAESOAEPParams();
+    const mgfParams: unknown = oaepParams.maskGenAlgorithm.algorithmParams;
+    const mgfHashOid =
+      oaepParams.maskGenAlgorithm.algorithmId === KEY_TRANSPORT_OIDS.mgf1 && mgfParams instanceof asn1js.Sequence
+        ? new AlgorithmIdentifier({ schema: mgfParams }).algorithmId
+        : undefined;
+    return { oaepParams, mgfHashOid };
+  } catch {
+    throw new BadRequestError({
+      message: "The SCEP client sent malformed RSA-OAEP parameters, so its request could not be decrypted."
+    });
+  }
+};
+
+const parseKeyTransportAlgorithm = (keyEncryptionAlgorithm: asn1js.BaseBlock): TKeyTransport => {
+  let algorithm: AlgorithmIdentifier;
+  try {
+    algorithm = new AlgorithmIdentifier({ schema: keyEncryptionAlgorithm });
+  } catch {
+    return { scheme: KeyTransportScheme.RsaPkcs1 };
+  }
+
+  const algorithmOid = algorithm.algorithmId.slice(0, MAX_REPORTED_OID_LENGTH);
+  if (algorithm.algorithmId !== KEY_TRANSPORT_OIDS.rsaesOaep) {
+    return { scheme: KeyTransportScheme.RsaPkcs1, algorithmOid };
+  }
+
+  const { algorithmParams } = algorithm as { algorithmParams: unknown };
+  const oaepParamsSchema = algorithmParams instanceof asn1js.Sequence ? algorithmParams : undefined;
+  const { oaepParams, mgfHashOid } = parseOaepParams(oaepParamsSchema);
+
+  const hashOid = oaepParams.hashAlgorithm.algorithmId;
+  const hash = DIGEST_OID_TO_HASH[hashOid];
+  if (!hash || mgfHashOid !== hashOid) {
+    throw new BadRequestError({
+      message: `The SCEP client used RSA-OAEP with unsupported parameters (hash OID ${hashOid}, mask generation OID ${
+        mgfHashOid ?? oaepParams.maskGenAlgorithm.algorithmId
+      }). RSA-OAEP is supported with SHA-1, SHA-256, SHA-384, or SHA-512 and MGF1 using the same hash.`
+    });
+  }
+
+  const hasExplicitPSource =
+    oaepParamsSchema?.valueBlock.value.some(
+      (paramElement) =>
+        paramElement.idBlock.tagClass === 3 && paramElement.idBlock.tagNumber === OAEP_P_SOURCE_TAG_NUMBER
+    ) ?? false;
+  if (!hasExplicitPSource) {
+    return { scheme: KeyTransportScheme.RsaOaep, hash, algorithmOid };
+  }
+
+  const { pSourceAlgorithm } = oaepParams;
+  const label: unknown = pSourceAlgorithm.algorithmParams;
+  if (pSourceAlgorithm.algorithmId !== KEY_TRANSPORT_OIDS.pSpecified || !(label instanceof asn1js.OctetString)) {
+    throw new BadRequestError({
+      message: `The SCEP client used an unsupported RSA-OAEP label source (OID ${pSourceAlgorithm.algorithmId}). Only an explicit label (pSpecified) is supported.`
+    });
+  }
+
+  const labelBytes = Buffer.from(label.getValue());
+  return { scheme: KeyTransportScheme.RsaOaep, hash, label: labelBytes.length ? labelBytes : undefined, algorithmOid };
+};
+
 const decryptEnvelopedDataRaw = (
   envelopedDataDer: Buffer,
   raPrivateKeyDer: Buffer
@@ -301,8 +396,13 @@ const decryptEnvelopedDataRaw = (
     throw new BadRequestError({ message: "No RecipientInfo found in EnvelopedData" });
   }
 
-  const firstRecipientInfo = recipientInfosSet.valueBlock.value[0] as asn1js.Sequence;
-  const ktri = firstRecipientInfo.valueBlock.value;
+  const firstRecipientInfo = recipientInfosSet.valueBlock.value[0];
+  const ktri = firstRecipientInfo instanceof asn1js.Sequence ? firstRecipientInfo.valueBlock.value : [];
+  if (ktri.length !== 4) {
+    throw new BadRequestError({
+      message: "The SCEP request's recipient info is malformed, so its request could not be decrypted."
+    });
+  }
 
   // The encryptedKey is the LAST element of KeyTransRecipientInfo
   // Per RFC 5652: version, rid, keyEncryptionAlgorithm, encryptedKey
@@ -351,10 +451,15 @@ const decryptEnvelopedDataRaw = (
     throw new BadRequestError({ message: "Failed to extract encrypted content from EncryptedContentInfo" });
   }
 
+  const keyTransport = parseKeyTransportAlgorithm(ktri[ktri.length - 2]);
+
   // Decrypt the content
   let contentEncryptionKey: Buffer;
   try {
-    const decrypted = rsaPkcs1Decrypt(encryptedKey, raPrivateKeyDer);
+    const decrypted =
+      keyTransport.scheme === KeyTransportScheme.RsaOaep
+        ? rsaOaepDecrypt(encryptedKey, raPrivateKeyDer, keyTransport)
+        : rsaPkcs1Decrypt(encryptedKey, raPrivateKeyDer);
     contentEncryptionKey =
       decrypted.length === cipherInfo.keyLength ? decrypted : crypto.randomBytes(cipherInfo.keyLength);
   } catch {
@@ -365,7 +470,9 @@ const decryptEnvelopedDataRaw = (
   try {
     plainText = symmetricDecrypt(encryptedContent, contentEncryptionKey, iv, cipherOid);
   } catch {
-    throw new BadRequestError({ message: "Failed to decrypt SCEP enveloped data" });
+    throw new BadRequestError({
+      message: `Failed to decrypt SCEP enveloped data (key encryption algorithm ${keyTransport.algorithmOid ?? "unreadable"})`
+    });
   }
 
   return { plainText, cipherOid };

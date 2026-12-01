@@ -3,7 +3,7 @@ import { z } from "zod";
 import { IdentityAuthMethod, IdentityTlsCertAuthsSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, TLS_CERT_AUTH } from "@app/lib/api-docs";
-import { getConfig } from "@app/lib/config/env";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -11,12 +11,12 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
-import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
+import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
 import {
   isValidAllowedSubjectAltNameEntry,
   parseAllowedSubjectAltNames
 } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-fns";
+import { TIdentityTrustedIp } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -105,8 +105,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
     },
     handler: async (req) => {
       try {
-        const appCfg = getConfig();
-        const clientCertificate = req.headers[appCfg.IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_HEADER_KEY];
+        const clientCertificate = readClientCertificateHeader(req.headers);
         if (!clientCertificate) {
           throw new BadRequestError({ message: "Missing TLS certificate in header" });
         }
@@ -114,7 +113,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
         const { identityTlsCertAuth, accessToken, identityAccessToken, identity } =
           await server.services.identityTlsCertAuth.login({
             ...req.body,
-            clientCertificate: clientCertificate as string
+            clientCertificate
           });
 
         await server.services.auditLog.createAuditLog({
@@ -230,6 +229,10 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             .boolean()
             .default(false)
             .describe(TLS_CERT_AUTH.ATTACH.verifyClientCertificateChain),
+          bindAccessTokenToCertificate: z
+            .boolean()
+            .default(false)
+            .describe(TLS_CERT_AUTH.ATTACH.bindAccessTokenToCertificate),
           accessTokenTrustedIps: z
             .object({
               ipAddress: z.string().trim()
@@ -271,10 +274,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
     },
     handler: async (req) => {
       const identityTlsCertAuth = await server.services.identityTlsCertAuth.attachTlsCertAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -284,7 +284,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.ADD_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -292,6 +292,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             allowedCommonNames: identityTlsCertAuth.allowedCommonNames,
             allowedSubjectAltNames: tlsCertAuthResponse.allowedSubjectAltNames,
             verifyClientCertificateChain: identityTlsCertAuth.verifyClientCertificateChain,
+            bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
             accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
             accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
@@ -304,10 +305,10 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodAttached,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityTlsCertAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.TLS_CERT_AUTH
           }
         })
@@ -352,6 +353,10 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             .boolean()
             .optional()
             .describe(TLS_CERT_AUTH.UPDATE.verifyClientCertificateChain),
+          bindAccessTokenToCertificate: z
+            .boolean()
+            .optional()
+            .describe(TLS_CERT_AUTH.UPDATE.bindAccessTokenToCertificate),
           allowedCommonNames: validateCommonNames
             .optional()
             .nullable()
@@ -401,10 +406,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
     },
     handler: async (req) => {
       const identityTlsCertAuth = await server.services.identityTlsCertAuth.updateTlsCertAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
@@ -414,7 +416,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.UPDATE_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -422,6 +424,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
             allowedCommonNames: identityTlsCertAuth.allowedCommonNames,
             allowedSubjectAltNames: tlsCertAuthResponse.allowedSubjectAltNames,
             verifyClientCertificateChain: identityTlsCertAuth.verifyClientCertificateChain,
+            bindAccessTokenToCertificate: identityTlsCertAuth.bindAccessTokenToCertificate,
             accessTokenTTL: identityTlsCertAuth.accessTokenTTL,
             accessTokenMaxTTL: identityTlsCertAuth.accessTokenMaxTTL,
             accessTokenTrustedIps: identityTlsCertAuth.accessTokenTrustedIps as TIdentityTrustedIp[],
@@ -434,10 +437,10 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityTlsCertAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.TLS_CERT_AUTH
           }
         })
@@ -480,17 +483,14 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
     handler: async (req) => {
       const identityTlsCertAuth = await server.services.identityTlsCertAuth.getTlsCertAuth({
         identityId: req.params.identityId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod
+        actor: req.actor
       });
 
       const tlsCertAuthResponse = toTlsCertAuthResponse(identityTlsCertAuth);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.GET_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -530,10 +530,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
     },
     handler: async (req) => {
       const identityTlsCertAuth = await server.services.identityTlsCertAuth.revokeTlsCertAuth({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         identityId: req.params.identityId,
         isActorSuperAdmin: isSuperAdmin(req.auth)
       });
@@ -542,7 +539,7 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.REVOKE_IDENTITY_TLS_CERT_AUTH,
           metadata: {
@@ -555,10 +552,10 @@ export const registerIdentityTlsCertAuthRouter = async (server: FastifyZodProvid
         .sendPostHogEvents({
           event: PostHogEventTypes.MachineIdentityAuthMethodRevoked,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             identityId: identityTlsCertAuth.identityId,
-            orgId: req.permission.orgId,
+            orgId: req.actor.orgId,
             authMethod: IdentityAuthMethod.TLS_CERT_AUTH
           }
         })

@@ -16,9 +16,10 @@ import {
   oidcTemplateFieldsSchema,
   templateFieldsPatchSchema
 } from "@app/ee/services/identity-auth-template/identity-auth-template-schemas";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
+import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 
 const templateNameSchema = z
   .string()
@@ -63,6 +64,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
+      operationId: "createIdentityAuthTemplate",
       hide: false,
       description: "Create identity auth template",
       security: [
@@ -93,10 +95,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     handler: async (req) => {
       const template = await server.services.identityAuthTemplate.createTemplate({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         name: req.body.name,
         authMethod: req.body.authMethod,
         templateFields: req.body.templateFields
@@ -104,7 +103,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.MACHINE_IDENTITY_AUTH_TEMPLATE_CREATE,
           metadata: {
@@ -126,6 +125,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
+      operationId: "updateIdentityAuthTemplate",
       hide: false,
       description: "Update identity auth template",
       security: [
@@ -149,16 +149,14 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
         templateId: req.params.templateId,
         name: req.body.name,
         templateFields: req.body.templateFields,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        auditLogInfo: req.auditLogInfo
+        actor: req.actor,
+        auditLogInfo: req.auditLogInfo,
+        isActorSuperAdmin: isSuperAdmin(req.auth)
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.MACHINE_IDENTITY_AUTH_TEMPLATE_UPDATE,
           metadata: {
@@ -180,6 +178,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
+      operationId: "deleteIdentityAuthTemplate",
       hide: false,
       description: "Delete identity auth template",
       security: [
@@ -199,16 +198,13 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const template = await server.services.identityAuthTemplate.deleteTemplate({
         templateId: req.params.templateId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.MACHINE_IDENTITY_AUTH_TEMPLATE_DELETE,
           metadata: {
@@ -230,6 +226,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
+      operationId: "getIdentityAuthTemplate",
       hide: false,
       description: "Get identity auth template by ID",
       security: [
@@ -247,10 +244,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const template = await server.services.identityAuthTemplate.getTemplate({
         templateId: req.params.templateId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return template;
@@ -265,6 +259,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
+      operationId: "searchIdentityAuthTemplates",
       hide: false,
       description: "List identity auth templates",
       security: [
@@ -289,10 +284,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
         limit: req.query.limit,
         offset: req.query.offset,
         search: req.query.search,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return { templates, totalCount };
@@ -307,6 +299,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
+      operationId: "listIdentityAuthTemplates",
       hide: false,
       description: "Get identity auth templates by authentication method",
       security: [
@@ -324,10 +317,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const templates = await server.services.identityAuthTemplate.getTemplatesByAuthMethod({
         authMethod: req.query.authMethod,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return templates;
@@ -342,6 +332,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     schema: {
+      operationId: "getIdentityAuthTemplateUsage",
       hide: false,
       description: "Get template usage by template ID",
       security: [
@@ -364,10 +355,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     handler: async (req) => {
       const templates = await server.services.identityAuthTemplate.findTemplateUsages({
         templateId: req.params.templateId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return templates;
@@ -382,6 +370,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
+      operationId: "deleteIdentityAuthTemplateUsage",
       hide: false,
       description: "Unlink identity auth template usage",
       security: [
@@ -409,10 +398,7 @@ export const registerIdentityTemplateRouter = async (server: FastifyZodProvider)
       const templates = await server.services.identityAuthTemplate.unlinkTemplateUsage({
         templateId: req.params.templateId,
         identityIds: req.body.identityIds,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
 

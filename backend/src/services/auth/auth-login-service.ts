@@ -1,17 +1,21 @@
 import { Knex } from "knex";
 
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TUsers, UserDeviceSchema } from "@app/db/schemas";
 import {
-  AccessScope,
-  OrganizationActionScope,
-  OrgMembershipRole,
-  OrgMembershipStatus,
-  TUsers,
-  UserDeviceSchema
-} from "@app/db/schemas";
-import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { isAuthMethodSaml } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+  LoginMethod,
+  SignUpRefusal,
+  TInstanceConfigService
+} from "@app/domains/platform/instance-config-core/ce/module";
+import {
+  FOREIGN_SSO_SESSION_ERROR_NAME,
+  OrgPermissionSsoActions,
+  OrgPermissionSubjects,
+  TActorContextService,
+  TOrgPermissionService,
+  TSsoSessionService
+} from "@app/domains/platform/organizations/ce/module";
+import { EventType, TAuditLogServiceFactory, TMfaSatisfiedBy } from "@app/ee/services/audit-log/audit-log-types";
+import { ActorType, AuthMethod, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto, generateSrpServerKey, srpCheckClientProof } from "@app/lib/crypto";
 import { getUserPrivateKey } from "@app/lib/crypto/srp";
@@ -33,33 +37,37 @@ import {
   recordAuthAttemptMetric,
   recordLegacyRootKeyUsageMetric
 } from "@app/lib/telemetry/metrics";
-import { matchesAllowedEmailDomain, sanitizeEmail, validateEmail } from "@app/lib/validator";
+import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
-import { getServerCfg } from "@app/services/super-admin/super-admin-service";
 
 import { TAuthTokenServiceFactory } from "../auth-token/auth-token-service";
 import { TokenType } from "../auth-token/auth-token-types";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
+import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMfaRecoveryCodeServiceFactory } from "../mfa-recovery-code/mfa-recovery-code-service";
 import { TNotificationServiceFactory } from "../notification/notification-service";
 import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { getDefaultOrgMembershipRole } from "../org/org-role-fns";
 import { SmtpTemplates, throwIfSmtpError, TSmtpService } from "../smtp/smtp-service";
-import { LoginMethod } from "../super-admin/super-admin-types";
 import { TTotpServiceFactory } from "../totp/totp-service";
-import { TUserDALFactory } from "../user/user-dal";
 import { TUserAliasDALFactory } from "../user-alias/user-alias-dal";
 import { ensureSsoAccountVerified, isStaleSsoAlias } from "../user-alias/user-alias-fns";
 import { UserAliasType } from "../user-alias/user-alias-types";
+import { TUserDALFactory } from "../user/user-dal";
+import { TUserServiceFactory } from "../user/user-service";
 import {
   assertOAuthLoginMethodEnabled,
   enforceUserLockStatus,
-  getRequiredMfaMethod,
+  getUserAllowedMfaMethods,
+  isIdpMfaTrusted,
+  isMfaRequired,
   isOAuthLoginMethodDisabled,
+  isSsoAuthMethod,
+  isSsoSessionIssuedByOrg,
   OAuthAuthMethod,
-  RECOVERY_CODE_MFA_ASSURANCE
+  RECOVERY_CODE_MFA_ASSURANCE,
+  resolveMfaChallenge
 } from "./auth-fns";
 import {
   TLoginClientProofDTO,
@@ -68,19 +76,12 @@ import {
   TProcessProviderCallbackDTO,
   TVerifyMfaTokenDTO
 } from "./auth-login-type";
-import {
-  ActorType,
-  AuthMethod,
-  AuthModeMfaJwtTokenPayload,
-  AuthTokenType,
-  MfaMethod,
-  ProviderAuthResult,
-  TProviderAuthCallback
-} from "./auth-type";
+import { AuthModeMfaJwtTokenPayload, ProviderAuthResult, TProviderAuthCallback } from "./auth-type";
 import { verifyCaptcha } from "./captcha-fns";
 import { TMfaLockoutServiceFactory } from "./mfa-lockout-service";
 
 type TAuthLoginServiceFactoryDep = {
+  instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "create" | "updateById">;
   orgDAL: TOrgDALFactory;
@@ -92,15 +93,19 @@ type TAuthLoginServiceFactoryDep = {
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
   notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  actorContextService: TActorContextService;
+  ssoSessionService: TSsoSessionService;
+  orgPermissionService: TOrgPermissionService;
   mfaLockoutService: Pick<
     TMfaLockoutServiceFactory,
-    "handleFailedMfaAttempt" | "resetMfaLockStatus" | "recordRecentMfaAuth"
+    "handleFailedMfaAttempt" | "resetMfaLockStatus" | "recordRecentMfaAuth" | "clearRecentMfaAuth"
   >;
+  userService: Pick<TUserServiceFactory, "getEnrolledMfaMethods">;
 };
 
 export type TAuthLoginFactory = ReturnType<typeof authLoginServiceFactory>;
 export const authLoginServiceFactory = ({
+  instanceConfigService,
   userDAL,
   userAliasDAL,
   tokenService,
@@ -112,8 +117,11 @@ export const authLoginServiceFactory = ({
   notificationService,
   membershipUserDAL,
   membershipRoleDAL,
-  permissionService,
-  mfaLockoutService
+  actorContextService,
+  ssoSessionService,
+  orgPermissionService,
+  mfaLockoutService,
+  userService
 }: TAuthLoginServiceFactoryDep) => {
   /*
    * Private
@@ -188,13 +196,19 @@ export const authLoginServiceFactory = ({
     email,
     authMethod,
     organizationId,
-    requiredMfaMethod
+    issuingRootOrgId,
+    initialMfaMethod,
+    allowedMfaMethods,
+    idpMfaOrgId
   }: {
     userId: string;
     email?: string | null;
     authMethod: AuthMethod;
     organizationId?: string;
-    requiredMfaMethod: MfaMethod;
+    issuingRootOrgId?: string;
+    initialMfaMethod: MfaMethod; // The method the login page opens on.
+    allowedMfaMethods: MfaMethod[];
+    idpMfaOrgId?: string;
   }) => {
     const appCfg = getConfig();
 
@@ -204,14 +218,16 @@ export const authLoginServiceFactory = ({
         authTokenType: AuthTokenType.MFA_TOKEN,
         userId,
         organizationId,
+        issuingRootOrgId,
         email,
-        requiredMfaMethod
+        allowedMfaMethods,
+        idpMfaOrgId
       },
       appCfg.AUTH_SECRET,
       { expiresIn: appCfg.JWT_MFA_LIFETIME }
     );
 
-    if (requiredMfaMethod === MfaMethod.EMAIL && email) {
+    if (initialMfaMethod === MfaMethod.EMAIL && email) {
       await sendUserMfaCode({ userId, email });
     }
 
@@ -232,8 +248,10 @@ export const authLoginServiceFactory = ({
       organizationId,
       subOrganizationId,
       authMethod,
+      issuingRootOrgId,
       isMfaVerified,
-      mfaMethod
+      mfaMethod,
+      idpMfaOrgId
     }: {
       userId: string;
       ip: string;
@@ -241,8 +259,10 @@ export const authLoginServiceFactory = ({
       organizationId?: string;
       subOrganizationId?: string;
       authMethod: AuthMethod;
+      issuingRootOrgId?: string;
       isMfaVerified?: boolean;
       mfaMethod?: MfaMethod;
+      idpMfaOrgId?: string;
     },
     tx?: Knex
   ) => {
@@ -256,6 +276,10 @@ export const authLoginServiceFactory = ({
       tx
     );
     if (!tokenSession) throw new Error("Failed to create token");
+
+    // Logins from the same IP and user agent reuse one session row, so a password-only
+    // login would otherwise inherit the MFA an earlier login proved on it.
+    if (!isMfaVerified) await mfaLockoutService.clearRecentMfaAuth(userId, tokenSession.id);
 
     let tokenSessionExpiresIn: string | number = cfg.JWT_AUTH_LIFETIME;
     let refreshTokenExpiresIn: string | number = cfg.JWT_REFRESH_LIFETIME;
@@ -285,8 +309,10 @@ export const authLoginServiceFactory = ({
         accessVersion: tokenSession.accessVersion,
         organizationId,
         subOrganizationId,
+        issuingRootOrgId,
         isMfaVerified,
-        mfaMethod
+        mfaMethod,
+        idpMfaOrgId
       },
       cfg.AUTH_SECRET,
       { expiresIn: tokenSessionExpiresIn }
@@ -301,8 +327,10 @@ export const authLoginServiceFactory = ({
         refreshVersion: tokenSession.refreshVersion,
         organizationId,
         subOrganizationId,
+        issuingRootOrgId,
         isMfaVerified,
-        mfaMethod
+        mfaMethod,
+        idpMfaOrgId
       },
       cfg.AUTH_SECRET,
       { expiresIn: refreshTokenExpiresIn }
@@ -319,10 +347,19 @@ export const authLoginServiceFactory = ({
     ip,
     userAgent,
     organizationId,
-    callbackPort
+    callbackPort,
+    idpMfa
   }: TProcessProviderCallbackDTO): Promise<TProviderAuthCallback> => {
     const appCfg = getConfig();
 
+    // SSO configs live on root orgs, so the org an IdP login names is the issuing root org. An
+    // OAuth login may name an org too (the default auth org) and must not be bound to it.
+    const issuingRootOrgId = isSsoAuthMethod(authMethod) ? organizationId : undefined;
+
+    const idpMfaOrgId = idpMfa?.verified ? organizationId : undefined;
+
+    // A first login that still has to verify its mailbox finishes in completeAccount, which mints the session
+    // from this token, so the proof rides along or that one login would be prompted despite the trust.
     if (!user.isAccepted || !isEmailVerified) {
       const signupToken = crypto.jwt().sign(
         {
@@ -332,6 +369,8 @@ export const authLoginServiceFactory = ({
           isEmailVerified,
           aliasId,
           organizationId,
+          issuingRootOrgId,
+          idpMfaOrgId,
           callbackPort,
           email: user.email,
           firstName: user.firstName,
@@ -349,7 +388,9 @@ export const authLoginServiceFactory = ({
       userId: user.id,
       ip,
       userAgent,
-      authMethod
+      authMethod,
+      issuingRootOrgId,
+      idpMfaOrgId
     });
 
     if (organizationId) {
@@ -362,6 +403,31 @@ export const authLoginServiceFactory = ({
         },
         { status: OrgMembershipStatus.Accepted }
       );
+
+      // The session token only carries the verdict, so the raw IdP values are recorded here for admins.
+      await auditLogService.createAuditLog({
+        orgId: organizationId,
+        ipAddress: ip,
+        userAgent,
+        userAgentType: getUserAgentType(userAgent),
+        actor: {
+          type: ActorType.USER,
+          metadata: {
+            email: user.email,
+            userId: user.id,
+            username: user.username ?? user.email ?? "",
+            authMethod
+          }
+        },
+        event: {
+          type: EventType.USER_LOGIN,
+          metadata: {
+            organizationId,
+            authProvider: authMethod,
+            ...(idpMfa && { idpMfa })
+          }
+        }
+      });
     }
 
     return { result: ProviderAuthResult.SESSION, tokens, callbackPort } as const;
@@ -382,7 +448,7 @@ export const authLoginServiceFactory = ({
     const userEnc =
       usersByUsername?.length > 1 ? usersByUsername.find((el) => el.username === email) : usersByUsername?.[0];
 
-    const serverCfg = await getServerCfg();
+    const loginPolicy = await instanceConfigService.getLoginPolicy();
 
     if (!userEnc || (userEnc && !userEnc.isAccepted)) {
       throw new Error("Failed to find user");
@@ -392,11 +458,7 @@ export const authLoginServiceFactory = ({
       throw new BadRequestError({ message: "Salt or verifier not found" });
     }
 
-    if (
-      serverCfg.enabledLoginMethods &&
-      !serverCfg.enabledLoginMethods.includes(LoginMethod.EMAIL) &&
-      !providerAuthToken
-    ) {
+    if (!loginPolicy.allows(LoginMethod.EMAIL) && !providerAuthToken) {
       // bypass server configuration when user is an organization admin - this is to prevent lockout
       const userOrgs = await orgDAL.findAllOrgsByUserId(userEnc.userId);
       if (!userOrgs.some((org) => org.userRole === OrgMembershipRole.Admin)) {
@@ -549,8 +611,8 @@ export const authLoginServiceFactory = ({
         throw new BadRequestError({ message: "Invalid credentials" });
       }
 
-      const serverCfg = await getServerCfg();
-      if (serverCfg.enabledLoginMethods && !serverCfg.enabledLoginMethods.includes(LoginMethod.EMAIL)) {
+      const loginPolicy = await instanceConfigService.getLoginPolicy();
+      if (!loginPolicy.allows(LoginMethod.EMAIL)) {
         const userOrgs = await orgDAL.findAllOrgsByUserId(user.id);
         if (!userOrgs.some((org) => org.userRole === OrgMembershipRole.Admin)) {
           throw new BadRequestError({ message: "Invalid credentials" });
@@ -632,10 +694,10 @@ export const authLoginServiceFactory = ({
    * Multi factor authentication re-send code, Get user id from token
    * saved in frontend
    */
-  const resendMfaToken = async (userId: string, requiredMfaMethod: MfaMethod) => {
-    if (requiredMfaMethod !== MfaMethod.EMAIL) {
+  const resendMfaToken = async (userId: string, allowedMfaMethods: MfaMethod[]) => {
+    if (!allowedMfaMethods.includes(MfaMethod.EMAIL)) {
       throw new BadRequestError({
-        message: "Email MFA code cannot be sent when a different MFA method is required"
+        message: "Email codes are not an allowed MFA method for this organization"
       });
     }
 
@@ -657,7 +719,7 @@ export const authLoginServiceFactory = ({
     userId,
     mfaToken,
     mfaMethod,
-    requiredMfaMethod,
+    allowedMfaMethods,
     mfaJwtToken,
     ip,
     userAgent,
@@ -676,9 +738,9 @@ export const authLoginServiceFactory = ({
           userId,
           recoveryCode: mfaToken
         });
-      } else if (mfaMethod !== requiredMfaMethod) {
+      } else if (!allowedMfaMethods.includes(mfaMethod)) {
         throw new BadRequestError({
-          message: `Invalid MFA method. ${requiredMfaMethod} verification is required.`
+          message: `Invalid MFA method. Use one of: ${allowedMfaMethods.join(", ")}.`
         });
       } else if (mfaMethod === MfaMethod.EMAIL) {
         await tokenService.validateTokenForUser({
@@ -734,19 +796,21 @@ export const authLoginServiceFactory = ({
       userAgent,
       organizationId: orgId,
       authMethod: decodedToken.authMethod,
+      issuingRootOrgId: decodedToken.issuingRootOrgId,
       isMfaVerified: true,
-      mfaMethod
+      mfaMethod,
+      idpMfaOrgId: decodedToken.idpMfaOrgId
     });
 
     // Open the grace window for THIS session only (the one that just proved MFA), so
     // MFA-management step-up isn't re-prompted right after login - including recovery-code
     // logins, which is what lets a user with a lost factor still manage their MFA. Keyed
     // by the new session's tokenVersionId so no other session inherits it. A non-recovery
-    // login can only have proven the required method.
+    // login records the allowed method it actually proved.
     await mfaLockoutService.recordRecentMfaAuth(
       user.id,
       token.tokenVersionId,
-      isRecoveryCode ? RECOVERY_CODE_MFA_ASSURANCE : requiredMfaMethod
+      isRecoveryCode ? RECOVERY_CODE_MFA_ASSURANCE : mfaMethod
     );
 
     if (isRecoveryCode && userEnc.email) {
@@ -798,6 +862,8 @@ export const authLoginServiceFactory = ({
     const aliasType = authMethodToAliasType(authMethod);
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
+    // A disposable address never creates or renames an account, and verifies only an account already on it.
+    const isDisposableAddress = isDisposableEmail(sanitizedEmail);
 
     // Step 1: Look up user by provider alias (stable, immutable ID)
     let user: TUsers | undefined;
@@ -834,12 +900,13 @@ export const authLoginServiceFactory = ({
           ).length > 0
         : false;
 
-    const serverCfg = await getServerCfg();
+    const loginPolicy = await instanceConfigService.getLoginPolicy();
+    const { defaultAuthOrgId } = loginPolicy;
 
     const oauthAuthMethod = authMethod as OAuthAuthMethod;
     let canBypassDisabledLoginMethod = false;
 
-    if (user && isOAuthLoginMethodDisabled(oauthAuthMethod, serverCfg.enabledLoginMethods)) {
+    if (user && isOAuthLoginMethodDisabled(oauthAuthMethod, loginPolicy)) {
       // Existing organization admins retain access to prevent account lockout.
       const userOrgs = await orgDAL.findAllOrgsByUserId(user.id);
       canBypassDisabledLoginMethod = userOrgs.some((org) => org.userRole === OrgMembershipRole.Admin);
@@ -847,7 +914,7 @@ export const authLoginServiceFactory = ({
 
     assertOAuthLoginMethodEnabled({
       authMethod: oauthAuthMethod,
-      enabledLoginMethods: serverCfg.enabledLoginMethods,
+      loginPolicy,
       canBypass: canBypassDisabledLoginMethod
     });
 
@@ -857,16 +924,22 @@ export const authLoginServiceFactory = ({
     let orgName: undefined | string;
     if (!user) {
       // Create a new user based on oAuth
-      if (!serverCfg?.allowSignUp) throw new BadRequestError({ message: "Sign up disabled", name: "Oauth 2 login" });
-
-      if (serverCfg?.allowedSignUpDomain) {
-        const domain = email.split("@")[1];
-        if (!matchesAllowedEmailDomain(email, serverCfg.allowedSignUpDomain))
-          throw new BadRequestError({
-            message: `Email with a domain (@${domain}) is not supported`,
-            name: "Oauth 2 login"
-          });
+      const signUpRefusal = (await instanceConfigService.getSignUpPolicy()).refusalFor(email);
+      if (signUpRefusal === SignUpRefusal.Closed) {
+        throw new BadRequestError({ message: "Sign up disabled", name: "Oauth 2 login" });
       }
+      if (signUpRefusal === SignUpRefusal.DomainNotAllowed) {
+        throw new BadRequestError({
+          message: `Email with a domain (@${email.split("@")[1]}) is not supported`,
+          name: "Oauth 2 login"
+        });
+      }
+
+      if (isDisposableAddress)
+        throw new BadRequestError({
+          message: `Email address '${sanitizedEmail}' is from a disposable email provider. Sign in with an account that uses a different email address.`,
+          name: "Oauth 2 login"
+        });
 
       user = await userDAL.transaction(async (tx) => {
         const newUser = await userDAL.create(
@@ -888,13 +961,13 @@ export const authLoginServiceFactory = ({
           tx
         );
 
-        if (authMethod === AuthMethod.GITHUB && serverCfg.defaultAuthOrgId && !appCfg.isCloud) {
-          const defaultOrg = await requestMemoize(requestMemoKeys.orgFindOrgById(serverCfg.defaultAuthOrgId), () =>
-            orgDAL.findOrgById(serverCfg.defaultAuthOrgId as string)
+        if (authMethod === AuthMethod.GITHUB && defaultAuthOrgId && !appCfg.isCloud) {
+          const defaultOrg = await requestMemoize(requestMemoKeys.orgFindOrgById(defaultAuthOrgId), () =>
+            orgDAL.findOrgById(defaultAuthOrgId as string)
           );
           if (!defaultOrg) {
             throw new BadRequestError({
-              message: `Failed to find default organization with ID ${serverCfg.defaultAuthOrgId}`
+              message: `Failed to find default organization with ID ${defaultAuthOrgId}`
             });
           }
           orgId = defaultOrg.id;
@@ -983,7 +1056,7 @@ export const authLoginServiceFactory = ({
       // letting the stale-alias guard below decline promotion and fall through to the email-
       // verification flow (no session). With existingAlias set, isTrustedForAccount requires the
       // alias to be non-stale AND already verified or provider-verified in this login.
-      if (existingAlias && user.email !== sanitizedEmail && isTrustedForAccount) {
+      if (existingAlias && user.email !== sanitizedEmail && isTrustedForAccount && !isDisposableAddress) {
         const conflictingUser = await userDAL.findOne({ username: sanitizedEmail });
         if (conflictingUser && conflictingUser.id !== user.id) {
           throw new BadRequestError({
@@ -1046,7 +1119,9 @@ export const authLoginServiceFactory = ({
     // an unverified alias: an attacker can plant an unverified alias (email-fallback backfill) for the
     // victim's email under their own externalId, and inheriting the flag on a later login would mint a
     // session as the victim. An already-verified alias stays trusted via existingAlias.isEmailVerified.
-    const isAliasVerified = isEmailVerifiedByProvider;
+    const isAliasVerified =
+      isEmailVerifiedByProvider &&
+      (!isDisposableAddress || sanitizeEmail(user.email || user.username) === sanitizedEmail);
     // Self-healing backfill: create alias for existing users found by email fallback
     if (isNewAlias) {
       try {
@@ -1149,18 +1224,22 @@ export const authLoginServiceFactory = ({
     organizationId,
     userId,
     userAuthMethod,
-    actorOrgId,
+    actorRootOrgId,
+    issuingRootOrgId,
     isMfaVerified,
-    mfaMethod
+    mfaMethod,
+    idpMfaOrgId
   }: {
     userAgent: string | undefined;
     ipAddress: string;
     organizationId: string;
     userId: string;
     userAuthMethod: AuthMethod;
-    actorOrgId?: string;
+    actorRootOrgId?: string;
+    issuingRootOrgId?: string;
     isMfaVerified?: boolean;
     mfaMethod?: MfaMethod;
+    idpMfaOrgId?: string;
   }) => {
     const cfg = getConfig();
     if (!userAgent) throw new UnauthorizedError({ name: "User-Agent header is required" });
@@ -1232,29 +1311,57 @@ export const authLoginServiceFactory = ({
       }
     }
 
-    const { permission } = await permissionService.getOrgPermission({
-      actor: ActorType.USER,
-      actorId: user.id,
-      orgId: rootOrg.id,
-      actorAuthMethod: userAuthMethod,
-      actorOrgId: rootOrg.id,
-      scope: OrganizationActionScope.Any
+    // No request context for the org being selected yet, so build one for the root org.
+    const rootOrgActor = await actorContextService.forPrincipal({
+      principal: {
+        type: ActorType.USER,
+        id: user.id,
+        username: user.username,
+        email: user.email ?? null,
+        authMethod: userAuthMethod,
+        isSuperAdmin: false,
+        sessionRootOrgId: issuingRootOrgId
+      },
+      orgId: rootOrg.id
     });
-    const canBypassSso =
-      rootOrg.bypassOrgAuthEnabled &&
-      permission.can(OrgPermissionSsoActions.BypassSsoEnforcement, OrgPermissionSubjects.Sso);
 
-    if (
-      rootOrg.authEnforced &&
-      !isAuthMethodSaml(userAuthMethod) &&
-      userAuthMethod !== AuthMethod.OIDC &&
-      userAuthMethod !== AuthMethod.LDAP &&
-      !canBypassSso
-    ) {
-      throw new BadRequestError({
-        message: "Login with the auth method required by your organization."
+    const ssoRefusal = await ssoSessionService.findSsoSessionRefusal(rootOrgActor);
+    if (ssoRefusal) {
+      const isForeignSession = ssoRefusal.name === FOREIGN_SSO_SESSION_ERROR_NAME;
+      if (isForeignSession) {
+        await auditLogService.createAuditLog({
+          orgId: organizationId,
+          ipAddress,
+          userAgent,
+          userAgentType: getUserAgentType(userAgent),
+          actor: {
+            type: ActorType.USER,
+            metadata: {
+              email: user.email,
+              userId: user.id,
+              username: user.username,
+              authMethod: userAuthMethod as string
+            }
+          },
+          event: {
+            type: EventType.SELECT_ORGANIZATION_REFUSED,
+            metadata: {
+              organizationId,
+              organizationName: selectedOrg.name
+            }
+          }
+        });
+      }
+      throw new ForbiddenRequestError({
+        message: ssoRefusal.message,
+        ...(isForeignSession ? { name: FOREIGN_SSO_SESSION_ERROR_NAME } : {})
       });
     }
+
+    const permission = await orgPermissionService.getOrgPermission({ actor: rootOrgActor });
+    const canBypassSso =
+      rootOrg.bypassOrgAuthEnabled &&
+      permission.can({ action: OrgPermissionSsoActions.BypassSsoEnforcement, subject: OrgPermissionSubjects.Sso });
 
     if (rootOrg.googleSsoAuthEnforced && userAuthMethod !== AuthMethod.GOOGLE) {
       if (!canBypassSso) {
@@ -1283,23 +1390,41 @@ export const authLoginServiceFactory = ({
       );
     }
 
-    const { isMfaRequired, requiredMfaMethod } = getRequiredMfaMethod(rootOrg, user);
-    // Check if organization has changed
-    const hasOrganizationChanged = actorOrgId ? actorOrgId !== rootOrg.id : false;
-    // Check if MFA method has changed
-    const hasMfaMethodChanged = mfaMethod !== requiredMfaMethod;
-    // Trigger MFA if required and either not verified or something changed
-    const shouldTriggerMfa = isMfaRequired && (!isMfaVerified || hasMfaMethodChanged || hasOrganizationChanged);
+    const isMfaRequiredForOrg = isMfaRequired(rootOrg, user);
+    const allowedMfaMethods = getUserAllowedMfaMethods(rootOrg, user);
+    // The MFA policy belongs to the root org, so moving between a root org and its sub-orgs is not a change.
+    const hasOrganizationChanged = actorRootOrgId ? actorRootOrgId !== rootOrg.id : false;
+    // A session that proved a method this org no longer allows has to prove an allowed one.
+    const hasMfaMethodChanged = !mfaMethod || !allowedMfaMethods.includes(mfaMethod);
+    // Checked on every selection so turning the trust off applies at the next switch. While the org enforces
+    // MFA it waives the whole challenge, personal flag included: passing an enforced challenge turns personal
+    // MFA on (the login MFA page activates it), so the two cannot be told apart. Personal MFA in an org that
+    // does not enforce it still prompts.
+    const isMfaSatisfiedByIdp = isIdpMfaTrusted({ org: rootOrg, authMethod: userAuthMethod, idpMfaOrgId });
+    const shouldTriggerMfa =
+      isMfaRequiredForOrg && !isMfaSatisfiedByIdp && (!isMfaVerified || hasMfaMethodChanged || hasOrganizationChanged);
 
     if (shouldTriggerMfa) {
       enforceUserLockStatus(Boolean(user.isLocked), user.temporaryLockDateEnd);
+
+      const enrolledMethods = await userService.getEnrolledMfaMethods(user);
+      const { challengeMethod } = resolveMfaChallenge({
+        allowedMethods: allowedMfaMethods,
+        enrolledMethods,
+        preferredMethod: user.selectedMfaMethod
+      });
+      const requiredMfaMethod =
+        challengeMethod ?? allowedMfaMethods.find((method) => method !== MfaMethod.EMAIL) ?? MfaMethod.EMAIL;
 
       const mfaToken = await issueMfaChallenge({
         userId: user.id,
         email: user.email,
         authMethod: userAuthMethod,
-        requiredMfaMethod,
-        organizationId: rootOrg.id
+        initialMfaMethod: requiredMfaMethod,
+        allowedMfaMethods,
+        organizationId: rootOrg.id,
+        issuingRootOrgId,
+        idpMfaOrgId
       });
 
       return { isMfaEnabled: true, mfa: mfaToken, mfaMethod: requiredMfaMethod } as const;
@@ -1314,17 +1439,21 @@ export const authLoginServiceFactory = ({
       ip: ipAddress,
       organizationId: isSubOrganization ? rootOrg.id : organizationId,
       subOrganizationId: isSubOrganization ? organizationId : undefined,
+      issuingRootOrgId,
       isMfaVerified,
-      mfaMethod
+      mfaMethod,
+      idpMfaOrgId
     });
 
-    // In the event of this being a break-glass request (non-saml / non-oidc / non-google, when any is enforced)
+    let mfaSatisfiedBy: TMfaSatisfiedBy = "infisical";
+    if (!isMfaRequiredForOrg) mfaSatisfiedBy = "not-required";
+    else if (isMfaSatisfiedByIdp) mfaSatisfiedBy = "idp";
+
+    // In the event of this being a break-glass request (not this org's own SAML / OIDC / LDAP session, nor Google, when any is enforced)
     const isAuthEnforcedBypass =
       rootOrg.authEnforced &&
       rootOrg.bypassOrgAuthEnabled &&
-      !isAuthMethodSaml(userAuthMethod) &&
-      userAuthMethod !== AuthMethod.OIDC &&
-      userAuthMethod !== AuthMethod.LDAP &&
+      !isSsoSessionIssuedByOrg({ authMethod: userAuthMethod, issuingRootOrgId, rootOrgId: rootOrg.id }) &&
       userAuthMethod !== AuthMethod.GOOGLE;
 
     const isGoogleSsoEnforcedBypass =
@@ -1408,14 +1537,16 @@ export const authLoginServiceFactory = ({
             metadata: {
               organizationId,
               organizationName: selectedOrg.name,
-              rootOrganizationId: selectedOrg.rootOrgId || ""
+              rootOrganizationId: selectedOrg.rootOrgId || "",
+              mfaSatisfiedBy
             }
           }
         : {
             type: EventType.SELECT_ORGANIZATION,
             metadata: {
               organizationId,
-              organizationName: selectedOrg.name
+              organizationName: selectedOrg.name,
+              mfaSatisfiedBy
             }
           }
     });

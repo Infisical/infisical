@@ -2,22 +2,32 @@ import { z } from "zod";
 
 import { PkiSignersSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { ApiDocsTags } from "@app/lib/api-docs";
+import { ApiDocsTags, PKI_SIGNERS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
+import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
-import { openApiHidden, slugSchema } from "@app/server/lib/schemas";
+import { auditSafeText, openApiHidden, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
-import { CertKeySource } from "@app/services/signer/signer-enums";
+import { CaStatus, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
+import { CertKeySource, SIGNER_CERTIFICATE_REQUEST_STATUSES, SignerOrderBy } from "@app/services/signer/signer-enums";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import {
   ApprovalPolicyBodySchema,
-  HSM_SUPPORTED_KEY_ALGORITHMS,
+  refineSignerCertificateInput,
+  SignerCertificateInputSchema,
   SignerExternalConfigurationSchema,
   SignerIdParamsSchema,
-  SignerKeyAlgorithm
+  SignerKeyAlgorithm,
+  SignerRevocationResponseSchema
 } from "./schemas";
+
+const ExternalOrderResponseSchema = z.object({
+  provider: z.string(),
+  orderId: z.number(),
+  status: z.string().nullable()
+});
 
 const SignerWithCertificateResponseSchema = PkiSignersSchema.extend({
   certificateCommonName: z.string().nullable().optional(),
@@ -27,17 +37,31 @@ const SignerWithCertificateResponseSchema = PkiSignersSchema.extend({
   certificateKeyAlgorithm: z.string().nullable().optional(),
   certificateKeySource: z.string().nullable().optional(),
   certificateHsmConnectorId: z.string().nullable().optional(),
+  certificateHsmKeyLabel: z.string().nullable().optional(),
   certificateStatus: z.string().nullable().optional(),
   certificateCaId: z.string().nullable().optional(),
-  approvalPolicyName: z.string().nullable().optional(),
-  externalOrder: z
+  caType: z.nativeEnum(CaType).nullable().optional(),
+  certificateAuthority: z
     .object({
-      provider: z.string(),
-      orderId: z.number(),
-      status: z.string().nullable()
+      id: z.string(),
+      name: z.string(),
+      status: z.nativeEnum(CaStatus),
+      type: z.nativeEnum(CaType)
     })
     .nullable()
-    .optional()
+    .optional(),
+  approvalPolicyName: z.string().nullable().optional(),
+  externalOrder: ExternalOrderResponseSchema.nullable().optional(),
+  hasOpenCertificateRequest: z.boolean().optional(),
+  certificateRequest: z
+    .object({
+      status: z.enum(SIGNER_CERTIFICATE_REQUEST_STATUSES),
+      failureReason: z.string().nullable(),
+      externalOrder: ExternalOrderResponseSchema.nullable()
+    })
+    .nullable()
+    .optional(),
+  revocation: SignerRevocationResponseSchema
 });
 
 export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) => {
@@ -61,15 +85,9 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
           certificateRenewBeforeDays: z.number().int().min(1).max(30).nullable().optional(),
           keyAlgorithm: SignerKeyAlgorithm.schema.optional(),
           certificateId: z.string().uuid().optional(),
-          certificate: z
-            .object({
-              keySource: z
-                .enum([CertKeySource.Infisical, CertKeySource.Hsm])
-                .optional()
-                .default(CertKeySource.Infisical),
-              hsmConnectorId: z.string().uuid().optional()
-            })
-            .optional(),
+          certificate: SignerCertificateInputSchema.extend({
+            keySource: z.enum([CertKeySource.Infisical, CertKeySource.Hsm]).optional().default(CertKeySource.Infisical)
+          }).optional(),
           externalConfiguration: SignerExternalConfigurationSchema.optional(),
           approvalPolicyId: z.string().uuid().optional(),
           members: z
@@ -83,23 +101,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
             .optional(),
           approvalPolicy: ApprovalPolicyBodySchema.optional()
         })
-        .superRefine((data, ctx) => {
-          if (data.certificate?.keySource !== CertKeySource.Hsm) return;
-          if (!data.certificate.hsmConnectorId) {
-            ctx.addIssue({
-              code: "custom",
-              message: `hsmConnectorId is required when keySource = '${CertKeySource.Hsm}'`,
-              path: ["certificate", "hsmConnectorId"]
-            });
-          }
-          if (!data.keyAlgorithm || !HSM_SUPPORTED_KEY_ALGORITHMS.includes(data.keyAlgorithm)) {
-            ctx.addIssue({
-              code: "custom",
-              message: `keyAlgorithm must be one of ${HSM_SUPPORTED_KEY_ALGORITHMS.join(", ")} when keySource = '${CertKeySource.Hsm}'`,
-              path: ["keyAlgorithm"]
-            });
-          }
-        }),
+        .superRefine(refineSignerCertificateInput),
       response: {
         200: PkiSignersSchema
       }
@@ -109,10 +111,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       const signer = await server.services.pkiSigner.create({
         ...req.body,
         projectId: req.body.projectId ?? req.internalCertManagerProjectId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -127,6 +126,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
             approvalPolicyId: signer.approvalPolicyId,
             keySource: req.body.certificate?.keySource,
             hsmConnectorId: req.body.certificate?.hsmConnectorId,
+            hsmKeyLabel: req.body.certificate?.hsmKeyLabel,
+            hsmKeyId: req.body.certificate?.hsmKeyId,
             externalConfiguration: req.body.externalConfiguration
           }
         }
@@ -135,9 +136,9 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SignerCreated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: signer.projectId,
           signerId: signer.id
         }
@@ -160,7 +161,12 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
         projectId: z.string().trim().optional().describe(openApiHidden()),
         offset: z.coerce.number().int().min(0).default(0),
         limit: z.coerce.number().int().min(1).max(100).default(20),
-        search: z.string().trim().optional()
+        search: auditSafeText(z.string().trim().max(255)).optional().describe(PKI_SIGNERS.LIST.search),
+        orderBy: z.nativeEnum(SignerOrderBy).default(SignerOrderBy.CreatedAt).describe(PKI_SIGNERS.LIST.orderBy),
+        orderDirection: z
+          .nativeEnum(OrderByDirection)
+          .default(OrderByDirection.DESC)
+          .describe(PKI_SIGNERS.LIST.orderDirection)
       }),
       response: {
         200: z.object({
@@ -169,7 +175,8 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
               certificateCommonName: z.string().nullable().optional(),
               certificateSerialNumber: z.string().nullable().optional(),
               certificateNotAfter: z.date().nullable().optional(),
-              approvalPolicyName: z.string().nullable().optional()
+              approvalPolicyName: z.string().nullable().optional(),
+              hasOpenCertificateRequest: z.boolean()
             })
           ),
           totalCount: z.number()
@@ -182,10 +189,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       const { signers, totalCount } = await server.services.pkiSigner.list({
         ...req.query,
         projectId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -223,10 +227,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
     handler: async (req) => {
       const signer = await server.services.pkiSigner.getById({
         signerId: req.params.signerId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -276,10 +277,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
     handler: async (req) => {
       const data = await server.services.pkiSigner.getMyPermissions({
         signerId: req.params.signerId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return { data };
     }
@@ -304,10 +302,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
     handler: async (req) => {
       const signer = await server.services.pkiSigner.checkIssuanceNow({
         signerId: req.params.signerId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return signer;
     }
@@ -337,10 +332,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       const signer = await server.services.pkiSigner.update({
         signerId: req.params.signerId,
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -358,9 +350,9 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SignerUpdated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: signer.projectId,
           signerId: signer.id
         }
@@ -388,10 +380,7 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
     handler: async (req) => {
       const signer = await server.services.pkiSigner.delete({
         signerId: req.params.signerId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -409,9 +398,9 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SignerDeleted,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: signer.projectId,
           signerId: signer.id
         }
@@ -440,17 +429,11 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       const signer = wantDisabled
         ? await server.services.pkiSigner.disable({
             signerId: req.params.signerId,
-            actor: req.permission.type,
-            actorId: req.permission.id,
-            actorAuthMethod: req.permission.authMethod,
-            actorOrgId: req.permission.orgId
+            actor: req.actor
           })
         : await server.services.pkiSigner.enable({
             signerId: req.params.signerId,
-            actor: req.permission.type,
-            actorId: req.permission.id,
-            actorAuthMethod: req.permission.authMethod,
-            actorOrgId: req.permission.orgId
+            actor: req.actor
           });
 
       await server.services.auditLog.createAuditLog({
@@ -465,9 +448,9 @@ export const registerSignerLifecycleRouter = async (server: FastifyZodProvider) 
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SignerUpdated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
-          orgId: req.permission.orgId,
+          orgId: req.actor.orgId,
           projectId: signer.projectId,
           signerId: signer.id,
           status: req.body.status

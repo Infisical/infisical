@@ -1,21 +1,33 @@
 import {
+  AgentVaultSessionLogDefaultStorageUpgradeIntent,
   AgentVaultSessionLogsUpgradeIntent,
   UpgradeGate
 } from "@app/components/license/UpgradeGate";
+import { AgentVaultSessionLogStorageType } from "@app/hooks/api/agentVault/enums";
 
 type Props = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  storageType?: AgentVaultSessionLogStorageType;
 };
 
-export const AgentVaultSessionLogUpgradeModal = ({ isOpen, onOpenChange }: Props) => (
+export const AgentVaultSessionLogUpgradeModal = ({
+  isOpen,
+  onOpenChange,
+  storageType = AgentVaultSessionLogStorageType.External
+}: Props) => (
   <UpgradeGate
-    paywallKey="agent-vault.session-logs"
+    paywallKey={
+      storageType === AgentVaultSessionLogStorageType.Default
+        ? "agent-vault.session-logs.default-storage"
+        : "agent-vault.session-logs"
+    }
     isOpen={isOpen}
     onOpenChange={onOpenChange}
-    intent={{
-      ...AgentVaultSessionLogsUpgradeIntent,
-      isEnterpriseFeature: true
-    }}
+    intent={
+      storageType === AgentVaultSessionLogStorageType.Default
+        ? AgentVaultSessionLogDefaultStorageUpgradeIntent
+        : AgentVaultSessionLogsUpgradeIntent
+    }
   />
 );

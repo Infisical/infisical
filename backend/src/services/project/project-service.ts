@@ -1,32 +1,41 @@
-import { createMongoAbility, ForbiddenError, MongoAbility, RawRuleOf, subject } from "@casl/ability";
-import { PackRule, unpackRules } from "@casl/ability/extra";
 import slugify from "@sindresorhus/slugify";
+import { Knex } from "knex";
 
 import {
   AccessScope,
-  ActionProjectType,
-  OrganizationActionScope,
   OrgMembershipRole,
   OrgMembershipStatus,
   ProjectMembershipRole,
   ProjectType,
   ProjectVersion,
-  ResourceType,
   TableName,
   TProjectEnvironments,
   TProjects
 } from "@app/db/schemas";
-import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
+import {
+  ApplicationCertificatePermissionActions,
+  ApplicationPermissionSub,
+  TApplicationPermissionService
+} from "@app/domains/certificates/cert-manager/ce/module";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  Meter,
+  PlanFeature,
+  PlanLimit,
+  TLicenseService,
+  TUsageMeteringService
+} from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
+  OrgPermissionAdminConsoleAction,
   OrgPermissionMemberActions,
   OrgPermissionProjectActions,
-  OrgPermissionSubjects
-} from "@app/ee/services/permission/org-permission";
-import { throwIfMissingSecretReadValueOrDescribePermission } from "@app/ee/services/permission/permission-fns";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
 import {
+  TProjectsService,
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
   ProjectPermissionCertificateActions,
@@ -35,18 +44,25 @@ import {
   ProjectPermissionPkiSubscriberActions,
   ProjectPermissionPkiTemplateActions,
   ProjectPermissionSecretActions,
-  ProjectPermissionSet,
-  ProjectPermissionSub
-} from "@app/ee/services/permission/project-permission";
+  ProjectPermission,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
+import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
-  ResourcePermissionCertificateActions,
-  ResourcePermissionSub
-} from "@app/ee/services/permission/resource-permission";
+  getRestoredLeaseRevocationJobId,
+  TDynamicSecretLeaseQueueServiceFactory
+} from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-queue";
+import { THoneyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/honey-token-cleanup-service";
+import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import {
   InfisicalProjectTemplate,
   TProjectTemplateServiceFactory
 } from "@app/ee/services/project-template/project-template-types";
 import { KeyStorePrefixes, KeyStoreTtls, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { withCache } from "@app/lib/cache/with-cache";
 import { getProcessedPermissionRules } from "@app/lib/casl/permission-filter-utils";
 import { getConfig } from "@app/lib/config/env";
@@ -58,23 +74,22 @@ import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
-import { OrgServiceActor, TProjectPermission } from "@app/lib/types";
-import { AgentVaultIdentities, PamIdentities, SecretIdentities } from "@app/services/license-client";
-import { TUsageMeteringServiceFactory } from "@app/services/license-client/usage";
+import { OrgServiceActor, TActorInput } from "@app/lib/types";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
+import { TSecretSyncDALFactory } from "@app/services/secret-sync/secret-sync-dal";
+import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 
 import { TGroupDALFactory } from "../../ee/services/group/group-dal";
-import { ActorAuthMethod, ActorType } from "../auth/auth-type";
-import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { expandInternalCa } from "../certificate-authority/certificate-authority-fns";
 import { TCertificateTemplateDALFactory } from "../certificate-template/certificate-template-dal";
+import { TCertificateDALFactory } from "../certificate/certificate-dal";
+import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
 import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TKmsServiceFactory } from "../kms/kms-service";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TMembershipGroupDALFactory } from "../membership-group/membership-group-dal";
 import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
+import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { validateMicrosoftTeamsChannelsSchema } from "../microsoft-teams/microsoft-teams-fns";
 import { TMicrosoftTeamsIntegrationDALFactory } from "../microsoft-teams/microsoft-teams-integration-dal";
 import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
@@ -84,6 +99,7 @@ import { TOrgDALFactory } from "../org/org-dal";
 import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
 import { TPkiCollectionDALFactory } from "../pki-collection/pki-collection-dal";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
+import { SOFT_DELETE_GRACE_MS } from "../project-env/project-env-queue";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
 import { getPredefinedRoles } from "../project-role/project-role-fns";
 import { TRoleDALFactory } from "../role/role-dal";
@@ -109,6 +125,7 @@ import {
   TGetProjectDTO,
   TGetProjectKmsKey,
   TGetProjectWorkflowIntegrationConfig,
+  TListDeletedProjectsDTO,
   TListProjectAlertsDTO,
   TListProjectCasDTO,
   TListProjectCertificateTemplatesDTO,
@@ -137,6 +154,7 @@ export const DEFAULT_PROJECT_ENVS = [
 
 type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
+  projectsService: TProjectsService;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -178,29 +196,33 @@ type TProjectServiceFactoryDep = {
   certificateTemplateDAL: Pick<TCertificateTemplateDALFactory, "getCertTemplatesByProjectId">;
   pkiAlertDAL: Pick<TPkiAlertDALFactory, "find">;
   pkiCollectionDAL: Pick<TPkiCollectionDALFactory, "find">;
-  permissionService: TPermissionServiceFactory;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan" | "invalidateGetPlan">;
+  orgPermissionService: TOrgPermissionService;
+  projectPermissionService: TProjectPermissionService;
+  secretsPermissionService: TSecretsPermissionService;
+  applicationPermissionService: TApplicationPermissionService;
+  licenseService: TLicenseService;
+  usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
   orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership" | "listOrganizationsWithSubOrgs">;
-  keyStore: Pick<TKeyStoreFactory, "deleteItem" | "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
   roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    | "updateProjectSecretManagerKmsKey"
-    | "getProjectKeyBackup"
-    | "loadProjectKeyBackup"
-    | "getKmsById"
-    | "getProjectSecretManagerKmsKeyId"
-    | "deleteInternalKms"
-    | "createCipherPairWithDataKey"
-  >;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   projectTemplateService: TProjectTemplateServiceFactory;
   notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
     "upsertPendingRequest" | "findPendingForRequesterInOrg"
   >;
-  usageMeteringService: Pick<TUsageMeteringServiceFactory, "emit">;
+  honeyTokenCleanupService: Pick<THoneyTokenCleanupServiceFactory, "revokeProjectHoneyTokens">;
+  dynamicSecretLeaseDAL: Pick<TDynamicSecretLeaseDALFactory, "findExpiredByProjectId">;
+  dynamicSecretQueueService: Pick<
+    TDynamicSecretLeaseQueueServiceFactory,
+    "setLeaseRevocation" | "unsetRestoredLeaseRevocation"
+  >;
+  secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
+  honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
+  secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -213,21 +235,25 @@ const PROJECT_ACCESS_REQUEST_URL_SLUGS: Partial<Record<ProjectType, string>> = {
 const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>> = {
   [ProjectType.CertificateManager]: "Certificate Manager",
   [ProjectType.SecretScanning]: "Secret Scanning",
-  [ProjectType.PAM]: "Privileged Access Manager",
-  [ProjectType.AgentVault]: "Agent Vault"
+  [ProjectType.PAM]: "Privileged Access Manager"
 };
 
 export const projectServiceFactory = ({
   projectDAL,
+  projectsService,
   projectQueue,
   secretValueTrackingService,
-  permissionService,
+  orgPermissionService,
+  projectPermissionService,
+  secretsPermissionService,
+  applicationPermissionService,
   orgDAL,
   userDAL,
   folderDAL,
   projectMembershipDAL,
   projectEnvDAL,
   licenseService,
+  usageMeteringService,
   certificateAuthorityDAL,
   certificateDAL,
   certificateTemplateDAL,
@@ -235,7 +261,8 @@ export const projectServiceFactory = ({
   pkiAlertDAL,
   pkiSubscriberDAL,
   keyStore,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   projectSlackConfigDAL,
   projectMicrosoftTeamsConfigDAL,
   slackIntegrationDAL,
@@ -251,16 +278,32 @@ export const projectServiceFactory = ({
   roleDAL,
   groupDAL,
   projectAccessRequestDAL,
-  usageMeteringService
+  honeyTokenCleanupService,
+  dynamicSecretLeaseDAL,
+  dynamicSecretQueueService,
+  secretV2BridgeDAL,
+  honeyTokenDAL,
+  secretSyncDAL
 }: TProjectServiceFactoryDep) => {
+  // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
+  // a project pending deletion.
+  const $throwIfSlugHeldByDeletedProject = async (orgId: string, slug: string, tx?: Knex) => {
+    const [slugHolder] = await projectDAL.findIncludingExpired({ orgId, slug }, { tx });
+    if (slugHolder?.deleteAfter) {
+      throw new BadRequestError({
+        message:
+          new Date(slugHolder.deleteAfter).getTime() > Date.now()
+            ? `Project slug '${slug}' is held by a pending-deletion project. Permanently delete that project first, then retry.`
+            : `Project slug '${slug}' is held by a project that is being permanently deleted. Try again in a few minutes.`
+      });
+    }
+  };
+
   /*
    * Create workspace. Make user the admin
    * */
   const createProject = async ({
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     projectName: workspaceName,
     projectDescription: workspaceDescription,
     slug: projectSlug,
@@ -271,40 +314,38 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
-    if (type === ProjectType.AgentVault) {
+    if (type === ProjectType.PAM) {
       throw new BadRequestError({
-        message: "Agent Vault projects cannot be created directly. One is created for your organization automatically."
+        message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[type]} projects cannot be created directly. One is created for your organization automatically.`
       });
     }
+    if (type === ProjectType.AgentVault && template !== InfisicalProjectTemplate.Default) {
+      throw new BadRequestError({ message: "Agent Vault projects don't use project templates" });
+    }
 
-    const organization = await orgDAL.findOne({ id: actorOrgId });
-    const { permission } = await permissionService.getOrgPermission({
-      scope: OrganizationActionScope.Any,
-      actor,
-      actorId,
-      orgId: organization.id,
-      actorAuthMethod,
-      actorOrgId
-    });
+    const organization = await orgDAL.findOne({ id: actor.org.id });
+    const permission = await orgPermissionService.getOrgPermission({ actor, orgId: organization.id });
 
     if (
-      permission.cannot(OrgPermissionActions.Create, OrgPermissionSubjects.Workspace) &&
-      permission.cannot(OrgPermissionProjectActions.Create, OrgPermissionSubjects.Project)
+      permission.cannot({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Workspace }) &&
+      permission.cannot({ action: OrgPermissionProjectActions.Create, subject: OrgPermissionSubjects.Project })
     ) {
       throw new ForbiddenRequestError({ message: "You don't have permission to create a project" });
     }
 
-    // Read before the transaction: a plan cache miss queries on its own connection.
+    // Before the transaction: a plan cache miss calls the License Server.
     const plan = await licenseService.getPlan(organization.id);
 
     const results = await (trx || projectDAL).transaction(async (tx) => {
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.CreateProject(organization.id)]);
 
-      // Check workspace limit inside the transaction after acquiring the lock
-      // We count directly from the database to get the accurate count, not the cached plan value
-      if (plan.workspaceLimit !== null && type === ProjectType.SecretManager) {
-        const currentProjectCount = await projectDAL.countOfBillableOrgProjects(organization.id, tx);
-        if (currentProjectCount >= plan.workspaceLimit) {
+      // Counted under the lock on this transaction, so concurrent creates and restores can't pass the limit
+      // together, and an import creating many projects in one transaction counts the ones it already made.
+      if (plan.isLimited(PlanLimit.Projects) && type === ProjectType.SecretManager) {
+        const currentProjectCount = await projectsService
+          .within(sealKnexTransaction(tx))
+          .lockAndCountWorkspaces(organization.id);
+        if (plan.exceeds(PlanLimit.Projects, currentProjectCount)) {
           throw new BadRequestError({
             message: "Failed to create workspace due to plan limit reached. Upgrade plan to add more workspaces."
           });
@@ -325,11 +366,11 @@ export const projectServiceFactory = ({
       }
 
       if (kmsKeyId) {
-        if (permission.cannot(OrgPermissionActions.Read, OrgPermissionSubjects.Kms)) {
+        if (permission.cannot({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.Kms })) {
           throw new ForbiddenRequestError({ message: "You don't have permission to use this KMS key" });
         }
 
-        const kms = await kmsService.getKmsById(kmsKeyId, tx);
+        const kms = await kmsKeyService.within(sealKnexTransaction(tx)).getKmsById(kmsKeyId);
 
         if (kms.orgId !== organization.id) {
           throw new ForbiddenRequestError({
@@ -352,15 +393,14 @@ export const projectServiceFactory = ({
           projectTemplate = null;
           break;
         default:
-          projectTemplate = await projectTemplateService.findProjectTemplateByName(template, {
-            id: actorId,
-            orgId: organization.id,
-            type: actor,
-            authMethod: actorAuthMethod
-          });
+          projectTemplate = await projectTemplateService.findProjectTemplateByName(template, actor);
       }
 
       const slug = projectSlug || slugify(`${workspaceName}-${alphaNumericNanoId(4)}`);
+
+      // Checked up front because a failed insert aborts this transaction. Generated slugs carry a random suffix,
+      // so only a chosen one is worth the lookup.
+      if (projectSlug) await $throwIfSlugHeldByDeletedProject(organization.id, slug, tx);
 
       let project: TProjects;
       try {
@@ -429,7 +469,7 @@ export const projectServiceFactory = ({
           });
 
           // If template has an admin, include the creator in template users, otherwise exclude them
-          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actorId);
+          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actor.principal.id);
           const userIds = usersToProcess.map((u) => u.id);
 
           if (userIds.length) {
@@ -445,7 +485,7 @@ export const projectServiceFactory = ({
             const userIdToOrgMembership = new Map(orgMemberships.map((m) => [m.actorUserId, m]));
             const usersToAdd = usersToProcess.filter((u) => userIdToOrgMembership.has(u.id));
 
-            if (templateHasAdmin && usersToAdd.some((u) => u.id === actorId)) {
+            if (templateHasAdmin && usersToAdd.some((u) => u.id === actor.principal.id)) {
               creatorAddedViaTemplate = true;
             }
 
@@ -680,7 +720,7 @@ export const projectServiceFactory = ({
             }
           }
         }
-      } else if (createDefaultEnvs) {
+      } else if (createDefaultEnvs && type !== ProjectType.AgentVault) {
         envs = await projectEnvDAL.insertMany(
           DEFAULT_PROJECT_ENVS.map((el, i) => ({ ...el, projectId: project.id, position: i + 1 })),
           tx
@@ -693,9 +733,9 @@ export const projectServiceFactory = ({
 
       // If the project is being created by a user, add the user to the project as an admin
       // Skip this if the creator was already added via template with their configured roles
-      if (actor === ActorType.USER && !creatorAddedViaTemplate) {
+      if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
         // Find public key of user
-        const user = await userDAL.findUserEncKeyByUserId(actorId, tx);
+        const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
 
         if (!user) {
           throw new Error("User not found");
@@ -718,23 +758,23 @@ export const projectServiceFactory = ({
       }
 
       // If the project is being created by an identity, add the identity to the project as an admin
-      else if (actor === ActorType.IDENTITY) {
+      else if (actor.principal.type === ActorType.IDENTITY) {
         const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
           actorType: ActorType.IDENTITY,
-          actorId,
+          actorId: actor.principal.id,
           orgId: project.orgId,
           tx
         });
 
         if (!identityOrgMembership) {
           throw new NotFoundError({
-            message: `Failed to find identity with id '${actorId}'`
+            message: `Failed to find identity with id '${actor.principal.id}'`
           });
         }
 
         const identityProjectMembership = await membershipIdentityDAL.create(
           {
-            actorIdentityId: actorId,
+            actorIdentityId: actor.principal.id,
             scopeProjectId: project.id,
             scope: AccessScope.Project,
             scopeOrgId: project.orgId
@@ -751,10 +791,6 @@ export const projectServiceFactory = ({
         );
       }
 
-      // no need to invalidate if there was no limit
-      if (plan.workspaceLimit) {
-        await licenseService.invalidateGetPlan(organization.id);
-      }
       return {
         ...project,
         environments: envs,
@@ -780,28 +816,17 @@ export const projectServiceFactory = ({
       };
     });
 
-    await keyStore.deleteItem(KeyStorePrefixes.LicenseCloudPlan(actorOrgId));
-    // A new project seeds its creator (plus any template members/identities); emit so a new
-    // secret-manager or PAM project's seats are metered. Org-scoped (not emitForProject) to avoid racing
-    // the just-committed row; the counter filters by project type.
-    usageMeteringService.emit(results.orgId, SecretIdentities.key);
-    usageMeteringService.emit(results.orgId, PamIdentities.key);
-    usageMeteringService.emit(results.orgId, AgentVaultIdentities.key);
+    // New projects seed members, so re-meter seats. The counters filter by project type.
+    usageMeteringService.emit(results.orgId, Meter.SecretIdentities);
+    usageMeteringService.emit(results.orgId, Meter.PamIdentities);
     return results;
   };
 
-  const deleteProject = async ({ actor, actorId, actorOrgId, actorAuthMethod, filter }: TDeleteProjectDTO) => {
+  const deleteProject = async ({ actor, filter, hardDelete = false }: TDeleteProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: project.id,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Delete, ProjectPermissionSub.Project);
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
 
     if (project.hasDeleteProtection) {
       throw new ForbiddenRequestError({
@@ -813,12 +838,6 @@ export const projectServiceFactory = ({
     if (project.type === ProjectType.PAM) {
       throw new BadRequestError({
         message: "Privileged Access Manager projects cannot be deleted."
-      });
-    }
-
-    if (project.type === ProjectType.AgentVault) {
-      throw new BadRequestError({
-        message: "Agent Vault projects cannot be deleted."
       });
     }
 
@@ -842,6 +861,8 @@ export const projectServiceFactory = ({
       }
     }
 
+    const { allowCrossProjectSecretSharing } = (await orgDAL.findOne({ id: project.orgId })) ?? {};
+
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
     try {
       lock = await keyStore.acquireLock([KeyStorePrefixes.ProjectDeleteLock(project.id)], 30_000, {
@@ -854,42 +875,231 @@ export const projectServiceFactory = ({
     }
 
     try {
-      // "Real delete" from the caller's perspective: this returns immediately (one UPDATE) and the
-      // project disappears from every read, but the expensive cascade runs asynchronously in the
-      // hard-delete worker. deleteAfter = now marks it immediately eligible for the next worker tick
-      // (no grace period). The slug is freed so a same-named project can be recreated right away.
+      // Deleting a project that shares folders with other projects would silently drop those secrets from
+      // their imports, references and syncs, so that access must be revoked first. With sharing off, grants
+      // are ignored.
+      const sharedWith = allowCrossProjectSecretSharing ? await projectDAL.findProjectsSharedWith(project.id) : [];
+      if (sharedWith.length) {
+        const preview = sharedWith
+          .slice(0, 5)
+          .map(({ name }) => `'${name}'`)
+          .join(", ");
+        const remaining = sharedWith.length - 5;
+        throw new BadRequestError({
+          message: `Project '${project.name}' can't be deleted while it shares secrets with other projects: ${remaining > 0 ? `${preview}, and ${remaining} more` : preview}. Revoke their access in Project Settings → Policies → Cross-Project Secret Sharing first, then retry.`
+        });
+      }
+
+      // Once soft-deleted the project's KMS key no longer resolves, so the honey token credentials can only
+      // be decrypted, and their provider users revoked, before this point.
+      await honeyTokenCleanupService.revokeProjectHoneyTokens(project.id);
+
+      // This returns immediately (one UPDATE) and the project disappears from every read, but the
+      // expensive cascade runs asynchronously in the hard-delete worker once deleteAfter passes. Only
+      // secret manager projects get a restore grace period; the rest (and hard deletes) are eligible on
+      // the next worker tick. Like an environment, a restorable project keeps its slug so it comes back
+      // unchanged; otherwise the slug is freed so a same-named project can be recreated right away.
       const now = new Date();
+      const hasGracePeriod = !hardDelete && project.type === ProjectType.SecretManager;
       const softDeletedProject = await projectDAL.softDeleteById(project.id, {
-        deleteAfter: now,
+        deleteAfter: hasGracePeriod ? new Date(now.getTime() + SOFT_DELETE_GRACE_MS) : now,
         softDeletedAt: now,
-        deletedByActorType: actor,
-        deletedByActorId: actorId,
-        slug: `del-${alphaNumericNanoId(20)}`
+        deletedByActorType: actor.principal.type,
+        deletedByActorId: actor.principal.id,
+        slug: hasGracePeriod ? project.slug : `del-${alphaNumericNanoId(20)}`
       });
 
       if (!softDeletedProject) {
         throw new NotFoundError({ message: `Project with ID '${project.id}' not found` });
       }
 
-      // refresh the cached plan so the freed workspace slot is reflected immediately
-      // (countOfOrgProjects now excludes soft-deleted projects)
-      await keyStore.deleteItem(KeyStorePrefixes.LicenseCloudPlan(actorOrgId));
+      // Cached reads of this project and of the projects it shares with would keep serving its secrets.
+      await secretV2BridgeDAL.invalidateSecretCacheByProjectId(project.id);
       // The soft-deleted project drops out of the meters' counts, so its members no longer count.
-      usageMeteringService.emit(project.orgId, SecretIdentities.key);
-      usageMeteringService.emit(project.orgId, PamIdentities.key);
-      usageMeteringService.emit(project.orgId, AgentVaultIdentities.key);
-      return { ...softDeletedProject, slug: project.slug };
+      usageMeteringService.emit(project.orgId, Meter.SecretIdentities);
+      usageMeteringService.emit(project.orgId, Meter.PamIdentities);
+      return { ...softDeletedProject, slug: project.slug, hardDelete: !hasGracePeriod };
     } finally {
       await lock.release();
     }
   };
 
-  const getProjects = async ({ actorId, actor, includeRoles, actorAuthMethod, actorOrgId, type }: TListProjectsDTO) => {
-    const workspaces = (
-      actor === ActorType.IDENTITY
-        ? await projectDAL.findIdentityProjects(actorId, actorOrgId, type)
-        : await projectDAL.findUserProjects(actorId, actorOrgId, type)
-    ).map((workspace) => ({
+  // A deleted project can't be resolved through project permissions, so org admins manage it.
+  const $checkCanManageDeletedProjects = async ({ actor }: TActorInput) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionAdminConsoleAction.AccessAllProjects,
+      subject: OrgPermissionSubjects.AdminConsole
+    });
+  };
+
+  const $findDeletedProject = async (projectId: string, orgId: string) => {
+    const project = await projectDAL.findByIdIncludingExpired(projectId);
+    if (!project || project.orgId !== orgId || !project.deleteAfter) {
+      throw new NotFoundError({ message: `Deleted project with ID '${projectId}' not found` });
+    }
+    return { ...project, deleteAfter: project.deleteAfter };
+  };
+
+  const listDeletedProjects = async ({ type, ...dto }: TListDeletedProjectsDTO) => {
+    await $checkCanManageDeletedProjects(dto);
+    return projectDAL.findDeletedProjects(dto.actor.org.id, type);
+  };
+
+  const restoreProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
+    await $checkCanManageDeletedProjects(dto);
+    const project = await $findDeletedProject(projectId, dto.actor.org.id);
+
+    if (new Date(project.deleteAfter).getTime() <= Date.now()) {
+      throw new BadRequestError({
+        message: "Cannot restore project: its deletion grace period has already elapsed."
+      });
+    }
+
+    // The hard-delete worker holds this lock while it purges, so a restore can't land mid-purge.
+    let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
+    try {
+      lock = await keyStore.acquireLock([KeyStorePrefixes.ProjectDeleteLock(project.id)], 30_000, {
+        retryCount: 0
+      });
+    } catch {
+      throw new BadRequestError({
+        message: "Cannot restore project: it is being permanently deleted."
+      });
+    }
+
+    try {
+      // Re-read under the lock: an overlapping restore may have just finished, and this one failing later
+      // would cancel the revocations it queued.
+      await $findDeletedProject(projectId, dto.actor.org.id);
+
+      // Revoking a lease that expired while the project was deleted fails because the project can't be
+      // resolved, and its retries may have run out, so queue those revocations again. They're queued
+      // before the restore so a queue failure leaves the project deleted and the restore retryable, and
+      // delayed so they run after it commits.
+      const expiredLeases = await dynamicSecretLeaseDAL.findExpiredByProjectId(project.id);
+      const revokeAt = new Date(Date.now() + 60_000);
+      await Promise.all(
+        expiredLeases.map((lease) =>
+          dynamicSecretQueueService.setLeaseRevocation(
+            lease.id,
+            lease.dynamicSecretId,
+            revokeAt,
+            getRestoredLeaseRevocationJobId(lease.id)
+          )
+        )
+      );
+
+      let restoredProject: TProjects;
+      try {
+        const plan = await licenseService.getPlan(project.orgId);
+
+        // A deleted project's honey tokens and syncs don't count toward their limits, so restoring it can
+        // exceed them.
+        if (plan.isLimited(PlanLimit.HoneyTokens)) {
+          const projectHoneyTokenCount = await honeyTokenDAL.countByProjectIdIncludingDeletedEnvironments(project.id);
+          if (
+            projectHoneyTokenCount &&
+            plan.exceeds(PlanLimit.HoneyTokens, await honeyTokenDAL.countByOrgId(project.orgId), projectHoneyTokenCount)
+          ) {
+            throw new BadRequestError({
+              message:
+                "Failed to restore project due to honey token limit reached. Upgrade plan or revoke an existing honey token."
+            });
+          }
+        }
+
+        if (plan.isLimited(PlanLimit.SecretSyncs)) {
+          const projectSecretSyncCount = await secretSyncDAL.countByProjectId(project.id);
+          if (
+            projectSecretSyncCount &&
+            plan.exceeds(PlanLimit.SecretSyncs, await secretSyncDAL.countByOrgId(project.orgId), projectSecretSyncCount)
+          ) {
+            throw new BadRequestError({
+              message:
+                "Failed to restore project due to secret sync limit reached. Upgrade plan or remove an existing secret sync."
+            });
+          }
+        }
+
+        const restored = await projectDAL.transaction(async (tx) => {
+          if (plan.isLimited(PlanLimit.Projects) && project.type === ProjectType.SecretManager) {
+            const currentProjectCount = await projectsService
+              .within(sealKnexTransaction(tx))
+              .lockAndCountWorkspaces(project.orgId);
+            if (plan.exceeds(PlanLimit.Projects, currentProjectCount)) {
+              throw new BadRequestError({
+                message:
+                  "Failed to restore project due to project limit reached. Upgrade plan or remove an existing project."
+              });
+            }
+          }
+
+          return projectDAL.restoreById(project.id, tx);
+        });
+
+        if (!restored) {
+          throw new BadRequestError({
+            message: "Cannot restore project: its deletion grace period has already elapsed."
+          });
+        }
+        restoredProject = restored;
+      } catch (error) {
+        // The project is still deleted, so the revocations queued above would only fail against it again.
+        await Promise.allSettled(
+          expiredLeases.map((lease) => dynamicSecretQueueService.unsetRestoredLeaseRevocation(lease.id))
+        );
+        throw error;
+      }
+
+      // Cached reads from before the deletion can hold imports from projects deleted since.
+      await secretV2BridgeDAL.invalidateSecretCacheByProjectId(project.id);
+      usageMeteringService.emit(project.orgId, Meter.SecretIdentities);
+      usageMeteringService.emit(project.orgId, Meter.PamIdentities);
+      return restoredProject;
+    } finally {
+      await lock.release();
+    }
+  };
+
+  const permanentlyDeleteProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
+    await $checkCanManageDeletedProjects(dto);
+    const project = await $findDeletedProject(projectId, dto.actor.org.id);
+
+    let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
+    try {
+      lock = await keyStore.acquireLock([KeyStorePrefixes.ProjectDeleteLock(project.id)], 30_000, {
+        retryCount: 0
+      });
+    } catch {
+      throw new BadRequestError({
+        message: "Project is already being deleted."
+      });
+    }
+
+    try {
+      // Ends the grace period so the hard-delete worker picks it up, and frees the slug right away.
+      const expiredProject = await projectDAL.expireSoftDeletedById(project.id, `del-${alphaNumericNanoId(20)}`);
+      if (!expiredProject) {
+        throw new NotFoundError({ message: `Deleted project with ID '${projectId}' not found` });
+      }
+
+      return { ...expiredProject, slug: project.slug };
+    } finally {
+      await lock.release();
+    }
+  };
+
+  const getProjects = async ({ actor, includeRoles, type, limit, offset }: TListProjectsDTO) => {
+    const { projects: actorProjects, totalCount } = await projectDAL.findActorProjects({
+      actorType: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
+      actorId: actor.principal.id,
+      orgIds: [actor.org.id],
+      projectType: type,
+      limit,
+      offset
+    });
+    const workspaces = actorProjects.map((workspace) => ({
       ...workspace,
       deletedEnvironments: [] as {
         id: string;
@@ -912,17 +1122,10 @@ export const projectServiceFactory = ({
     }));
 
     if (includeRoles) {
-      const { permission } = await permissionService.getOrgPermission({
-        scope: OrganizationActionScope.Any,
-        actor,
-        actorId,
-        orgId: actorOrgId,
-        actorAuthMethod,
-        actorOrgId
-      });
+      const permission = await orgPermissionService.getOrgPermission({ actor });
 
       // `includeRoles` is specifically used by organization admins when inviting new users to the organizations to avoid looping redundant api calls.
-      ForbiddenError.from(permission).throwUnlessCan(OrgPermissionMemberActions.Create, OrgPermissionSubjects.Member);
+      permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
       const customRoles = await roleDAL.find({
         $in: {
           projectId: workspaces.map((workspace) => workspace.id)
@@ -943,16 +1146,13 @@ export const projectServiceFactory = ({
         })
       );
 
-      return workspacesWithRoles;
+      return { projects: workspacesWithRoles, totalCount };
     }
 
-    return workspaces;
+    return { projects: workspaces, totalCount };
   };
 
-  const getAccessibleProjectsWithSubOrgs = async ({
-    actorId,
-    actorOrgId
-  }: Pick<TListProjectsDTO, "actorId" | "actorOrgId">) => {
+  const getAccessibleProjectsWithSubOrgs = async ({ actorId, actorOrgId }: { actorId: string; actorOrgId: string }) => {
     const organizations = await orgDAL.listOrganizationsWithSubOrgs({ actorId });
     const currentOrganization = organizations.find((organization) => organization.id === actorOrgId);
     const organizationIds = [actorOrgId];
@@ -971,62 +1171,45 @@ export const projectServiceFactory = ({
     return projects.map(({ id, orgId, name, slug, type }) => ({ id, orgId, name, slug, type }));
   };
 
-  const getAProject = async ({ actorId, actorOrgId, actorAuthMethod, filter, actor }: TGetProjectDTO) => {
+  const getAProject = async ({ filter, actor }: TGetProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
 
-    await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: project.id,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+    await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId: project.id });
 
     const deletedEnvironments = await projectDAL.findProjectDeletedEnvironments(project.id);
 
     return { ...project, deletedEnvironments };
   };
 
-  const updateProject = async ({ actor, actorId, actorOrgId, actorAuthMethod, update, filter }: TUpdateProjectDTO) => {
+  const updateProject = async ({ actor, update, filter }: TUpdateProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const appCfg = getConfig();
 
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: project.id,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
-    // The org-scoped products own one implicit project each, so its name, slug and delete protection are
-    // not the caller's to change. Create and delete are already guarded; this route was not.
-    if (project.type === ProjectType.AgentVault || project.type === ProjectType.PAM) {
+    // PAM owns one implicit project per org, so its name, slug and delete protection are not the caller's to
+    // change. Create and delete are already guarded; this route was not.
+    if (project.type === ProjectType.PAM) {
       throw new BadRequestError({
         message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[project.type]} is managed for your organization and cannot be renamed or reconfigured here.`
       });
     }
 
-    if (update.secretDetectionIgnoreValues && !hasRole(ProjectMembershipRole.Admin)) {
+    if (update.secretDetectionIgnoreValues && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
         message: "Only admins can update secret detection ignore values"
       });
     }
 
-    if (project.type === ProjectType.CertificateManager && !hasRole(ProjectMembershipRole.Admin)) {
+    if (project.type === ProjectType.CertificateManager && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
         message: "Only admins can update Certificate Manager project settings"
       });
     }
 
     if (update.auditLogsRetentionDays !== undefined) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionAuditLogsActions.Edit,
-        ProjectPermissionSub.AuditLogs
-      );
+      permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
 
       if (appCfg.isCloud) {
         throw new BadRequestError({
@@ -1036,7 +1219,7 @@ export const projectServiceFactory = ({
 
       const plan = await licenseService.getPlan(project.orgId);
 
-      if (!plan.auditLogs) {
+      if (!plan.has(PlanFeature.AuditLogs)) {
         throw new BadRequestError({
           message:
             "Failed to update the audit logs retention period because audit logs are not included in your current plan. Upgrade your plan to configure retention."
@@ -1072,6 +1255,7 @@ export const projectServiceFactory = ({
       if (err instanceof DatabaseError) {
         const code = (err.error as { code?: string })?.code;
         if (code === DatabaseErrorCode.UniqueViolation) {
+          if (update.slug) await $throwIfSlugHeldByDeletedProject(project.orgId, update.slug);
           throw new BadRequestError({
             message: `Failed to update project. A project with the slug "${update.slug}" already exists in your organization. Please choose a different slug.`
           });
@@ -1089,20 +1273,10 @@ export const projectServiceFactory = ({
   const toggleAutoCapitalization = async ({
     projectId,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     autoCapitalization
   }: TToggleProjectAutoCapitalizationDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
     const updatedProject = await projectDAL.updateById(projectId, {
       autoCapitalization,
@@ -1115,51 +1289,27 @@ export const projectServiceFactory = ({
   const toggleDeleteProtection = async ({
     projectId,
     actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     hasDeleteProtection
   }: TToggleProjectDeleteProtectionDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
     const updatedProject = await projectDAL.updateById(projectId, { hasDeleteProtection });
 
     return updatedProject;
   };
 
-  const updateVersionLimit = async ({
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    pitVersionLimit,
-    workspaceSlug
-  }: TUpdateProjectVersionLimitDTO) => {
-    const project = await projectDAL.findProjectBySlug(workspaceSlug, actorOrgId);
+  const updateVersionLimit = async ({ actor, pitVersionLimit, workspaceSlug }: TUpdateProjectVersionLimitDTO) => {
+    const project = await projectDAL.findProjectBySlug(workspaceSlug, actor.org.id);
     if (!project) {
       throw new NotFoundError({
         message: `Project with slug '${workspaceSlug}' not found`
       });
     }
 
-    const { hasRole } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId: project.id,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
 
-    if (!hasRole(ProjectMembershipRole.Admin))
+    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin }))
       throw new ForbiddenRequestError({
         message: "Insufficient privileges, only admins are allowed to take this action"
       });
@@ -1167,14 +1317,7 @@ export const projectServiceFactory = ({
     return projectDAL.updateById(project.id, { pitVersionLimit });
   };
 
-  const updateAuditLogsRetention = async ({
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    auditLogsRetentionDays,
-    filter
-  }: TUpdateAuditLogsRetentionDTO) => {
+  const updateAuditLogsRetention = async ({ actor, auditLogsRetentionDays, filter }: TUpdateAuditLogsRetentionDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
@@ -1184,21 +1327,11 @@ export const projectServiceFactory = ({
       });
     }
 
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionAuditLogsActions.Edit,
-      ProjectPermissionSub.AuditLogs
-    );
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
 
     const plan = await licenseService.getPlan(project.orgId);
-    if (!plan.auditLogs || !isWithinPlanAuditLogRetention(auditLogsRetentionDays, plan)) {
+    if (!plan.has(PlanFeature.AuditLogs) || !isWithinPlanAuditLogRetention(auditLogsRetentionDays, plan)) {
       throw new BadRequestError({
         message: "Failed to update audit logs retention due to plan limit reached. Upgrade plan to increase."
       });
@@ -1207,48 +1340,20 @@ export const projectServiceFactory = ({
     return projectDAL.updateById(project.id, { auditLogsRetentionDays });
   };
 
-  const updateName = async ({
-    projectId,
-    actor,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    name
-  }: TUpdateProjectNameDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+  const updateName = async ({ projectId, actor, name }: TUpdateProjectNameDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
     const updatedProject = await projectDAL.updateById(projectId, { name });
     return updatedProject;
   };
 
-  const upgradeProject = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
-    userPrivateKey
-  }: TUpgradeProjectDTO) => {
-    const { permission, hasRole } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+  const upgradeProject = async ({ projectId, actor, userPrivateKey }: TUpgradeProjectDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Delete, ProjectPermissionSub.Project);
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
 
-    if (!hasRole(ProjectMembershipRole.Admin)) {
+    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
         message: "User must be admin"
       });
@@ -1259,7 +1364,7 @@ export const projectServiceFactory = ({
 
     await projectQueue.upgradeProject({
       projectId,
-      startedByUserId: actorId,
+      startedByUserId: actor.principal.id,
       encryptedPrivateKey: {
         encryptedKey: encryptedPrivateKey.ciphertext,
         encryptedKeyIv: encryptedPrivateKey.iv,
@@ -1272,52 +1377,29 @@ export const projectServiceFactory = ({
   const extractProjectIdFromSlug = async ({
     projectSlug,
     projectId,
-    actorId,
-    actorAuthMethod,
-    actor,
-    actorOrgId
+    actor
   }: {
     projectSlug?: string;
     projectId?: string;
-    actorId: string;
-    actorAuthMethod: ActorAuthMethod;
-    actor: ActorType;
-    actorOrgId: string;
-  }) => {
+  } & TActorInput) => {
     if (projectId) return projectId;
     if (!projectSlug) throw new BadRequestError({ message: "You must provide projectSlug or workspaceId" });
     const project = await getAProject({
       filter: {
         type: ProjectFilterType.SLUG,
-        orgId: actorOrgId,
+        orgId: actor.org.id,
         slug: projectSlug
       },
-      actorId,
-      actorAuthMethod,
-      actor,
-      actorOrgId
+      actor
     });
 
     if (!project) throw new NotFoundError({ message: `No project found with slug ${projectSlug}` });
     return project.id;
   };
 
-  const getProjectUpgradeStatus = async ({
-    projectId,
-    actor,
-    actorAuthMethod,
-    actorOrgId,
-    actorId
-  }: TProjectPermission) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
-    throwIfMissingSecretReadValueOrDescribePermission(permission, ProjectPermissionSecretActions.DescribeSecret);
+  const getProjectUpgradeStatus = async ({ projectId, actor }: { projectId: string } & TActorInput) => {
+    const permission = await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId });
+    SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret);
 
     const project = await projectDAL.findProjectById(projectId);
 
@@ -1339,28 +1421,22 @@ export const projectServiceFactory = ({
     commonName,
     limit = 25,
     offset = 0,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
     filter,
     actor
   }: TListProjectCasDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateAuthorityActions.Read,
-      ProjectPermissionSub.CertificateAuthorities
-    );
+    permission.assert({
+      action: ProjectPermissionCertificateAuthorityActions.Read,
+      subject: ProjectPermissionSub.CertificateAuthorities
+    });
 
     const cas = await certificateAuthorityDAL.findWithAssociatedCa(
       {
@@ -1389,6 +1465,7 @@ export const projectServiceFactory = ({
     forPkiSync = false,
     search,
     status,
+    includeDeleted,
     profileIds,
     fromDate,
     toDate,
@@ -1408,9 +1485,9 @@ export const projectServiceFactory = ({
     applicationIds,
     sortBy,
     sortOrder,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
+    sortByCurrentStatus,
+    statusAt,
+    excludeFriendlyNameFromSearch,
     filter,
     actor
   }: TListProjectCertsDTO) => {
@@ -1419,38 +1496,35 @@ export const projectServiceFactory = ({
 
     const scopedToSingleApplication = Boolean(applicationId);
     let allowedByResource = false;
-    let projectPermission: Awaited<ReturnType<typeof permissionService.getProjectPermission>>["permission"] | null =
-      null;
+    let projectPermission: ProjectPermission | null = null;
 
     if (scopedToSingleApplication) {
-      const { permission: resourcePermission } = await permissionService.getResourcePermission({
+      const resourcePermission = await applicationPermissionService.getApplicationPermission({
         actor,
-        actorId,
         projectId,
-        resourceType: ResourceType.CertificateApplication,
-        resourceId: applicationId!,
-        actorAuthMethod,
-        actorOrgId
+        applicationId: applicationId!
       });
-      if (resourcePermission.can(ResourcePermissionCertificateActions.Read, ResourcePermissionSub.Certificates)) {
+      if (
+        resourcePermission.can({
+          action: ApplicationCertificatePermissionActions.Read,
+          subject: ApplicationPermissionSub.Certificates
+        })
+      ) {
         allowedByResource = true;
       }
     }
 
     if (!allowedByResource) {
-      const { permission } = await permissionService.getProjectPermission({
+      const permission = await projectPermissionService.getProjectPermission({
         actor,
-        actorId,
         projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.CertificateManager
+        type: ProjectType.CertificateManager
       });
       projectPermission = permission;
-      ForbiddenError.from(permission).throwUnlessCan(
-        ProjectPermissionCertificateActions.Read,
-        ProjectPermissionSub.Certificates
-      );
+      permission.assert({
+        action: ProjectPermissionCertificateActions.Read,
+        subject: ProjectPermissionSub.Certificates
+      });
     }
 
     const regularFilters = {
@@ -1458,9 +1532,11 @@ export const projectServiceFactory = ({
       ...(friendlyName && { friendlyName }),
       ...(commonName && { commonName }),
       ...(search && { search }),
+      ...(search && excludeFriendlyNameFromSearch && { excludeFriendlyNameFromSearch }),
       ...(status && {
         status: Array.isArray(status) ? status : status.split(",").map((s) => s.trim())
       }),
+      ...(includeDeleted && { includeDeleted }),
       ...(profileIds && { profileIds }),
       ...(fromDate && { fromDate }),
       ...(toDate && { toDate }),
@@ -1483,7 +1559,7 @@ export const projectServiceFactory = ({
       allowedByResource || !projectPermission
         ? undefined
         : getProcessedPermissionRules(
-            projectPermission,
+            projectPermission.toAbility(),
             ProjectPermissionCertificateActions.Read,
             ProjectPermissionSub.Certificates
           );
@@ -1509,14 +1585,16 @@ export const projectServiceFactory = ({
           {
             offset,
             limit,
-            sort: [[validatedSortBy, validatedSortOrder]]
+            sort: [[validatedSortBy, validatedSortOrder]],
+            sortByCurrentStatus,
+            statusAt
           },
           permissionFilters
         );
 
     const count = forPkiSync
       ? await certificateDAL.countActiveCertificatesForSync(syncEligibilityFilters, permissionFilters)
-      : await certificateDAL.countCertificatesInProject(regularFilters, permissionFilters);
+      : await certificateDAL.countCertificatesInProject(regularFilters, permissionFilters, statusAt);
 
     return {
       certificates,
@@ -1524,23 +1602,35 @@ export const projectServiceFactory = ({
     };
   };
 
-  const getDashboardStats = async ({ filter, actorId, actorOrgId, actorAuthMethod, actor }: TGetDashboardStatsDTO) => {
+  const searchCertificatesWithCurrentStatus = async (
+    dto: Omit<TListProjectCertsDTO, "sortByCurrentStatus" | "statusAt">
+  ) => {
+    const statusAt = new Date();
+    const { certificates, totalCount } = await listProjectCertificates({
+      ...dto,
+      sortByCurrentStatus: true,
+      statusAt
+    });
+    return {
+      certificates: certificates.map((certificate) => ({
+        ...certificate,
+        status: resolveCurrentCertificateStatus(certificate, statusAt)
+      })),
+      totalCount
+    };
+  };
+
+  const getDashboardStats = async ({ filter, actor }: TGetDashboardStatsDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateActions.Read,
-      ProjectPermissionSub.Certificates
-    );
+    permission.assert({ action: ProjectPermissionCertificateActions.Read, subject: ProjectPermissionSub.Certificates });
 
     return withCache({
       keyStore,
@@ -1550,30 +1640,17 @@ export const projectServiceFactory = ({
     });
   };
 
-  const getActivityTrend = async ({
-    filter,
-    range = "30d",
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    actor
-  }: TGetActivityTrendDTO) => {
+  const getActivityTrend = async ({ filter, range = "30d", actor }: TGetActivityTrendDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateActions.Read,
-      ProjectPermissionSub.Certificates
-    );
+    permission.assert({ action: ProjectPermissionCertificateActions.Read, subject: ProjectPermissionSub.Certificates });
 
     const rangeDaysMap: Record<string, number> = { "7d": 7, "30d": 30, "6m": 180 };
     const daysBack = rangeDaysMap[range];
@@ -1586,30 +1663,17 @@ export const projectServiceFactory = ({
     });
   };
 
-  const getPqcTrend = async ({
-    filter,
-    range = "30d",
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    actor
-  }: TGetActivityTrendDTO) => {
+  const getPqcTrend = async ({ filter, range = "30d", actor }: TGetActivityTrendDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
-    const { permission } = await permissionService.getProjectPermission({
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(
-      ProjectPermissionCertificateActions.Read,
-      ProjectPermissionSub.Certificates
-    );
+    permission.assert({ action: ProjectPermissionCertificateActions.Read, subject: ProjectPermissionSub.Certificates });
 
     const rangeDaysMap: Record<string, number> = { "7d": 7, "30d": 30, "6m": 180 };
     const daysBack = rangeDaysMap[range];
@@ -1625,23 +1689,14 @@ export const projectServiceFactory = ({
   /**
    * Return list of (PKI) alerts configured for project
    */
-  const listProjectAlerts = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TListProjectAlertsDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const listProjectAlerts = async ({ projectId, actor }: TListProjectAlertsDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.PkiAlerts);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.PkiAlerts });
 
     const alerts = await pkiAlertDAL.find({ projectId });
 
@@ -1653,23 +1708,14 @@ export const projectServiceFactory = ({
   /**
    * Return list of PKI collections for project
    */
-  const listProjectPkiCollections = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TListProjectAlertsDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const listProjectPkiCollections = async ({ projectId, actor }: TListProjectAlertsDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.PkiCollections);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.PkiCollections });
 
     const pkiCollections = await pkiCollectionDAL.find({ projectId });
 
@@ -1681,20 +1727,11 @@ export const projectServiceFactory = ({
   /**
    * Return list of PKI subscribers for project
    */
-  const listProjectPkiSubscribers = async ({
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    actor,
-    projectId
-  }: TListProjectPkiSubscribersDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const listProjectPkiSubscribers = async ({ actor, projectId }: TListProjectPkiSubscribersDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const allowedSubscribers = [];
@@ -1703,12 +1740,13 @@ export const projectServiceFactory = ({
     const subscribers = await pkiSubscriberDAL.find({ projectId });
 
     for (const subscriber of subscribers) {
-      const canRead = permission.can(
-        ProjectPermissionPkiSubscriberActions.Read,
-        subject(ProjectPermissionSub.PkiSubscribers, {
+      const canRead = permission.can({
+        action: ProjectPermissionPkiSubscriberActions.Read,
+        subject: ProjectPermissionSub.PkiSubscribers,
+        fields: {
           name: subscriber.name
-        })
-      );
+        }
+      });
       if (canRead) {
         allowedSubscribers.push(subscriber);
       }
@@ -1720,54 +1758,32 @@ export const projectServiceFactory = ({
   /**
    * Return list of certificate templates for project
    */
-  const listProjectCertificateTemplates = async ({
-    projectId,
-    actorId,
-    actorOrgId,
-    actorAuthMethod,
-    actor
-  }: TListProjectCertificateTemplatesDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
+  const listProjectCertificateTemplates = async ({ projectId, actor }: TListProjectCertificateTemplatesDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
       actor,
-      actorId,
       projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.CertificateManager
+      type: ProjectType.CertificateManager
     });
 
     const certificateTemplates = await certificateTemplateDAL.getCertTemplatesByProjectId(projectId);
 
     return {
       certificateTemplates: certificateTemplates.filter((el) =>
-        permission.can(
-          ProjectPermissionPkiTemplateActions.Read,
-          subject(ProjectPermissionSub.CertificateTemplates, { name: el.name })
-        )
+        permission.can({
+          action: ProjectPermissionPkiTemplateActions.Read,
+          subject: ProjectPermissionSub.CertificateTemplates,
+          fields: { name: el.name }
+        })
       )
     };
   };
 
-  const updateProjectKmsKey = async ({
-    projectId,
-    kms,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TUpdateProjectKmsDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+  const updateProjectKmsKey = async ({ projectId, kms, actor }: TUpdateProjectKmsDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Kms);
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
 
-    const secretManagerKmsKey = await kmsService.updateProjectSecretManagerKmsKey({
+    const secretManagerKmsKey = await kmsDataKeyService.updateProjectSecretManagerKmsKey({
       projectId,
       kms
     });
@@ -1777,99 +1793,55 @@ export const projectServiceFactory = ({
     };
   };
 
-  const getProjectKmsBackup = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId
-  }: TProjectPermission) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+  const getProjectKmsBackup = async ({ projectId, actor }: { projectId: string } & TActorInput) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Kms);
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
 
-    const plan = await licenseService.getPlan(actorOrgId);
-    if (!plan.externalKms) {
+    const plan = await licenseService.getPlan(actor.org.id);
+    if (!plan.has(PlanFeature.ExternalKms)) {
       throw new BadRequestError({
         message: "Failed to get KMS backup due to plan restriction. Upgrade to the enterprise plan."
       });
     }
 
-    const kmsBackup = await kmsService.getProjectKeyBackup(projectId);
+    const kmsBackup = await kmsDataKeyService.getProjectKeyBackup(projectId);
     return kmsBackup;
   };
 
-  const loadProjectKmsBackup = async ({
-    projectId,
-    actor,
-    actorId,
-    actorAuthMethod,
-    actorOrgId,
-    backup
-  }: TLoadProjectKmsBackupDTO) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+  const loadProjectKmsBackup = async ({ projectId, actor, backup }: TLoadProjectKmsBackupDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Kms);
+    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
 
-    const plan = await licenseService.getPlan(actorOrgId);
-    if (!plan.externalKms) {
+    const plan = await licenseService.getPlan(actor.org.id);
+    if (!plan.has(PlanFeature.ExternalKms)) {
       throw new BadRequestError({
         message: "Failed to load KMS backup due to plan restriction. Upgrade to the enterprise plan."
       });
     }
 
-    const kmsBackup = await kmsService.loadProjectKeyBackup(projectId, backup);
+    const kmsBackup = await kmsDataKeyService.loadProjectKeyBackup(projectId, backup);
     return kmsBackup;
   };
 
-  const getProjectKmsKeys = async ({ projectId, actor, actorId, actorAuthMethod, actorOrgId }: TGetProjectKmsKey) => {
-    await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+  const getProjectKmsKeys = async ({ projectId, actor }: TGetProjectKmsKey) => {
+    await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    const kmsKeyId = await kmsService.getProjectSecretManagerKmsKeyId(projectId, undefined, true);
-    const kmsKey = await kmsService.getKmsById(kmsKeyId);
+    const kmsKeyId = await kmsDataKeyService.getProjectSecretManagerKmsKeyId(projectId);
+    const kmsKey = await kmsKeyService.getKmsById(kmsKeyId);
 
     return { secretManagerKmsKey: kmsKey };
   };
 
   const getProjectWorkflowIntegrationConfig = async ({
-    actorId,
     actor,
-    actorOrgId,
-    actorAuthMethod,
     projectId,
     integration
   }: TGetProjectWorkflowIntegrationConfig) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
+    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Settings });
 
     if (integration === WorkflowIntegration.SLACK) {
       const config = await projectSlackConfigDAL.findOne({
@@ -1913,10 +1885,7 @@ export const projectServiceFactory = ({
   };
 
   const updateProjectWorkflowIntegration = async ({
-    actorId,
     actor,
-    actorOrgId,
-    actorAuthMethod,
     projectId,
     integration,
     integrationId,
@@ -1941,16 +1910,9 @@ export const projectServiceFactory = ({
     }
 
     if (integration === WorkflowIntegration.SLACK) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor,
-        actorId,
-        projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
       const sanitizedAccessRequestChannels = validateSlackChannelsField.parse(accessRequestChannels);
       const sanitizedSecretRequestChannels = validateSlackChannelsField.parse(secretRequestChannels);
@@ -1964,7 +1926,7 @@ export const projectServiceFactory = ({
         });
       }
 
-      if (slackIntegration.orgId !== actorOrgId) {
+      if (slackIntegration.orgId !== actor.org.id) {
         throw new ForbiddenRequestError({
           message: "Selected slack integration is not in the same organization"
         });
@@ -2025,16 +1987,9 @@ export const projectServiceFactory = ({
       } as const;
     }
     if (integration === WorkflowIntegration.MICROSOFT_TEAMS) {
-      const { permission } = await permissionService.getProjectPermission({
-        actor,
-        actorId,
-        projectId,
-        actorAuthMethod,
-        actorOrgId,
-        actionProjectType: ActionProjectType.Any
-      });
+      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-      ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Edit, ProjectPermissionSub.Settings);
+      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
       if (isAccessRequestNotificationEnabled && !accessRequestChannels) {
         throw new BadRequestError({
@@ -2069,7 +2024,7 @@ export const projectServiceFactory = ({
         });
       }
 
-      if (microsoftTeamsIntegration.orgId !== actorOrgId) {
+      if (microsoftTeamsIntegration.orgId !== actor.org.id) {
         throw new ForbiddenRequestError({
           message: "Selected Microsoft Teams integration is not in the same organization"
         });
@@ -2134,24 +2089,14 @@ export const projectServiceFactory = ({
   };
 
   const deleteProjectWorkflowIntegration = async ({
-    actorId,
     actor,
-    actorOrgId,
-    actorAuthMethod,
     projectId,
     integrationId,
     integration
   }: TDeleteProjectWorkflowIntegration) => {
-    const { permission } = await permissionService.getProjectPermission({
-      actor,
-      actorId,
-      projectId,
-      actorAuthMethod,
-      actorOrgId,
-      actionProjectType: ActionProjectType.Any
-    });
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
 
-    ForbiddenError.from(permission).throwUnlessCan(ProjectPermissionActions.Delete, ProjectPermissionSub.Settings);
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Settings });
 
     if (integration === WorkflowIntegration.SLACK) {
       const [deletedIntegration] = await projectSlackConfigDAL.delete({
@@ -2179,7 +2124,7 @@ export const projectServiceFactory = ({
   const searchProjects = async ({
     name,
     offset,
-    permission,
+    actor,
     limit,
     type,
     orderBy,
@@ -2187,14 +2132,7 @@ export const projectServiceFactory = ({
     projectIds
   }: TSearchProjectsDTO) => {
     // check user belong to org
-    await permissionService.getOrgPermission({
-      actor: permission.type,
-      actorId: permission.id,
-      orgId: permission.orgId,
-      actorAuthMethod: permission.authMethod,
-      scope: OrganizationActionScope.Any,
-      actorOrgId: permission.orgId
-    });
+    await orgPermissionService.getOrgPermission({ actor });
 
     return projectDAL.searchProjects({
       limit,
@@ -2202,15 +2140,15 @@ export const projectServiceFactory = ({
       name,
       type,
       projectIds,
-      orgId: permission.orgId,
-      actor: permission.type,
-      actorId: permission.id,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
       sortBy: orderBy,
       sortDir: orderDirection
     });
   };
 
-  const requestProjectAccess = async ({ permission, comment, projectId }: TProjectAccessRequestDTO) => {
+  const requestProjectAccess = async ({ actor, comment, projectId }: TProjectAccessRequestDTO) => {
     const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
       projectDAL.findById(projectId)
     );
@@ -2220,31 +2158,12 @@ export const projectServiceFactory = ({
       });
     }
     // check user belong to org and has permission to request project access
-    const { permission: orgPermission } = await permissionService.getOrgPermission({
-      actor: permission.type,
-      actorId: permission.id,
-      orgId: project.orgId,
-      actorAuthMethod: permission.authMethod,
-      actorOrgId: permission.orgId,
-      scope: OrganizationActionScope.Any
-    });
-    ForbiddenError.from(orgPermission).throwUnlessCan(
-      OrgPermissionProjectActions.RequestAccess,
-      OrgPermissionSubjects.Project
-    );
+    const orgPermission = await orgPermissionService.getOrgPermission({ actor, orgId: project.orgId });
+    orgPermission.assert({ action: OrgPermissionProjectActions.RequestAccess, subject: OrgPermissionSubjects.Project });
 
-    const projectMember = await permissionService
-      .getProjectPermission({
-        actor: permission.type,
-        actorId: permission.id,
-        projectId,
-        actionProjectType: ActionProjectType.Any,
-        actorAuthMethod: permission.authMethod,
-        actorOrgId: permission.orgId
-      })
-      .catch(() => {
-        return null;
-      });
+    const projectMember = await projectPermissionService.getProjectPermission({ actor, projectId }).catch(() => {
+      return null;
+    });
     if (projectMember) throw new BadRequestError({ message: "User already has access to the project" });
 
     const projectMembers = await projectMembershipDAL.findAllProjectMembers(projectId);
@@ -2253,25 +2172,19 @@ export const projectServiceFactory = ({
       .filter((member) => member.roles.some((role) => role.role === ProjectMembershipRole.Admin))
       .map((el) => el.user.email!);
     if (filteredProjectMembers.length === 0) {
-      const customRolesWithMemberCreate = await roleDAL.find({ projectId });
-      const customRoleSlugsCanCreate = customRolesWithMemberCreate
-        .filter((role) => {
-          try {
-            const permissions = (
-              typeof role.permissions === "string"
-                ? (JSON.parse(role.permissions) as PackRule<RawRuleOf<MongoAbility<ProjectPermissionSet>>>[])
-                : role.permissions
-            ) as PackRule<RawRuleOf<MongoAbility<ProjectPermissionSet>>>[];
-
-            const ability = createMongoAbility<MongoAbility<ProjectPermissionSet>>(
-              unpackRules<RawRuleOf<MongoAbility<ProjectPermissionSet>>>(permissions)
-            );
-            return ability.can(ProjectPermissionMemberActions.Create, ProjectPermissionSub.Member);
-          } catch {
-            return false;
-          }
+      const customRoles = await roleDAL.find({ projectId });
+      const customRolePermissions = await projectPermissionService
+        .getProjectPermissionByRoles({
+          projectId,
+          roles: customRoles.map((role) => role.slug),
+          ignoreUnresolvedRoles: true
         })
-        .map((role) => role.slug);
+        .catch(() => []);
+      const customRoleSlugsCanCreate = customRolePermissions
+        .filter(({ permission }) =>
+          permission.can({ action: ProjectPermissionMemberActions.Create, subject: ProjectPermissionSub.Member })
+        )
+        .map(({ role }) => role.slug);
 
       if (customRoleSlugsCanCreate.length > 0) {
         const usersWithCustomCreateMemberRole = projectMembers
@@ -2294,9 +2207,9 @@ export const projectServiceFactory = ({
       });
     }
 
-    const org = await orgDAL.findOne({ id: permission.orgId });
-    const userDetails = await requestMemoize(requestMemoKeys.userFindById(permission.id), () =>
-      userDAL.findById(permission.id)
+    const org = await orgDAL.findOne({ id: actor.org.id });
+    const userDetails = await requestMemoize(requestMemoKeys.userFindById(actor.principal.id), () =>
+      userDAL.findById(actor.principal.id)
     );
     const appCfg = getConfig();
 
@@ -2305,8 +2218,7 @@ export const projectServiceFactory = ({
 
     const orgScopedProductPath: Partial<Record<ProjectType, string>> = {
       [ProjectType.CertificateManager]: "cert-manager",
-      [ProjectType.PAM]: "pam",
-      [ProjectType.AgentVault]: "agent-vault"
+      [ProjectType.PAM]: "pam"
     };
     const orgScopedPath = orgScopedProductPath[project.type as ProjectType];
 
@@ -2322,7 +2234,7 @@ export const projectServiceFactory = ({
 
     await projectAccessRequestDAL.upsertPendingRequest({
       projectId,
-      requesterUserId: permission.id,
+      requesterUserId: actor.principal.id,
       comment: comment || null
     });
 
@@ -2369,9 +2281,21 @@ export const projectServiceFactory = ({
   const getSecretBlindIndexMigrationStatus = async (dto: TEnableSecretBlindIndexDTO) =>
     secretValueTrackingService.getProjectStatus(dto);
 
+  // Labels for audit metadata only, so no permission check. Scoped to the org, so an id from
+  // another org resolves to nothing.
+  const getProjectNamesByIds = async ({ orgId, projectIds }: { orgId: string; projectIds: string[] }) => {
+    if (!projectIds.length) return [];
+    const projects = await projectDAL.find({ orgId, $in: { id: projectIds } });
+    return projects.map(({ id, name }) => ({ id, name }));
+  };
+
   return {
     createProject,
     deleteProject,
+    listDeletedProjects,
+    restoreProject,
+    permanentlyDeleteProject,
+    getProjectNamesByIds,
     getProjects,
     getAccessibleProjectsWithSubOrgs,
     updateProject,
@@ -2383,6 +2307,7 @@ export const projectServiceFactory = ({
     upgradeProject,
     listProjectCas,
     listProjectCertificates,
+    searchCertificatesWithCurrentStatus,
     getDashboardStats,
     getActivityTrend,
     getPqcTrend,

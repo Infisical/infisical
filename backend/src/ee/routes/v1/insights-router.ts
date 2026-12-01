@@ -17,14 +17,19 @@ import {
 import {
   OrgAuthMethodDistributionSchema,
   OrgSecretsAccessVolumeSchema,
+  SecretReadActivitySchema,
   SecretsProjectsSchema,
   SecretsSummarySchema,
-  StaticSecretsUsageSchema
+  StaticSecretsUsageSchema,
+  UnusedAccessActorSchema,
+  UnusedAccessSchema
 } from "@app/ee/services/insights/insights-schemas";
 import { INSIGHTS } from "@app/lib/api-docs";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { prefixWithSlash, removeTrailingSlash } from "@app/lib/fn";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { BaseSecretNameSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 // Each report type declares exactly which inputs it accepts. The `inputs` schemas are the same consts
 // the generators use, so request validation and generation never drift.
@@ -104,16 +109,13 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const usageInsights = await server.services.insights.getSecretsUsageInsights({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId
+        actor: req.actor,
+        orgId: req.actor.orgId
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_USAGE,
           metadata: usageInsights
@@ -147,18 +149,15 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const projectWarnings = await server.services.insights.getSecretsProjects({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId,
+        actor: req.actor,
+        orgId: req.actor.orgId,
         offset: req.query.offset,
         limit: req.query.limit
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_PROJECT_WARNINGS,
           metadata: {
@@ -194,11 +193,8 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const accessVolume = await server.services.insights.getOrgAccessVolume({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId
+        actor: req.actor,
+        orgId: req.actor.orgId
       });
 
       return { accessVolume };
@@ -225,16 +221,13 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const authMethodDistribution = await server.services.insights.getOrgAuthMethodDistribution({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId
+        actor: req.actor,
+        orgId: req.actor.orgId
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ORG_AUTH_METHOD_DISTRIBUTION,
           metadata: {
@@ -267,11 +260,8 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const staticSecretUsage = await server.services.insights.getStaticSecretsUsage({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId
+        actor: req.actor,
+        orgId: req.actor.orgId
       });
 
       return { staticSecretUsage };
@@ -284,6 +274,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: writeLimit },
     schema: {
       hide: true,
+      operationId: "createOrgSecretsAuditReport",
       body: z.object({
         reports: OrgAuditReportRequestConfigSchema.array().min(1).max(5),
         emailRecipients: z.array(z.string().trim().email().max(255)).max(20).optional()
@@ -294,10 +285,10 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const report = await server.services.auditReport.generateOrgReport(req.body, req.permission);
+      const report = await server.services.auditReport.generateOrgReport(req.body, req.actor);
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.CREATE_ORG_AUDIT_REPORT,
           metadata: {
@@ -317,6 +308,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: readLimit },
     schema: {
       hide: true,
+      operationId: "listOrgSecretsAuditReports",
       querystring: z.object({
         offset: z.coerce.number().int().min(0).max(10000).default(0),
         limit: z.coerce.number().int().min(1).max(100).default(10)
@@ -328,13 +320,10 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const { offset, limit } = req.query;
-      const { reports, totalCount } = await server.services.auditReport.listOrgReports(
-        { offset, limit },
-        req.permission
-      );
+      const { reports, totalCount } = await server.services.auditReport.listOrgReports({ offset, limit }, req.actor);
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.GET_ORG_AUDIT_REPORTS,
           metadata: { offset, limit }
@@ -350,6 +339,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: writeLimit },
     schema: {
       hide: true,
+      operationId: "deleteOrgSecretsAuditReport",
       params: z.object({ reportId: z.string().uuid() }),
       response: {
         200: OrgAuditReportSchema
@@ -357,10 +347,10 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
-      const report = await server.services.auditReport.deleteOrgReport(req.params.reportId, req.permission);
+      const report = await server.services.auditReport.deleteOrgReport(req.params.reportId, req.actor);
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.DELETE_ORG_AUDIT_REPORT,
           metadata: { auditReportId: report.id }
@@ -420,7 +410,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { projectId } = req.params;
       const { month, year } = req.query;
-      const result = await server.services.insights.getCalendar({ projectId, month, year }, req.permission);
+      const result = await server.services.insights.getCalendar({ projectId, month, year }, req.actor);
       await server.services.auditLog.createAuditLog({
         projectId,
         event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_CALENDAR, metadata: { projectId, month, year } },
@@ -456,13 +446,136 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const { projectId } = req.params;
-      const result = await server.services.insights.getAccessVolume({ projectId }, req.permission);
+      const result = await server.services.insights.getAccessVolume({ projectId }, req.actor);
       await server.services.auditLog.createAuditLog({
         projectId,
         event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: { projectId } },
         ...req.auditLogInfo
       });
       return result;
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:projectId/secrets/unused-access",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "getInsightsUnusedAccess",
+      description:
+        "List the users and machine identities that can read secrets they have not read in the last 30 days, those with the most such secrets first",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        projectId: z.string().trim().max(36).describe(INSIGHTS.GET_UNUSED_ACCESS.projectId)
+      }),
+      querystring: z.object({
+        offset: z.coerce.number().int().min(0).max(10000).default(0).describe(INSIGHTS.GET_UNUSED_ACCESS.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(20).describe(INSIGHTS.GET_UNUSED_ACCESS.limit),
+        search: z.string().trim().max(255).optional().describe(INSIGHTS.GET_UNUSED_ACCESS.search)
+      }),
+      response: {
+        200: UnusedAccessSchema
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req, reply) => {
+      const { projectId } = req.params;
+      const { result, remainingTTL } = await server.services.secretReadActivity.listUnusedAccess(
+        { projectId, ...req.query },
+        req.actor
+      );
+      await server.services.auditLog.createAuditLog({
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: { projectId } },
+        ...req.auditLogInfo
+      });
+
+      if (remainingTTL && remainingTTL >= 0) {
+        void reply.header("X-Cache-TTL", remainingTTL);
+      }
+
+      return result;
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:projectId/secrets/unused-access/:actorType/:actorId",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "getInsightsUnusedAccessActor",
+      description: "List the secrets one user or machine identity can read but has not read in the last 30 days",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        projectId: z.string().trim().max(36).describe(INSIGHTS.GET_UNUSED_ACCESS_ACTOR.projectId),
+        actorType: z.enum([ActorType.USER, ActorType.IDENTITY]).describe(INSIGHTS.GET_UNUSED_ACCESS_ACTOR.actorType),
+        actorId: z.string().uuid().describe(INSIGHTS.GET_UNUSED_ACCESS_ACTOR.actorId)
+      }),
+      response: {
+        200: UnusedAccessActorSchema
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req, reply) => {
+      const { projectId, actorType, actorId } = req.params;
+      const { result, remainingTTL } = await server.services.secretReadActivity.getUnusedAccessActor(
+        { projectId, actorType, actorId },
+        req.actor
+      );
+      await server.services.auditLog.createAuditLog({
+        projectId,
+        event: {
+          type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS,
+          metadata: { projectId, principalType: actorType, principalId: actorId, principalName: result.actor.name }
+        },
+        ...req.auditLogInfo
+      });
+
+      if (remainingTTL && remainingTTL >= 0) {
+        void reply.header("X-Cache-TTL", remainingTTL);
+      }
+
+      return result;
+    }
+  });
+
+  // The fixed segment comes before the secret name, so a secret named like another route here (reports, summary)
+  // cannot be routed to it.
+  server.route({
+    method: "GET",
+    url: "/:projectId/secrets/read-activity/:secretName",
+    config: { rateLimit: readLimit },
+    schema: {
+      operationId: "getInsightsSecretReadActivity",
+      description:
+        "List the users and machine identities that can read a secret's value, with each one's latest read and whether it counts as unused access",
+      security: [{ bearerAuth: [] }],
+      params: z.object({
+        projectId: z.string().trim().max(36).describe(INSIGHTS.GET_SECRET_READ_ACTIVITY.projectId),
+        secretName: BaseSecretNameSchema.max(500).describe(INSIGHTS.GET_SECRET_READ_ACTIVITY.secretName)
+      }),
+      querystring: z.object({
+        environment: z.string().trim().min(1).max(255).describe(INSIGHTS.GET_SECRET_READ_ACTIVITY.environment),
+        secretPath: z
+          .string()
+          .trim()
+          .max(1024)
+          .default("/")
+          .transform(prefixWithSlash)
+          .transform(removeTrailingSlash)
+          .describe(INSIGHTS.GET_SECRET_READ_ACTIVITY.secretPath)
+      }),
+      response: {
+        200: z.object({ readActivity: SecretReadActivitySchema })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const readActivity = await server.services.secretReadActivity.getSecretReadActivity(
+        { projectId: req.params.projectId, secretName: req.params.secretName, ...req.query },
+        req.actor
+      );
+      return { readActivity };
     }
   });
 
@@ -490,7 +603,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { projectId } = req.params;
       const { days } = req.query;
-      const result = await server.services.insights.getAuthMethodDistribution({ projectId, days }, req.permission);
+      const result = await server.services.insights.getAuthMethodDistribution({ projectId, days }, req.actor);
       await server.services.auditLog.createAuditLog({
         projectId,
         event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { projectId, days } },
@@ -532,16 +645,13 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req, reply) => {
       const { result, remainingTTL } = await server.services.insights.getOrgSecretsDuplication({
-        orgId: req.permission.orgId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        orgId: req.actor.orgId,
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.VIEW_INSIGHTS_ORG_SECRETS_DUPLICATION,
           metadata: { groupCount: result.groups.length }
@@ -588,16 +698,13 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const secrets = await server.services.insights.searchOrgSecretsByValue({
         secretValue: req.body.secretValue,
-        orgId: req.permission.orgId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        orgId: req.actor.orgId,
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         event: {
           type: EventType.SEARCH_SECRETS_BY_VALUE,
           metadata: { matchCount: secrets.length }
@@ -642,10 +749,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req, reply) => {
       const { projectId } = req.params;
-      const { result, remainingTTL } = await server.services.insights.getSecretsDuplication(
-        { projectId },
-        req.permission
-      );
+      const { result, remainingTTL } = await server.services.insights.getSecretsDuplication({ projectId }, req.actor);
       await server.services.auditLog.createAuditLog({
         projectId,
         event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: { projectId } },
@@ -725,7 +829,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
       const { staleSecretsOffset, staleSecretsLimit } = req.query;
       const result = await server.services.insights.getSummary(
         { projectId, staleSecretsOffset, staleSecretsLimit },
-        req.permission
+        req.actor
       );
       await server.services.auditLog.createAuditLog({
         projectId,
@@ -760,7 +864,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     handler: async (req) => {
       const { projectId } = req.params;
-      const result = await server.services.insights.getCounts({ projectId }, req.permission);
+      const result = await server.services.insights.getCounts({ projectId }, req.actor);
       await server.services.auditLog.createAuditLog({
         projectId,
         event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_COUNTS, metadata: { projectId } },
@@ -776,6 +880,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: writeLimit },
     schema: {
       hide: true,
+      operationId: "createProjectSecretsAuditReport",
       params: z.object({
         projectId: z.string().trim()
       }),
@@ -791,7 +896,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const report = await server.services.auditReport.generateReport(
         { projectId: req.params.projectId, ...req.body },
-        req.permission
+        req.actor
       );
       await server.services.auditLog.createAuditLog({
         projectId: report.projectId,
@@ -816,6 +921,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: readLimit },
     schema: {
       hide: true,
+      operationId: "listProjectSecretsAuditReports",
       params: z.object({
         projectId: z.string().trim()
       }),
@@ -833,7 +939,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
       const { offset, limit } = req.query;
       const { reports, totalCount } = await server.services.auditReport.listReports(
         { projectId, offset, limit },
-        req.permission
+        req.actor
       );
       await server.services.auditLog.createAuditLog({
         projectId,
@@ -850,6 +956,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: readLimit },
     schema: {
       hide: true,
+      operationId: "getProjectSecretsAuditReport",
       params: z.object({ projectId: z.string().trim(), reportId: z.string().uuid() }),
       response: {
         200: AuditReportSchema
@@ -860,7 +967,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
       const report = await server.services.auditReport.getReportById(
         req.params.reportId,
         req.params.projectId,
-        req.permission
+        req.actor
       );
       await server.services.auditLog.createAuditLog({
         projectId: report.projectId,
@@ -880,6 +987,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
     config: { rateLimit: writeLimit },
     schema: {
       hide: true,
+      operationId: "deleteProjectSecretsAuditReport",
       params: z.object({ projectId: z.string().trim(), reportId: z.string().uuid() }),
       response: {
         200: AuditReportSchema
@@ -890,7 +998,7 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
       const report = await server.services.auditReport.deleteReport(
         req.params.reportId,
         req.params.projectId,
-        req.permission
+        req.actor
       );
       await server.services.auditLog.createAuditLog({
         projectId: report.projectId,

@@ -44,7 +44,10 @@ export enum ApiErrorTypes {
   UnauthorizedError = "UnauthorizedError",
   ForbiddenError = "PermissionDenied",
   CustomForbiddenError = "ForbiddenError",
-  RateLimitError = "RateLimitExceeded"
+  RateLimitError = "RateLimitExceeded",
+  NotFoundError = "NotFound",
+  AccountBlocked = "AccountBlocked",
+  OrganizationBlocked = "OrganizationBlocked"
 }
 
 export type TApiErrors =
@@ -69,6 +72,12 @@ export type TApiErrors =
     }
   | {
       reqId: string;
+      error: ApiErrorTypes.AccountBlocked | ApiErrorTypes.OrganizationBlocked;
+      message: string;
+      statusCode: 403;
+    }
+  | {
+      reqId: string;
       error: ApiErrorTypes.CustomForbiddenError;
       message: string;
       statusCode: 403;
@@ -78,6 +87,7 @@ export type TApiErrors =
       statusCode: 400;
       message: string;
       error: ApiErrorTypes.BadRequestError;
+      details?: unknown;
     }
   | {
       reqId: string;

@@ -1,13 +1,15 @@
 import * as React from "react";
 
 import { cn } from "../../utils";
+import { rowLinkContainerClassName } from "../RowLink";
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+function Card({ className, linked, ...props }: React.ComponentProps<"div"> & { linked?: boolean }) {
   return (
     <div
       data-slot="card"
       className={cn(
         "flex h-fit flex-col gap-5 rounded-card border border-border bg-card p-5 text-foreground shadow-xs",
+        linked && rowLinkContainerClassName,
         className
       )}
       {...props}
@@ -23,7 +25,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
         "@container/card-header grid auto-rows-min items-center gap-2",
         "border-border [.border-b]:pb-4",
         "has-data-[slot=card-action]:@xs:grid-cols-[1fr_auto]",
-        "has-data-[slot=icon-button]:grid-cols-[1fr_auto]",
+        "has-[>[data-slot=card-action]_[data-slot=icon-button]]:grid-cols-[1fr_auto]",
         className
       )}
       {...props}

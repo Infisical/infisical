@@ -1,10 +1,12 @@
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { TAzureFederatedCredential } from "@app/hooks/api/appConnections/types/azure-federated-credential";
 import { TRootAppConnection } from "@app/hooks/api/appConnections/types/root-connection";
 
 export enum AzureKeyVaultConnectionMethod {
   OAuth = "oauth",
   ClientSecret = "client-secret",
-  Certificate = "certificate"
+  Certificate = "certificate",
+  ManagedIdentity = "managed-identity"
 }
 
 export type TAzureKeyVaultConnection = TRootAppConnection & { app: AppConnection.AzureKeyVault } & (
@@ -30,6 +32,14 @@ export type TAzureKeyVaultConnection = TRootAppConnection & { app: AppConnection
           tenantId: string;
           certificateBody: string;
           privateKey: string;
+        };
+      }
+    | {
+        method: AzureKeyVaultConnectionMethod.ManagedIdentity;
+        credentials: {
+          clientId: string;
+          tenantId: string;
+          federatedCredential?: TAzureFederatedCredential;
         };
       }
   );

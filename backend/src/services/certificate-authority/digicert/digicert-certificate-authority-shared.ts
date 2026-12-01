@@ -1,5 +1,6 @@
 import * as x509 from "@peculiar/x509";
 
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -7,12 +8,11 @@ import { decryptAppConnectionCredentials } from "@app/services/app-connection/ap
 import { getDigiCertApiBaseUrl } from "@app/services/app-connection/digicert/digicert-connection-fns";
 import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
 import { splitPemChain } from "@app/services/certificate/certificate-fns";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { DigiCertCaPurpose } from "./digicert-certificate-authority-schemas";
-import { TDigiCertCertificateAuthority } from "./digicert-certificate-authority-types";
+import { TDigiCertCertificateAuthority, TDigiCertDnsZone } from "./digicert-certificate-authority-types";
 
 export const castDbEntryToDigiCertCertificateAuthority = (
   ca: Awaited<ReturnType<TCertificateAuthorityDALFactory["findByIdWithAssociatedCa"]>>
@@ -38,6 +38,7 @@ export const castDbEntryToDigiCertCertificateAuthority = (
       jobTitle: string;
       telephone: string;
     };
+    dnsZones?: TDigiCertDnsZone[];
   };
 
   if (typeof config.organizationId !== "number" || !config.productNameId) {
@@ -60,7 +61,8 @@ export const castDbEntryToDigiCertCertificateAuthority = (
       organizationId: config.organizationId,
       productNameId: config.productNameId,
       purpose,
-      verifiedContact: config.verifiedContact
+      verifiedContact: config.verifiedContact,
+      dnsZones: config.dnsZones
     },
     status: ca.status as CaStatus
   };
@@ -69,7 +71,7 @@ export const castDbEntryToDigiCertCertificateAuthority = (
 export const getDigiCertClientCredentials = async (
   appConnectionId: string,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">
+  kmsDataKeyService: TKmsDataKeyService
 ): Promise<{ apiKey: string; baseUrl: string }> => {
   const appConnection = await appConnectionDAL.findById(appConnectionId);
   if (!appConnection) {
@@ -83,7 +85,7 @@ export const getDigiCertClientCredentials = async (
     orgId: appConnection.orgId,
     projectId: appConnection.projectId,
     encryptedCredentials: appConnection.encryptedCredentials,
-    kmsService
+    kmsDataKeyService
   })) as TDigiCertConnection["credentials"];
 
   return {

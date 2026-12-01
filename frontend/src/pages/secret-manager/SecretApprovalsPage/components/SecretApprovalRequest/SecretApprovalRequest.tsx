@@ -1,22 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { format, formatDistance } from "date-fns";
 import {
   BanIcon,
   CheckIcon,
   ChevronDownIcon,
-  ClipboardCheckIcon,
+  CircleAlertIcon,
   EllipsisIcon,
   EyeIcon,
   GitMergeIcon,
   GitPullRequestIcon,
   HourglassIcon,
+  ListChecksIcon,
   LucideIcon,
   PlusIcon,
-  SearchIcon
+  SearchIcon,
+  TriangleAlertIcon
 } from "lucide-react";
 
+import { createNotification } from "@app/components/notifications";
 import {
   Badge,
   Button,
@@ -25,6 +28,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   Combobox,
   DocumentationLinkBadge,
   DropdownMenu,
@@ -41,6 +45,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
   Pagination,
+  RowLink,
+  SelectedActionBar,
   Skeleton,
   Table,
   TableBody,
@@ -73,17 +79,30 @@ import {
 } from "@app/helpers/userTablePreferences";
 import { usePagination, useResetPageHelper } from "@app/hooks";
 import {
+  useBulkActOnSecretApprovalRequests,
   useGetSecretApprovalPolicies,
   useGetSecretApprovalRequestCount,
   useGetSecretApprovalRequests,
   useGetWorkspaceUsers
 } from "@app/hooks/api";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
-import { secretApprovalRequestKeys } from "@app/hooks/api/secretApprovalRequest/queries";
-import { SecretApprovalRequestOrderBy } from "@app/hooks/api/secretApprovalRequest/types";
-import { ApprovalStatus } from "@app/hooks/api/types";
+import {
+  fetchSecretApprovalRequestList,
+  secretApprovalRequestKeys
+} from "@app/hooks/api/secretApprovalRequest/queries";
+import {
+  BulkChangeRequestAction,
+  SecretApprovalRequestOrderBy,
+  TBulkChangeRequestResult,
+  TSecretApprovalRequest
+} from "@app/hooks/api/secretApprovalRequest/types";
 import { formatReservedPaths, parsePathFromReplicatedPath } from "@app/lib/fn/string";
 
+import { BulkReviewChangeRequestsSheet } from "./components/BulkReviewChangeRequestsSheet";
+import {
+  doesChangeRequestNeedUserReview,
+  isChangeRequestMergeable
+} from "./components/changeRequestReviewState";
 import {
   generateCommitText,
   SecretApprovalRequestChanges
@@ -94,6 +113,8 @@ enum ChangeRequestOrderBy {
   Author = SecretApprovalRequestOrderBy.Author,
   OpenedAt = SecretApprovalRequestOrderBy.CreatedAt
 }
+
+const MAX_BULK_SELECTION = 50;
 
 type Props = {
   onConfigurePolicies: () => void;
@@ -115,6 +136,19 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
     column: ChangeRequestOrderBy;
     direction: Exclude<TableSortDirection, "none">;
   } | null>(null);
+  const [selectedRequests, setSelectedRequests] = useState<Record<string, TSecretApprovalRequest>>(
+    {}
+  );
+  const [failedRequestErrors, setFailedRequestErrors] = useState<Record<string, string>>({});
+  const [isBulkReviewOpen, setIsBulkReviewOpen] = useState(false);
+  const [isSelectingAllMatching, setIsSelectingAllMatching] = useState(false);
+  const [isMergingSelection, setIsMergingSelection] = useState(false);
+  const [matchingSelection, setMatchingSelection] = useState<{
+    filtersKey: string;
+    totalCount: number;
+    ids: string[];
+  } | null>(null);
+  const selectionVersion = useRef(0);
 
   const {
     debouncedSearch: debouncedSearchFilter,
@@ -135,21 +169,21 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
     setUserTablePreference("changeRequestsTable", PreferenceKey.PerPage, newPerPage);
   };
 
-  const {
-    data,
-    isPending: isApprovalRequestLoading,
-    refetch
-  } = useGetSecretApprovalRequests({
+  const listFilters = {
     projectId,
     status: statusFilter,
     environment: envFilter,
     committer: committerFilter,
     search: debouncedSearchFilter,
-    limit,
-    offset,
     orderBy: sort?.column as SecretApprovalRequestOrderBy | undefined,
     orderDirection: sort?.direction === "ascending" ? OrderByDirection.ASC : OrderByDirection.DESC
-  });
+  };
+
+  const {
+    data,
+    isPending: isApprovalRequestLoading,
+    refetch
+  } = useGetSecretApprovalRequests({ ...listFilters, limit, offset });
 
   const totalApprovalCount = data?.totalCount ?? 0;
   const secretApprovalRequests = data?.approvals ?? [];
@@ -161,6 +195,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   });
 
   const { data: secretApprovalRequestCount } = useGetSecretApprovalRequestCount({ projectId });
+  const { mutateAsync: bulkAct } = useBulkActOnSecretApprovalRequests();
   const { user: userSession } = useUser();
   const search = useSearch({
     from: ROUTE_PATHS.SecretManager.ApprovalPage.id
@@ -192,6 +227,161 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const handleCloseRequestDetail = () => {
     navigate({ search: (prev) => ({ ...prev, requestId: "" }) });
     refetch();
+  };
+
+  const isOpenTab = statusFilter === "open";
+  const selectedRequestList = Object.values(selectedRequests).map(
+    (request) => secretApprovalRequests.find(({ id }) => id === request.id) ?? request
+  );
+  const selectedCount = selectedRequestList.length;
+  const isPageSelected =
+    secretApprovalRequests.length > 0 &&
+    secretApprovalRequests.every(({ id }) => selectedRequests[id]);
+  const isPageIndeterminate =
+    !isPageSelected && secretApprovalRequests.some(({ id }) => selectedRequests[id]);
+
+  const markSelectionEdited = () => {
+    selectionVersion.current += 1;
+  };
+
+  const clearSelection = () => {
+    markSelectionEdited();
+    setSelectedRequests({});
+    setFailedRequestErrors({});
+  };
+
+  const toggleRequestSelection = (request: TSecretApprovalRequest) => {
+    markSelectionEdited();
+    if (selectedRequests[request.id]) {
+      setSelectedRequests(({ [request.id]: _, ...rest }) => rest);
+      setFailedRequestErrors(({ [request.id]: _, ...rest }) => rest);
+      return;
+    }
+    if (selectedCount >= MAX_BULK_SELECTION) {
+      createNotification({
+        type: "error",
+        text: `You can select up to ${MAX_BULK_SELECTION} change requests at once`
+      });
+      return;
+    }
+    setSelectedRequests((prev) => ({ ...prev, [request.id]: request }));
+  };
+
+  const togglePageSelection = () => {
+    markSelectionEdited();
+    if (isPageSelected || isPageIndeterminate) {
+      const pageIds = new Set(secretApprovalRequests.map(({ id }) => id));
+      setSelectedRequests((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([id]) => !pageIds.has(id)))
+      );
+      return;
+    }
+    const unselected = secretApprovalRequests.filter(({ id }) => !selectedRequests[id]);
+    const available = MAX_BULK_SELECTION - selectedCount;
+    if (unselected.length > available) {
+      createNotification({
+        type: "error",
+        text: `You can select up to ${MAX_BULK_SELECTION} change requests at once`
+      });
+    }
+    setSelectedRequests((prev) => ({
+      ...prev,
+      ...Object.fromEntries(unselected.slice(0, available).map((request) => [request.id, request]))
+    }));
+  };
+
+  const listFiltersKey = JSON.stringify(listFilters);
+  const isEveryKnownMatchSelected =
+    matchingSelection?.filtersKey === listFiltersKey &&
+    matchingSelection.totalCount === totalApprovalCount &&
+    matchingSelection.ids.every((id) => selectedRequests[id]);
+  const canSelectAllMatching =
+    isOpenTab &&
+    isPageSelected &&
+    totalApprovalCount > secretApprovalRequests.length &&
+    selectedCount < MAX_BULK_SELECTION &&
+    !isEveryKnownMatchSelected;
+
+  const selectAllMatching = async () => {
+    const version = selectionVersion.current;
+    setIsSelectingAllMatching(true);
+    try {
+      const { approvals, totalCount } = await fetchSecretApprovalRequestList({
+        ...listFilters,
+        limit: MAX_BULK_SELECTION,
+        offset: 0
+      });
+      if (version !== selectionVersion.current) return;
+      const unselected = approvals.filter(({ id }) => !selectedRequests[id]);
+      const added = unselected.slice(0, Math.max(0, MAX_BULK_SELECTION - selectedCount));
+      setMatchingSelection({
+        filtersKey: listFiltersKey,
+        totalCount,
+        ids: approvals.map(({ id }) => id)
+      });
+      setSelectedRequests((prev) => ({
+        ...prev,
+        ...Object.fromEntries(added.map((request) => [request.id, request]))
+      }));
+      if (unselected.length > added.length || totalCount > approvals.length) {
+        createNotification({
+          type: "info",
+          text: `Selected ${added.length} more. You can select up to ${MAX_BULK_SELECTION} change requests at once, so some matching requests were left out.`
+        });
+      }
+    } catch {
+      createNotification({
+        type: "error",
+        text: "Could not load the matching change requests. Try again."
+      });
+    } finally {
+      setIsSelectingAllMatching(false);
+    }
+  };
+
+  const handleBulkComplete = (results: TBulkChangeRequestResult[]) => {
+    const succeededIds = new Set(results.filter(({ isSuccess }) => isSuccess).map(({ id }) => id));
+    setSelectedRequests((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([id]) => !succeededIds.has(id)))
+    );
+    setFailedRequestErrors(
+      Object.fromEntries(
+        results
+          .filter(({ isSuccess }) => !isSuccess)
+          .map(({ id, errorMessage }) => [id, errorMessage ?? "This request could not be updated"])
+      )
+    );
+  };
+
+  const canMergeSelection =
+    selectedCount > 0 &&
+    selectedRequestList.every(
+      (request) => request.status === "open" && isChangeRequestMergeable(request)
+    );
+
+  const mergeSelection = async () => {
+    setIsMergingSelection(true);
+    try {
+      const results = await bulkAct({
+        projectId,
+        action: BulkChangeRequestAction.Merge,
+        requestIds: [...selectedRequestList]
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(({ id }) => id)
+      });
+      handleBulkComplete(results);
+      const failedCount = results.filter(({ isSuccess }) => !isSuccess).length;
+      createNotification({
+        type: failedCount ? "warning" : "success",
+        text: failedCount
+          ? `Merged ${results.length - failedCount} of ${results.length} change requests. The rest stay selected.`
+          : `Merged ${results.length} change request${results.length === 1 ? "" : "s"}`
+      });
+    } catch {
+      clearSelection();
+    } finally {
+      setIsMergingSelection(false);
+    }
   };
 
   const isRequestListEmpty = !isApprovalRequestLoading && secretApprovalRequests?.length === 0;
@@ -279,6 +469,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
               value={statusFilter}
               onValueChange={(value) => {
                 setStatusFilter(value as "open" | "close");
+                clearSelection();
                 // Refetch both the lists and the open/closed counts on toggle so
                 // the table rows and the tab-label counts reflect changes made
                 // elsewhere. The target list is inactive here and the count query
@@ -375,6 +566,19 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {isOpenTab && (
+                    <TableHead className="w-5">
+                      <Checkbox
+                        id="change-requests-page-select"
+                        aria-label="Select all change requests on this page"
+                        isChecked={isPageSelected || isPageIndeterminate}
+                        isIndeterminate={isPageIndeterminate}
+                        isDisabled={!secretApprovalRequests.length}
+                        variant="project"
+                        onCheckedChange={togglePageSelection}
+                      />
+                    </TableHead>
+                  )}
                   <TableHead>Change</TableHead>
                   <TableHead
                     sortDirection={getSortDirection(ChangeRequestOrderBy.Environment)}
@@ -417,6 +621,11 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                   Array.from({ length: 3 }).map((_, idx) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableRow key={`change-request-skeleton-${idx}`}>
+                      {isOpenTab && (
+                        <TableCell>
+                          <Skeleton className="size-4" />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <Skeleton className="h-5 w-full" />
                       </TableCell>
@@ -445,27 +654,22 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                     id: reqId,
                     commits,
                     createdAt,
-                    reviewers,
                     status,
                     committerUser,
                     committerUserId,
                     committerIdentity,
                     hasMerged,
                     updatedAt,
-                    policy,
                     environment,
                     secretPath,
                     isReplicated
                   } = secretApproval;
 
-                  const isMergable =
-                    reviewers.filter(
-                      ({ status: reviewStatus }) => reviewStatus === ApprovalStatus.APPROVED
-                    ).length >= policy.approvals;
-
-                  const requiresUserReview =
-                    policy.approvers.find((approver) => approver.userId === userSession.id) &&
-                    !reviewers.find(({ userId }) => userId === userSession.id);
+                  const isMergable = isChangeRequestMergeable(secretApproval);
+                  const requiresUserReview = doesChangeRequestNeedUserReview(
+                    secretApproval,
+                    userSession.id
+                  );
 
                   const environmentDisplayName = environmentNamesBySlug[environment] ?? environment;
                   const secretPathDisplay = isReplicated
@@ -502,9 +706,9 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                         };
                   } else if (requiresUserReview) {
                     statusDisplay = {
-                      label: "Review Required",
+                      label: "Needs Review",
                       type: "warning",
-                      icon: ClipboardCheckIcon
+                      icon: TriangleAlertIcon
                     };
                   } else if (isMergable) {
                     statusDisplay = { label: "Pending Merge", type: "info", icon: GitMergeIcon };
@@ -517,22 +721,35 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                   }
 
                   const StatusIcon = statusDisplay.icon;
+                  const isSelected = Boolean(selectedRequests[reqId]);
+                  const failedRequestError = failedRequestErrors[reqId];
 
                   return (
-                    <TableRow
-                      key={reqId}
-                      tabIndex={0}
-                      onClick={() =>
-                        navigate({ search: (prev) => ({ ...prev, requestId: reqId }) })
-                      }
-                      onKeyDown={(evt) => {
-                        if (evt.key === "Enter")
-                          navigate({ search: (prev) => ({ ...prev, requestId: reqId }) });
-                      }}
-                    >
-                      <TableCell>{generateCommitText(commits, isReplicated, true)}</TableCell>
+                    <TableRow key={reqId} linked data-state={isSelected ? "selected" : undefined}>
+                      {isOpenTab && (
+                        <TableCell data-row-interactive>
+                          <Checkbox
+                            id={`select-change-request-${reqId}`}
+                            aria-label="Select change request"
+                            isChecked={isSelected}
+                            variant="project"
+                            onCheckedChange={() => toggleRequestSelection(secretApproval)}
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <RowLink
+                          from={ROUTE_PATHS.SecretManager.ApprovalPage.path}
+                          to="."
+                          search={(prev) => ({ ...prev, requestId: reqId })}
+                        >
+                          {generateCommitText(commits, isReplicated, true)}
+                        </RowLink>
+                      </TableCell>
                       <TableCell title={environmentDisplayName}>{environmentDisplayName}</TableCell>
-                      <TableCell title={secretPathDisplay}>{secretPathDisplay}</TableCell>
+                      <TableCell title={secretPathDisplay}>
+                        <span className="text-muted">{secretPathDisplay}</span>
+                      </TableCell>
                       <TableCell>
                         {committerUser || committerIdentity ? (
                           <div className="flex items-center gap-2">
@@ -549,7 +766,9 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                       <TableCell>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span>{formatDistance(new Date(createdAt), new Date())} ago</span>
+                            <span className="text-muted">
+                              {formatDistance(new Date(createdAt), new Date())} ago
+                            </span>
                           </TooltipTrigger>
                           <TooltipContent>
                             {format(new Date(createdAt), "M/d/yyyy h:mm aa")}
@@ -557,28 +776,42 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                         </Tooltip>
                       </TableCell>
                       <TableCell>
-                        {statusDisplay.tooltipContent ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Badge variant={statusDisplay.type}>
-                                <StatusIcon />
-                                <span className="whitespace-nowrap">{statusDisplay.label}</span>
-                              </Badge>
-                            </TooltipTrigger>
-                            <TooltipContent>{statusDisplay.tooltipContent}</TooltipContent>
-                          </Tooltip>
-                        ) : (
-                          <Badge variant={statusDisplay.type}>
-                            <StatusIcon />
-                            <span className="whitespace-nowrap">{statusDisplay.label}</span>
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {statusDisplay.tooltipContent ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Badge variant={statusDisplay.type}>
+                                  <StatusIcon />
+                                  <span className="whitespace-nowrap">{statusDisplay.label}</span>
+                                </Badge>
+                              </TooltipTrigger>
+                              <TooltipContent>{statusDisplay.tooltipContent}</TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <Badge variant={statusDisplay.type}>
+                              <StatusIcon />
+                              <span className="whitespace-nowrap">{statusDisplay.label}</span>
+                            </Badge>
+                          )}
+                          {failedRequestError && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span
+                                  role="img"
+                                  aria-label="Bulk action failed"
+                                  className="inline-flex shrink-0 text-danger"
+                                >
+                                  <CircleAlertIcon className="size-4" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                {failedRequestError}
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
                       </TableCell>
-                      <TableCell
-                        variant="action"
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
-                      >
+                      <TableCell variant="action">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <IconButton variant="ghost" size="xs" aria-label="Request actions">
@@ -586,13 +819,15 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                navigate({ search: (prev) => ({ ...prev, requestId: reqId }) })
-                              }
-                            >
-                              <EyeIcon />
-                              View Request
+                            <DropdownMenuItem asChild>
+                              <Link
+                                from={ROUTE_PATHS.SecretManager.ApprovalPage.path}
+                                to="."
+                                search={(prev) => ({ ...prev, requestId: reqId })}
+                              >
+                                <EyeIcon />
+                                View Request
+                              </Link>
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -614,6 +849,53 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
           )}
         </CardContent>
       </Card>
+      <SelectedActionBar selectedCount={selectedCount} onClearSelection={clearSelection}>
+        {canSelectAllMatching && (
+          <Button
+            variant="ghost"
+            size="xs"
+            isPending={isSelectingAllMatching}
+            onClick={selectAllMatching}
+          >
+            {totalApprovalCount > MAX_BULK_SELECTION
+              ? `Select Up to ${MAX_BULK_SELECTION}`
+              : `Select All ${totalApprovalCount}`}
+          </Button>
+        )}
+        <Button
+          variant={canMergeSelection ? "outline" : "project"}
+          size="xs"
+          isDisabled={isSelectingAllMatching || isMergingSelection}
+          onClick={() => setIsBulkReviewOpen(true)}
+        >
+          <ListChecksIcon />
+          Review
+        </Button>
+        {canMergeSelection && (
+          <Button
+            variant="project"
+            size="xs"
+            isDisabled={isSelectingAllMatching}
+            isPending={isMergingSelection}
+            onClick={mergeSelection}
+          >
+            <GitMergeIcon />
+            Merge
+          </Button>
+        )}
+      </SelectedActionBar>
+      <BulkReviewChangeRequestsSheet
+        isOpen={isBulkReviewOpen}
+        onOpenChange={setIsBulkReviewOpen}
+        projectId={projectId}
+        requests={selectedRequestList}
+        environmentNamesBySlug={environmentNamesBySlug}
+        onComplete={handleBulkComplete}
+        onOutcomeUnknown={() => {
+          clearSelection();
+          setIsBulkReviewOpen(false);
+        }}
+      />
       <SecretApprovalRequestChanges
         approvalRequestId={requestId || ""}
         isOpen={Boolean(requestId)}

@@ -5,9 +5,10 @@ import { InfoIcon, SendHorizontalIcon } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
-import { RoleOption } from "@app/components/roles";
+import { RoleOptionContent } from "@app/components/roles";
 import {
   Button,
+  Combobox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -18,13 +19,12 @@ import {
   Field,
   FieldError,
   FieldLabel,
-  FilterableSelect,
   Tooltip,
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization, useProject, useProjectPermission } from "@app/context";
-import { emailListSchema, MAX_INVITE_EMAILS } from "@app/helpers/email";
+import { emailListSchema, MAX_PROJECT_INVITE_EMAILS } from "@app/helpers/email";
 import { useAddUserToWsNonE2EE, useGetProjectRoles } from "@app/hooks/api";
 import { ProjectVersion } from "@app/hooks/api/projects/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
@@ -35,7 +35,7 @@ import { filterByGrantConditions, getMemberAssignRoleConditions } from "@app/lib
 const DEFAULT_PROJECT_ROLE = { slug: "member", name: "Member" };
 
 const inviteMembersFormSchema = z.object({
-  emails: emailListSchema({ max: MAX_INVITE_EMAILS, isRequired: true }),
+  emails: emailListSchema({ max: MAX_PROJECT_INVITE_EMAILS, isRequired: true }),
   projectRole: z
     .object({
       slug: z.string().min(1),
@@ -111,7 +111,6 @@ export const InviteMembersModal = ({ popUp, handlePopUpToggle, experimentVariant
         baseEventProps
       );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const onInvite = async ({ emails, projectRole }: TInviteMembersForm) => {
@@ -210,17 +209,21 @@ export const InviteMembersModal = ({ popUp, handlePopUpToggle, experimentVariant
                     </TooltipContent>
                   </Tooltip>
                 </FieldLabel>
-                <FilterableSelect
-                  inputId="invite-members-project-role"
+                <Combobox
+                  id="invite-members-project-role"
                   isLoading={Boolean(projectId) && isProjectRolesLoading}
-                  value={value}
-                  onChange={onChange}
+                  value={filteredRoles.find((role) => role.slug === value?.slug) ?? value}
+                  isClearable={false}
+                  onValueChange={onChange}
                   options={filteredRoles}
+                  includeMissingSelectedOptions={false}
                   getOptionValue={(option) => option.slug}
+                  getOptionKeywords={(option) => [option.slug]}
                   getOptionLabel={(option) => option.name}
                   placeholder="Select role..."
+                  searchAriaLabel="Search roles"
                   isError={Boolean(error)}
-                  components={{ Option: RoleOption }}
+                  renderOption={(option) => <RoleOptionContent role={option} />}
                 />
                 <FieldError>{error?.message}</FieldError>
               </Field>

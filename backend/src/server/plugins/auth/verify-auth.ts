@@ -1,7 +1,7 @@
 import { FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
 
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, UnauthorizedError } from "@app/lib/errors";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 interface TAuthOptions {
   requireOrg: boolean;
@@ -21,7 +21,7 @@ export const verifyAuth =
     // AuthMode.OAUTH, deliberately not accepted on AuthMode.JWT alone. Scopes are only enforced where a
     // handler checks an org/project ability, since that check is what intersects them, so a route
     // authenticating on bare userId would skip the narrowing entirely. Rough proxy: nothing passing
-    // `requireOrg: false` accepts AuthMode.OAUTH. See "Delegated OAuth tokens" in backend/CLAUDE.md for
+    // `requireOrg: false` accepts AuthMode.OAUTH. See "Delegated OAuth tokens" in backend/AGENTS.md for
     // the families held back and why.
     const isAccessAllowed = authStrategies.some((strategy) => strategy === req.auth.authMode);
     if (!isAccessAllowed) {
@@ -33,7 +33,7 @@ export const verifyAuth =
     if (
       (req.auth.authMode === AuthMode.JWT || req.auth.authMode === AuthMode.OAUTH) &&
       options.requireOrg === true &&
-      !req.permission.orgId
+      !req.actor.orgId
     ) {
       throw new UnauthorizedError({ name: `${req.url} Unauthorized Access, no organization found in request` });
     }

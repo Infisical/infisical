@@ -15,6 +15,7 @@ import {
   TAddPamProductIdentityMemberDTO,
   TAddPamProductUserMemberDTO,
   TBreakGlassPamAccessRequestDTO,
+  TCancelPamAccessRequestDTO,
   TCreatePamAccessRequestDTO,
   TCreatePamAccountDTO,
   TCreatePamAccountTemplateDTO,
@@ -27,6 +28,7 @@ import {
   TGetPamAccountCredentialsDTO,
   TImportPamDiscoveredAccountResult,
   TImportPamDiscoveredAccountsDTO,
+  TPamAccessRequest,
   TPamAccessResponse,
   TPamAccountCredentials,
   TPamAccountTemplate,
@@ -233,6 +235,7 @@ export const useUpdatePamAccountTemplate = ({ skipValidationToast = false } = {}
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: pamKeys.template() });
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });
 };
@@ -528,6 +531,8 @@ export const useAddPamProductUserMember = () => {
     onSuccess: (_, { projectId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.all });
       queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAvailableProjectUsers(projectId) });
     }
   });
 };
@@ -546,6 +551,7 @@ export const useAddPamProductGroupMember = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectGroupMemberships(projectId)
       });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
     }
   });
 };
@@ -592,6 +598,8 @@ export const useRemovePamProductUserMember = () => {
     onSuccess: (_, { projectId }) => {
       queryClient.invalidateQueries({ queryKey: pamKeys.all });
       queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getAvailableProjectUsers(projectId) });
     }
   });
 };
@@ -608,6 +616,7 @@ export const useRemovePamProductGroupMember = () => {
       queryClient.invalidateQueries({
         queryKey: projectKeys.getProjectGroupMemberships(projectId)
       });
+      queryClient.invalidateQueries({ queryKey: projectKeys.getProjectUsers(projectId, true) });
     }
   });
 };
@@ -793,7 +802,10 @@ export const useCreatePamAccessRequest = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (params: TCreatePamAccessRequestDTO) => {
-      const { data } = await apiRequest.post("/api/v1/pam/access-requests", params);
+      const { data } = await apiRequest.post<{ request: TPamAccessRequest }>(
+        "/api/v1/pam/access-requests",
+        params
+      );
       return data;
     },
     onSuccess: () => {
@@ -842,10 +854,8 @@ export const useRotatePamAccount = () => {
       const { data } = await apiRequest.post(`/api/v1/pam/accounts/${accountId}/rotation/rotate`);
       return data;
     },
-    onSettled: (_, __, { accountId }) => {
-      queryClient.invalidateQueries({ queryKey: pamKeys.accountRotation(accountId) });
-      queryClient.invalidateQueries({ queryKey: pamKeys.getAccount(accountId) });
-      queryClient.invalidateQueries({ queryKey: pamKeys.accountDependencies(accountId) });
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
     }
   });
 };
@@ -901,6 +911,22 @@ export const useBreakGlassPamAccessRequest = () => {
   });
 };
 
+export const useCancelPamAccessRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ requestId }: TCancelPamAccessRequestDTO) => {
+      const { data } = await apiRequest.post(
+        `/api/v1/approval-policies/pam-access/requests/${requestId}/cancel`
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: pamKeys.accessRequest() });
+      queryClient.invalidateQueries({ queryKey: pamKeys.account() });
+    }
+  });
+};
+
 export const useSetPamApprovalConfig = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -908,11 +934,13 @@ export const useSetPamApprovalConfig = () => {
       folderId,
       steps,
       notificationConfigs,
-      breakGlassUsers
+      breakGlassUsers,
+      autoApproval,
+      emailApproversOnRequest
     }: TSetPamApprovalConfigDTO) => {
       const { data } = await apiRequest.put(
         `/api/v1/pam/folders/${folderId}/approval-configuration`,
-        { steps, notificationConfigs, breakGlassUsers }
+        { steps, notificationConfigs, breakGlassUsers, autoApproval, emailApproversOnRequest }
       );
       return data;
     },

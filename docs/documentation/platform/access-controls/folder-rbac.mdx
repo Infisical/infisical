@@ -1,9 +1,9 @@
 ---
 title: "Folder-level access controls"
-description: "Grant users and machine identities a specific role inside a single folder."
+description: "Grant users and machine identities a role on a single folder, or on a folder and every folder below it."
 ---
 
-Folder-level access controls assign a role to a user or machine identity on a single [folder](/documentation/platform/folder). Inside that folder, the grant replaces whatever their project roles would otherwise allow, so it can widen access or narrow it.
+Folder-level access controls assign a role to a user or machine identity on a single [folder](/documentation/platform/folder). Inside that folder, the grant replaces whatever their project roles would otherwise allow, so it can widen access or narrow it. You can also apply the role to every folder below the folder you set it on.
 
 <Info>
   Folder-level access controls are a paid feature.
@@ -17,16 +17,12 @@ If you're self-hosting Infisical, contact sales@infisical.com to purchase a lice
 
 When you give a single user or machine identity a role on a folder, that role takes precedence over their [project role](./role-based-access-controls). You can use folder access to:
 
-- Give someone access to a single folder their project role doesn't reach.
-- Hold someone to a lower role inside a sensitive folder.
-- Hand out short-lived access for an incident or a one-off task.
+- Give someone access to a single folder their project role doesn't reach
+- Hold someone to a lower role inside a sensitive folder
+- Give someone one role across a folder and its subfolders, or across a whole environment
+- Hand out short-lived access for an incident or a one-off task
 
-A folder role only applies to the exact folder you set it on.
-
-<Warning>
-  Folder access isn't recursive. If you have a certain role on `/payments`, the same role doesn't automatically apply to `/payments/keys`. Inside a subfolder, the user or identity falls back to
-  whatever their project roles allow.
-</Warning>
+A folder role only applies to the exact folder you set it on, unless you [apply it to subfolders](#applying-access-to-subfolders).
 
 ## Folder access roles
 
@@ -40,6 +36,8 @@ There are five different folder access roles, listed here from least to most pri
 | **Manage**      | Everything in Edit, plus managing secret rotations, dynamic secret root credentials, honey tokens, and secret syncs, including reading the credentials they generate. |
 | **Full Access** | Everything in Manage, plus deleting subfolders of this folder and granting or revoking access to it. This role doesn't grant access to delete the folder itself, because deleting a folder is authorized on its parent.                                     |
 
+If you [apply a role to subfolders](#applying-access-to-subfolders), Edit, Manage, and Full Access also let someone create and edit folders anywhere below the folder you set the role on. With Full Access, they can also delete any of those folders.
+
 <Warning>
   If you move or rename a folder, it keeps the same role. Deleting the folder removes the role permanently.
 </Warning>
@@ -47,7 +45,7 @@ There are five different folder access roles, listed here from least to most pri
 ## Granting folder access
 
 <Steps>
-  <Step title="Open the folder access sheet" titleSize="h3">
+  <Step>
     Navigate to your project's **Secrets** page and select an environment. You can set access on the folder you're currently viewing, or on any folder in the list. To set access on the current folder, select **Manage Access** at the right end of the folder path, above the secrets table.
 
     ![Open folder access from the environment view](/images/platform/access-controls/folder-rbac/open-folder-access-from-environment.png)
@@ -57,40 +55,72 @@ There are five different folder access roles, listed here from least to most pri
     ![Open folder access from a folder row](/images/platform/access-controls/folder-rbac/open-folder-access-from-folder-row.png)
 
   </Step>
-  <Step title="Review and set access for current members" titleSize="h3">
-    The **Manage Permissions** sheet lists everyone who can already reach this folder through their project roles. Anyone whose access comes from a project role rather than a grant shows an **Access from project role** selector, and hovering over it names their roles.
+  <Step>
+    Review the **Manage Permissions** sheet. The list shows users and machine identities with folder grants or access through their project roles. To override project access in this folder, open the role menu with the **Project** badge and choose a folder role.
 
     ![Manage Permissions sheet](/images/platform/access-controls/folder-rbac/manage-permissions-sheet.png)
 
-    Use the dropdown on any row to set their folder role. The same menu lets you add temporary access or remove access. Project admins appear as having full access on all folders and cannot be given a folder grant.
+    To change an existing grant, open the row's role menu, then open the current role's submenu and choose a new role. Project admins have full access on all folders and can't receive a folder grant.
 
     ![Folder role dropdown](/images/platform/access-controls/folder-rbac/folder-role-dropdown.png)
 
   </Step>
-  <Step title="Add access" titleSize="h3">
-    Select **Add Access** and pick the user or machine identity you want to assign a role to. This list includes project identities who have no access to this folder at all. Choose a role, optionally set a duration under **Temporary access**, then select **Add Access** to save.
+  <Step>
+    Search for a user or machine identity, or expand **No Access**. Select **Grant Access** beside the member, then choose a role. Changes save automatically.
 
-    ![Add Access sheet](/images/platform/access-controls/folder-rbac/add-folder-access-sheet.png)
+    ![Grant folder access from search results](/images/platform/access-controls/folder-rbac/grant-folder-access.png)
+
+    If you can add project members, the **In Organization, Not in Project** subsection also lists organization members outside the project. Granting access from this subsection adds the member to the project with the **No Access** project role before granting folder access.
 
   </Step>
-  <Step title="Check the result" titleSize="h3">
-
-    If a user/identity's usual project permissions would change after being granted the folder access role, that user/identity is marked with **Overrides project role**:
-
-    ![Overrides project role badge](/images/platform/access-controls/folder-rbac/overrides-project-role-badge.png)
-
-    Each row now shows their role in a dropdown, which you can use to change or remove it later.
-
-    ![Folder access list](/images/platform/access-controls/folder-rbac/folder-access-list.png)
+  <Step>
+    Confirm that the member appears in the access list with the role you chose. If the grant replaces access from a project role, the row shows an **Override** badge.
 
   </Step>
 </Steps>
 
+## Applying access to subfolders
+
+A folder role can also apply to every folder below the folder you set it on, including folders created later. Use this to give someone one role across a group of folders, or to hold them to a lower role in all of them. If you apply a role on the root folder (`/`), it applies to the whole environment.
+
+To apply a role to subfolders, or to change or remove a role that applies to them, you need a role that can manage access on the folder and every folder below it, such as the Admin project role or Full Access applied to subfolders on that folder or a folder above it.
+
+<Steps>
+  <Step>
+    On your project's **Secrets** page, select an environment, then [open the **Manage Permissions** sheet](#granting-folder-access) for the folder.
+  </Step>
+  <Step>
+    Find the member in the list, open their role menu (**Grant Access**, **Override Access**, or their current role), and select **Apply to Subfolders**. If the member has no folder role on this folder yet, also choose a role in the same menu. On the root folder, the option is named **Apply to Environment**.
+  </Step>
+  <Step>
+    Confirm that the member's row shows a **Subfolders** badge, or a **Full Environment** badge on the root folder.
+  </Step>
+</Steps>
+
+To stop applying the role to subfolders, select **Apply to Subfolders** or **Apply to Environment** in the row's role menu again. The role stays on the folder. You can also apply a role to subfolders [from a member's detail page](#reviewing-folder-access).
+
+### Combining roles on several folders
+
+If someone has a role on a folder, that role decides their access in that folder, and it can be higher or lower than a role from a folder above. If a folder has no role of its own, the role applied to subfolders on the nearest folder above it decides their access there. For example, if someone has Read on `/` applied to subfolders, Edit on `/payments`, and Manage on `/payments/stripe` applied to subfolders:
+
+- In `/` and `/payments/keys`, they can only read secrets
+- In `/payments`, they can edit secrets
+- In `/payments/stripe` and `/payments/stripe/live`, they can manage secrets
+
+### Seeing inherited access in a subfolder
+
+In a subfolder's **Manage Permissions** sheet, the member's row shows the role they get from a folder above. The row shows **Via environment permissions** if the role comes from `/`, or the folder's path otherwise, such as **Via /payments**. You can't change or remove that role from the subfolder. Instead, open the row's role menu and:
+
+- Select **Manage Environment Permissions** or **Manage Access on /payments** to open that folder's sheet, where you can change or remove the role
+- Choose a role under **Add a Role on This Folder** to set a different role on this folder only
+
 ## Setting temporary access
 
-Access can be time-bound so you can choose a duration when you add it, or open the role dropdown on an existing row and set one there. The row then shows how long is left, and once the window elapses the access stops applying immediately and the user or identity falls back to their project roles.
+To set an expiration, open an existing folder grant's role menu and select **Add Temporary Access** or **Edit Temporary Access**. Enter a duration, such as `4h`, then select **Apply**.
 
-![Remaining time on a temporary grant](/images/platform/access-controls/folder-rbac/temporary-access-remaining-time.png)
+![Set a duration in the Temporary Access dialog](/images/platform/access-controls/folder-rbac/temporary-access-dialog.png)
+
+The row shows the time remaining. Once the grant expires, the user or machine identity falls back to the role applied to subfolders on the nearest folder above. If no folder above has one, they fall back to their project roles.
 
 <Note>
   Full Access can't be temporary. A Full Access holder can grant folder
@@ -100,6 +130,8 @@ Access can be time-bound so you can choose a duration when you add it, or open t
 
 ## Reviewing folder access
 
-To see every folder a user or machine identity has been granted access to, go to your project's **Access Control** page and open that user/identity. The Folder Access lists each grant with its folder, environment, role, and duration, and lets you change or revoke it.
+To see every folder a user or machine identity has been granted access to, go to your project's **Access Control** page and open the user or machine identity. The **Folder Access** section lists each grant with its folder, environment, role, and duration, and lets you change or revoke it.
+
+If a grant applies to subfolders, its row shows a **Recursive** badge. To apply a grant to subfolders, or to stop applying it, turn **Apply to Subfolders** on or off in the **Manage Folder Access** or **Edit Folder Access** sheet. On the root folder, the toggle is named **Apply to Environment**.
 
 ![Folder access on a user's detail page](/images/platform/access-controls/folder-rbac/user-folder-access-details.png)

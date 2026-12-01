@@ -1,9 +1,9 @@
-import { Helmet } from "react-helmet";
-import { useTranslation } from "react-i18next";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ChevronRightIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
-import { LookingForOrgPageLink, PageLoader } from "@app/components/v3";
+import { Button, LookingForOrgPageLink, PageLoader } from "@app/components/v3";
 import { PageHeader } from "@app/components/v3/platform";
 import { ProjectPermissionSub, useOrganization } from "@app/context";
 import { ProjectPermissionSecretScanningConfigActions } from "@app/context/ProjectPermissionContext/types";
@@ -14,7 +14,6 @@ import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/Pr
 import { ProjectScanningConfigTab } from "./components/ProjectScanningConfigTab";
 
 export const SettingsPage = () => {
-  const { t } = useTranslation();
   const { selectedTab } = useSearch({
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/secret-scanning/_secret-scanning-layout/settings"
   });
@@ -34,15 +33,24 @@ export const SettingsPage = () => {
 
   return (
     <div className="flex h-full w-full justify-center bg-page text-foreground-inverse">
-      <Helmet>
-        <title>{t("common.head-title", { title: "Secret Scanning Settings" })}</title>
-      </Helmet>
+      <PageTitle title="Secret Scanning Settings" />
       <div className="w-full max-w-8xl">
         <PageHeader
           scope={ProjectType.SecretScanning}
           title="Settings"
           description="Configure your Secret Scanning product's configurations."
         >
+          {hasMultipleProjects && (
+            <Button variant="ghost" size="sm" asChild className="text-muted">
+              <Link
+                to="/organizations/$orgId/projects/secret-scanning/product-settings"
+                params={{ orgId: currentOrg.id }}
+              >
+                All projects
+                <ChevronRightIcon aria-hidden />
+              </Link>
+            </Button>
+          )}
           <LookingForOrgPageLink page="settings" />
         </PageHeader>
         <div>

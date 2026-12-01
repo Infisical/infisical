@@ -4,6 +4,7 @@ import { CronExpressionParser } from "cron-parser";
 import { Cluster, Redis } from "ioredis";
 import RE2 from "re2";
 
+import { GatewayTimeoutError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ExecutionError, Redlock, ResourceLockedError } from "@app/lib/red-lock";
 
@@ -36,22 +37,25 @@ export const CronJobName = {
   ProjectEnvHardDelete: "project-env-hard-delete",
   ProjectHardDelete: "project-hard-delete",
   DigiCertRevocationSync: "digicert-revocation-sync",
+  ScepIntuneRevocationSync: "scep-intune-revocation-sync",
   GoDaddyOrderPolling: "godaddy-order-polling",
   CaCrlRotation: "ca-crl-rotation",
   SignerDailyAutoRenewal: "signer-daily-auto-renewal",
   SignerIssuancePolling: "signer-issuance-polling",
+  SignerPendingRevocationSync: "signer-pending-revocation-sync",
   AuditLogStreamOutboxStaleClaimSweeper: "audit-log-stream-outbox-stale-claim-sweeper",
   AuditLogStreamOutboxCleanup: "audit-log-stream-outbox-cleanup",
   LicenseUsageFlush: "license-usage-flush",
+  OrgAccessReconcileSweep: "org-access-reconcile-sweep",
   PamCredentialRotationQueueRotations: "pam-credential-rotation-queue-rotations",
   PamHeartbeatQueueChecks: "pam-heartbeat-queue-checks",
   MonthlyNativeIntegrationDeprecationNotice: "monthly-native-integration-deprecation-notice",
   MonthlyLegacyPkiDeprecationNotice: "monthly-legacy-pki-deprecation-notice",
   DailyAlertProcessing: "daily-alert-processing",
-  EventOutboxStaleClaimSweeper: "event-outbox-stale-claim-sweeper",
-  EventOutboxCleanup: "event-outbox-cleanup",
   SecretScanningStuckScanReaper: "secret-scanning-stuck-scan-reaper",
-  InstanceUpdateCheck: "instance-update-check"
+  InstanceUpdateCheck: "instance-update-check",
+  SecretReadActivityFlush: "secret-read-activity-flush",
+  SecretReadActivityPrune: "secret-read-activity-prune"
 } as const;
 
 const JITTER_INTERVAL_FRACTION = 0.25; // keep below ~0.48 so 30s retry fits before next 1-min fire
@@ -630,5 +634,28 @@ export const cronJobFactory = ({
     }
   };
 
-  return { register, start, stop };
+  // Bypasses the schedule, slots, leases and run-hash dedupe, so the same job can run any number of times.
+  const runNow = async (name: string) => {
+    const entry = entries.get(name);
+    if (!entry) {
+      throw new NotFoundError({
+        message: `Cron job '${name}' is not registered on this instance. Jobs are registered only on instances that run general workers, and only when the job is turned on there.`
+      });
+    }
+    logger.info(`cron[${name}]: triggered on demand`);
+    const timeoutMs = entry.handlerTimeoutMs ?? handlerTimeoutMs;
+    try {
+      await withTimeout(() => entry.handler(), timeoutMs);
+    } catch (err) {
+      if (err instanceof HandlerTimeoutError) {
+        throw new GatewayTimeoutError({
+          message: `Cron job '${name}' did not finish within ${timeoutMs}ms. Its handler may still be running.`,
+          error: err
+        });
+      }
+      throw err;
+    }
+  };
+
+  return { register, start, stop, runNow };
 };

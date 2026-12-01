@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useState } from "react";
-import { Helmet } from "react-helmet";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
@@ -17,8 +17,8 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { ProjectLimitUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
+import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan } from "@app/components/permissions";
 import { NewProjectModal } from "@app/components/projects";
 import { CertManagerNotConfiguredModal } from "@app/components/projects/CertManagerNotConfiguredModal";
@@ -54,6 +54,7 @@ import {
   IconButton,
   PageHeader,
   Pagination,
+  RowLink,
   Skeleton,
   Table,
   TableBody,
@@ -69,8 +70,7 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects,
   useOrganization,
-  useOrgPermission,
-  useSubscription
+  useOrgPermission
 } from "@app/context";
 import {
   OrgPermissionAdminConsoleAction,
@@ -99,7 +99,11 @@ import {
   useOrgAdminAccessProject,
   useSearchProjects
 } from "@app/hooks/api";
-import { useCertManagerInstanceState } from "@app/hooks/api/certManagerInstance";
+import {
+  certManagerInstanceKeys,
+  TCertManagerInstanceState,
+  useCertManagerInstanceState
+} from "@app/hooks/api/certManagerInstance";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   Project,
@@ -115,12 +119,29 @@ import {
   ProjectListToggle,
   ProjectListView
 } from "@app/pages/organization/ProjectsPage/components/ProjectListToggle";
+import { RecentlyDeletedProjects } from "@app/pages/organization/ProjectsPage/components/RecentlyDeletedProjects";
 
 import { ProjectSearchInput } from "./ProjectSearchInput";
 
 // Single-project products: their one project always exists by the time this list renders, so creating
 // another is refused.
 const PROJECT_TYPES_BLOCKED_CREATION: ProjectType[] = [ProjectType.SecretScanning];
+
+// Agent Vault keeps its own product colour on its project list; the other products here use the project colour.
+const getProductAccent = (projectType: ProjectType) =>
+  projectType === ProjectType.AgentVault
+    ? ({
+        variant: "av",
+        tileHover: "group-hover:border-product-av/20 group-hover:from-product-av/5",
+        iconHover: "group-hover:text-product-av",
+        cardHover: "hover:bg-gradient-to-br hover:from-product-av/[0.04] hover:to-transparent"
+      } as const)
+    : ({
+        variant: "project",
+        tileHover: "group-hover:border-project/20 group-hover:from-project/5",
+        iconHover: "group-hover:text-project",
+        cardHover: PROJECT_TILE_STYLE.cardHoverClassName
+      } as const);
 
 enum ProjectsViewMode {
   GRID = "grid",
@@ -244,6 +265,7 @@ export const ProjectTypePage = () => {
   });
   const projectType = urlSlugToProjectType(typeSlug) ?? (typeSlug as ProjectType);
 
+  const queryClient = useQueryClient();
   const { data: certManagerInstance } = useCertManagerInstanceState();
   const [isCertManagerSetupOpen, setIsCertManagerSetupOpen] = useState(false);
 
@@ -293,39 +315,30 @@ export const ProjectTypePage = () => {
     }
   }, [projectType, orgId, navigate]);
 
-  // An org-scoped product has one implicit project, so listing it here would offer a project view we
-  // hide everywhere else, plus a create button the backend refuses.
-  useEffect(() => {
-    if (projectType === ProjectType.AgentVault) {
-      navigate({
-        to: "/organizations/$orgId/agent-vault/sessions",
-        params: { orgId }
-      });
-    }
-  }, [projectType, orgId, navigate]);
-
   if (projectType === ProjectType.CertificateManager) {
     return (
-      <CertManagerNotConfiguredModal
-        isOpen={isCertManagerSetupOpen}
-        onOpenChange={(open) => {
-          setIsCertManagerSetupOpen(open);
-          if (!open) {
-            navigate({
-              to: "/organizations/$orgId/projects",
-              params: { orgId }
-            });
-          }
-        }}
-      />
+      <>
+        <PageTitle title={getProjectTitle(projectType)} />
+        <CertManagerNotConfiguredModal
+          isOpen={isCertManagerSetupOpen}
+          onOpenChange={(open) => {
+            setIsCertManagerSetupOpen(open);
+            const latestInstance = queryClient.getQueryData<TCertManagerInstanceState>(
+              certManagerInstanceKeys.state(orgId)
+            );
+            if (!open && !latestInstance?.activeProjectId) {
+              navigate({
+                to: "/organizations/$orgId/projects",
+                params: { orgId }
+              });
+            }
+          }}
+        />
+      </>
     );
   }
 
-  if (
-    projectType === ProjectType.PAM ||
-    projectType === ProjectType.AgentVault ||
-    projectType === ProjectType.SecretScanning
-  ) {
+  if (projectType === ProjectType.PAM || projectType === ProjectType.SecretScanning) {
     return null;
   }
 
@@ -339,16 +352,11 @@ const ProjectTypeContent = ({
   projectType: ProjectType;
   orgId: string;
 }) => {
-  const { subscription } = useSubscription();
   const { permission } = useOrgPermission();
   const canRequestAccess = permission.can(
     OrgPermissionProjectActions.RequestAccess,
     OrgPermissionSubjects.Project
   );
-  const isAddingProjectsAllowed = subscription?.workspaceLimit
-    ? subscription.workspacesUsed < subscription.workspaceLimit
-    : true;
-
   const [projectListView, setProjectListView] = useState<ProjectListView>(() => {
     const storedView = localStorage.getItem("projectListView");
     if (
@@ -368,7 +376,6 @@ const ProjectTypeContent = ({
 
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp([
     "addNewWs",
-    "upgradePlan",
     "requestAccessConfirmation"
   ] as const);
 
@@ -376,10 +383,8 @@ const ProjectTypeContent = ({
 
   return (
     <div className="mx-auto flex max-w-8xl flex-col">
-      <Helmet>
-        <title>{typeTitle} Projects</title>
-        <link rel="icon" href="/infisical.ico" />
-      </Helmet>
+      <PageTitle title={`${typeTitle} Projects`} />
+      <link rel="icon" href="/infisical.ico" />
       <PageHeader
         title={typeTitle}
         scope={projectType}
@@ -397,8 +402,6 @@ const ProjectTypeContent = ({
           projectListView={projectListView}
           onProjectListViewChange={handleSetProjectListView}
           onAddNewProject={() => handlePopUpOpen("addNewWs")}
-          onUpgradePlan={() => handlePopUpOpen("upgradePlan")}
-          isAddingProjectsAllowed={isAddingProjectsAllowed}
           hideProjectListToggle={!canRequestAccess}
         />
       ) : (
@@ -407,8 +410,6 @@ const ProjectTypeContent = ({
           projectListView={projectListView}
           onProjectListViewChange={handleSetProjectListView}
           onAddNewProject={() => handlePopUpOpen("addNewWs")}
-          onUpgradePlan={() => handlePopUpOpen("upgradePlan")}
-          isAddingProjectsAllowed={isAddingProjectsAllowed}
           hideProjectListToggle={!canRequestAccess}
         />
       )}
@@ -416,12 +417,6 @@ const ProjectTypeContent = ({
         isOpen={popUp.addNewWs.isOpen}
         onOpenChange={(isOpen) => handlePopUpToggle("addNewWs", isOpen)}
         projectType={projectType}
-      />
-      <UpgradeGate
-        paywallKey="organization.project-type"
-        isOpen={popUp.upgradePlan.isOpen}
-        onOpenChange={(isOpen) => handlePopUpToggle("upgradePlan", isOpen)}
-        intent={ProjectLimitUpgradeIntent}
       />
     </div>
   );
@@ -432,8 +427,6 @@ type SubViewProps = {
   projectListView: ProjectListView;
   onProjectListViewChange: (value: ProjectListView) => void;
   onAddNewProject: () => void;
-  onUpgradePlan: () => void;
-  isAddingProjectsAllowed: boolean;
   hideProjectListToggle: boolean;
 };
 
@@ -442,12 +435,11 @@ const MyProjectsForType = ({
   projectListView,
   onProjectListViewChange,
   hideProjectListToggle,
-  onAddNewProject,
-  onUpgradePlan,
-  isAddingProjectsAllowed
+  onAddNewProject
 }: SubViewProps) => {
   const { currentOrg } = useOrganization();
   const [searchFilter, setSearchFilter] = useState("");
+  const [isDeletedProjectsExpanded, setIsDeletedProjectsExpanded] = useState(false);
   const [projectsViewMode, setProjectsViewMode] = useState<ProjectsViewMode>(
     (localStorage.getItem("projectsViewMode") as ProjectsViewMode) || ProjectsViewMode.GRID
   );
@@ -566,53 +558,60 @@ const MyProjectsForType = ({
 
   const renderProjectGridItem = (workspace: Project & { isFavorite: boolean }) => {
     const WorkspaceIcon = getProjectLucideIcon(workspace.type);
-    const tileStyle = PROJECT_TILE_STYLE;
+    const accent = getProductAccent(projectType);
     const environmentCount = workspace.environments?.length ?? 0;
     return (
       <Card
         key={workspace.id}
-        className={`group relative h-full cursor-pointer transition-all duration-200 ease-out ${tileStyle.cardHoverClassName}`}
+        linked
+        className={`h-full transition-all duration-200 ease-out ${accent.cardHover}`}
       >
         <CardHeader>
           <div className="flex min-w-0 items-start gap-3">
-            <div className="shrink-0 rounded-sm border border-border bg-muted/10 p-2 transition-colors duration-200 ease-out group-hover:border-project/20 group-hover:bg-gradient-to-br group-hover:from-project/5 group-hover:to-transparent">
-              <WorkspaceIcon className="size-5.5 shrink-0 text-accent transition-colors duration-200 ease-out group-hover:text-project" />
+            <div
+              className={`shrink-0 rounded-sm border border-border bg-muted/10 p-2 transition-colors duration-200 ease-out group-hover:bg-gradient-to-br group-hover:to-transparent ${accent.tileHover}`}
+            >
+              <WorkspaceIcon
+                className={`size-5.5 shrink-0 text-accent transition-colors duration-200 ease-out ${accent.iconHover}`}
+              />
             </div>
             <div className="min-w-0 flex-1">
               <CardTitle className="text-base text-foreground">
                 {/* The name is the card's link, so the accessible name comes from visible text
                     rather than a duplicated label, and its stretched pseudo-element covers the
                     card. Siblings raised above it (CardAction) stay outside the anchor. */}
-                <Link
+                <RowLink
                   to={getProjectHomePage(workspace.type, workspace.environments)}
                   params={{ orgId: currentOrg?.id || "", projectId: workspace.id }}
-                  className="block truncate outline-0 after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                  className="after:rounded-lg"
                 >
                   {workspace.name}
-                </Link>
+                </RowLink>
               </CardTitle>
               <p className="truncate text-sm leading-5 text-muted">
                 {getProjectTitle(workspace.type)}
               </p>
             </div>
           </div>
-          <CardAction className="relative z-10">{renderFavoriteButton(workspace)}</CardAction>
+          <CardAction data-row-interactive>{renderFavoriteButton(workspace)}</CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="line-clamp-2 text-sm leading-relaxed text-accent">
             {workspace.description || <span className="text-muted italic">No description</span>}
           </p>
           <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
-            <span className="flex items-center gap-1.5 text-muted">
-              <LayersIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                <span className="text-xs font-medium text-foreground">{environmentCount}</span>{" "}
-                <span className="text-xs">
-                  {environmentCount === 1 ? "Environment" : "Environments"}
+            {projectType !== ProjectType.AgentVault && (
+              <span className="flex items-center gap-1.5 text-muted">
+                <LayersIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  <span className="text-xs font-medium text-foreground">{environmentCount}</span>{" "}
+                  <span className="text-xs">
+                    {environmentCount === 1 ? "Environment" : "Environments"}
+                  </span>
                 </span>
               </span>
-            </span>
-            <span className="text-muted">
+            )}
+            <span className="ml-auto text-muted">
               <span className="text-xs">Created </span>
               <span className="text-xs font-medium text-foreground">
                 {format(new Date(workspace.createdAt), "MMM d, yyyy")}
@@ -710,20 +709,23 @@ const MyProjectsForType = ({
             {workspacesWithFaveProp.map((workspace) => {
               const WorkspaceIcon = getProjectLucideIcon(workspace.type);
               return (
-                <TableRow key={workspace.id} className="group relative cursor-pointer">
+                <TableRow key={workspace.id} linked>
                   <TableCell className="w-0">
-                    <div className="inline-flex shrink-0 items-center justify-center rounded-sm border border-border bg-muted/10 p-1 transition-colors group-hover:border-project/20 group-hover:bg-gradient-to-br group-hover:from-project/5 group-hover:to-transparent">
-                      <WorkspaceIcon className="h-3.5 w-3.5 shrink-0 text-accent transition-colors duration-200 group-hover:text-project" />
+                    <div
+                      className={`inline-flex shrink-0 items-center justify-center rounded-sm border border-border bg-muted/10 p-1 transition-colors group-hover:bg-gradient-to-br group-hover:to-transparent ${getProductAccent(projectType).tileHover}`}
+                    >
+                      <WorkspaceIcon
+                        className={`h-3.5 w-3.5 shrink-0 text-accent transition-colors duration-200 ${getProductAccent(projectType).iconHover}`}
+                      />
                     </div>
                   </TableCell>
                   <TableCell isTruncatable>
-                    <Link
+                    <RowLink
                       to={getProjectHomePage(workspace.type, workspace.environments)}
                       params={{ orgId: currentOrg?.id || "", projectId: workspace.id }}
-                      className="block truncate outline-0 after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
                     >
                       {workspace.name}
-                    </Link>
+                    </RowLink>
                   </TableCell>
                   <TableCell isTruncatable>
                     {workspace.description || <span className="text-muted">—</span>}
@@ -731,12 +733,19 @@ const MyProjectsForType = ({
                   <TableCell className="w-0 text-xs whitespace-nowrap">
                     {format(new Date(workspace.createdAt), "MMM d, yyyy")}
                   </TableCell>
-                  <TableCell className="relative z-10 w-0 text-right">
+                  <TableCell data-row-interactive className="w-0 text-right">
                     {renderFavoriteButton(workspace)}
                   </TableCell>
                 </TableRow>
               );
             })}
+            <RecentlyDeletedProjects
+              projectType={projectType}
+              searchFilter={searchFilter}
+              layout="table-rows"
+              isExpanded={isDeletedProjectsExpanded}
+              onExpandedChange={setIsDeletedProjectsExpanded}
+            />
           </TableBody>
         </Table>
       );
@@ -758,8 +767,6 @@ const MyProjectsForType = ({
         projectType={projectType}
         ProductIcon={ProductIcon}
         onAddNewProject={onAddNewProject}
-        onUpgradePlan={onUpgradePlan}
-        isAddingProjectsAllowed={isAddingProjectsAllowed}
       />
     );
   }
@@ -779,10 +786,18 @@ const MyProjectsForType = ({
         onProjectListViewChange={onProjectListViewChange}
         hideProjectListToggle={hideProjectListToggle}
         onAddNewProject={onAddNewProject}
-        onUpgradePlan={onUpgradePlan}
-        isAddingProjectsAllowed={isAddingProjectsAllowed}
       />
       {contentBody}
+      {/* In list view the projects table already holds the group, unless there is no table to join. */}
+      {!isProjectViewLoading && (projectsViewMode === ProjectsViewMode.GRID || !hasProjects) && (
+        <RecentlyDeletedProjects
+          projectType={projectType}
+          searchFilter={searchFilter}
+          layout={projectsViewMode === ProjectsViewMode.GRID ? "grid" : "table"}
+          isExpanded={isDeletedProjectsExpanded}
+          onExpandedChange={setIsDeletedProjectsExpanded}
+        />
+      )}
       {hasProjects && (
         <Pagination
           perPage={perPage}
@@ -802,14 +817,13 @@ const AllProjectsForType = ({
   projectListView,
   onProjectListViewChange,
   hideProjectListToggle,
-  onAddNewProject,
-  onUpgradePlan,
-  isAddingProjectsAllowed
+  onAddNewProject
 }: SubViewProps) => {
   const navigate = useNavigate();
   const { currentOrg } = useOrganization();
   const [searchFilter, setSearchFilter] = useState("");
   const [debouncedSearch] = useDebounce(searchFilter);
+  const [isDeletedProjectsExpanded, setIsDeletedProjectsExpanded] = useState(false);
 
   const {
     setPage,
@@ -952,29 +966,25 @@ const AllProjectsForType = ({
           {searchedProjects?.projects?.map((workspace) => {
             const WorkspaceIcon = getProjectLucideIcon(workspace.type);
             return (
-              <TableRow
-                key={workspace.id}
-                className={twMerge("group relative", workspace.isMember && "cursor-pointer")}
-              >
+              <TableRow key={workspace.id} linked={workspace.isMember} className="group">
                 <TableCell className="w-0">
-                  <div className="inline-flex shrink-0 items-center justify-center rounded-sm border border-border bg-muted/10 p-1 transition-colors group-hover:border-project/20 group-hover:bg-gradient-to-br group-hover:from-project/5 group-hover:to-transparent">
-                    <WorkspaceIcon className="h-3.5 w-3.5 shrink-0 text-accent transition-colors duration-200 group-hover:text-project" />
+                  <div
+                    className={`inline-flex shrink-0 items-center justify-center rounded-sm border border-border bg-muted/10 p-1 transition-colors group-hover:bg-gradient-to-br group-hover:to-transparent ${getProductAccent(projectType).tileHover}`}
+                  >
+                    <WorkspaceIcon
+                      className={`h-3.5 w-3.5 shrink-0 text-accent transition-colors duration-200 ${getProductAccent(projectType).iconHover}`}
+                    />
                   </div>
                 </TableCell>
                 <TableCell isTruncatable>
-                  {/* Only members can open the project, so only their rows get the stretched
-                      anchor; everyone else sees plain text with no navigation. */}
-                  {workspace.isMember ? (
-                    <Link
-                      to={getProjectHomePage(workspace.type, workspace.environments)}
-                      params={{ orgId: currentOrg?.id || "", projectId: workspace.id }}
-                      className="block truncate outline-0 after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                    >
-                      {workspace.name}
-                    </Link>
-                  ) : (
-                    workspace.name
-                  )}
+                  {/* Only members can open the project, so everyone else sees plain text. */}
+                  <RowLink
+                    to={getProjectHomePage(workspace.type, workspace.environments)}
+                    params={{ orgId: currentOrg?.id || "", projectId: workspace.id }}
+                    disabled={!workspace.isMember}
+                  >
+                    {workspace.name}
+                  </RowLink>
                 </TableCell>
                 <TableCell isTruncatable>
                   {workspace.description || <span className="text-muted">—</span>}
@@ -982,7 +992,7 @@ const AllProjectsForType = ({
                 <TableCell className="w-0 text-xs whitespace-nowrap">
                   {format(new Date(workspace.createdAt), "MMM d, yyyy")}
                 </TableCell>
-                <TableCell className="relative z-10 w-0 pr-3 text-right">
+                <TableCell data-row-interactive className="w-0 pr-3 text-right">
                   {(() => {
                     const joinedBadge = (
                       <DropdownMenu>
@@ -1107,6 +1117,13 @@ const AllProjectsForType = ({
               </TableRow>
             );
           })}
+          <RecentlyDeletedProjects
+            projectType={projectType}
+            searchFilter={debouncedSearch}
+            layout="table-rows"
+            isExpanded={isDeletedProjectsExpanded}
+            onExpandedChange={setIsDeletedProjectsExpanded}
+          />
         </TableBody>
       </Table>
     );
@@ -1126,8 +1143,6 @@ const AllProjectsForType = ({
         projectType={projectType}
         ProductIcon={ProductIcon}
         onAddNewProject={onAddNewProject}
-        onUpgradePlan={onUpgradePlan}
-        isAddingProjectsAllowed={isAddingProjectsAllowed}
       />
     );
   }
@@ -1144,11 +1159,18 @@ const AllProjectsForType = ({
         onProjectListViewChange={onProjectListViewChange}
         hideProjectListToggle={hideProjectListToggle}
         onAddNewProject={onAddNewProject}
-        onUpgradePlan={onUpgradePlan}
-        isAddingProjectsAllowed={isAddingProjectsAllowed}
         isGridDisabled
       />
       {contentBody}
+      {isEmpty && (
+        <RecentlyDeletedProjects
+          projectType={projectType}
+          searchFilter={debouncedSearch}
+          layout="table"
+          isExpanded={isDeletedProjectsExpanded}
+          onExpandedChange={setIsDeletedProjectsExpanded}
+        />
+      )}
       {hasProjects && (
         <Pagination
           perPage={perPage}
@@ -1165,17 +1187,14 @@ const AllProjectsForType = ({
         project={requestedWorkspaceDetails}
       />
       <AlertDialog
+        isPending={leaveProject.isPending}
         open={popUp.leaveProjectConfirmation.isOpen}
         confirmationValue="confirm"
         onOpenChange={(isOpen) => {
-          if (!leaveProject.isPending) handlePopUpToggle("leaveProjectConfirmation", isOpen);
+          handlePopUpToggle("leaveProjectConfirmation", isOpen);
         }}
       >
-        <AlertDialogContent
-          onEscapeKeyDown={(event) => {
-            if (leaveProject.isPending) event.preventDefault();
-          }}
-        >
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Leave {projectToLeave?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1184,16 +1203,13 @@ const AllProjectsForType = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogConfirmationField
-            inputProps={{ placeholder: "Type confirm here", disabled: leaveProject.isPending }}
+            inputProps={{ placeholder: "Type confirm here" }}
             onConfirm={handleLeaveProject}
           />
           <AlertDialogFooter>
-            <AlertDialogCancel variant="outline" isDisabled={leaveProject.isPending}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="danger"
-              isPending={leaveProject.isPending}
               onClick={(event) => {
                 event.preventDefault();
                 handleLeaveProject();
@@ -1218,8 +1234,6 @@ const Toolbar = ({
   onProjectListViewChange,
   hideProjectListToggle,
   onAddNewProject,
-  onUpgradePlan,
-  isAddingProjectsAllowed,
   isGridDisabled
 }: {
   projectType: ProjectType;
@@ -1231,8 +1245,6 @@ const Toolbar = ({
   onProjectListViewChange: (value: ProjectListView) => void;
   hideProjectListToggle: boolean;
   onAddNewProject: () => void;
-  onUpgradePlan: () => void;
-  isAddingProjectsAllowed: boolean;
   isGridDisabled?: boolean;
 }) => {
   const { currentOrg } = useOrganization();
@@ -1276,7 +1288,11 @@ const Toolbar = ({
             </Tooltip>
           ) : (
             <IconButton
-              variant={projectsViewMode === ProjectsViewMode.GRID ? "project" : "outline"}
+              variant={
+                projectsViewMode === ProjectsViewMode.GRID
+                  ? getProductAccent(projectType).variant
+                  : "outline"
+              }
               size="sm"
               aria-label="Grid view"
               className={projectsViewMode === ProjectsViewMode.GRID ? "z-10" : ""}
@@ -1286,7 +1302,11 @@ const Toolbar = ({
             </IconButton>
           )}
           <IconButton
-            variant={projectsViewMode === ProjectsViewMode.LIST ? "project" : "outline"}
+            variant={
+              projectsViewMode === ProjectsViewMode.LIST
+                ? getProductAccent(projectType).variant
+                : "outline"
+            }
             size="sm"
             aria-label="List view"
             onClick={() => onViewModeChange(ProjectsViewMode.LIST)}
@@ -1302,14 +1322,8 @@ const Toolbar = ({
                   <Button
                     isDisabled={!isAllowed && !isOldProjectV1Allowed}
                     size="sm"
-                    variant="project"
-                    onClick={() => {
-                      if (isAddingProjectsAllowed) {
-                        onAddNewProject();
-                      } else {
-                        onUpgradePlan();
-                      }
-                    }}
+                    variant={getProductAccent(projectType).variant}
+                    onClick={onAddNewProject}
                   >
                     <PlusIcon />
                     New Project
@@ -1327,15 +1341,11 @@ const Toolbar = ({
 const EmptyState = ({
   projectType,
   ProductIcon,
-  onAddNewProject,
-  onUpgradePlan,
-  isAddingProjectsAllowed
+  onAddNewProject
 }: {
   projectType: ProjectType;
   ProductIcon: ReturnType<typeof getProjectLucideIcon>;
   onAddNewProject: () => void;
-  onUpgradePlan: () => void;
-  isAddingProjectsAllowed: boolean;
 }) => {
   const typeTitle = getProjectTitle(projectType);
   return (
@@ -1351,15 +1361,9 @@ const EmptyState = ({
         <OrgPermissionCan I={OrgPermissionActions.Create} an={OrgPermissionSubjects.Project}>
           {(isAllowed) => (
             <Button
-              variant="project"
+              variant={getProductAccent(projectType).variant}
               isDisabled={!isAllowed}
-              onClick={() => {
-                if (isAddingProjectsAllowed) {
-                  onAddNewProject();
-                } else {
-                  onUpgradePlan();
-                }
-              }}
+              onClick={onAddNewProject}
             >
               <PlusIcon />
               Create Project

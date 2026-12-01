@@ -3,33 +3,38 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
 import { highCardinalityMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
 import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { hydratePkiSyncCredentials } from "@app/services/pki-sync/pki-sync-credentials-fns";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
+import {
+  releaseAppConnectionConcurrency,
+  tryAdmitAppConnectionConcurrency
+} from "../app-connection/app-connection-concurrency-fns";
 import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
-import { TCertificateDALFactory } from "../certificate/certificate-dal";
-import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateSyncDALFactory } from "../certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "../certificate-sync/certificate-sync-enums";
+import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
+import { TCertificateDALFactory } from "../certificate/certificate-dal";
+import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { buildCertificateMap } from "./pki-sync-certificate-map-fns";
-import { releasePkiSyncConcurrency, tryAdmitPkiSyncConcurrency } from "./pki-sync-concurrency-fns";
 import { TPkiSyncDALFactory } from "./pki-sync-dal";
 import { PKI_SYNC_CONNECTION_LOCK_RETRY, PkiSyncFailureKind, PkiSyncStatus } from "./pki-sync-enums";
 import { PkiSyncError } from "./pki-sync-errors";
@@ -72,10 +77,8 @@ export type TPkiSyncQueueFactory = ReturnType<typeof pkiSyncQueueFactory>;
 
 type TPkiSyncQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    "createCipherPairWithDataKey" | "decryptWithKmsKey" | "generateKmsKey" | "encryptWithKmsKey"
-  >;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById">;
   keyStore: Pick<
     TKeyStoreFactory,
@@ -98,6 +101,8 @@ type TPkiSyncQueueFactoryDep = {
   gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
   gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
+  instanceConfigService: TInstanceConfigService;
 };
 
 type PkiSyncActionJob = Job<
@@ -119,7 +124,8 @@ const getRequeueDelay = (failureCount?: number) => {
 
 export const pkiSyncQueueFactory = ({
   queueService,
-  kmsService,
+  kmsDataKeyService,
+  kmsKeyService,
   appConnectionDAL,
   keyStore,
   pkiSyncDAL,
@@ -135,7 +141,9 @@ export const pkiSyncQueueFactory = ({
   certificateSyncDAL,
   gatewayV2Service,
   gatewayPoolService,
-  telemetryService
+  telemetryService,
+  oidcIssuerService,
+  instanceConfigService
 }: TPkiSyncQueueFactoryDep) => {
   const appCfg = getConfig();
 
@@ -154,10 +162,10 @@ export const pkiSyncQueueFactory = ({
   });
 
   const $tryAdmitConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    tryAdmitPkiSyncConcurrency(keyStore, connectionId, targetHost);
+    tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
 
   const $releaseConnectionConcurrency = (connectionId: string, targetHost?: string) =>
-    releasePkiSyncConcurrency(keyStore, connectionId, targetHost);
+    releaseAppConnectionConcurrency(keyStore, connectionId, targetHost);
 
   const $certificatesForSync = (pkiSync: TPkiSyncRaw) =>
     buildCertificateMap(pkiSync, {
@@ -167,8 +175,8 @@ export const pkiSyncQueueFactory = ({
       certificateAuthorityDAL,
       certificateAuthorityCertDAL,
       certificateSyncDAL,
-      projectDAL,
-      kmsService
+      kmsDataKeyService,
+      kmsKeyService
     });
 
   const queuePkiSyncSyncCertificatesById = async (payload: TQueuePkiSyncSyncCertificatesByIdDTO) =>
@@ -265,7 +273,7 @@ export const pkiSyncQueueFactory = ({
         pkiSync,
         appConnectionDAL,
         projectDAL,
-        kmsService
+        kmsDataKeyService
       });
 
       const { certificateMap, certificateMetadata } = await $certificatesForSync(pkiSync);
@@ -283,12 +291,14 @@ export const pkiSyncQueueFactory = ({
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
         appConnectionDAL,
-        kmsService,
+        kmsDataKeyService,
         certificateDAL,
         certificateSyncDAL,
         gatewayV2Service,
         gatewayPoolService,
-        keyStore
+        keyStore,
+        oidcIssuerService,
+        instanceConfigService
       });
 
       logger.info(
@@ -640,7 +650,7 @@ export const pkiSyncQueueFactory = ({
         pkiSync,
         appConnectionDAL,
         projectDAL,
-        kmsService
+        kmsDataKeyService
       });
 
       const certificateMap: TCertificateMap = certificateIdsToRemove?.length
@@ -654,14 +664,16 @@ export const pkiSyncQueueFactory = ({
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
         appConnectionDAL,
-        kmsService,
+        kmsDataKeyService,
         certificateSyncDAL,
         certificateDAL,
         certificateMap,
         removalOptions,
         gatewayV2Service,
         gatewayPoolService,
-        keyStore
+        keyStore,
+        oidcIssuerService,
+        instanceConfigService
       });
 
       isSuccess = true;

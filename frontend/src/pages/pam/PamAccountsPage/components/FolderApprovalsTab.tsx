@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { components, OptionProps } from "react-select";
+import { useQuery } from "@tanstack/react-query";
 import {
   Ban,
   FilterIcon,
   ShieldAlert,
   Trash2,
   User as UserIcon,
-  Users as UsersIcon
+  Users as UsersIcon,
+  Zap
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -21,13 +22,17 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Combobox,
   ConfirmationAlertDialog,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-  FilterableSelect,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
   IconButton,
   Pagination,
   Table,
@@ -36,6 +41,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -47,7 +53,14 @@ import {
   PreferenceKey,
   setUserTablePreference
 } from "@app/helpers/userTablePreferences";
+import { useListWorkspaceGroups } from "@app/hooks/api";
 import { AlertChannelType, AlertResourceType } from "@app/hooks/api/alerts";
+import {
+  approvalPolicyQuery,
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType
+} from "@app/hooks/api/approvalPolicies";
 import { useGetOrganizationGroups } from "@app/hooks/api/organization/queries";
 import {
   PamAccessRequestStatus,
@@ -62,13 +75,25 @@ import {
   useSetPamApprovalConfig
 } from "@app/hooks/api/pam";
 import { TPamAccessRequest, TPamNotificationConfig } from "@app/hooks/api/pam/types";
-import { useGetOrgUsers } from "@app/hooks/api/users/queries";
 import { AlertAction } from "@app/views/Alerts";
 
 import { AccessTypeBadge } from "../../components/AccessTypeBadge";
 import { AccountPlatformIcon } from "../../components/AccountPlatformIcon";
 import { getRequestStatusInfo, isGrantActive } from "../../components/approvalRequestStatus";
+import { AutoApprovalCard } from "../../components/auto-approval/AutoApprovalCard";
+import {
+  EMPTY_AUTO_APPROVAL_DRAFT,
+  isRuleComplete,
+  serializeAutoApprovalDraft,
+  TAutoApprovalDraft,
+  toAutoApprovalConfig,
+  toAutoApprovalDraft,
+  toRequesterCheckValue,
+  TRequesterCheckOptions
+} from "../../components/auto-approval/autoApprovalDraft";
 import { getRequesterSubtitle } from "../../components/requesterDisplay";
+import { usePamProductUsers } from "../../components/usePamProductUsers";
+import { ApprovalRequestDetailSheet } from "../../PamApprovalRequestsPage/components/ApprovalRequestDetailSheet";
 import { FolderNotificationsSection } from "./FolderNotificationsSection";
 
 type ApproverEntry = { type: PamApproverType; id: string };
@@ -85,20 +110,18 @@ const KIND_ICON: Record<PamApproverType, typeof UserIcon> = {
   [PamApproverType.Group]: UsersIcon
 };
 
-const ApproverSelectOption = ({ children, ...props }: OptionProps<ApproverOption>) => {
-  const Icon = KIND_ICON[props.data.kind];
+const renderApproverOption = (option: ApproverOption) => {
+  const Icon = KIND_ICON[option.kind];
   return (
-    <components.Option {...props}>
-      <div className="flex items-center gap-2.5">
-        <Icon className="size-4 shrink-0 text-muted" />
-        <div className="min-w-0">
-          <p className="truncate">{children}</p>
-          {props.data.subtitle && (
-            <p className="truncate text-xs leading-4 text-muted">{props.data.subtitle}</p>
-          )}
-        </div>
+    <div className="flex items-center gap-2.5">
+      <Icon className="size-4 shrink-0 text-muted" />
+      <div className="min-w-0">
+        <p className="truncate">{option.label}</p>
+        {option.subtitle && (
+          <p className="truncate text-xs leading-4 text-muted">{option.subtitle}</p>
+        )}
       </div>
-    </components.Option>
+    </div>
   );
 };
 
@@ -112,9 +135,10 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const { currentProject } = useProject();
   const { subscription } = useSubscription();
   const { data: config, isLoading } = useGetPamApprovalConfig(folderId);
-  const { data: orgUsers } = useGetOrgUsers(currentOrg.id);
+  const { users: productUsers, userMap: productUserMap } = usePamProductUsers();
   const { data: orgGroups } = useGetOrganizationGroups(currentOrg.id);
   const { data: folderMembers } = useListFolderMembers(folderId);
+  const { data: productGroups } = useListWorkspaceGroups(currentProject.id, currentProject.type);
   const setConfig = useSetPamApprovalConfig();
 
   const [requestsPage, setRequestsPage] = useState(1);
@@ -138,6 +162,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   );
   const revokeMutation = useRevokePamAccessRequest();
   const [requestToRevoke, setRequestToRevoke] = useState<TPamAccessRequest | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<TPamAccessRequest | null>(null);
 
   const confirmRevoke = async () => {
     if (!requestToRevoke) return;
@@ -150,6 +175,21 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   const [breakGlassUsers, setBreakGlassApprovers] = useState<ApproverEntry[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [notificationConfigs, setNotificationConfigs] = useState<TPamNotificationConfig[]>([]);
+  const [autoApprovalDraft, setAutoApprovalDraft] =
+    useState<TAutoApprovalDraft>(EMPTY_AUTO_APPROVAL_DRAFT);
+  const [showAutoApprovalErrors, setShowAutoApprovalErrors] = useState(false);
+  const savedEmailApprovers = config?.emailApproversOnRequest ?? true;
+  const [emailApprovers, setEmailApprovers] = useState(savedEmailApprovers);
+
+  const autoApprovalScope = {
+    policyType: ApprovalPolicyType.PamAccess,
+    scope: ApprovalPolicyScope.PamFolder,
+    scopeId: folderId
+  };
+  const { data: autoApprovalCatalogData } = useQuery(
+    approvalPolicyQuery.autoApprovalCatalog(autoApprovalScope)
+  );
+  const autoApprovalCatalog = autoApprovalCatalogData?.connections;
 
   const savedApprovers = useMemo(() => {
     if (!config?.steps?.[0]) return [];
@@ -170,6 +210,8 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       })),
     [config]
   );
+
+  const savedAutoApprovalDraft = useMemo(() => toAutoApprovalDraft(config?.autoApproval), [config]);
 
   const integrationSlugById = useMemo(
     () =>
@@ -192,6 +234,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     setNotificationConfigs(savedNotificationConfigs);
   }, [savedNotificationConfigs]);
 
+  useEffect(() => {
+    setEmailApprovers(savedEmailApprovers);
+  }, [savedEmailApprovers]);
+
+  useEffect(() => {
+    setAutoApprovalDraft(savedAutoApprovalDraft);
+    setShowAutoApprovalErrors(false);
+  }, [savedAutoApprovalDraft]);
+
   const isNotifDirty = useMemo(
     () => JSON.stringify(notificationConfigs) !== JSON.stringify(savedNotificationConfigs),
     [notificationConfigs, savedNotificationConfigs]
@@ -200,7 +251,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     () => JSON.stringify(breakGlassUsers) !== JSON.stringify(savedBreakGlassUsers),
     [breakGlassUsers, savedBreakGlassUsers]
   );
-  const isAnyDirty = isDirty || isNotifDirty || isBreakGlassDirty;
+  const isAutoApprovalDirty = useMemo(
+    () =>
+      serializeAutoApprovalDraft(autoApprovalDraft) !==
+      serializeAutoApprovalDraft(savedAutoApprovalDraft),
+    [autoApprovalDraft, savedAutoApprovalDraft]
+  );
+  const isEmailApproversDirty = emailApprovers !== savedEmailApprovers;
+  const isAnyDirty =
+    isDirty || isNotifDirty || isBreakGlassDirty || isAutoApprovalDirty || isEmailApproversDirty;
 
   useEffect(() => {
     onDirtyChange?.(isAnyDirty);
@@ -218,18 +277,8 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   );
 
   const userMap = useMemo(
-    () =>
-      new Map(
-        (orgUsers ?? []).map((ou) => [
-          ou.user.id,
-          {
-            label:
-              [ou.user.firstName, ou.user.lastName].filter(Boolean).join(" ") || ou.user.username,
-            email: ou.user.email ?? ou.inviteEmail ?? ou.user.username
-          }
-        ])
-      ),
-    [orgUsers]
+    () => new Map([...productUserMap].map(([id, u]) => [id, { label: u.name, email: u.email }])),
+    [productUserMap]
   );
 
   const groupMap = useMemo(
@@ -252,48 +301,44 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
       .filter((g) => memberGroupIds.has(g.id) && !selectedIds.has(`group:${g.id}`))
       .map((g) => ({ value: g.id, label: g.name, kind: PamApproverType.Group, subtitle: "Group" }));
 
-    const users: ApproverOption[] = (orgUsers ?? [])
-      .filter(
-        (ou) =>
-          ou.user.id && memberUserIds.has(ou.user.id) && !selectedIds.has(`user:${ou.user.id}`)
-      )
-      .map((ou) => {
-        const name = [ou.user.firstName, ou.user.lastName].filter(Boolean).join(" ");
-        return {
-          value: ou.user.id,
-          label: name || ou.user.email || ou.inviteEmail || ou.user.username,
-          kind: PamApproverType.User,
-          subtitle: ou.user.email ?? ou.inviteEmail ?? ""
-        };
-      });
+    const users: ApproverOption[] = productUsers
+      .filter((u) => memberUserIds.has(u.id) && !selectedIds.has(`user:${u.id}`))
+      .map((u) => ({ value: u.id, label: u.name, kind: PamApproverType.User, subtitle: u.email }));
 
     return [...groups, ...users];
-  }, [orgGroups, orgUsers, selectedIds, memberUserIds, memberGroupIds]);
+  }, [orgGroups, productUsers, selectedIds, memberUserIds, memberGroupIds]);
 
   const breakGlassOptions = useMemo<ApproverOption[]>(() => {
     const groups: ApproverOption[] = (orgGroups ?? [])
       .filter((g) => memberGroupIds.has(g.id) && !selectedBreakGlassIds.has(`group:${g.id}`))
       .map((g) => ({ value: g.id, label: g.name, kind: PamApproverType.Group, subtitle: "Group" }));
 
-    const users: ApproverOption[] = (orgUsers ?? [])
-      .filter(
-        (ou) =>
-          ou.user.id &&
-          memberUserIds.has(ou.user.id) &&
-          !selectedBreakGlassIds.has(`user:${ou.user.id}`)
-      )
-      .map((ou) => {
-        const name = [ou.user.firstName, ou.user.lastName].filter(Boolean).join(" ");
-        return {
-          value: ou.user.id,
-          label: name || ou.user.email || ou.inviteEmail || ou.user.username,
-          kind: PamApproverType.User,
-          subtitle: ou.user.email ?? ou.inviteEmail ?? ""
-        };
-      });
+    const users: ApproverOption[] = productUsers
+      .filter((u) => memberUserIds.has(u.id) && !selectedBreakGlassIds.has(`user:${u.id}`))
+      .map((u) => ({ value: u.id, label: u.name, kind: PamApproverType.User, subtitle: u.email }));
 
     return [...groups, ...users];
-  }, [orgGroups, orgUsers, selectedBreakGlassIds, memberUserIds, memberGroupIds]);
+  }, [orgGroups, productUsers, selectedBreakGlassIds, memberUserIds, memberGroupIds]);
+
+  // Unlike approvers, requester checks can name any of the product's users and groups, not only folder
+  // members: a requester can reach the folder through a group the rule doesn't name
+  const requesterOptions = useMemo<TRequesterCheckOptions>(
+    () => [
+      ...(productGroups ?? []).map(({ group }) => ({
+        value: toRequesterCheckValue(ApproverType.Group, group.id),
+        label: group.name,
+        subtitle: "Group",
+        kind: ApproverType.Group
+      })),
+      ...productUsers.map((u) => ({
+        value: toRequesterCheckValue(ApproverType.User, u.id),
+        label: u.name,
+        subtitle: u.email,
+        kind: ApproverType.User
+      }))
+    ],
+    [productUsers, productGroups]
+  );
 
   const addApprover = (opt: ApproverOption | null) => {
     if (!opt) return;
@@ -316,11 +361,21 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
   };
 
   const handleSave = () => {
-    if (breakGlassUsers.length > 0 && approvers.length === 0) {
+    if (
+      breakGlassUsers.length > 0 &&
+      approvers.length === 0 &&
+      autoApprovalDraft.rules.length === 0
+    ) {
       createNotification({
         type: "error",
-        text: "Break-glass users need at least one approver to skip"
+        text: "Break-glass users need approvers or auto-approval rules to skip"
       });
+      return;
+    }
+
+    if (autoApprovalDraft.rules.some((rule) => !isRuleComplete(rule, autoApprovalCatalog))) {
+      setShowAutoApprovalErrors(true);
+      createNotification({ type: "error", text: "Finish the auto-approval rules before saving" });
       return;
     }
 
@@ -330,15 +385,14 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         steps: [{ approvers }],
         breakGlassUsers,
         // Legacy Slack configs can only be removed, so they're sent only when one was.
-        notificationConfigs: isNotifDirty ? notificationConfigs : undefined
+        notificationConfigs: isNotifDirty ? notificationConfigs : undefined,
+        autoApproval: isAutoApprovalDirty ? toAutoApprovalConfig(autoApprovalDraft) : undefined,
+        emailApproversOnRequest: isEmailApproversDirty ? emailApprovers : undefined
       },
       {
         onSuccess: () => {
           createNotification({ type: "success", text: "Approval configuration saved" });
           setIsDirty(false);
-        },
-        onError: () => {
-          createNotification({ type: "error", text: "Failed to save approval configuration" });
         }
       }
     );
@@ -348,6 +402,9 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
     setApprovers(savedApprovers);
     setBreakGlassApprovers(savedBreakGlassUsers);
     setNotificationConfigs(savedNotificationConfigs);
+    setAutoApprovalDraft(savedAutoApprovalDraft);
+    setShowAutoApprovalErrors(false);
+    setEmailApprovers(savedEmailApprovers);
     setIsDirty(false);
   };
 
@@ -362,6 +419,15 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
+      <AutoApprovalCard
+        {...autoApprovalScope}
+        draft={autoApprovalDraft}
+        onChange={setAutoApprovalDraft}
+        showErrors={showAutoApprovalErrors}
+        hasApprovers={approvers.length > 0}
+        requesterOptions={requesterOptions}
+      />
+
       <Card>
         <CardHeader className="border-b">
           <CardTitle className="text-base">
@@ -374,17 +440,32 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <FilterableSelect
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="email-approvers-on-request">Email Approvers</FieldLabel>
+              <FieldDescription id="email-approvers-on-request-description">
+                Approvers get an email for each new access request, in addition to the in-app
+                notification.
+              </FieldDescription>
+            </FieldContent>
+            <Toggle
+              id="email-approvers-on-request"
+              variant="pam"
+              aria-describedby="email-approvers-on-request-description"
+              checked={emailApprovers}
+              onCheckedChange={setEmailApprovers}
+            />
+          </Field>
+          <Combobox
+            isClearable={false}
             value={null}
             options={approverOptions}
-            onChange={(opt) => addApprover(opt as ApproverOption | null)}
+            onValueChange={addApprover}
             getOptionValue={(opt) => `${opt.kind}:${opt.value}`}
             getOptionLabel={(opt) => opt.label}
-            components={{ Option: ApproverSelectOption }}
+            renderOption={renderApproverOption}
             placeholder="Add a user or group..."
-            noOptionsMessage={() =>
-              "No eligible folder members left. Add users or groups to this folder under the Permissions tab first."
-            }
+            emptyMessage="No eligible folder members left. Add users or groups to this folder under the Permissions tab first."
           />
 
           {approvers.length === 0 ? (
@@ -462,17 +543,16 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <FilterableSelect
+          <Combobox
+            isClearable={false}
             value={null}
             options={breakGlassOptions}
-            onChange={(opt) => addBreakGlassUser(opt as ApproverOption | null)}
+            onValueChange={addBreakGlassUser}
             getOptionValue={(opt) => `${opt.kind}:${opt.value}`}
             getOptionLabel={(opt) => opt.label}
-            components={{ Option: ApproverSelectOption }}
+            renderOption={renderApproverOption}
             placeholder="Add a user or group..."
-            noOptionsMessage={() =>
-              "No eligible folder members left. Add users or groups to this folder under the Permissions tab first."
-            }
+            emptyMessage="No eligible folder members left. Add users or groups to this folder under the Permissions tab first."
           />
 
           {breakGlassUsers.length === 0 ? (
@@ -553,6 +633,7 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                   ? undefined
                   : {
                       lockedChannelTypes: [
+                        AlertChannelType.SlackApp,
                         AlertChannelType.Slack,
                         AlertChannelType.Webhook,
                         AlertChannelType.PagerDuty
@@ -638,8 +719,13 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                 <TableBody>
                   {folderRequests.map((request) => {
                     const status = getRequestStatusInfo(request);
+                    const isApproved = request.status === PamAccessRequestStatus.Approved;
                     return (
-                      <TableRow key={request.id}>
+                      <TableRow
+                        key={request.id}
+                        className={isApproved ? "cursor-pointer" : undefined}
+                        onClick={isApproved ? () => setSelectedRequest(request) : undefined}
+                      >
                         <TableCell className="h-[50px]">
                           <div className="flex flex-col">
                             <span className="text-sm font-medium">{request.requesterName}</span>
@@ -661,7 +747,25 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
-                            <Badge variant={status.variant}>{status.label}</Badge>
+                            {status.isAutoApproved ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Badge variant={status.variant}>
+                                    <Zap className="mr-1 size-3" />
+                                    {status.label}
+                                  </Badge>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {`Approved by the rule "${
+                                    request.autoApproval?.rules.find(
+                                      (rule) => rule.id === request.autoApproval?.approvedByRuleId
+                                    )?.name ?? "auto-approval"
+                                  }"`}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <Badge variant={status.variant}>{status.label}</Badge>
+                            )}
                             {request.isBreakGlass && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -724,6 +828,12 @@ export const FolderApprovalsTab = ({ folderId, onDirtyChange }: Props) => {
         </CardContent>
       </Card>
 
+      <ApprovalRequestDetailSheet
+        request={selectedRequest}
+        isOpen={!!selectedRequest}
+        onOpenChange={(open) => !open && setSelectedRequest(null)}
+        canRevokeGrants={canRevoke}
+      />
       <ConfirmationAlertDialog
         isOpen={!!requestToRevoke}
         onOpenChange={(open) => {

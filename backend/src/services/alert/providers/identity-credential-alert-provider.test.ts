@@ -1,8 +1,8 @@
-import { createMongoAbility } from "@casl/ability";
 import { vi } from "vitest";
 
 import { IdentityAuthMethod } from "@app/db/schemas";
-import { ActorType } from "@app/services/auth/auth-type";
+import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import {
   emitIdentityAuthMethodChanged,
   IdentityAuthMethodChange,
@@ -129,18 +129,19 @@ const buildProvider = (opts?: {
     isIdentityInProject: async () => opts?.inProject ?? true,
     getProjectType: async () => opts?.projectType ?? null
   };
-  const ability = () => createMongoAbility(opts?.abilityRules ?? [{ action: "read", subject: "identity" }]);
-  const permissionService = {
-    getOrgPermission: async () => ({ permission: ability() }),
-    getProjectPermission: async () => ({ permission: ability() })
-  };
+  const permission = () =>
+    Permission.fromRules({ rules: (opts?.abilityRules ?? [{ action: "read", subject: "identity" }]) as never });
   return identityCredentialAlertProviderFactory({
     identityCredentialAlertDAL: dal,
-    permissionService
+    orgPermissionService: { getOrgPermission: async () => permission() },
+    projectPermissionService: { getProjectPermission: async () => permission() }
   } as unknown as TIdentityCredentialAlertProviderDep);
 };
 
-const actor = { actor: "user", actorId: "u1", actorAuthMethod: null, actorOrgId: "org-1" } as never;
+const actor = {
+  principal: { type: "user", id: "u1", authMethod: null },
+  org: { id: "org-1" }
+} as never;
 
 const eventSchema = (provider: ReturnType<typeof buildProvider>, key: string) =>
   provider.events.find((event) => event.key === key)!.conditionSchema;
@@ -199,7 +200,9 @@ describe("identity credential alert provider", () => {
   // place the two get checked against each other.
   test("the emitted payload is accepted by the delivery schema", async () => {
     const emitted: unknown[] = [];
-    const emitter = { emit: async (event: { payload: unknown }) => void emitted.push(event.payload) };
+    const emitter = {
+      emit: async (events: { data: unknown }[]) => void emitted.push(...events.map((event) => event.data))
+    };
     const membership = { identity: { id: "ident-1", projectId: null }, scopeOrgId: "org-1" };
 
     await emitIdentityAuthMethodChanged(
@@ -821,5 +824,9 @@ describe("identity credential alert provider", () => {
     await expect(
       provider.assertResourceInScope({ orgId: "org-1", projectId: "proj-1", resourceId: "ident-1" })
     ).resolves.toBeUndefined();
+  });
+
+  test("accepts project admins as recipients", () => {
+    expect(buildProvider().recipientPolicy?.allowProjectAdmins).toBe(true);
   });
 });

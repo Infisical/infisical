@@ -13,7 +13,9 @@ import {
   TListOrgIdentitiesDTO,
   TOrgIdentitiesList,
   TOrgProductStats,
-  UpdateOrgDTO
+  TOrgSsoSettings,
+  UpdateOrgDTO,
+  UpdateOrgSsoSettingsDTO
 } from "./types";
 
 export type TOrgWithSubOrgs = Organization & {
@@ -129,21 +131,34 @@ export const useCreateOrg = (options: { invalidate: boolean } = { invalidate: tr
   });
 };
 
+export const useUpdateOrgSsoSettings = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (dto: UpdateOrgSsoSettingsDTO) => {
+      const { data } = await apiRequest.patch<{ ssoSettings: TOrgSsoSettings }>(
+        "/api/v1/organization/sso-settings",
+        dto
+      );
+      return data.ssoSettings;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
+    }
+  });
+};
+
 export const useUpdateOrg = () => {
   const queryClient = useQueryClient();
   return useMutation<object, object, UpdateOrgDTO>({
     mutationFn: ({
       name,
-      authEnforced,
-      googleSsoAuthEnforced,
       scimEnabled,
       slug,
       orgId,
       defaultMembershipRoleSlug,
       enforceMfa,
-      selectedMfaMethod,
+      allowedMfaMethods,
       allowSecretSharingOutsideOrganization,
-      bypassOrgAuthEnabled,
       userTokenExpiration,
       secretsProductEnabled,
       pkiProductEnabled,
@@ -155,19 +170,17 @@ export const useUpdateOrg = () => {
       blockDuplicateSecretSyncDestinations,
       allowCrossProjectSecretSharing,
       requireGatewayPools,
+      mcpEnabled,
       secretShareBrandConfig
     }) => {
       return apiRequest.patch(`/api/v1/organization/${orgId}`, {
         name,
-        authEnforced,
-        googleSsoAuthEnforced,
         scimEnabled,
         slug,
         defaultMembershipRoleSlug,
         enforceMfa,
-        selectedMfaMethod,
+        allowedMfaMethods,
         allowSecretSharingOutsideOrganization,
-        bypassOrgAuthEnabled,
         userTokenExpiration,
         secretsProductEnabled,
         pkiProductEnabled,
@@ -179,6 +192,7 @@ export const useUpdateOrg = () => {
         blockDuplicateSecretSyncDestinations,
         allowCrossProjectSecretSharing,
         requireGatewayPools,
+        mcpEnabled,
         secretShareBrandConfig
       });
     },

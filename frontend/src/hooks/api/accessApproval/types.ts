@@ -1,3 +1,8 @@
+import { DelegatedApprovalPolicyType } from "../delegatedApprovals/enums";
+import {
+  TDelegatedApprovalPolicyInput,
+  TDelegatedApprovalRequest
+} from "../delegatedApprovals/types";
 import { EnforcementLevel, PolicyType } from "../policies/enums";
 import { ProjectEnv } from "../projects/types";
 import { TProjectPermission } from "../roles/types";
@@ -14,13 +19,16 @@ export type TAccessApprovalPolicy = {
   policyType: PolicyType;
   approversRequired: boolean;
   enforcementLevel: EnforcementLevel;
+  createdAt: Date;
   updatedAt: Date;
   approvers?: Approver[];
   bypassers?: Bypasser[];
   allowedSelfApprovals: boolean;
   bypassForMachineIdentities?: boolean;
+  enforceOnSecretImports?: boolean;
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  delegatedApproval?: TDelegatedApprovalPolicyInput | null;
 };
 
 export enum ApproverType {
@@ -127,7 +135,10 @@ export type TAccessApprovalRequest = {
     allowedSelfApprovals: boolean;
     maxTimePeriod?: string | null;
     requestExpirationTime?: string | null;
+    delegatedApproval?: { type: DelegatedApprovalPolicyType } | null;
   };
+
+  delegatedApproval?: TDelegatedApprovalRequest | null;
 
   reviewers: {
     isOrgMembershipActive: boolean;
@@ -231,6 +242,7 @@ export type TCreateAccessPolicyDTO = {
   approvalsRequired?: { numberOfApprovals: number; stepNumber: number }[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  delegatedApproval?: TDelegatedApprovalPolicyInput;
 };
 
 export type TUpdateAccessPolicyDTO = {
@@ -248,6 +260,7 @@ export type TUpdateAccessPolicyDTO = {
   approvalsRequired?: { numberOfApprovals: number; stepNumber: number }[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  delegatedApproval?: TDelegatedApprovalPolicyInput | null;
 };
 
 export type TDeleteSecretPolicyDTO = {

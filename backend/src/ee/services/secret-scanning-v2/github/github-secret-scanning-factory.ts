@@ -1,42 +1,49 @@
 import { join } from "path";
 import { ProbotOctokit } from "probot";
 
-import { scanContentAndGetFindings } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-fns";
-import { SecretMatch } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-queue-types";
 import {
   SecretScanningDataSource,
-  SecretScanningFindingSeverity
+  SecretScanningScanTrigger
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
-  cloneRepository,
-  convertPatchLineToFileLineNumber,
-  replaceNonChangesWithNewlines,
-  toFindingDetails
+  cloneRepository
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
+  TSecretScanningFactoryGetRealtimeScanReport,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetScanReport,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
+  TSecretScanningFactoryParams,
   TSecretScanningFactoryPostInitialization,
   TSecretScanningFactorySetupWebhook,
   TSecretScanningFactoryTeardown,
   TSecretScanningFactoryValidateConfigUpdate
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
-import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { BasicRepositoryRegex } from "@app/lib/regex";
 import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
 
+import {
+  createPullRequestScanReport,
+  getGitHubRadarInstallationOctokit,
+  getPullRequestScanMetadata,
+  isGitHubPullRequestScanPayload,
+  processGitHubPullRequestEvent,
+  scanGitHubCommitsAndGetFindings,
+  scanGitHubPullRequest
+} from "./github-secret-scanning-fns";
+import { GitHubPullRequestScanMetadataSchema } from "./github-secret-scanning-schemas";
 import {
   TGitHubDataSourceInput,
   TGitHubDataSourceWithConnection,
   TQueueGitHubResourceDiffScan
 } from "./github-secret-scanning-types";
 
-export const GitHubSecretScanningFactory = () => {
+export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretScanningFactoryParams) => {
   const initialize: TSecretScanningFactoryInitialize<TGitHubDataSourceInput, TGitHubRadarConnection> = async (
     { connection, secretScanningV2DAL },
     callback
@@ -82,7 +89,7 @@ export const GitHubSecretScanningFactory = () => {
   const listRawResources: TSecretScanningFactoryListRawResources<TGitHubDataSourceWithConnection> = async (
     dataSource
   ) => {
-    const repos = await listGitHubRadarRepositories(dataSource.connection);
+    const repos = await listGitHubRadarRepositories(dataSource.connection, instanceConfigService);
 
     return repos.map(({ id, full_name }) => ({
       name: full_name,
@@ -95,7 +102,8 @@ export const GitHubSecretScanningFactory = () => {
     resourceName,
     tempFolder
   }) => {
-    const appCfg = getConfig();
+    const { INF_APP_CONNECTION_GITHUB_RADAR_APP_ID, INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY } =
+      await instanceConfigService.getOverridableEnv();
     const {
       connection: {
         credentials: { installationId }
@@ -104,8 +112,8 @@ export const GitHubSecretScanningFactory = () => {
 
     const octokit = new ProbotOctokit({
       auth: {
-        appId: appCfg.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID,
-        privateKey: appCfg.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY,
+        appId: INF_APP_CONNECTION_GITHUB_RADAR_APP_ID,
+        privateKey: INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY,
         installationId
       }
     });
@@ -152,86 +160,60 @@ export const GitHubSecretScanningFactory = () => {
     TGitHubDataSourceWithConnection,
     TQueueGitHubResourceDiffScan["payload"]
   > = async ({ dataSource, payload, resourceName, configPath }) => {
-    const appCfg = getConfig();
-    const {
-      connection: {
-        credentials: { installationId }
-      }
-    } = dataSource;
-
-    const octokit = new ProbotOctokit({
-      auth: {
-        appId: appCfg.INF_APP_CONNECTION_GITHUB_RADAR_APP_ID,
-        privateKey: appCfg.INF_APP_CONNECTION_GITHUB_RADAR_APP_PRIVATE_KEY,
-        installationId
-      }
-    });
+    if (isGitHubPullRequestScanPayload(payload)) {
+      return scanGitHubPullRequest({ payload, resourceName, configPath, instanceConfigService });
+    }
 
     const { commits, repository } = payload;
 
-    const [owner, repo] = repository.full_name.split("/");
+    const { findings } = await scanGitHubCommitsAndGetFindings({
+      octokit: await getGitHubRadarInstallationOctokit(
+        dataSource.connection.credentials.installationId,
+        instanceConfigService
+      ),
+      repositoryFullName: repository.full_name,
+      resourceName,
+      commits: commits.map((commit) => ({
+        sha: commit.id,
+        authorName: commit.author.name,
+        authorEmail: commit.author.email ?? "",
+        date: commit.timestamp,
+        message: commit.message
+      })),
+      configPath
+    });
 
-    const allFindings: SecretMatch[] = [];
+    return { findings };
+  };
 
-    for (const commit of commits) {
-      // eslint-disable-next-line no-await-in-loop
-      const commitData = await octokit.repos.getCommit({
-        owner,
-        repo,
-        ref: commit.id
-      });
+  // Pull request scans report to the check run they were created for; pushes report nowhere.
+  const getRealtimeScanReport: TSecretScanningFactoryGetRealtimeScanReport<TQueueGitHubResourceDiffScan["payload"]> = (
+    payload
+  ) => {
+    if (!isGitHubPullRequestScanPayload(payload)) return undefined;
 
-      // eslint-disable-next-line no-continue
-      if (!commitData.data.files) continue;
+    return createPullRequestScanReport({
+      installationId: payload.installationId,
+      repositoryFullName: payload.repository.full_name,
+      metadata: getPullRequestScanMetadata(payload),
+      findingsUrl: payload.findingsUrl,
+      instanceConfigService
+    });
+  };
 
-      for (const file of commitData.data.files) {
-        if ((file.status === "added" || file.status === "modified") && file.patch) {
-          // eslint-disable-next-line
-          const findings = await scanContentAndGetFindings(
-            replaceNonChangesWithNewlines(`\n${file.patch}`),
-            configPath
-          );
+  const getScanReport: TSecretScanningFactoryGetScanReport = ({ scan, dataSource, resourceName }) => {
+    if (scan.trigger !== SecretScanningScanTrigger.PullRequest || !dataSource.externalId) return undefined;
 
-          const adjustedFindings = findings.map((finding) => {
-            const startLine = convertPatchLineToFileLineNumber(file.patch!, finding.StartLine);
-            const endLine =
-              finding.StartLine === finding.EndLine
-                ? startLine
-                : convertPatchLineToFileLineNumber(file.patch!, finding.EndLine);
-            const startColumn = finding.StartColumn - 1; // subtract 1 for +
-            const endColumn = finding.EndColumn - 1; // subtract 1 for +
+    const metadata = GitHubPullRequestScanMetadataSchema.safeParse(scan.metadata);
+    if (!metadata.success) return undefined;
 
-            return {
-              ...finding,
-              StartLine: startLine,
-              EndLine: endLine,
-              StartColumn: startColumn,
-              EndColumn: endColumn,
-              File: file.filename,
-              Commit: commit.id,
-              Author: commit.author.name,
-              Email: commit.author.email ?? "",
-              Message: commit.message,
-              Fingerprint: `${commit.id}:${file.filename}:${finding.RuleID}:${startLine}:${startColumn}`,
-              Date: commit.timestamp,
-              Attributes: {
-                ...finding.Attributes,
-                url: `https://github.com/${resourceName}/blob/${commit.id}/${file.filename}#L${startLine}`
-              }
-            };
-          });
-
-          allFindings.push(...adjustedFindings);
-        }
-      }
-    }
-
-    return allFindings.map((finding) => ({
-      details: toFindingDetails(finding),
-      fingerprint: finding.Fingerprint,
-      severity: SecretScanningFindingSeverity.High,
-      rule: finding.RuleID
-    }));
+    return createPullRequestScanReport({
+      // A GitHub data source's external ID is its installation ID.
+      installationId: dataSource.externalId,
+      repositoryFullName: resourceName,
+      metadata: metadata.data,
+      instanceConfigService
+    });
   };
 
   return {
@@ -241,6 +223,9 @@ export const GitHubSecretScanningFactory = () => {
     getFullScanPath,
     getDiffScanResourcePayload,
     getDiffScanFindingsPayload,
+    getRealtimeScanReport,
+    getScanReport,
+    processEvent: processGitHubPullRequestEvent,
     teardown,
     setupWebhook,
     validateConfigUpdate

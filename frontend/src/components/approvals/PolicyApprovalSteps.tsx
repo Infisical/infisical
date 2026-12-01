@@ -1,11 +1,10 @@
 import { useId, useMemo } from "react";
 import { Controller, useFieldArray, useFormContext } from "react-hook-form";
-import { MultiValue } from "react-select";
 import { PlusIcon, TrashIcon } from "lucide-react";
 
-import { FilterableSelect } from "@app/components/v2";
 import {
   Button,
+  Combobox,
   Field,
   FieldContent,
   FieldDescription,
@@ -18,15 +17,20 @@ import { useProject } from "@app/context";
 import { getMemberLabel } from "@app/helpers/members";
 import { useGetWorkspaceUsers, useListWorkspaceGroups } from "@app/hooks/api";
 import { ApproverType } from "@app/hooks/api/approvalPolicies";
-import { useListPkiApplicationMembers } from "@app/hooks/api/pkiApplications";
+import {
+  PkiApplicationMemberRole,
+  useListPkiApplicationMembers
+} from "@app/hooks/api/pkiApplications";
 
 import { TFormWithApprovalSteps } from "./ApprovalStepsSchema";
 
 type Props = {
   applicationId?: string;
+  // Revocation approvers must be able to approve, and Auditors can't.
+  excludeAuditors?: boolean;
 };
 
-export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
+export const PolicyApprovalSteps = ({ applicationId, excludeAuditors = false }: Props = {}) => {
   const { control } = useFormContext<TFormWithApprovalSteps>();
   const fieldIdPrefix = useId();
 
@@ -35,7 +39,14 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
 
   const { data: members = [] } = useGetWorkspaceUsers(projectId);
   const { data: groups = [] } = useListWorkspaceGroups(projectId);
-  const { data: appMembers = [] } = useListPkiApplicationMembers(applicationId ?? "");
+  const { data: allAppMembers = [] } = useListPkiApplicationMembers(applicationId ?? "");
+  const appMembers = useMemo(
+    () =>
+      excludeAuditors
+        ? allAppMembers.filter((m) => m.role !== PkiApplicationMemberRole.Auditor)
+        : allAppMembers,
+    [allAppMembers, excludeAuditors]
+  );
 
   const {
     fields: stepFields,
@@ -74,7 +85,7 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
 
   const userLabel = (userId: string) => {
     if (applicationId) {
-      const m = appMembers.find((member) => member.actorUserId === userId);
+      const m = allAppMembers.find((member) => member.actorUserId === userId);
       return m?.details?.name || m?.details?.username || m?.details?.email || userId;
     }
     const member = members.find((m) => m.user.id === userId);
@@ -82,7 +93,7 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
   };
   const groupLabel = (groupId: string) => {
     if (applicationId) {
-      const m = appMembers.find((member) => member.actorGroupId === groupId);
+      const m = allAppMembers.find((member) => member.actorGroupId === groupId);
       return m?.details?.name || groupId;
     }
     return groups?.find(({ group }) => group.id === groupId)?.group.name ?? groupId;
@@ -189,7 +200,7 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
                 <Controller
                   control={control}
                   name={`steps.${index}.approvers`}
-                  render={({ field: { value, onChange }, fieldState: { error } }) => {
+                  render={({ field: { value, onChange, onBlur, ref }, fieldState: { error } }) => {
                     const userApprovers = value.filter((a) => a.type === ApproverType.User);
                     const groupApprovers = value.filter((a) => a.type === ApproverType.Group);
                     const approversError =
@@ -204,22 +215,19 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
                             User Approvers
                           </FieldLabel>
                           <FieldContent>
-                            <FilterableSelect
-                              inputId={`${fieldIdPrefix}-${index}-user-approvers`}
-                              isMulti
+                            <Combobox
+                              id={`${fieldIdPrefix}-${index}-user-approvers`}
+                              ref={ref}
+                              onBlur={onBlur}
+                              multiple
+                              isError={Boolean(approversError)}
                               placeholder="Select users..."
                               options={memberOptions}
                               getOptionValue={(option) => option.id}
                               getOptionLabel={(option) => userLabel(option.id)}
                               value={userApprovers}
-                              onChange={(selected) => {
-                                const newApprovers = [
-                                  ...((selected as MultiValue<{
-                                    type: ApproverType;
-                                    id: string;
-                                  }>) || []),
-                                  ...groupApprovers
-                                ];
+                              onValueChange={(selected) => {
+                                const newApprovers = [...selected, ...groupApprovers];
                                 onChange(newApprovers);
                               }}
                             />
@@ -232,22 +240,18 @@ export const PolicyApprovalSteps = ({ applicationId }: Props = {}) => {
                             Group Approvers
                           </FieldLabel>
                           <FieldContent>
-                            <FilterableSelect
-                              inputId={`${fieldIdPrefix}-${index}-group-approvers`}
-                              isMulti
+                            <Combobox
+                              id={`${fieldIdPrefix}-${index}-group-approvers`}
+                              onBlur={onBlur}
+                              multiple
+                              isError={Boolean(approversError)}
                               placeholder="Select groups..."
                               options={groupOptions}
                               getOptionValue={(option) => option.id}
                               getOptionLabel={(option) => groupLabel(option.id)}
                               value={groupApprovers}
-                              onChange={(selected) => {
-                                const newApprovers = [
-                                  ...userApprovers,
-                                  ...((selected as MultiValue<{
-                                    type: ApproverType;
-                                    id: string;
-                                  }>) || [])
-                                ];
+                              onValueChange={(selected) => {
+                                const newApprovers = [...userApprovers, ...selected];
                                 onChange(newApprovers);
                               }}
                             />

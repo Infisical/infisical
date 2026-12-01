@@ -278,6 +278,31 @@ export const awsUseCaseGroups = [
             }
           ]
         }
+      },
+      {
+        id: "digicert-route53",
+        label: "DigiCert CA with Route 53",
+        policy: {
+          statements: [
+            {
+              Sid: "AllowRoute53HostedZoneForDigiCert",
+              Effect: "Allow",
+              Action: ["route53:GetHostedZone", "route53:ListResourceRecordSets"],
+              Resource: "arn:aws:route53:::hostedzone/<hosted-zone-id>"
+            },
+            {
+              Sid: "AllowRoute53TxtRecordsForDigiCert",
+              Effect: "Allow",
+              Action: ["route53:ChangeResourceRecordSets"],
+              Resource: "arn:aws:route53:::hostedzone/<hosted-zone-id>",
+              Condition: {
+                "ForAllValues:StringEquals": {
+                  "route53:ChangeResourceRecordSetsRecordTypes": ["TXT"]
+                }
+              }
+            }
+          ]
+        }
       }
     ]
   },
@@ -326,7 +351,10 @@ export const awsUseCaseGroups = [
               Sid: "AllowAgentVaultSessionLogBucket",
               Effect: "Allow",
               Action: ["s3:ListBucket"],
-              Resource: "arn:aws:s3:::<session-logs-bucket>"
+              Resource: "arn:aws:s3:::<session-logs-bucket>",
+              Condition: {
+                StringLike: { "s3:prefix": "<key-prefix>/*" }
+              }
             }
           ]
         }

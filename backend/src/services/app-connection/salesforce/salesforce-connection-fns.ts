@@ -1,7 +1,6 @@
-import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
+import { blockLocalAndPrivateIpAddresses, safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { SalesforceConnectionMethod } from "./salesforce-connection-enums";
@@ -18,6 +17,17 @@ export const SALESFORCE_API_VERSION = "v65.0";
 const normalizeInstanceUrl = (instanceUrl: string) =>
   removeTrailingSlash(instanceUrl.startsWith("http") ? instanceUrl : `https://${instanceUrl}`);
 
+// Salesforce returns its links as paths on the instance the connection authenticated with
+export const resolveSalesforcePath = (instanceUrl: string, path: string) => {
+  if (!path.startsWith("/")) {
+    throw new BadRequestError({
+      message:
+        "Salesforce returned a link outside the connection's instance URL. Check that the instance URL points to your Salesforce org."
+    });
+  }
+  return `${instanceUrl}${path}`;
+};
+
 export const getSalesforceConnectionListItem = () => {
   return {
     name: "Salesforce" as const,
@@ -33,7 +43,7 @@ export const getSalesforceConnectionAccessToken = async (
   const normalizedInstanceUrl = normalizeInstanceUrl(instanceUrl);
   await blockLocalAndPrivateIpAddresses(normalizedInstanceUrl);
 
-  const { data } = await request.request<TSalesforceTokenResponse>({
+  const { data } = await safeRequest.request<TSalesforceTokenResponse>({
     method: "POST",
     url: `${normalizedInstanceUrl}/services/oauth2/token`,
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -66,9 +76,9 @@ export const listSalesforceConnectionOauthApps = async (
   let nextUrl: string | null = `/services/data/${SALESFORCE_API_VERSION}/apps/oauth/usage`;
 
   for (let page = 0; page < SALESFORCE_OAUTH_APPS_PAGE_LIMIT && nextUrl; page += 1) {
-    const url: string = `${instanceUrl}${nextUrl}`;
+    const url = resolveSalesforcePath(instanceUrl, nextUrl);
     // eslint-disable-next-line no-await-in-loop
-    const response = await request.request<TSalesforceOauthUsageResponse>({
+    const response = await safeRequest.request<TSalesforceOauthUsageResponse>({
       method: "GET",
       url,
       headers

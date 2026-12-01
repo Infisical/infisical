@@ -12,7 +12,7 @@ description: "Learn how to configure Okta OIDC for Infisical SSO."
 
 <Note>
   SSO authentication requires [Email Domain Verification](/documentation/platform/email-domain).
-  You must verify your organization's email domain before users can log in via SSO.
+  You must verify your organization's email domain before you can create the SSO configuration and before users can log in via SSO.
 </Note>
 
 <Steps>
@@ -51,6 +51,8 @@ description: "Learn how to configure Okta OIDC for Infisical SSO."
       <Note>
          Infisical takes a user's first name from the `given_name` claim and their last name from `family_name`. Configure `family_name` only if Infisical should store a separate last name. If `given_name` is missing, Infisical falls back to the `name` claim. See [General OIDC](/documentation/platform/sso/general-oidc/overview) for the exact fallback rules.
       </Note>
+
+      Okta includes the `amr` claim in the ID token, so you can let Infisical trust the MFA your users complete in Okta without extra configuration. See [MFA for SSO logins](/documentation/platform/mfa#mfa-for-sso-logins).
 
    </Step>
    <Step title="Retrieve Identity Provider (IdP) Information from Okta">

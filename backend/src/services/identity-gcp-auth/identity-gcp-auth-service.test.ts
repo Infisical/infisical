@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { IdentityAuthMethod } from "@app/db/schemas";
+import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { logger } from "@app/lib/logger";
+
 import { identityGcpAuthServiceFactory } from "./identity-gcp-auth-service";
 import { TGcpIdentityDetails } from "./identity-gcp-auth-types";
 
@@ -8,10 +13,19 @@ const { validateIamIdentity, validateIdTokenIdentity } = vi.hoisted(() => ({
   validateIdTokenIdentity: vi.fn()
 }));
 
-vi.mock("./identity-gcp-auth-fns", () => ({ validateIamIdentity, validateIdTokenIdentity }));
+vi.mock("./identity-gcp-auth-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./identity-gcp-auth-fns")>()),
+  validateIamIdentity,
+  validateIdTokenIdentity
+}));
 
-vi.mock("@app/lib/config/env", () => ({
+vi.mock("@app/lib/config/env", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getConfig: () => ({ OTEL_TELEMETRY_COLLECTION_ENABLED: false })
+}));
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
 
 vi.mock("@fastify/request-context", () => ({
@@ -20,6 +34,7 @@ vi.mock("@fastify/request-context", () => ({
 
 const IDENTITY_ID = "5d3a8b2e-7c61-4b0f-9f3e-2a1c4d6e8f90";
 const ORG_ID = "org-id";
+const ACTOR = { principal: { type: "user", id: "actor-id" }, org: { id: ORG_ID } };
 const ACCESS_TOKEN = "access-token";
 
 const SERVICE_ACCOUNT = "gce-sa@my-project.iam.gserviceaccount.com";
@@ -41,7 +56,7 @@ type TGcpAuthRow = {
   allowedZones: string | null;
 };
 
-const makeService = (gcpAuth: Partial<TGcpAuthRow> = {}) => {
+const makeService = (gcpAuth: Partial<TGcpAuthRow> = {}, authMethods: string[] = []) => {
   const issueIdentityAccessToken = vi.fn().mockResolvedValue({
     accessToken: ACCESS_TOKEN,
     identityAccessToken: { id: "access-token-id" }
@@ -69,11 +84,21 @@ const makeService = (gcpAuth: Partial<TGcpAuthRow> = {}) => {
     orgDAL: {
       findById: vi.fn().mockResolvedValue({ id: ORG_ID, name: "org", slug: "org", rootOrgId: null, parentOrgId: null })
     } as never,
-    membershipIdentityDAL: { update: vi.fn().mockResolvedValue(undefined) } as never,
+    membershipIdentityDAL: {
+      update: vi.fn().mockResolvedValue(undefined),
+      getIdentityById: vi.fn().mockResolvedValue({
+        scopeOrgId: ORG_ID,
+        identity: { id: IDENTITY_ID, orgId: ORG_ID, projectId: null, authMethods }
+      })
+    } as never,
     keyStore: { setItemWithExpiryNX: vi.fn().mockResolvedValue(null) } as never,
     identityAccessTokenDAL: {} as never,
-    permissionService: {} as never,
-    licenseService: {} as never,
+    orgPermissionService: {} as never,
+    projectPermissionService: {} as never,
+    secretsPermissionService: {} as never,
+    actorGrantsService: {} as never,
+    licenseService: new FakeLicenseService(),
+    instanceConfigService: new FakeInstanceConfigService(),
     identityAccessTokenService: { issueIdentityAccessToken } as never,
     eventEmitter: { emit: vi.fn() } as never
   });
@@ -113,7 +138,7 @@ describe("gcpAuthService.login GCE Compute Engine detail requirement", () => {
 
   test("rejects a token with no Compute Engine details when zones are restricted", async () => {
     const { result } = login(
-      { type: "gce", allowedZones: "us-central1-a" },
+      { type: "gce", allowedProjects: "my-project", allowedZones: "us-central1-a" },
       { email: SERVICE_ACCOUNT, computeEngineDetails: undefined }
     );
 
@@ -121,9 +146,12 @@ describe("gcpAuthService.login GCE Compute Engine detail requirement", () => {
   });
 
   // Nothing about the identity depends on where the token came from, so requiring GCE details
-  // here would break every unrestricted GCE configuration in the field.
-  test("allows a token with no Compute Engine details when neither projects nor zones are restricted", async () => {
-    const { result } = login({ type: "gce" }, { email: SERVICE_ACCOUNT, computeEngineDetails: undefined });
+  // here would break every service-account-restricted GCE configuration in the field.
+  test("allows a token with no Compute Engine details when only the service account is restricted", async () => {
+    const { result } = login(
+      { type: "gce", allowedServiceAccounts: SERVICE_ACCOUNT },
+      { email: SERVICE_ACCOUNT, computeEngineDetails: undefined }
+    );
 
     await expect(result).resolves.toMatchObject({ accessToken: ACCESS_TOKEN });
   });
@@ -132,7 +160,12 @@ describe("gcpAuthService.login GCE Compute Engine detail requirement", () => {
   // stay scoped to the gce type even when the stale project and zone columns are populated.
   test("allows an IAM login even while project and zone columns are populated", async () => {
     const { result } = login(
-      { type: "iam", allowedProjects: "my-project", allowedZones: "us-central1-a" },
+      {
+        type: "iam",
+        allowedServiceAccounts: SERVICE_ACCOUNT,
+        allowedProjects: "my-project",
+        allowedZones: "us-central1-a"
+      },
       { email: SERVICE_ACCOUNT }
     );
 
@@ -175,10 +208,95 @@ describe("gcpAuthService.login GCE allow lists", () => {
 
   test("rejects an instance running in a zone outside the allow list", async () => {
     const { result } = login(
-      { type: "gce", allowedZones: "us-east1-b" },
+      { type: "gce", allowedProjects: "my-project", allowedZones: "us-east1-b" },
       { email: SERVICE_ACCOUNT, computeEngineDetails }
     );
 
     await expect(result).rejects.toMatchObject({ detail: { reasonCode: "zone_not_allowed" } });
+  });
+});
+
+// Existing identities saved without a binding keep logging in, so the login only warns.
+describe("gcpAuthService.login without a trust binding", () => {
+  test("allows a GCE identity with no service account, project, or zone and logs a warning", async () => {
+    const { result } = login({ type: "gce" }, { email: SERVICE_ACCOUNT, computeEngineDetails });
+
+    await expect(result).resolves.toMatchObject({ accessToken: ACCESS_TOKEN });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(IDENTITY_ID));
+  });
+
+  test("allows an IAM identity with no service account and logs a warning", async () => {
+    const { result } = login({ type: "iam" }, { email: SERVICE_ACCOUNT });
+
+    await expect(result).resolves.toMatchObject({ accessToken: ACCESS_TOKEN });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(IDENTITY_ID));
+  });
+
+  test("does not warn when a service account is set", async () => {
+    const { result } = login({ type: "iam", allowedServiceAccounts: SERVICE_ACCOUNT }, { email: SERVICE_ACCOUNT });
+
+    await expect(result).resolves.toMatchObject({ accessToken: ACCESS_TOKEN });
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+// Attach and update are the only places a binding can be saved, so they are what keeps new identities bound. The
+// permission domains are empty objects here, so a call that got past the binding check would throw a TypeError
+// instead of the binding message.
+describe("gcpAuthService trust binding on write", () => {
+  const BINDING_MESSAGE = "Configure at least one allowed GCP service account";
+
+  const attach = (body: Record<string, unknown>) => {
+    const { service } = makeService({}, []);
+    return service.attachGcpAuth({
+      identityId: IDENTITY_ID,
+      actor: ACTOR,
+      type: "gce",
+      allowedServiceAccounts: "",
+      allowedProjects: "",
+      allowedZones: "",
+      accessTokenTTL: 3600,
+      accessTokenMaxTTL: 7200,
+      accessTokenNumUsesLimit: 0,
+      accessTokenTrustedIps: [],
+      ...body
+    } as never);
+  };
+
+  const update = (existing: Partial<TGcpAuthRow>, body: Record<string, unknown>) => {
+    const { service } = makeService(existing, [IdentityAuthMethod.GCP_AUTH]);
+    return service.updateGcpAuth({ identityId: IDENTITY_ID, actor: ACTOR, ...body } as never);
+  };
+
+  test("attach rejects a GCE identity with no binding", async () => {
+    await expect(attach({ type: "gce" })).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("attach rejects a GCE identity bound only by zone", async () => {
+    await expect(attach({ type: "gce", allowedZones: "us-central1-a" })).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("attach rejects a list that only holds separators", async () => {
+    await expect(attach({ type: "iam", allowedServiceAccounts: ", " })).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("attach rejects an IAM identity with a project but no service account", async () => {
+    await expect(attach({ type: "iam", allowedProjects: "my-project" })).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("update rejects clearing the last binding", async () => {
+    await expect(
+      update({ type: "gce", allowedServiceAccounts: SERVICE_ACCOUNT }, { allowedServiceAccounts: "" })
+    ).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("update rejects a change to an identity that has no binding and does not add one", async () => {
+    await expect(update({ type: "gce" }, { accessTokenTTL: 1800 })).rejects.toThrow(BINDING_MESSAGE);
+  });
+
+  test("update rejects switching a project-bound GCE identity to IAM", async () => {
+    await expect(update({ type: "gce", allowedProjects: "my-project" }, { type: "iam" })).rejects.toThrow(
+      BINDING_MESSAGE
+    );
   });
 });

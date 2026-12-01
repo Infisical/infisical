@@ -2,6 +2,8 @@
 import { AxiosError, AxiosRequestConfig, AxiosResponse } from "axios";
 import https from "https";
 
+import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -20,10 +22,15 @@ import {
   getAppConnectionMethodName
 } from "@app/services/app-connection/app-connection-fns";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
+import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { TAppConnectionDALFactory } from "../app-connection-dal";
 import { AppConnection } from "../app-connection-enums";
+import {
+  getAzureManagedIdentityAccessToken,
+  getCachedAzureManagedIdentityAccessToken,
+  isAzureAccessTokenValid
+} from "../shared/azure/azure-managed-identity-fns";
 import { generateClientAssertion } from "../shared/azure/generate-client-assertion";
 import { AzureKeyVaultConnectionMethod } from "./azure-key-vault-connection-enums";
 import {
@@ -132,7 +139,9 @@ export const requestWithAzureKeyVaultGateway = async <T>(
 export const getAzureConnectionAccessToken = async (
   connectionId: string,
   appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">,
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">
+  kmsDataKeyService: TKmsDataKeyService,
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">,
+  instanceConfigService: TInstanceConfigService
 ) => {
   const appConnection = await appConnectionDAL.findById(connectionId);
 
@@ -152,11 +161,9 @@ export const getAzureConnectionAccessToken = async (
 
   switch (appConnection.method) {
     case AzureKeyVaultConnectionMethod.OAuth:
-      const appCfg = getConfig();
-      if (
-        !appCfg.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID ||
-        !appCfg.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET
-      ) {
+      const { INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID, INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET } =
+        await instanceConfigService.getOverridableEnv();
+      if (!INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID || !INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET) {
         throw new BadRequestError({
           message: `Azure environment variables have not been configured`
         });
@@ -164,7 +171,7 @@ export const getAzureConnectionAccessToken = async (
 
       const oauthCredentials = (await decryptAppConnectionCredentials({
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         encryptedCredentials: appConnection.encryptedCredentials,
         projectId: appConnection.projectId
       })) as TAzureKeyVaultConnectionCredentials;
@@ -174,8 +181,8 @@ export const getAzureConnectionAccessToken = async (
         new URLSearchParams({
           grant_type: "refresh_token",
           scope: `openid offline_access https://vault.azure.net/.default`,
-          client_id: appCfg.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
-          client_secret: appCfg.INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET,
+          client_id: INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
+          client_secret: INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET,
           refresh_token: oauthCredentials.refreshToken
         })
       );
@@ -190,7 +197,7 @@ export const getAzureConnectionAccessToken = async (
       const encryptedOAuthCredentials = await encryptAppConnectionCredentials({
         credentials: updatedOAuthCredentials,
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         projectId: appConnection.projectId
       });
 
@@ -203,15 +210,14 @@ export const getAzureConnectionAccessToken = async (
     case AzureKeyVaultConnectionMethod.ClientSecret:
       const clientSecretCredentials = (await decryptAppConnectionCredentials({
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         encryptedCredentials: appConnection.encryptedCredentials,
         projectId: appConnection.projectId
       })) as TAzureKeyVaultConnectionClientSecretCredentials;
 
       const { accessToken, expiresAt, clientId, clientSecret, tenantId } = clientSecretCredentials;
 
-      // Check if token is still valid (with 5 minute buffer)
-      if (accessToken && expiresAt && expiresAt > currentTime + 300000) {
+      if (isAzureAccessTokenValid({ accessToken, expiresAt })) {
         return { accessToken };
       }
 
@@ -234,7 +240,7 @@ export const getAzureConnectionAccessToken = async (
       const encryptedClientCredentials = await encryptAppConnectionCredentials({
         credentials: updatedClientCredentials,
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         projectId: appConnection.projectId
       });
 
@@ -245,7 +251,7 @@ export const getAzureConnectionAccessToken = async (
     case AzureKeyVaultConnectionMethod.Certificate:
       const certificateCredentials = (await decryptAppConnectionCredentials({
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         encryptedCredentials: appConnection.encryptedCredentials,
         projectId: appConnection.projectId
       })) as TAzureKeyVaultConnectionCertificateCredentials;
@@ -259,8 +265,7 @@ export const getAzureConnectionAccessToken = async (
         privateKey
       } = certificateCredentials;
 
-      // Check if token is still valid (with 5 minute buffer)
-      if (certAccessToken && certExpiresAt && certExpiresAt > currentTime + 300000) {
+      if (isAzureAccessTokenValid({ accessToken: certAccessToken, expiresAt: certExpiresAt })) {
         return { accessToken: certAccessToken };
       }
 
@@ -291,7 +296,7 @@ export const getAzureConnectionAccessToken = async (
       const encryptedCertificateCredentials = await encryptAppConnectionCredentials({
         credentials: updatedCertificateCredentials,
         orgId: appConnection.orgId,
-        kmsService,
+        kmsDataKeyService,
         projectId: appConnection.projectId
       });
 
@@ -301,6 +306,20 @@ export const getAzureConnectionAccessToken = async (
 
       return { accessToken: certificateData.access_token };
 
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+      return {
+        accessToken: await getCachedAzureManagedIdentityAccessToken(
+          {
+            appConnection,
+            scope:
+              appConnection.app === AppConnection.AzureAppConfiguration
+                ? "https://azconfig.io/.default"
+                : "https://vault.azure.net/.default"
+          },
+          { appConnectionDAL, kmsDataKeyService, oidcIssuerService }
+        )
+      };
+
     default:
       throw new InternalServerError({
         message: `Unhandled Azure Key Vault connection method: ${appConnection.method as AzureKeyVaultConnectionMethod}`
@@ -308,26 +327,34 @@ export const getAzureConnectionAccessToken = async (
   }
 };
 
-export const getAzureKeyVaultConnectionListItem = () => {
-  const { INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID } = getConfig();
-
+export const getAzureKeyVaultConnectionListItem = ({
+  INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID
+}: {
+  INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID?: string;
+}) => {
   return {
     name: "Azure Key Vault" as const,
     app: AppConnection.AzureKeyVault as const,
     methods: Object.values(AzureKeyVaultConnectionMethod) as [
       AzureKeyVaultConnectionMethod.OAuth,
       AzureKeyVaultConnectionMethod.ClientSecret,
-      AzureKeyVaultConnectionMethod.Certificate
+      AzureKeyVaultConnectionMethod.Certificate,
+      AzureKeyVaultConnectionMethod.ManagedIdentity
     ],
     oauthClientId: INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID
   };
 };
 
-export const validateAzureKeyVaultConnectionCredentials = async (config: TAzureKeyVaultConnectionConfig) => {
-  const { credentials: inputCredentials, method } = config;
+export const validateAzureKeyVaultConnectionCredentials = async (
+  config: TAzureKeyVaultConnectionConfig,
+  oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">,
+  instanceConfigService: TInstanceConfigService
+) => {
+  const { credentials: inputCredentials, method, orgId, projectId, connection } = config;
 
-  const { INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID, INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET, SITE_URL } =
-    getConfig();
+  const { INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID, INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_SECRET } =
+    await instanceConfigService.getOverridableEnv();
+  const { SITE_URL } = getConfig();
 
   switch (method) {
     case AzureKeyVaultConnectionMethod.OAuth:
@@ -479,6 +506,39 @@ export const validateAzureKeyVaultConnectionCredentials = async (config: TAzureK
             message: "Failed to get access token"
           });
         }
+      }
+
+    case AzureKeyVaultConnectionMethod.ManagedIdentity:
+      const { tenantId: managedIdentityTenantId, clientId: managedIdentityClientId } = inputCredentials as {
+        tenantId: string;
+        clientId: string;
+      };
+
+      // A new connection has no ID yet, so Azure cannot trust its subject. Verifying it after create runs the
+      // exchange once the customer has added the federated credential.
+      if (!connection) return { tenantId: managedIdentityTenantId, clientId: managedIdentityClientId };
+
+      try {
+        const managedIdentityToken = await getAzureManagedIdentityAccessToken(
+          {
+            appConnection: { ...connection, orgId, projectId },
+            tenantId: managedIdentityTenantId,
+            clientId: managedIdentityClientId,
+            scope: "https://vault.azure.net/.default"
+          },
+          oidcIssuerService
+        );
+
+        return { tenantId: managedIdentityTenantId, clientId: managedIdentityClientId, ...managedIdentityToken };
+      } catch (e: unknown) {
+        if (e instanceof AxiosError) {
+          throw new BadRequestError({
+            message: `Failed to get access token: ${
+              (e?.response?.data as { error_description?: string })?.error_description || "Unknown error"
+            }`
+          });
+        }
+        throw e;
       }
 
     default:

@@ -1,8 +1,8 @@
 import type WebSocket from "ws";
 import { z } from "zod";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { AuditLogInfo } from "@app/ee/services/audit-log/audit-log-types";
-import { ProjectServiceActor } from "@app/lib/types";
 
 export enum SessionEndReason {
   SessionCompleted = "Session duration complete",
@@ -12,6 +12,7 @@ export enum SessionEndReason {
   IdleTimeout = "Session closed due to inactivity",
   SessionLimitReached = "Maximum concurrent sessions reached",
   ApprovalRevoked = "Your approved access is no longer active",
+  AccessRevoked = "Your access to this account is no longer active",
   Terminated = "This session was terminated",
   ReplyTooLarge = "The reply was too large to read safely. Use the Infisical CLI for data this size"
 }
@@ -64,7 +65,7 @@ export type TIssueWebSocketTicketDTO = {
   accountId: string;
   projectId: string;
   orgId: string;
-  actor: ProjectServiceActor;
+  actor: TActorContext;
   actorEmail: string;
   actorName: string;
   tokenVersionId: string;

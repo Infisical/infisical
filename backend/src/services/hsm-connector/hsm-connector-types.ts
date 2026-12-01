@@ -1,4 +1,4 @@
-import { OrgServiceActor } from "@app/lib/types";
+import type { TActorContext } from "@app/domains/lib/actor-context";
 
 export type THsmConnectorCredentials = {
   slotLabel: string;
@@ -68,4 +68,10 @@ export type THsmConnectorSanitized = {
   updatedAt: Date;
 };
 
-export type THsmConnectorServiceActor = OrgServiceActor;
+export type THsmConnectorKey = {
+  keyLabel: string;
+  keyId: string;
+  keyAlgorithm: string;
+};
+
+export type THsmConnectorServiceActor = TActorContext;

@@ -1,44 +1,37 @@
 import path from "node:path";
 
-import { ForbiddenError, subject } from "@casl/ability";
 import { Knex } from "knex";
 import RE2 from "re2";
 
-import {
-  ActionProjectType,
-  SecretType,
-  TableName,
-  TSecretFolders,
-  TSecretImports,
-  TSecretsV2,
-  TSecretVersionsV2
-} from "@app/db/schemas";
-import { throwIfMissingSecretReadValueOrDescribePermission } from "@app/ee/services/permission/permission-fns";
-import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/ee/services/permission/project-permission";
-import { shouldApplyPolicy } from "@app/ee/services/secret-approval-policy/secret-approval-policy-fns";
+import { SecretType, TableName, TSecretFolders, TSecretImports, TSecretsV2, TSecretVersionsV2 } from "@app/db/schemas";
+import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
+import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import {
   InternalMetadataType,
   TInternalMetadata
-} from "@app/ee/services/secret-approval-request/secret-approval-request-types";
+} from "@app/ee/services/secret-change-request/secret-change-request-types";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError, throwIfAnySettledClientClosed } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 
-import { ActorType } from "../auth/auth-type";
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
-import { KmsDataKey } from "../kms/kms-types";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TReminderMove } from "../reminder/reminder-types";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
-import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
-import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import {
   describeSecretValidationFailures,
   SecretValidationError
 } from "../secret-validation-rule/secret-validation-rule-errors";
-import { createSecretBlindIndexer, TSecretBlindIndexer, TSecretValueBlindIndexes } from "./secret-blind-index-fns";
+import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
+import { TSecretQueueFactory } from "../secret/secret-queue";
+import { TSecretBlindIndexer, TSecretValueBlindIndexes } from "./secret-blind-index-fns";
+import { emitSecretsModified, secretModifiedEvents } from "./secret-events";
 import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "./secret-v2-bridge-dal";
 import {
@@ -51,6 +44,7 @@ import {
   TFnSecretMoveResult
 } from "./secret-v2-bridge-types";
 import { TSecretVersionV2DALFactory } from "./secret-version-dal";
+import { prepareSecretWriteCiphers } from "./secret-write-cipher-fns";
 
 export const shouldUseSecretV2Bridge = (version: number) => version === 3;
 
@@ -72,6 +66,8 @@ export const fnSecretBulkInsert = async ({
   secretTagDAL,
   secretVersionTagDAL,
   folderCommitService,
+  eventEmitter,
+  eventScope,
   actor,
   tx
 }: TFnSecretBulkInsert) => {
@@ -222,6 +218,13 @@ export const fnSecretBulkInsert = async ({
     { tx }
   );
 
+  await emitSecretsModified(
+    eventEmitter,
+    { ...eventScope, modificationType: EventModificationType.Created },
+    newSecrets,
+    tx
+  );
+
   return secretsWithTags.map((secret) => ({ ...secret, _id: secret.id }));
 };
 
@@ -237,6 +240,8 @@ export const fnSecretBulkUpdate = async ({
   secretTagDAL,
   secretVersionTagDAL,
   resourceMetadataDAL,
+  eventEmitter,
+  eventScope,
   actor
 }: TFnSecretBulkUpdate) => {
   const userActorId = actor && actor?.type === ActorType.USER ? actor?.actorId : undefined;
@@ -420,6 +425,13 @@ export const fnSecretBulkUpdate = async ({
     }
   }
 
+  await emitSecretsModified(
+    eventEmitter,
+    { ...eventScope, modificationType: EventModificationType.Updated },
+    newSecrets,
+    tx
+  );
+
   return secretsWithTags.map((secret) => ({ ...secret, _id: secret.id }));
 };
 
@@ -434,7 +446,9 @@ export const fnSecretBulkDelete = async ({
   folderCommitService,
   secretVersionDAL,
   projectId,
-  commitChanges
+  commitChanges,
+  eventEmitter,
+  eventScope
 }: TFnSecretBulkDelete) => {
   const deletedSecrets = await secretDAL.deleteMany(
     inputSecrets.map(({ type, secretKey }) => ({
@@ -485,6 +499,13 @@ export const fnSecretBulkDelete = async ({
       );
     }
   }
+
+  await emitSecretsModified(
+    eventEmitter,
+    { ...eventScope, modificationType: EventModificationType.Deleted },
+    deletedSecrets,
+    tx
+  );
 
   return deletedSecrets;
 };
@@ -774,6 +795,30 @@ function escapeRegex(str: string): string {
   return str.replace(new RE2(/[.*+?^${}()|[\]\\]/g), "\\$&");
 }
 
+const emitSecretsUpdatedByFolder = (
+  eventEmitter: TEventEmitter,
+  projectId: string,
+  folderPaths: ({ id: string; environmentSlug: string; path: string } | undefined)[],
+  updatedSecretsByFolder: ReadonlyMap<string, { secret: { id: string; type: string } }[]>,
+  tx?: Knex
+) =>
+  eventEmitter.emit(
+    folderPaths.flatMap((folder) =>
+      folder
+        ? secretModifiedEvents(
+            {
+              projectId,
+              environment: folder.environmentSlug,
+              secretPath: folder.path,
+              modificationType: EventModificationType.Updated
+            },
+            (updatedSecretsByFolder.get(folder.id) ?? []).map(({ secret }) => secret)
+          )
+        : []
+    ),
+    tx
+  );
+
 type TFnUpdateSecretLinkedReferences = {
   orgId: string;
   projectId: string;
@@ -795,10 +840,12 @@ type TFnUpdateSecretLinkedReferences = {
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  eventEmitter: TEventEmitter;
   encryptor: (data: { plainText: Buffer }) => { cipherTextBlob: Buffer };
   decryptor: (data: { cipherTextBlob: Buffer }) => Buffer;
   blindIndexer: TSecretBlindIndexer;
   tx?: Knex;
+  deferredSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
 };
 
 /**
@@ -819,10 +866,12 @@ export const fnUpdateSecretLinkedReferences = async ({
   folderCommitService,
   folderDAL,
   secretQueueService,
+  eventEmitter,
   encryptor,
   decryptor,
   blindIndexer,
-  tx
+  tx,
+  deferredSyncs
 }: TFnUpdateSecretLinkedReferences) => {
   // case: nested references, can be inferred directly from the secret references table
   const nestedSecretReferences = await secretDAL.findReferencedSecretReferencesBySecretKey(
@@ -952,11 +1001,13 @@ export const fnUpdateSecretLinkedReferences = async ({
       tx
     );
 
-    const changes = secretVersions.map((sv) => ({
-      type: CommitType.ADD,
-      isUpdate: true,
-      secretVersionId: sv.id
-    }));
+    const changes = secretVersions
+      .filter(({ type }) => type === SecretType.Shared)
+      .map((sv) => ({
+        type: CommitType.ADD,
+        isUpdate: true,
+        secretVersionId: sv.id
+      }));
 
     if (changes.length > 0) {
       await folderCommitService.createCommit(
@@ -980,10 +1031,12 @@ export const fnUpdateSecretLinkedReferences = async ({
   if (updatedFolderIds.length > 0) {
     const folderPaths = await folderDAL.findSecretPathByFolderIds(projectId, updatedFolderIds, tx);
 
+    await emitSecretsUpdatedByFolder(eventEmitter, projectId, folderPaths, updatedSecretsByFolder, tx);
+
     await Promise.all(
       folderPaths.map(async (folder) => {
         if (folder) {
-          await secretQueueService.syncSecrets({
+          const syncPayload = {
             projectId,
             orgId,
             environmentSlug: folder.environmentSlug,
@@ -991,7 +1044,9 @@ export const fnUpdateSecretLinkedReferences = async ({
             secretPath: folder.path,
             actor: ActorType.PLATFORM,
             actorId: ""
-          });
+          };
+          if (deferredSyncs) deferredSyncs.push(syncPayload);
+          else await secretQueueService.syncSecrets(syncPayload);
         }
       })
     );
@@ -1022,6 +1077,7 @@ type TFnUpdateMovedSecretReferences = {
   folderCommitService: Pick<TFolderCommitServiceFactory, "createCommit">;
   folderDAL: Pick<TSecretFolderDALFactory, "findSecretPathByFolderIds">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  eventEmitter: TEventEmitter;
   encryptor: (data: { plainText: Buffer }) => { cipherTextBlob: Buffer };
   decryptor: (data: { cipherTextBlob: Buffer }) => Buffer;
   blindIndexer: TSecretBlindIndexer;
@@ -1051,6 +1107,7 @@ export const fnUpdateMovedSecretReferences = async ({
   folderCommitService,
   folderDAL,
   secretQueueService,
+  eventEmitter,
   encryptor,
   decryptor,
   blindIndexer,
@@ -1360,11 +1417,13 @@ export const fnUpdateMovedSecretReferences = async ({
       tx
     );
 
-    const changes = secretVersions.map((sv) => ({
-      type: CommitType.ADD,
-      isUpdate: true,
-      secretVersionId: sv.id
-    }));
+    const changes = secretVersions
+      .filter(({ type }) => type === SecretType.Shared)
+      .map((sv) => ({
+        type: CommitType.ADD,
+        isUpdate: true,
+        secretVersionId: sv.id
+      }));
 
     if (changes.length > 0) {
       await folderCommitService.createCommit(
@@ -1384,6 +1443,8 @@ export const fnUpdateMovedSecretReferences = async ({
   const updatedFolderIds = Array.from(updatedSecretsByFolder.keys());
   if (updatedFolderIds.length > 0) {
     const folderPaths = await folderDAL.findSecretPathByFolderIds(projectId, updatedFolderIds, tx);
+
+    await emitSecretsUpdatedByFolder(eventEmitter, projectId, folderPaths, updatedSecretsByFolder, tx);
 
     await Promise.all(
       folderPaths.map(async (folder) => {
@@ -1477,6 +1538,7 @@ type TCreateRelativeImportExpanderArg = {
   decryptSecretValue: (value?: Buffer | null) => string;
   canExpandValue: (environment: string, secretPath: string, secretKey: string, secretTagSlugs: string[]) => boolean;
   userId?: string;
+  onSecretExpanded?: Parameters<typeof expandSecretReferencesFactory>[0]["onSecretExpanded"];
   abortSignal?: AbortSignal;
 };
 
@@ -1490,6 +1552,7 @@ export const createRelativeImportExpander = ({
   decryptSecretValue,
   canExpandValue,
   userId,
+  onSecretExpanded,
   abortSignal
 }: TCreateRelativeImportExpanderArg): {
   expandImportedSecretReferences: (inputSecret: {
@@ -1570,6 +1633,7 @@ export const createRelativeImportExpander = ({
         return canExpandValue(environment, secretPath, secretKey, secretTagSlugs);
       },
       userId,
+      onSecretExpanded,
       abortSignal
     });
 
@@ -1612,7 +1676,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     actorOrgId,
     permission,
     tx,
-    kmsService,
+    kmsDataKeyService,
     folderDAL,
     secretDAL,
     secretVersionDAL,
@@ -1620,8 +1684,9 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     secretVersionTagDAL,
     resourceMetadataDAL,
     folderCommitService,
-    secretApprovalPolicyService,
-    secretApprovalRequestCreationFns,
+    eventEmitter,
+    secretChangePolicyService,
+    secretChangeRequestService,
     secretQueueService,
     reminderService,
     secretValidationRuleService
@@ -1678,37 +1743,31 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
       throw new BadRequestError({ message: `Cannot move honey token secret: ${secret.key}` });
     }
 
+    const secretFields = {
+      environment: sourceEnvironment,
+      secretPath: sourceSecretPath,
+      secretName: secret.key,
+      secretTags: secret.tags.map((el) => el.slug)
+    };
     for (const sourceAction of sourceActions) {
       if (
         sourceAction === ProjectPermissionSecretActions.DescribeSecret ||
         sourceAction === ProjectPermissionSecretActions.ReadValue
       ) {
-        throwIfMissingSecretReadValueOrDescribePermission(permission, sourceAction, {
-          environment: sourceEnvironment,
-          secretPath: sourceSecretPath,
-          secretName: secret.key,
-          secretTags: secret.tags.map((el) => el.slug)
-        });
+        SecretReadAccess.assert(permission, sourceAction, secretFields);
       } else {
-        ForbiddenError.from(permission).throwUnlessCan(
-          sourceAction,
-          subject(ProjectPermissionSub.Secrets, {
-            environment: sourceEnvironment,
-            secretPath: sourceSecretPath,
-            secretName: secret.key,
-            secretTags: secret.tags.map((el) => el.slug)
-          })
-        );
+        permission.assert({ action: sourceAction, subject: ProjectPermissionSub.Secrets, fields: secretFields });
       }
     }
   });
 
-  const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } =
-    await kmsService.createCipherPairWithDataKey({
-      type: KmsDataKey.SecretManager,
-      projectId
-    });
-  const blindIndexer = await createSecretBlindIndexer({ projectId, orgId: actorOrgId, kmsService, tx });
+  const { secretManager, blindIndexer } = await prepareSecretWriteCiphers({
+    kmsDataKeyService,
+    projectId,
+    orgId: actorOrgId,
+    tx
+  });
+  const { encryptor: secretManagerEncryptor, decryptor: secretManagerDecryptor } = secretManager;
   const decryptedSourceSecrets = sourceSecrets.map((secret) => ({
     ...secret,
     value: secret.encryptedValue
@@ -1718,7 +1777,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   // Looked up before the destination is written, because how the reminders' alerts are carried over
   // depends on whether the source keeps its secrets.
-  const sourceFolderPolicy = await secretApprovalPolicyService.getSecretApprovalPolicy(
+  const sourceFolderPolicy = await secretChangePolicyService.getSecretApprovalPolicy(
     projectId,
     sourceFolder.environment.slug,
     sourceFolder.path
@@ -1800,15 +1859,16 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
   for (const secret of secretsToApplyAtDestination) {
     for (const destinationAction of destinationActions) {
-      ForbiddenError.from(permission).throwUnlessCan(
-        destinationAction,
-        subject(ProjectPermissionSub.Secrets, {
+      permission.assert({
+        action: destinationAction,
+        subject: ProjectPermissionSub.Secrets,
+        fields: {
           environment: destinationEnvironment,
           secretPath: destinationFolder.path,
           secretName: secret.key,
           secretTags: secret.tags.map((el) => el.slug)
-        })
-      );
+        }
+      });
     }
   }
 
@@ -1839,15 +1899,16 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
     // message is resolved against their permission rather than formatted inside validation.
     throw new BadRequestError({
       message: describeSecretValidationFailures(error.failures, (environment, secretPath) =>
-        permission.can(
-          ProjectPermissionSecretActions.DescribeSecret,
-          subject(ProjectPermissionSub.Secrets, { environment, secretPath })
-        )
+        permission.can({
+          action: ProjectPermissionSecretActions.DescribeSecret,
+          subject: ProjectPermissionSub.Secrets,
+          fields: { environment, secretPath }
+        })
       )
     });
   }
 
-  const destinationFolderPolicy = await secretApprovalPolicyService.getSecretApprovalPolicy(
+  const destinationFolderPolicy = await secretChangePolicyService.getSecretApprovalPolicy(
     projectId,
     destinationFolder.environment.slug,
     destinationFolder.path,
@@ -1896,7 +1957,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
           : {})
       };
     });
-    await secretApprovalRequestCreationFns.createSecretApprovalRequestV2Bridge(
+    await secretChangeRequestService.createSecretApprovalRequestV2Bridge(
       { policy: destinationFolderPolicy, folderId: destinationFolder.id, actor, actorId, commits },
       tx
     );
@@ -1928,6 +1989,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
       createdSecrets = await fnSecretBulkInsert({
         folderId: destinationFolder.id,
+        eventEmitter,
+        eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
         orgId: actorOrgId,
         secretVersionDAL,
         secretDAL,
@@ -1977,6 +2040,8 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 
       await fnSecretBulkUpdate({
         folderId: destinationFolder.id,
+        eventEmitter,
+        eventScope: { projectId, environment: destinationEnvironment, secretPath: destinationFolder.path },
         orgId: actorOrgId,
         resourceMetadataDAL,
         folderCommitService,
@@ -2043,7 +2108,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
       };
     });
 
-    await secretApprovalRequestCreationFns.createSecretApprovalRequestV2Bridge(
+    await secretChangeRequestService.createSecretApprovalRequestV2Bridge(
       { policy: sourceFolderPolicy, folderId: sourceFolder.id, actor, actorId, commits },
       tx
     );
@@ -2056,6 +2121,17 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
         },
         folderId: sourceFolder.id
       },
+      tx
+    );
+    await emitSecretsModified(
+      eventEmitter,
+      {
+        projectId,
+        environment: sourceEnvironment,
+        secretPath: sourceFolder.path,
+        modificationType: EventModificationType.Deleted
+      },
+      locallyDeletedSecrets,
       tx
     );
 
@@ -2089,6 +2165,7 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
         folderCommitService,
         folderDAL,
         secretQueueService,
+        eventEmitter,
         encryptor: ({ plainText }) => secretManagerEncryptor({ plainText }),
         decryptor: ({ cipherTextBlob }) => secretManagerDecryptor({ cipherTextBlob }),
         blindIndexer,
@@ -2109,16 +2186,15 @@ export const fnSecretMove = async (dto: TFnSecretMove): Promise<TFnSecretMoveRes
 // external callers (e.g. folder move) use this to run several moves inside one transaction, then call
 // dispatchSecretMoveSideEffects + invalidateSecretCacheByProjectId afterwards.
 export const fnSecretMoveInTransaction = async (dto: TFnSecretMoveInTransaction): Promise<TFnSecretMoveResult> => {
-  const { actorAuthMethod, permissionService, ...fnSecretMoveDTO } = dto;
+  const { actor, secretsPermissionService, ...fnSecretMoveDTO } = dto;
 
-  const { permission } = await permissionService.getProjectPermission({
-    actor: dto.actor,
-    actorId: dto.actorId,
-    projectId: dto.projectId,
-    actorAuthMethod,
-    actorOrgId: dto.actorOrgId,
-    actionProjectType: ActionProjectType.SecretManager
+  const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: dto.projectId });
+
+  return fnSecretMove({
+    ...fnSecretMoveDTO,
+    actor: actor.principal.type,
+    actorId: actor.principal.id,
+    actorOrgId: actor.org.id,
+    permission
   });
-
-  return fnSecretMove({ ...fnSecretMoveDTO, permission });
 };

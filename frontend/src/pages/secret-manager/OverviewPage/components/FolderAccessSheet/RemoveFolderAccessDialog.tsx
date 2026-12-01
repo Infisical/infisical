@@ -10,7 +10,12 @@ import {
 } from "@app/components/v3";
 
 import { FOLDER_ROLE_TIER_LABELS } from "./folder-access.const";
-import { TFolderAccessActor } from "./folder-access.utils";
+import {
+  formatExpirationTime,
+  formatExpiryFull,
+  grantStateOf,
+  TFolderAccessActor
+} from "./folder-access.utils";
 
 type Props = {
   actor: TFolderAccessActor | null;
@@ -19,6 +24,9 @@ type Props = {
   isPending: boolean;
   folderPath: string;
   environmentName: string;
+  // callers that do not load the member's project roles cannot tell an override from a plain grant
+  isRoleContextKnown?: boolean;
+  isSelf?: boolean;
 };
 
 export const RemoveFolderAccessDialog = ({
@@ -27,94 +35,136 @@ export const RemoveFolderAccessDialog = ({
   onConfirm,
   isPending,
   folderPath,
-  environmentName
+  environmentName,
+  isRoleContextKnown = true,
+  isSelf = false
 }: Props) => {
   const isOpen = Boolean(actor);
 
   const tierLabel = actor?.access ? FOLDER_ROLE_TIER_LABELS[actor.access.permission] : null;
+  // roles only lists the roles that grant access here, so a non-empty list means this grant overrides
+  // access the member would keep without it
+  const isOverride = Boolean(actor?.roles.length);
+  const roleNames = actor?.roles.map((role) => role.name).join(", ");
+  const actorKind = actor?.type === "identity" ? "identity" : "user";
+  const grantState = grantStateOf(actor?.access ?? null);
+  const endTime = actor?.access?.temporaryAccessEndTime;
+  const expiry = endTime ? formatExpirationTime(endTime, Date.now()) : null;
+  const isExpired = grantState === "expired";
+  const isTemporary = grantState === "temporary";
+  const isRecursive = Boolean(actor?.access?.isPermissionRecursive);
+  const inheritedAccess = actor?.inheritedAccess ?? null;
+  const inheritedTierLabel = inheritedAccess
+    ? FOLDER_ROLE_TIER_LABELS[inheritedAccess.permission]
+    : null;
+  const noun = isOverride ? "Override" : "Access";
+
+  const title = (() => {
+    if (isExpired) return "Clear Expired Access";
+    if (isTemporary) return `End Temporary ${noun}`;
+    return isOverride ? "Remove Access Override" : "Remove Folder Access";
+  })();
+  const confirmLabel = (() => {
+    if (isExpired) return "Clear Access";
+    if (isTemporary) return `End ${noun}`;
+    return isOverride ? "Remove Override" : "Remove Access";
+  })();
+  const confirmVariant = (() => {
+    if (isExpired) return "outline" as const;
+    return isOverride ? ("warning" as const) : ("danger" as const);
+  })();
 
   return (
     <AlertDialog open={isOpen} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove Folder Access</AlertDialogTitle>
-          <AlertDialogDescription>
-            The {actor?.type === "identity" ? "identity" : "user"}{" "}
-            <span className="font-medium text-foreground">{actor?.name}</span> will fall back to
-            their project role permissions in{" "}
-            <span className="font-mono text-foreground">{folderPath}</span> on {environmentName}.
-            {tierLabel ? ` This ${tierLabel} grant currently replaces` : " This grant replaces"}{" "}
-            those permissions on this folder, so removing it can broaden their access.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {isExpired && expiry && (
+            <AlertDialogDescription>
+              This {tierLabel} grant for{" "}
+              <span className="font-medium text-foreground">{actor?.name}</span> expired on{" "}
+              {formatExpiryFull(expiry.expiresAt)} and no longer applies in{" "}
+              <span className="font-mono text-foreground">{folderPath}</span>. Clearing it does not
+              change their access.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && inheritedAccess && (
+            <AlertDialogDescription>
+              The {actorKind} <span className="font-medium text-foreground">{actor?.name}</span>{" "}
+              will fall back to{" "}
+              <span className="font-medium text-foreground">{inheritedTierLabel}</span>, inherited
+              from <span className="font-mono text-foreground">{inheritedAccess.secretPath}</span>,
+              in <span className="font-mono text-foreground">{folderPath}</span> on{" "}
+              {environmentName}.{tierLabel ? ` This ${tierLabel} grant` : " This grant"} currently
+              replaces it here, so removing it can broaden or narrow their access.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && !inheritedAccess && isOverride && (
+            <AlertDialogDescription>
+              The {actorKind} <span className="font-medium text-foreground">{actor?.name}</span>{" "}
+              will fall back to their{" "}
+              <span className="font-medium text-foreground">{roleNames}</span> project role in{" "}
+              <span className="font-mono text-foreground">{folderPath}</span> on {environmentName}.
+              {tierLabel ? ` This ${tierLabel} override` : " This override"} currently replaces that
+              role here, so removing it can broaden or narrow their access.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && !inheritedAccess && isRoleContextKnown && !isOverride && (
+            <AlertDialogDescription>
+              The {actorKind} <span className="font-medium text-foreground">{actor?.name}</span>{" "}
+              will lose access to <span className="font-mono text-foreground">{folderPath}</span> on{" "}
+              {environmentName}. No project role grants them access to this folder.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && !inheritedAccess && !isRoleContextKnown && (
+            <AlertDialogDescription>
+              The {actorKind} <span className="font-medium text-foreground">{actor?.name}</span>{" "}
+              will fall back to their project role permissions in{" "}
+              <span className="font-mono text-foreground">{folderPath}</span> on {environmentName}.
+              {tierLabel ? ` This ${tierLabel} grant` : " This grant"} currently replaces those
+              permissions here, so removing it can change their access.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && isRecursive && !inheritedAccess && (
+            <AlertDialogDescription>
+              This access also applies to the subfolders of{" "}
+              <span className="font-mono text-foreground">{folderPath}</span>. Removing it returns
+              them to their project roles in those subfolders too, except where they have a role set
+              on the subfolder itself.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && isRecursive && inheritedAccess && (
+            <AlertDialogDescription>
+              This access also applies to the subfolders of{" "}
+              <span className="font-mono text-foreground">{folderPath}</span>. Removing it returns
+              them to <span className="font-medium text-foreground">{inheritedTierLabel}</span> from{" "}
+              <span className="font-mono text-foreground">{inheritedAccess.secretPath}</span> in
+              those subfolders too, except where they have a role set on the subfolder itself.
+            </AlertDialogDescription>
+          )}
+          {isTemporary && expiry && (
+            <AlertDialogDescription>
+              It would otherwise expire in {expiry.value}, on {formatExpiryFull(expiry.expiresAt)}.
+            </AlertDialogDescription>
+          )}
+          {!isExpired && isSelf && (
+            <AlertDialogDescription>
+              This is your own access. Removing it can stop you from managing access to this folder.
+            </AlertDialogDescription>
+          )}
         </AlertDialogHeader>
-
-        {/* <div className="overflow-hidden rounded-lg border border-danger/20 bg-danger/5">
-          <div className="flex items-center gap-2 border-b border-danger/15 bg-danger/[0.07] px-3.5 py-2.5">
-            <TriangleAlertIcon className="size-3.5 shrink-0 text-danger" />
-            <span className="text-xs font-semibold text-foreground">
-              Access affected after removal
-            </span>
-          </div>
-
-          {isAuditUnavailable && (
-            <Alert variant="warning" appearance="borderless" className="bg-transparent">
-              <AlertDescription>
-                Could not load {actor?.name}&apos;s project role permissions. Review their project
-                roles before removing this access.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {!isAuditUnavailable && audit.isLoading && (
-            <div className="space-y-2 p-3.5">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-            </div>
-          )}
-
-          {!isAuditUnavailable && audit.data && (
-            <div className="max-h-72 thin-scrollbar overflow-y-auto [&_[data-slot=table-row]]:border-danger/10 [&_[data-slot=table-row]]:hover:bg-danger/5">
-              {resources.map((resource) => {
-                const visibleActions = resource.actions.filter(
-                  (action) => action.state !== "forbid"
-                );
-                return (
-                  <div key={resource.subject}>
-                    <p className="px-3.5 pt-2.5 pb-1.5 text-[11px] font-medium tracking-wider text-muted uppercase">
-                      {resource.label}
-                    </p>
-                    {visibleActions.length ? (
-                      <Table containerClassName="rounded-none! border-0 bg-transparent!">
-                        <TableBody>
-                          {visibleActions.map((action) => (
-                            <PermissionAuditRow key={action.action} audit={action} />
-                          ))}
-                        </TableBody>
-                      </Table>
-                    ) : (
-                      <p className="px-3.5 pb-2.5 text-xs text-muted">
-                        No access from project roles.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div> */}
 
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="danger"
+            variant={confirmVariant}
             isPending={isPending}
             onClick={(e) => {
               e.preventDefault();
               if (actor) onConfirm(actor);
             }}
           >
-            Remove Access
+            {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SecretApprovalRequestsSchema, SecretType, ServiceTokenScopes } from "@app/db/schemas";
 import { EventType, SecretApprovalEvent, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ApiDocsTags, RAW_SECRETS } from "@app/lib/api-docs";
+import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
@@ -13,14 +14,14 @@ import { BaseSecretNameSchema, SecretNameSchema } from "@app/server/lib/schemas"
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ActorType, AuthMode } from "@app/services/auth/auth-type";
+import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
 import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
   SecretProtectionType
 } from "@app/services/secret/secret-types";
-import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { SanitizedTagSchema, secretRawSchema } from "../sanitizedSchemas";
@@ -69,6 +70,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     config: {
       rateLimit: secretsLimit
     },
+    serializerCompiler: fastJsonSerializerCompiler,
     schema: {
       hide: false,
       operationId: "listSecretsV4",
@@ -189,7 +191,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     handler: async (req, reply) => {
       // just for delivery hero usecase
       let { secretPath, environment, projectId } = req.query;
-      if (req.auth.actor === ActorType.SERVICE) {
+      if (req.auth.actorType === ActorType.SERVICE) {
         const scope = ServiceTokenScopes.parse(req.auth.serviceToken.scopes);
         const isSingleScope = scope.length === 1;
         if (isSingleScope && !picomatch.scan(scope[0].secretPath).isGlob) {
@@ -201,10 +203,11 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
 
       if (!projectId || !environment) throw new BadRequestError({ message: "Missing project id or environment" });
 
+      // References expanded with the reader's own overrides are credited to the secrets they resolved to.
+      const referencedSecretIds: string[] = [];
       const result = await server.services.secret.getSecretsRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        onSecretReferenced: (secretId) => referencedSecretIds.push(secretId),
+        actor: req.actor,
         environment,
         expandSecretReferences: req.query.expandSecretReferences,
         personalOverridesBehavior: req.query.includePersonalOverrides
@@ -212,7 +215,6 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           : PersonalOverridesBehavior.NeverInclude,
         secretImportReferencesBehavior: SecretImportReferencesBehavior.Relative,
         expandPersonalOverrides: req.query.includePersonalOverrides,
-        actorAuthMethod: req.permission.authMethod,
         projectId,
         viewSecretValue: req.query.viewSecretValue,
         path: secretPath,
@@ -226,13 +228,34 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
 
       const { secrets, imports, etag, notModified } = result;
 
+      // Recorded before the 304 return: a client polling with an ETag is still using the secrets it holds.
+      if (req.query.viewSecretValue) {
+        void server.services.secretReadActivity.recordBulkRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId,
+          environment,
+          secretPath,
+          recursive: req.query.recursive,
+          isFiltered: Boolean(req.query.tagSlugs?.length || req.query.metadataFilter?.length),
+          includeImports: req.query.includeImports,
+          expandSecretReferences: req.query.expandSecretReferences,
+          includesPersonalOverrides: req.query.includePersonalOverrides,
+          notModified,
+          etag,
+          secrets,
+          imports,
+          referencedSecretIds:
+            req.query.includePersonalOverrides && req.query.expandSecretReferences ? referencedSecretIds : undefined
+        });
+      }
+
       if (etag) {
         void reply.header("ETag", etag);
       }
 
       if (notModified) {
-        void reply.code(304).send();
-        return;
+        return reply.code(304).send();
       }
 
       await server.services.auditLog.createAuditLog({
@@ -252,7 +275,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.SecretPulled,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             numberOfSecrets: secrets.length,
             projectId,
@@ -260,7 +283,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
             secretPath: req.query.secretPath,
             channel: getUserAgentType(req.headers["user-agent"]),
             ...req.auditLogInfo,
-            actorType: req.permission.type
+            actorType: req.actor.type
           }
         });
       }
@@ -282,9 +305,13 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       params: z.object({
         secretId: z.string()
       }),
+      querystring: z.object({
+        viewSecretValue: convertStringBoolean(true).describe(RAW_SECRETS.GET.viewSecretValue)
+      }),
       response: {
         200: z.object({
           secret: secretRawSchema.extend({
+            secretValueHidden: z.boolean(),
             secretPath: z.string(),
             tags: SanitizedTagSchema.array().optional(),
             secretMetadata: ResourceMetadataWithEncryptionSchema.optional()
@@ -296,12 +323,20 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { secretId } = req.params;
       const secret = await server.services.secret.getSecretByIdRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        secretId
+        actor: req.actor,
+        secretId,
+        viewSecretValue: req.query.viewSecretValue
       });
+
+      if (req.query.viewSecretValue) {
+        void server.services.secretReadActivity.recordRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId: secret.workspace,
+          secretIds: [secret.id],
+          referencesExpanded: false
+        });
+      }
 
       return { secret };
     }
@@ -350,7 +385,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       let { secretPath, environment, projectId } = req.query;
-      if (req.auth.actor === ActorType.SERVICE) {
+      if (req.auth.actorType === ActorType.SERVICE) {
         const scope = ServiceTokenScopes.parse(req.auth.serviceToken.scopes);
         const isSingleScope = scope.length === 1;
         if (isSingleScope && !picomatch.scan(scope[0].secretPath).isGlob) {
@@ -365,11 +400,10 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
         throw new BadRequestError({ message: "You must provide  workspaceId" });
       }
 
+      const referencedSecretIds: string[] = [];
       const secret = await server.services.secret.getSecretByNameRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        onSecretReferenced: (secretId) => referencedSecretIds.push(secretId),
+        actor: req.actor,
         expandSecretReferences: req.query.expandSecretReferences,
         expandPersonalOverrides: true,
         environment,
@@ -381,6 +415,19 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
         includeImports: req.query.includeImports,
         version: req.query.version
       });
+
+      if (req.query.viewSecretValue) {
+        // A personal secret expands through the reader's own overrides, so the secrets its references resolved to are
+        // credited in place of matching references by key.
+        const usesOverrides = req.query.type === SecretType.Personal && req.query.expandSecretReferences;
+        void server.services.secretReadActivity.recordRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId,
+          secretIds: usesOverrides ? [secret.id, ...referencedSecretIds] : [secret.id],
+          referencesExpanded: usesOverrides ? false : req.query.expandSecretReferences
+        });
+      }
 
       await server.services.auditLog.createAuditLog({
         projectId,
@@ -405,7 +452,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       if (getUserAgentType(req.headers["user-agent"]) !== UserAgentType.K8_OPERATOR) {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.SecretPulled,
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           distinctId: getTelemetryDistinctId(req),
           properties: {
             numberOfSecrets: 1,
@@ -414,7 +461,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
             secretPath: req.query.secretPath,
             channel: getUserAgentType(req.headers["user-agent"]),
             ...req.auditLogInfo,
-            actorType: req.permission.type
+            actorType: req.actor.type
           }
         });
       }
@@ -483,11 +530,8 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const secretOperation = await server.services.secret.createSecretRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         environment: req.body.environment,
-        actorAuthMethod: req.permission.authMethod,
         projectId: req.body.projectId,
         secretPath: req.body.secretPath,
         secretName: req.params.secretName,
@@ -546,7 +590,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: 1,
           projectId: req.body.projectId,
@@ -554,7 +598,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
 
@@ -566,7 +610,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.SecretReminderCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             secretId: secret.id,
             reminderRepeatDays: req.body.secretReminderRepeatDays,
@@ -652,10 +696,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const secretOperation = await server.services.secret.updateSecretRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorOrgId: req.permission.orgId,
-        actorAuthMethod: req.permission.authMethod,
+        actor: req.actor,
         environment: req.body.environment,
         projectId: req.body.projectId,
         secretPath: req.body.secretPath,
@@ -719,7 +760,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: 1,
           projectId: req.body.projectId,
@@ -727,7 +768,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
 
@@ -741,7 +782,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
         await server.services.telemetry.sendPostHogEvents({
           event: PostHogEventTypes.SecretReminderCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             secretId: secret.id,
             reminderRepeatDays: req.body.secretReminderRepeatDays,
@@ -805,10 +846,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     ]),
     handler: async (req) => {
       const secretOperation = await server.services.secret.deleteSecretRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         environment: req.body.environment,
         projectId: req.body.projectId,
         secretPath: req.body.secretPath,
@@ -856,7 +894,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: 1,
           projectId: req.body.projectId,
@@ -864,7 +902,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
 
@@ -901,10 +939,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const { projectId, isSourceUpdated, isDestinationUpdated } = await server.services.secret.moveSecrets({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body
       });
 
@@ -990,10 +1025,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
       const { projectId, results } = await server.services.secret.duplicateSecrets({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         ...req.body
       });
 
@@ -1088,10 +1120,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       const { environment, secretPath, secrets: inputSecrets } = req.body;
 
       const secretOperation = await server.services.secret.createManySecretsRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         secretPath,
         environment,
         projectId: req.body.projectId,
@@ -1150,7 +1179,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretCreated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: secrets.length,
           projectId: req.body.projectId,
@@ -1158,7 +1187,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
       return { secrets };
@@ -1246,10 +1275,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       const sortedSecrets = [...inputSecrets].sort((a, b) => a.secretKey.localeCompare(b.secretKey));
 
       const secretOperation = await server.services.secret.updateManySecretsRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         secretPath,
         environment,
         projectId: req.body.projectId,
@@ -1334,7 +1360,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretUpdated,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: secrets.length,
           projectId: req.body.projectId,
@@ -1342,7 +1368,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
       return { secrets };
@@ -1403,10 +1429,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       const sortedSecrets = [...inputSecrets].sort((a, b) => a.secretKey.localeCompare(b.secretKey));
 
       const secretOperation = await server.services.secret.deleteManySecretsRaw({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         environment,
         secretPath,
         projectId: req.body.projectId,
@@ -1456,7 +1479,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       await server.services.telemetry.sendPostHogEvents({
         event: PostHogEventTypes.SecretDeleted,
         distinctId: getTelemetryDistinctId(req),
-        organizationId: req.permission.orgId,
+        organizationId: req.actor.orgId,
         properties: {
           numberOfSecrets: secrets.length,
           projectId: secrets[0].workspace,
@@ -1464,7 +1487,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
           secretPath: req.body.secretPath,
           channel: getUserAgentType(req.headers["user-agent"]),
           ...req.auditLogInfo,
-          actorType: req.permission.type
+          actorType: req.actor.type
         }
       });
       return { secrets };
@@ -1512,10 +1535,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       const { secretPath, environment, projectId } = req.query;
 
       const { tree } = await server.services.secret.getSecretReferenceDependencyTree({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId,
         secretName,
         secretPath,
@@ -1567,15 +1587,22 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
       const { secretName } = req.params;
       const { secretPath, environment, projectId } = req.query;
       const { tree, value, secret } = await server.services.secret.getSecretReferenceTree({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId,
         secretName,
         secretPath,
         environment
       });
+
+      if (value !== undefined) {
+        void server.services.secretReadActivity.recordRead({
+          actor: req.actor.type,
+          actorId: req.actor.id,
+          projectId,
+          secretIds: [secret.id],
+          referencesExpanded: true
+        });
+      }
 
       await server.services.auditLog.createAuditLog({
         projectId,
@@ -1623,10 +1650,7 @@ export const registerSecretRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { projectId } = req.body;
       const message = await server.services.secret.backfillSecretReferences({
-        actorId: req.permission.id,
-        actor: req.permission.type,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         projectId
       });
 

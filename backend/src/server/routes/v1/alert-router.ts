@@ -1,7 +1,8 @@
 import { FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { ALERTING } from "@app/lib/api-docs";
+import { ALERTING, ApiDocsTags } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
@@ -13,7 +14,6 @@ import {
   MAX_CHANNELS_PER_ALERT,
   MAX_RECIPIENTS_PER_CHANNEL
 } from "@app/services/alert/alert-types";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 import { ChannelRecipientSchema, CreateChannelInputSchema, UpdateChannelInputSchema } from "./alert-channel-schemas";
 
@@ -63,7 +63,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     await server.services.telemetry.sendPostHogEvents({
       ...telemetryEvent,
       distinctId: getTelemetryDistinctId(req),
-      organizationId: req.permission.orgId
+      organizationId: req.actor.orgId
     });
   };
 
@@ -72,7 +72,9 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     url: "/",
     config: { rateLimit: writeLimit },
     schema: {
+      hide: false,
       operationId: "createAlert",
+      tags: [ApiDocsTags.Alerting],
       description: "Create an alert that notifies its channels when an event happens to a resource.",
       body: z.object({
         name: z.string().min(1).max(255).describe(ALERTING.CREATE.name),
@@ -95,10 +97,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const alert = await server.services.alert.createAlert({
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -142,15 +141,12 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const { projectId, resourceName, ...result } = await server.services.alertChannelTest.testChannel({
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
-        ...(projectId ? { projectId } : { orgId: req.permission.orgId }),
+        ...(projectId ? { projectId } : { orgId: req.actor.orgId }),
         event: server.services.alert.getAuditEvent({
           action: AlertAuditAction.TestChannel,
           test: {
@@ -175,7 +171,9 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     url: "/",
     config: { rateLimit: readLimit },
     schema: {
+      hide: false,
       operationId: "listAlerts",
+      tags: [ApiDocsTags.Alerting],
       description: "List the alerts on a resource type.",
       querystring: z.object({
         resourceType: z.string().trim().min(1).max(255).describe(ALERTING.LIST.resourceType),
@@ -193,10 +191,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const alerts = await server.services.alert.listAlerts({
         ...req.query,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return { alerts };
     }
@@ -207,7 +202,9 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     url: "/:alertId",
     config: { rateLimit: readLimit },
     schema: {
+      hide: false,
       operationId: "getAlertById",
+      tags: [ApiDocsTags.Alerting],
       description: "Get an alert by ID.",
       params: z.object({ alertId: z.string().uuid().describe(ALERTING.GET.alertId) }),
       response: { 200: z.object({ alert: AlertResponseSchema }) }
@@ -216,10 +213,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const alert = await server.services.alert.getAlertById({
         alertId: req.params.alertId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
       return { alert };
     }
@@ -230,7 +224,9 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     url: "/:alertId",
     config: { rateLimit: writeLimit },
     schema: {
+      hide: false,
       operationId: "updateAlert",
+      tags: [ApiDocsTags.Alerting],
       description: "Update an alert.",
       params: z.object({ alertId: z.string().uuid().describe(ALERTING.UPDATE.alertId) }),
       body: z.object({
@@ -252,10 +248,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
       const alert = await server.services.alert.updateAlert({
         alertId: req.params.alertId,
         ...req.body,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({
@@ -275,7 +268,9 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     url: "/:alertId",
     config: { rateLimit: writeLimit },
     schema: {
+      hide: false,
       operationId: "deleteAlert",
+      tags: [ApiDocsTags.Alerting],
       description: "Delete an alert and its channels.",
       params: z.object({ alertId: z.string().uuid().describe(ALERTING.DELETE.alertId) }),
       response: { 200: z.object({ alert: z.object({ id: z.string().uuid() }) }) }
@@ -284,10 +279,7 @@ export const registerAlertRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const alert = await server.services.alert.deleteAlert({
         alertId: req.params.alertId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       await server.services.auditLog.createAuditLog({

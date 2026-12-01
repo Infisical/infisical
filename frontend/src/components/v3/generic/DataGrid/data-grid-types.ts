@@ -56,18 +56,17 @@ export interface CellUpdate {
 }
 
 declare module "@tanstack/react-table" {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData extends RowData, TValue> {
     label?: string;
     typeLabel?: string;
     cell?: CellOpts;
+    readOnly?: boolean;
     columnIndicator?: {
       type: "pk" | "fk";
       tooltip?: string;
     };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface TableMeta<TData extends RowData> {
     dataGridRef?: React.RefObject<HTMLElement | null>;
     cellMapRef?: React.RefObject<Map<string, HTMLDivElement>>;

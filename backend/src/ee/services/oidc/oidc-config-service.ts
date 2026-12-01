@@ -1,20 +1,37 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
-import { ForbiddenError } from "@casl/ability";
 import { requestContext } from "@fastify/request-context";
 import { Issuer, Issuer as OpenIdIssuer, Strategy as OpenIdStrategy, TokenSet } from "openid-client";
 
 import { AccessScope, OrganizationActionScope, OrgMembershipStatus, TableName, TUsers } from "@app/db/schemas";
 import { TOidcConfigsUpdate } from "@app/db/schemas/oidc-configs";
+import { TActorContext } from "@app/domains/lib/actor-context";
+import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { LoginMethod, TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  PlanFeature,
+  PlanLimit,
+  TLicenseService,
+  TUsageMeteringService
+} from "@app/domains/platform/license/ce/module";
+import {
+  OrgPermissionSsoActions,
+  OrgPermissionSubjects,
+  TOrgPermissionService
+} from "@app/domains/platform/organizations/ce/module";
+import { TClearPersonalValuesInProjectsDeps } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
+import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { addUsersToGroupByUserIds, removeUsersFromGroupByUserIds } from "@app/ee/services/group/group-fns";
+import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
-import { getEnforcedIdentityLimit, throwOnPlanSeatLimitReached } from "@app/ee/services/license/license-fns";
-import { TLicenseServiceFactory } from "@app/ee/services/license/license-service";
-import { OrgPermissionSsoActions, OrgPermissionSubjects } from "@app/ee/services/permission/org-permission";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
+import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
+import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
+import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
-import { BadRequestError, ForbiddenRequestError, NotFoundError, OidcAuthError } from "@app/lib/errors";
+import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError, OidcAuthError } from "@app/lib/errors";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
@@ -28,35 +45,29 @@ import {
   SsoConfigAction,
   SsoProvider
 } from "@app/lib/telemetry/metrics";
-import { OrgServiceActor } from "@app/lib/types";
 import {
   blockLocalAndPrivateIpAddresses,
   matchesAllowedEmailDomain,
+  normalizeAllowedEmailDomains,
   sanitizeEmail,
   validateEmail
 } from "@app/lib/validator";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
-import { ActorType, AuthMethod } from "@app/services/auth/auth-type";
 import { TAuthTokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { TokenType } from "@app/services/auth-token/auth-token-types";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
-import { TUsageMeteringServiceFactory } from "@app/services/license-client/usage";
-import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { TAuthLoginFactory } from "@app/services/auth/auth-login-service";
+import { matchIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
+import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { getDefaultOrgMembershipRole } from "@app/services/org/org-role-fns";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TProjectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { TProjectKeyDALFactory } from "@app/services/project-key/project-key-dal";
+import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
-import { getServerCfg } from "@app/services/super-admin/super-admin-service";
-import { LoginMethod } from "@app/services/super-admin/super-admin-types";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserAliasDALFactory } from "@app/services/user-alias/user-alias-dal";
 import {
   adoptProvisionedShadowUser,
@@ -66,20 +77,29 @@ import {
   syncSsoUserProfile
 } from "@app/services/user-alias/user-alias-fns";
 import { UserAliasType } from "@app/services/user-alias/user-alias-types";
+import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TEmailDomainDALFactory } from "../email-domain/email-domain-dal";
-import { findOrgIdByVerifiedDomain, verifyEmailDomainOwnership } from "../email-domain/email-domain-fns";
+import {
+  assertOrgHasVerifiedEmailDomain,
+  findOrgIdByVerifiedDomain,
+  isIdpAuthoritativeForDomain,
+  verifyEmailDomainOwnership
+} from "../email-domain/email-domain-fns";
 import { TOidcConfigDALFactory } from "./oidc-config-dal";
 import { resolveOidcGroupMembershipChanges } from "./oidc-config-fns";
 import {
   OIDCConfigurationType,
   TCreateOidcCfgDTO,
+  TDeleteOidcCfgDTO,
   TGetOidcCfgDTO,
   TOidcLoginDTO,
   TUpdateOidcCfgDTO
 } from "./oidc-config-types";
+import { createSsrfSafeOidcClient, discoverOidcIssuer, secureOidcIssuer } from "./oidc-ssrf-fns";
 
 type TOidcConfigServiceFactoryDep = {
+  instanceConfigService: TInstanceConfigService;
   userDAL: Pick<
     TUserDALFactory,
     | "create"
@@ -94,17 +114,26 @@ type TOidcConfigServiceFactoryDep = {
   userAliasDAL: Pick<TUserAliasDALFactory, "create" | "findOne" | "updateById">;
   orgDAL: Pick<
     TOrgDALFactory,
-    "createMembership" | "updateMembershipById" | "findMembership" | "findOrgById" | "findOne" | "find" | "updateById"
+    | "createMembership"
+    | "updateMembershipById"
+    | "findMembership"
+    | "findOrgById"
+    | "findOne"
+    | "find"
+    | "updateById"
+    | "lockActorsForOrgAccess"
   >;
   membershipGroupDAL: Pick<TMembershipGroupDALFactory, "find">;
+  pamPermissionService: Pick<TPamPermissionService, "within">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create">;
-  licenseService: Pick<TLicenseServiceFactory, "getPlan" | "getOrgSeatUsage" | "updateSubscriptionOrgMemberCount">;
+  licenseService: TLicenseService;
+  usageMeteringService: TUsageMeteringService;
   tokenService: Pick<TAuthTokenServiceFactory, "createTokenForUser">;
   smtpService: Pick<TSmtpService, "sendMail" | "verify">;
-  permissionService: Pick<TPermissionServiceFactory, "getOrgPermission">;
+  orgPermissionService: TOrgPermissionService;
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne" | "update" | "create">;
-  groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
+  oidcConfigDAL: Pick<TOidcConfigDALFactory, "findOne" | "update" | "create" | "deleteById" | "transaction">;
+  groupDAL: Pick<TGroupDALFactory, "findByOrgId" | "findGroupOrgIds">;
   userGroupMembershipDAL: Pick<
     TUserGroupMembershipDALFactory,
     | "find"
@@ -116,42 +145,55 @@ type TOidcConfigServiceFactoryDep = {
   >;
   projectKeyDAL: Pick<TProjectKeyDALFactory, "find" | "findLatestProjectKey" | "insertMany" | "delete">;
   alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients">;
+  eventEmitter: TEventEmitter;
   projectDAL: Pick<TProjectDALFactory, "findProjectGhostUser" | "findById">;
   projectBotDAL: Pick<TProjectBotDALFactory, "findOne">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  kmsDataKeyService: TKmsDataKeyService;
   loginService: Pick<TAuthLoginFactory, "processProviderCallback">;
   emailDomainDAL: Pick<TEmailDomainDALFactory, "findOne">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  usageMeteringService: Pick<TUsageMeteringServiceFactory, "emit">;
+  pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
+  pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
+  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
+  agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
 };
 
 export type TOidcConfigServiceFactory = ReturnType<typeof oidcConfigServiceFactory>;
 
 export const oidcConfigServiceFactory = ({
+  instanceConfigService,
   orgDAL,
   userDAL,
   userAliasDAL,
   licenseService,
+  usageMeteringService,
   additionalPrivilegeDAL,
-  permissionService,
+  orgPermissionService,
   tokenService,
   smtpService,
   oidcConfigDAL,
   userGroupMembershipDAL,
   groupDAL,
   membershipGroupDAL,
+  pamPermissionService,
   membershipRoleDAL,
   projectKeyDAL,
   alertChannelRecipientDAL,
+  eventEmitter,
   projectDAL,
   projectBotDAL,
   auditLogService,
-  kmsService,
+  kmsDataKeyService,
   loginService,
   emailDomainDAL,
   telemetryService,
-  usageMeteringService
+  pamAccountDAL,
+  pamSessionDAL,
+  gatewayV2Service,
+  identityGroupMembershipDAL,
+  agentVaultPersonalValueDAL
 }: TOidcConfigServiceFactoryDep) => {
   const getOidc = async (dto: TGetOidcCfgDTO) => {
     const oidcCfg = await oidcConfigDAL.findOne({
@@ -164,18 +206,15 @@ export const oidcConfigServiceFactory = ({
     }
 
     if (dto.type === "external") {
-      const { permission } = await permissionService.getOrgPermission({
-        actorId: dto.actorId,
+      const permission = await orgPermissionService.getOrgPermission({
         actor: dto.actor,
         orgId: dto.organizationId,
-        actorOrgId: dto.actorOrgId,
-        actorAuthMethod: dto.actorAuthMethod,
         scope: OrganizationActionScope.ParentOrganization
       });
-      ForbiddenError.from(permission).throwUnlessCan(OrgPermissionSsoActions.Read, OrgPermissionSubjects.Sso);
+      permission.assert({ action: OrgPermissionSsoActions.Read, subject: OrgPermissionSubjects.Sso });
     }
 
-    const { decryptor } = await kmsService.createCipherPairWithDataKey({
+    const { decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: oidcCfg.orgId
     });
@@ -205,7 +244,9 @@ export const oidcConfigServiceFactory = ({
       clientId,
       clientSecret,
       manageGroupMemberships: oidcCfg.manageGroupMemberships,
-      jwtSignatureAlgorithm: oidcCfg.jwtSignatureAlgorithm
+      jwtSignatureAlgorithm: oidcCfg.jwtSignatureAlgorithm,
+      mfaClaimName: oidcCfg.mfaClaimName,
+      mfaAmrValues: oidcCfg.mfaAmrValues
     };
   };
 
@@ -219,17 +260,18 @@ export const oidcConfigServiceFactory = ({
     userAgent,
     callbackPort,
     groups = [],
-    manageGroupMemberships
+    manageGroupMemberships,
+    idpMfa
   }: TOidcLoginDTO) => {
-    const serverCfg = await getServerCfg();
+    const loginPolicy = await instanceConfigService.getLoginPolicy();
 
-    if (serverCfg.enabledLoginMethods && !serverCfg.enabledLoginMethods.includes(LoginMethod.OIDC)) {
+    if (!loginPolicy.allows(LoginMethod.OIDC)) {
       throw new ForbiddenRequestError({
         message: "Login with OIDC is disabled by administrator."
       });
     }
 
-    await verifyEmailDomainOwnership({ email, orgId, emailDomainDAL });
+    const ownedDomain = await verifyEmailDomainOwnership({ email, orgId, emailDomainDAL });
     const sanitizedEmail = sanitizeEmail(email);
     validateEmail(sanitizedEmail);
 
@@ -242,10 +284,10 @@ export const oidcConfigServiceFactory = ({
     const organization = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
     if (!organization) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    // When the org enforces SSO, the verified domain + IdP are authoritative, so we skip the
-    // separate email-verification step (the email-domain ownership check above already proves the
-    // org owns this domain, and password signup is blocked for enforced domains).
-    const skipEmailVerification = Boolean(organization.authEnforced);
+    // The IdP is authoritative, and the separate email-verification step is skipped, only when the
+    // org enforces SSO and owns the asserted domain. Enforcement alone would promote an alias for
+    // any address the IdP asserts; ownership is what makes the assertion proof of the mailbox.
+    const isIdpAuthoritative = isIdpAuthoritativeForDomain({ isAuthEnforced: organization.authEnforced, ownedDomain });
 
     let user: TUsers;
     // A stale, still-unverified alias may point at another user's account. Don't mutate that
@@ -305,7 +347,8 @@ export const oidcConfigServiceFactory = ({
     } else {
       let isNewUser = false;
       let adoptedFromUsername: string | null = null;
-      const identityLimit = getEnforcedIdentityLimit(await licenseService.getPlan(orgId));
+      const plan = await licenseService.getPlan(orgId);
+      const seatUsage = plan.isLimited(PlanLimit.Identities) ? await licenseService.getSeatUsage(orgId) : null;
       user = await userDAL.transaction(async (tx) => {
         let newUser: TUsers | undefined;
         // we prioritize getting the most complete user to create the new alias under
@@ -346,8 +389,8 @@ export const oidcConfigServiceFactory = ({
               lastName,
               authMethods: [],
               isGhost: false,
-              isEmailVerified: skipEmailVerification,
-              isAccepted: skipEmailVerification
+              isEmailVerified: isIdpAuthoritative,
+              isAccepted: isIdpAuthoritative
             },
             tx
           );
@@ -363,7 +406,7 @@ export const oidcConfigServiceFactory = ({
             externalId,
             emails: sanitizedEmail ? [sanitizedEmail] : [],
             orgId,
-            isEmailVerified: skipEmailVerification
+            isEmailVerified: isIdpAuthoritative
           },
           tx
         );
@@ -378,13 +421,7 @@ export const oidcConfigServiceFactory = ({
         );
 
         if (!orgMembership) {
-          await throwOnPlanSeatLimitReached({
-            licenseService,
-            orgId,
-            identityLimit,
-            tx,
-            aliasType: UserAliasType.OIDC
-          });
+          seatUsage?.assertAvailable(plan, UserAliasType.OIDC);
 
           const { role, roleId } = await getDefaultOrgMembershipRole(organization.defaultMembershipRole);
 
@@ -495,17 +532,26 @@ export const oidcConfigServiceFactory = ({
       }
 
       for await (const group of groupsToRemoveUserFrom) {
-        await removeUsersFromGroupByUserIds({
+        const { sendPamCancellations } = await removeUsersFromGroupByUserIds({
           userIds: [user.id],
           group,
           userDAL,
           userGroupMembershipDAL,
+          identityGroupMembershipDAL,
+          agentVaultPersonalValueDAL,
           membershipGroupDAL,
+          groupDAL,
           projectKeyDAL,
           additionalPrivilegeDAL,
           usageMeteringService,
-          alertChannelRecipientDAL
+          alertChannelRecipientDAL,
+          eventEmitter,
+          pamPermissionService,
+          pamAccountDAL,
+          pamSessionDAL,
+          gatewayV2Service
         });
+        sendPamCancellations();
       }
 
       if (groupsToRemoveUserFrom.length) {
@@ -528,12 +574,12 @@ export const oidcConfigServiceFactory = ({
       }
     }
 
-    await licenseService.updateSubscriptionOrgMemberCount(organization.id);
+    await usageMeteringService.syncSeats(organization.id);
 
     await oidcConfigDAL.update({ orgId }, { lastUsed: new Date() });
 
-    // When SSO is enforced, mark the user + alias as verified/accepted before issuing a session.
-    if (skipEmailVerification) {
+    // When the IdP is authoritative, mark the user + alias as verified/accepted before issuing a session.
+    if (isIdpAuthoritative) {
       ({ user, userAlias } = await ensureSsoAccountVerified({
         user,
         userAlias,
@@ -552,7 +598,7 @@ export const oidcConfigServiceFactory = ({
       assertedFirstName: firstName,
       assertedLastName: lastName,
       orgId,
-      isAuthEnforced: Boolean(organization.authEnforced),
+      isIdpAuthoritative,
       userDAL,
       userAliasDAL,
       emailDomainDAL,
@@ -590,7 +636,8 @@ export const oidcConfigServiceFactory = ({
       ip,
       userAgent,
       organizationId: organization.id,
-      callbackPort: callbackPort ? Number(callbackPort) : undefined
+      callbackPort: callbackPort ? Number(callbackPort) : undefined,
+      idpMfa
     });
 
     return { ...callbackResult, userId: user.id };
@@ -602,9 +649,6 @@ export const oidcConfigServiceFactory = ({
     configurationType,
     discoveryURL,
     actor,
-    actorOrgId,
-    actorAuthMethod,
-    actorId,
     issuer,
     isActive,
     authorizationEndpoint,
@@ -614,7 +658,9 @@ export const oidcConfigServiceFactory = ({
     clientId,
     clientSecret,
     manageGroupMemberships,
-    jwtSignatureAlgorithm
+    jwtSignatureAlgorithm,
+    mfaClaimName,
+    mfaAmrValues
   }: TUpdateOidcCfgDTO) => {
     const org = await orgDAL.findOne({ id: organizationId });
 
@@ -625,21 +671,25 @@ export const oidcConfigServiceFactory = ({
     }
 
     const plan = await licenseService.getPlan(org.id);
-    if (!plan.oidcSSO)
+    if (!plan.has(PlanFeature.OidcSso))
       throw new BadRequestError({
         message:
           "Failed to update OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
       });
 
-    const { permission } = await permissionService.getOrgPermission({
-      actorId,
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
       orgId: org.id,
-      actorOrgId,
-      actorAuthMethod,
       scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionSsoActions.Edit, OrgPermissionSubjects.Sso);
+    permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+
+    const existingCfg = await oidcConfigDAL.findOne({ orgId: org.id });
+    if (!existingCfg) {
+      throw new NotFoundError({
+        message: `OIDC configuration for organization with ID '${org.id}' not found`
+      });
+    }
 
     if (org.googleSsoAuthEnforced && isActive) {
       throw new BadRequestError({
@@ -648,7 +698,7 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
-    const { encryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: org.id
     });
@@ -676,6 +726,33 @@ export const oidcConfigServiceFactory = ({
       await blockLocalAndPrivateIpAddresses(userinfoEndpoint);
     }
 
+    const hasChanged = (next: unknown, current: unknown) => next !== undefined && next !== (current ?? null);
+    const normalizeDomains = (domains?: string | null) =>
+      normalizeAllowedEmailDomains(domains ?? "")
+        .split(", ")
+        .sort()
+        .join(", ");
+    const decrypt = (cipherTextBlob?: Buffer | null) =>
+      cipherTextBlob ? decryptor({ cipherTextBlob }).toString() : "";
+
+    // Any change to OIDC config should not lock users out, if auth/scim is enforced prior to it
+    const isConnectionChanged =
+      hasChanged(configurationType, existingCfg.configurationType) ||
+      hasChanged(discoveryURL, existingCfg.discoveryURL) ||
+      hasChanged(issuer, existingCfg.issuer) ||
+      hasChanged(authorizationEndpoint, existingCfg.authorizationEndpoint) ||
+      hasChanged(tokenEndpoint, existingCfg.tokenEndpoint) ||
+      hasChanged(userinfoEndpoint, existingCfg.userinfoEndpoint) ||
+      hasChanged(jwksUri, existingCfg.jwksUri) ||
+      hasChanged(jwtSignatureAlgorithm, existingCfg.jwtSignatureAlgorithm) ||
+      (allowedEmailDomains !== undefined &&
+        normalizeDomains(allowedEmailDomains) !== normalizeDomains(existingCfg.allowedEmailDomains)) ||
+      (clientId !== undefined && clientId !== decrypt(existingCfg.encryptedOidcClientId)) ||
+      (clientSecret !== undefined && clientSecret !== decrypt(existingCfg.encryptedOidcClientSecret)) ||
+      hasChanged(isActive, existingCfg.isActive);
+
+    const shouldDisableEnforcement = isConnectionChanged && Boolean(org.authEnforced || org.scimEnabled);
+
     const updateQuery: TOidcConfigsUpdate = {
       allowedEmailDomains,
       configurationType,
@@ -686,9 +763,11 @@ export const oidcConfigServiceFactory = ({
       userinfoEndpoint,
       jwksUri,
       isActive,
-      lastUsed: null,
+      ...(isConnectionChanged && { lastUsed: null }),
       manageGroupMemberships,
-      jwtSignatureAlgorithm
+      jwtSignatureAlgorithm,
+      mfaClaimName,
+      mfaAmrValues
     };
 
     if (clientId !== undefined) {
@@ -699,10 +778,15 @@ export const oidcConfigServiceFactory = ({
       updateQuery.encryptedOidcClientSecret = encryptor({ plainText: Buffer.from(clientSecret) }).cipherTextBlob;
     }
 
-    const [ssoConfig] = await oidcConfigDAL.update({ orgId: org.id }, updateQuery);
-    await orgDAL.updateById(org.id, { authEnforced: false, scimEnabled: false });
+    const ssoConfig = await oidcConfigDAL.transaction(async (tx) => {
+      const [cfg] = await oidcConfigDAL.update({ orgId: org.id }, updateQuery, tx);
+      if (shouldDisableEnforcement) {
+        await orgDAL.updateById(org.id, { authEnforced: false, scimEnabled: false }, tx);
+      }
+      return cfg;
+    });
     recordSsoConfigChangeMetric({ provider: SsoProvider.Oidc, action: SsoConfigAction.Update, orgId: org.id });
-    return ssoConfig;
+    return { ...ssoConfig, organizationName: org.name, ssoEnforcementDisabled: shouldDisableEnforcement };
   };
 
   const createOidcCfg = async ({
@@ -711,9 +795,6 @@ export const oidcConfigServiceFactory = ({
     configurationType,
     discoveryURL,
     actor,
-    actorOrgId,
-    actorAuthMethod,
-    actorId,
     issuer,
     isActive,
     authorizationEndpoint,
@@ -723,7 +804,9 @@ export const oidcConfigServiceFactory = ({
     clientId,
     clientSecret,
     manageGroupMemberships,
-    jwtSignatureAlgorithm
+    jwtSignatureAlgorithm,
+    mfaClaimName,
+    mfaAmrValues
   }: TCreateOidcCfgDTO) => {
     const org = await orgDAL.findOne({ id: organizationId });
     if (!org) {
@@ -733,21 +816,27 @@ export const oidcConfigServiceFactory = ({
     }
 
     const plan = await licenseService.getPlan(org.id);
-    if (!plan.oidcSSO)
+    if (!plan.has(PlanFeature.OidcSso))
       throw new BadRequestError({
         message:
           "Failed to create OIDC SSO configuration due to plan restriction. Upgrade plan to update SSO configuration."
       });
 
-    const { permission } = await permissionService.getOrgPermission({
-      actorId,
+    const permission = await orgPermissionService.getOrgPermission({
       actor,
       orgId: org.id,
-      actorOrgId,
-      actorAuthMethod,
       scope: OrganizationActionScope.ParentOrganization
     });
-    ForbiddenError.from(permission).throwUnlessCan(OrgPermissionSsoActions.Create, OrgPermissionSubjects.Sso);
+    permission.assert({ action: OrgPermissionSsoActions.Create, subject: OrgPermissionSubjects.Sso });
+
+    const existingCfg = await oidcConfigDAL.findOne({ orgId: org.id });
+    if (existingCfg) {
+      throw new ConflictError({
+        message: `An OIDC configuration already exists for organization with ID '${org.id}'.`
+      });
+    }
+
+    await assertOrgHasVerifiedEmailDomain({ orgId: org.id, emailDomainDAL });
 
     if (org.googleSsoAuthEnforced && isActive) {
       throw new BadRequestError({
@@ -769,7 +858,7 @@ export const oidcConfigServiceFactory = ({
       await blockLocalAndPrivateIpAddresses(userinfoEndpoint);
     }
 
-    const { encryptor } = await kmsService.createCipherPairWithDataKey({
+    const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
       type: KmsDataKey.Organization,
       orgId: org.id
     });
@@ -787,13 +876,42 @@ export const oidcConfigServiceFactory = ({
       orgId: org.id,
       manageGroupMemberships,
       jwtSignatureAlgorithm,
+      mfaClaimName,
+      mfaAmrValues,
       encryptedOidcClientId: encryptor({ plainText: Buffer.from(clientId) }).cipherTextBlob,
       encryptedOidcClientSecret: encryptor({ plainText: Buffer.from(clientSecret) }).cipherTextBlob
     });
 
     recordSsoConfigChangeMetric({ provider: SsoProvider.Oidc, action: SsoConfigAction.Create, orgId: org.id });
 
-    return oidcCfg;
+    return { ...oidcCfg, organizationName: org.name };
+  };
+
+  const deleteOidcCfg = async ({ organizationId, actor }: TDeleteOidcCfgDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({
+      actor,
+      orgId: organizationId,
+      scope: OrganizationActionScope.ParentOrganization
+    });
+    permission.assert({ action: OrgPermissionSsoActions.Delete, subject: OrgPermissionSubjects.Sso });
+
+    const oidcCfg = await oidcConfigDAL.findOne({ orgId: organizationId });
+    if (!oidcCfg) {
+      throw new NotFoundError({
+        message: `OIDC configuration for organization with ID '${organizationId}' not found`
+      });
+    }
+
+    const deletedCfg = await oidcConfigDAL.transaction(async (tx) => {
+      const deleted = await oidcConfigDAL.deleteById(oidcCfg.id, tx);
+      // SSO enforcement and SCIM both require an active SSO config; leaving them on would lock users out
+      const org = await orgDAL.updateById(organizationId, { authEnforced: false, scimEnabled: false }, tx);
+      return { ...deleted, organizationName: org.name };
+    });
+
+    recordSsoConfigChangeMetric({ provider: SsoProvider.Oidc, action: SsoConfigAction.Delete, orgId: organizationId });
+
+    return deletedCfg;
   };
 
   const getOrgAuthStrategy = async (
@@ -838,8 +956,7 @@ export const oidcConfigServiceFactory = ({
           message: "OIDC not configured correctly"
         });
       }
-      await blockLocalAndPrivateIpAddresses(oidcCfg.discoveryURL);
-      issuer = await Issuer.discover(oidcCfg.discoveryURL);
+      issuer = await discoverOidcIssuer(oidcCfg.discoveryURL);
     } else {
       if (
         !oidcCfg.issuer ||
@@ -852,9 +969,6 @@ export const oidcConfigServiceFactory = ({
           message: "OIDC not configured correctly"
         });
       }
-      await blockLocalAndPrivateIpAddresses(oidcCfg.jwksUri);
-      await blockLocalAndPrivateIpAddresses(oidcCfg.tokenEndpoint);
-      await blockLocalAndPrivateIpAddresses(oidcCfg.userinfoEndpoint);
       issuer = new OpenIdIssuer({
         issuer: oidcCfg.issuer,
         authorization_endpoint: oidcCfg.authorizationEndpoint,
@@ -864,7 +978,9 @@ export const oidcConfigServiceFactory = ({
       });
     }
 
-    const client = new issuer.Client({
+    await secureOidcIssuer(issuer);
+
+    const client = createSsrfSafeOidcClient(issuer, {
       client_id: oidcCfg.clientId,
       client_secret: oidcCfg.clientSecret,
       redirect_uris: [`${appCfg.SITE_URL}/api/v1/sso/oidc/callback`],
@@ -921,7 +1037,8 @@ export const oidcConfigServiceFactory = ({
           userAgent: requestContext.get("userAgent") || "",
           groups,
           callbackPort,
-          manageGroupMemberships: oidcCfg.manageGroupMemberships
+          manageGroupMemberships: oidcCfg.manageGroupMemberships,
+          idpMfa: matchIdpMfaSignal({ kind: "oidc", claims, config: oidcCfg })
         })
           .then((loginResult) => {
             cb(null, loginResult);
@@ -975,15 +1092,8 @@ export const oidcConfigServiceFactory = ({
     return strategy;
   };
 
-  const isOidcManageGroupMembershipsEnabled = async (orgId: string, actor: OrgServiceActor) => {
-    await permissionService.getOrgPermission({
-      actor: ActorType.USER,
-      actorId: actor.id,
-      orgId,
-      actorAuthMethod: actor.authMethod,
-      actorOrgId: actor.orgId,
-      scope: OrganizationActionScope.ParentOrganization
-    });
+  const isOidcManageGroupMembershipsEnabled = async (orgId: string, actor: TActorContext) => {
+    await orgPermissionService.getOrgPermission({ actor, orgId, scope: OrganizationActionScope.ParentOrganization });
 
     const oidcConfig = await oidcConfigDAL.findOne({
       orgId,
@@ -993,5 +1103,13 @@ export const oidcConfigServiceFactory = ({
     return Boolean(oidcConfig?.manageGroupMemberships);
   };
 
-  return { oidcLogin, getOrgAuthStrategy, getOidc, updateOidcCfg, createOidcCfg, isOidcManageGroupMembershipsEnabled };
+  return {
+    oidcLogin,
+    getOrgAuthStrategy,
+    getOidc,
+    updateOidcCfg,
+    createOidcCfg,
+    deleteOidcCfg,
+    isOidcManageGroupMembershipsEnabled
+  };
 };

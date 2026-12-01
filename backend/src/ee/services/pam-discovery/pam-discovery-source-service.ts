@@ -1,11 +1,17 @@
+import { ForbiddenError } from "@casl/ability";
 import pLimit from "p-limit";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
 import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TPermissionServiceFactory } from "@app/ee/services/permission/permission-service-types";
-import { ResourcePermissionPamResourceActions } from "@app/ee/services/permission/resource-permission";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
@@ -13,16 +19,17 @@ import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } 
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { ActorType } from "@app/services/auth/auth-type";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { KmsDataKey } from "@app/services/kms/kms-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { PamAccountType, PamPostgresAuthMethod, PamProductRole, PamSshAuthMethod } from "../pam/pam-enums";
-import { checkAccountAccess, TActorContext, verifyProductMembership } from "../pam/pam-permission";
-import { validateGatewayAttachment } from "../pam/pam-validators";
+import {
+  ROTATION_STATUS,
+  TPamAccountRotationServiceFactory
+} from "../pam-account-rotation/pam-account-rotation-service";
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamAccountServiceFactory } from "../pam-account/pam-account-service";
+import { PamAccountType, PamPostgresAuthMethod, PamProductRole, PamSshAuthMethod } from "../pam/pam-enums";
+import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
+import { validateGatewayAttachment } from "../pam/pam-validators";
 import { TPamAccountDependencyDALFactory } from "./pam-account-dependency-dal";
 import { TPamDiscoveredAccountDALFactory } from "./pam-discovered-account-dal";
 import {
@@ -33,6 +40,7 @@ import {
   PamDiscoveryType
 } from "./pam-discovery-enums";
 import { PAM_DISCOVERY_FACTORY_MAP } from "./pam-discovery-factory";
+import { getCredentialAccountIds } from "./pam-discovery-fns";
 import {
   getCredentialAccountType,
   getDiscoveryTypeConfig,
@@ -45,6 +53,7 @@ import {
   TDeleteDiscoverySourceDTO,
   TGetDiscoverySourceDTO,
   TImportDiscoveredDTO,
+  TImportDiscoveredResult,
   TListAccountDependenciesDTO,
   TListDiscoveredDTO,
   TListDiscoverySourcesDTO,
@@ -60,11 +69,14 @@ type TPamDiscoverySourceServiceFactoryDep = {
   pamAccountDependencyDAL: TPamAccountDependencyDALFactory;
   pamAccountDAL: Pick<TPamAccountDALFactory, "findById" | "findByIdWithDetails">;
   pamAccountService: Pick<TPamAccountServiceFactory, "create">;
-  permissionService: Pick<
-    TPermissionServiceFactory,
-    "getProjectPermission" | "getResourcePermission" | "getOrgPermission"
+  pamAccountRotationService: Pick<
+    TPamAccountRotationServiceFactory,
+    "setRotationAccount" | "rotateNow" | "getSharedIdentity"
   >;
-  kmsService: Pick<TKmsServiceFactory, "createCipherPairWithDataKey">;
+  projectPermissionService: TProjectPermissionService;
+  pamPermissionService: TPamPermissionService;
+  orgPermissionService: TOrgPermissionService;
+  kmsDataKeyService: TKmsDataKeyService;
   gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
   gatewayPoolService: Pick<
@@ -82,6 +94,26 @@ const MAX_SCAN_DURATION_MS = 45 * 60 * 1000;
 
 // bound concurrent discovered-account upserts so a large result set can't exhaust the DB connection pool
 const DISCOVERED_UPSERT_CONCURRENCY = 8;
+
+const IMPORT_ROTATION_CONCURRENCY = 5;
+
+export const MAX_ROTATIONS_PER_IMPORT = 50;
+
+export const toResultMessage = (err: unknown, fallback: string, logMessage: string) => {
+  if (
+    err instanceof BadRequestError ||
+    err instanceof NotFoundError ||
+    err instanceof ForbiddenRequestError ||
+    err instanceof ForbiddenError ||
+    err instanceof PermissionDeniedError ||
+    err instanceof RuleViolationError ||
+    err instanceof EntityNotFoundError
+  ) {
+    return err.message;
+  }
+  logger.error(err, logMessage);
+  return fallback;
+};
 
 const withScanTimeout = async <T>(scan: Promise<T>, controller: AbortController, timeoutMs: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -114,8 +146,10 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     pamAccountDependencyDAL,
     pamAccountDAL,
     pamAccountService,
-    permissionService,
-    kmsService,
+    pamAccountRotationService,
+    projectPermissionService,
+    pamPermissionService,
+    kmsDataKeyService,
     gatewayV2Service,
     gatewayPoolService,
     queueService,
@@ -132,7 +166,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     );
 
   const getProjectCipher = (projectId: string) =>
-    kmsService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
+    kmsDataKeyService.createCipherPairWithDataKey({ type: KmsDataKey.SecretManager, projectId });
 
   const decryptToObject = (blob: Buffer, decryptor: (i: { cipherTextBlob: Buffer }) => Buffer) =>
     JSON.parse(decryptor({ cipherTextBlob: blob }).toString("utf-8")) as Record<string, unknown>;
@@ -187,18 +221,10 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
   };
 
   const verifyAdmin = async (projectId: string, ctx: TActorContext) => {
-    const { hasRole } = await verifyProductMembership(permissionService, projectId, ctx);
-    if (!hasRole(PamProductRole.Admin)) {
+    const productPermission = await verifyProductMembership(projectPermissionService, projectId, ctx);
+    if (!productPermission.hasRole({ slug: PamProductRole.Admin })) {
       throw new ForbiddenRequestError({ message: "Discovery requires the PAM product Admin role" });
     }
-  };
-
-  // unix sources scan with several ssh accounts, stored in the per-type configuration; other types use the single column
-  const getCredentialAccountIds = (credentialAccountId: string, configuration: Record<string, unknown>) => {
-    const configIds = Array.isArray(configuration.credentialAccountIds)
-      ? (configuration.credentialAccountIds as string[])
-      : [];
-    return Array.from(new Set([credentialAccountId, ...configIds]));
   };
 
   const resolveCredentialAccount = async (
@@ -212,11 +238,11 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
       throw new NotFoundError({ message: `Credential account with ID '${credentialAccountId}' not found` });
     }
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       credentialAccountId,
       account.folderId,
       projectId,
-      ResourcePermissionPamResourceActions.LaunchSessions,
+      PamResourcePermissionActions.LaunchSessions,
       ctx
     );
     const expectedType = getCredentialAccountType(discoveryType);
@@ -252,11 +278,11 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
           : authMethod === PamSshAuthMethod.Password || authMethod === "sql-login";
       if (sendsPassword) {
         await checkAccountAccess(
-          permissionService,
+          pamPermissionService,
           credentialAccountId,
           account.folderId,
           projectId,
-          ResourcePermissionPamResourceActions.ViewCredentials,
+          PamResourcePermissionActions.ViewCredentials,
           ctx
         );
       }
@@ -307,7 +333,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     });
   };
 
-  const list = async ({ projectId, search, ...ctx }: TListDiscoverySourcesDTO) => {
+  const list = async ({ projectId, search, actor: ctx }: TListDiscoverySourcesDTO) => {
     await verifyAdmin(projectId, ctx);
     const sources = await pamDiscoverySourceDAL.find(
       { projectId, ...(search ? { $search: { name: search } } : {}) },
@@ -316,7 +342,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     return withLastRunStatus(sources);
   };
 
-  const getById = async ({ projectId, sourceId, discoveryType, ...ctx }: TGetDiscoverySourceDTO) => {
+  const getById = async ({ projectId, sourceId, discoveryType, actor: ctx }: TGetDiscoverySourceDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId || source.discoveryType !== discoveryType) {
@@ -335,7 +361,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     gatewayPoolId,
     schedule,
     configuration,
-    ...ctx
+    actor: ctx
   }: TCreateDiscoverySourceDTO) => {
     await verifyAdmin(projectId, ctx);
     getDiscoveryTypeConfig(discoveryType);
@@ -378,7 +404,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     gatewayPoolId,
     schedule,
     configuration,
-    ...ctx
+    actor: ctx
   }: TUpdateDiscoverySourceDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
@@ -419,7 +445,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     }
   };
 
-  const deleteSource = async ({ projectId, sourceId, discoveryType, ...ctx }: TDeleteDiscoverySourceDTO) => {
+  const deleteSource = async ({ projectId, sourceId, discoveryType, actor: ctx }: TDeleteDiscoverySourceDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId || source.discoveryType !== discoveryType) {
@@ -617,7 +643,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     }
   };
 
-  const triggerScan = async ({ projectId, sourceId, discoveryType, ...ctx }: TTriggerScanDTO) => {
+  const triggerScan = async ({ projectId, sourceId, discoveryType, actor: ctx }: TTriggerScanDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId || source.discoveryType !== discoveryType) {
@@ -633,7 +659,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     return { message: "Scan started" };
   };
 
-  const listRuns = async ({ projectId, sourceId, offset = 0, limit = 20, ...ctx }: TListRunsDTO) => {
+  const listRuns = async ({ projectId, sourceId, offset = 0, limit = 20, actor: ctx }: TListRunsDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
@@ -646,7 +672,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     return runs;
   };
 
-  const listDiscovered = async ({ projectId, sourceId, search, offset, limit, ...ctx }: TListDiscoveredDTO) => {
+  const listDiscovered = async ({ projectId, sourceId, search, offset, limit, actor: ctx }: TListDiscoveredDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
@@ -681,7 +707,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     };
   };
 
-  const listStale = async ({ projectId, sourceId, search, offset, limit, ...ctx }: TListDiscoveredDTO) => {
+  const listStale = async ({ projectId, sourceId, search, offset, limit, actor: ctx }: TListDiscoveredDTO) => {
     await verifyAdmin(projectId, ctx);
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
@@ -702,17 +728,17 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     };
   };
 
-  const listAccountDependencies = async ({ accountId, projectId, ...ctx }: TListAccountDependenciesDTO) => {
+  const listAccountDependencies = async ({ accountId, projectId, actor: ctx }: TListAccountDependenciesDTO) => {
     const account = await pamAccountDAL.findByIdWithDetails(accountId);
     if (!account || account.projectId !== projectId) {
       throw new NotFoundError({ message: `Account with ID '${accountId}' not found` });
     }
     await checkAccountAccess(
-      permissionService,
+      pamPermissionService,
       accountId,
       account.folderId,
       projectId,
-      ResourcePermissionPamResourceActions.ReadAccounts,
+      PamResourcePermissionActions.ReadAccounts,
       ctx
     );
 
@@ -735,17 +761,104 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     }));
   };
 
-  const importAccounts = async ({ projectId, sourceId, folderId, accounts, ...ctx }: TImportDiscoveredDTO) => {
+  const importAccounts = async ({
+    projectId,
+    sourceId,
+    folderId,
+    accounts,
+    auditLogInfo,
+    actor: ctx
+  }: TImportDiscoveredDTO) => {
     await verifyAdmin(projectId, ctx);
+    if (accounts.filter((a) => a.rotationAccountId).length > MAX_ROTATIONS_PER_IMPORT) {
+      throw new BadRequestError({
+        message: `An import can rotate at most ${MAX_ROTATIONS_PER_IMPORT} accounts. Split the accounts into smaller imports.`
+      });
+    }
     const source = await pamDiscoverySourceDAL.findById(sourceId);
     if (!source || source.projectId !== projectId) {
       throw new NotFoundError({ message: `Discovery source with ID '${sourceId}' not found` });
     }
 
     const { decryptor } = await getProjectCipher(projectId);
+    const rotationLimit = pLimit(IMPORT_ROTATION_CONCURRENCY);
+
+    const auditAfterImport = (event: Parameters<typeof auditLogService.createAuditLog>[0]) =>
+      auditLogService
+        .createAuditLog(event)
+        .catch((err) => logger.error(err, `PAM discovery import audit log write failed [sourceId=${sourceId}]`));
+
+    const rotateImported = async (accountId: string, accountType: string, rotationAccountId: string) => {
+      let names: { accountName: string; rotationAccountName: string | null; scheduledRotationEnabled: boolean };
+      try {
+        // the Rotation tab warns before rotating a password another account stores; an import can't ask, so it skips
+        const shared = await pamAccountRotationService.getSharedIdentity({ accountId, projectId, actor: ctx });
+        if (shared.length) {
+          return {
+            rotationStatus: ROTATION_STATUS.Failed,
+            rotationMessage: `Not rotated, because its password is also stored in ${shared.map((ref) => `'${ref.name}'`).join(", ")}`
+          };
+        }
+        names = await pamAccountRotationService.setRotationAccount({
+          accountId,
+          rotationAccountId,
+          projectId,
+          actor: ctx
+        });
+      } catch (err) {
+        return {
+          rotationStatus: ROTATION_STATUS.Failed,
+          rotationMessage: toResultMessage(
+            err,
+            "Failed to set the rotation account",
+            `PAM discovery import could not set the rotation account [accountId=${accountId}] [rotationAccountId=${rotationAccountId}]`
+          )
+        };
+      }
+      const { accountName, rotationAccountName, scheduledRotationEnabled } = names;
+      await auditAfterImport({
+        ...auditLogInfo,
+        orgId: ctx.org.id,
+        projectId,
+        event: {
+          type: EventType.PAM_ACCOUNT_SET_ROTATION_ACCOUNT,
+          metadata: { accountId, accountName, rotationAccountId, rotationAccountName }
+        }
+      });
+
+      const { rotationStatus, message } = await pamAccountRotationService
+        .rotateNow({ accountId, projectId, actor: ctx })
+        .catch((err: unknown) => ({
+          rotationStatus: ROTATION_STATUS.Failed,
+          message: toResultMessage(
+            err,
+            "Rotation failed",
+            `PAM discovery import rotation failed [accountId=${accountId}]`
+          )
+        }));
+      await auditAfterImport({
+        ...auditLogInfo,
+        orgId: ctx.org.id,
+        projectId,
+        event: {
+          type: EventType.PAM_ACCOUNT_ROTATE_CREDENTIALS,
+          metadata: {
+            accountId,
+            accountName,
+            accountType,
+            rotationStatus,
+            manual: true,
+            rotationAccountId,
+            rotationAccountName,
+            ...(message ? { message } : {})
+          }
+        }
+      });
+      return { rotationAccountId, rotationStatus, rotationMessage: message, accountType, scheduledRotationEnabled };
+    };
 
     const results = await Promise.all(
-      accounts.map(async (item) => {
+      accounts.map(async (item): Promise<TImportDiscoveredResult> => {
         try {
           const discovered = await pamDiscoveredAccountDAL.findById(item.discoveredAccountId);
           if (!discovered || discovered.discoverySourceId !== sourceId) {
@@ -778,24 +891,35 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
             credentials: details.credentials,
             // the scan already reached these accounts; skip the per-account connection test
             skipConnectionTest: true,
-            ...ctx
+            actor: ctx
           });
 
           await pamDiscoveredAccountDAL.updateById(discovered.id, { importedAccountId: account.id });
           // Flip this account's staged dependencies onto the managed account so they're rotation-eligible
           // immediately, without waiting for the next scan.
           await pamAccountDependencyDAL.backfillImported(discovered.id, account.id);
+
+          // runs after the backfill so the rotation's dependency sync pushes the new password to them
+          const { rotationAccountId } = item;
+          const rotation = rotationAccountId
+            ? await rotationLimit(() => rotateImported(account.id, discovered.accountType, rotationAccountId))
+            : {};
           return {
             discoveredAccountId: item.discoveredAccountId,
             status: PamDiscoveryImportStatus.Imported,
             accountId: account.id,
-            name: item.name ?? discovered.name
+            name: item.name ?? discovered.name,
+            ...rotation
           };
         } catch (err) {
           return {
             discoveredAccountId: item.discoveredAccountId,
             status: PamDiscoveryImportStatus.Error,
-            message: err instanceof Error ? err.message : "Import failed"
+            message: toResultMessage(
+              err,
+              "Import failed",
+              `PAM discovery import failed [sourceId=${sourceId}] [discoveredAccountId=${item.discoveredAccountId}]`
+            )
           };
         }
       })

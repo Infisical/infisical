@@ -1,17 +1,27 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
+import { Knex } from "knex";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { OrgServiceActor } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { DIGICERT_CS_PRODUCT_NAME_IDS } from "@app/services/app-connection/digicert/digicert-connection-fns";
+import {
+  DIGICERT_CS_PRODUCT_NAME_IDS,
+  listDigiCertProducts
+} from "@app/services/app-connection/digicert/digicert-connection-fns";
+import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
+import {
+  DigiCertExternalMetadataSchema,
+  TDigiCertExternalMetadata
+} from "@app/services/certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
@@ -20,25 +30,33 @@ import {
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertStatus, CrlReason, TAltNameType } from "@app/services/certificate/certificate-types";
-import {
-  DigiCertExternalMetadataSchema,
-  TDigiCertExternalMetadata
-} from "@app/services/certificate-common/external-metadata-schemas";
-import { TKmsServiceFactory } from "@app/services/kms/kms-service";
-import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { getProjectKmsCertificateKeyId } from "@app/services/project/project-fns";
 
+import { ACME_DNS_PROVIDER_APP_CONNECTION_MAP } from "../acme/acme-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
+import {
+  caAppConnectionNotFoundError,
+  caNotFoundError,
+  duplicateCaNameError,
+  externalCaNotSavedError
+} from "../certificate-authority-errors";
 import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
-import { createDigiCertApiClient } from "./digicert-api-client";
+import {
+  DIGICERT_BOUNDED_REQUEST_TIMEOUT_MS,
+  createDigiCertApiClient,
+  TDigiCertApiClient
+} from "./digicert-api-client";
 import {
   DIGICERT_FINAL_ISSUED_STATUSES,
+  DIGICERT_MAX_CERTIFICATE_VALIDITY_DAYS,
   DigiCertOrderStatus,
-  DigiCertPollOutcome
+  DigiCertPollOutcome,
+  DigiCertRevocationRequestStatus,
+  DigiCertProductType
 } from "./digicert-certificate-authority-enums";
-import { DigiCertCaPurpose } from "./digicert-certificate-authority-schemas";
+import { DigiCertCaPurpose, DigiCertCertificateRequestMetadataSchema } from "./digicert-certificate-authority-schemas";
 import {
   castDbEntryToDigiCertCertificateAuthority,
   extractLeafAndChain,
@@ -46,31 +64,43 @@ import {
 } from "./digicert-certificate-authority-shared";
 import {
   TCreateDigiCertCertificateAuthorityDTO,
+  TDigiCertCertificateAuthority,
   TDigiCertCertificateRequestMetadata,
+  TDigiCertDnsZone,
   TPlaceOrderResponse,
+  TReissueOrderRequest,
   TUpdateDigiCertCertificateAuthorityDTO
 } from "./digicert-certificate-authority-types";
 import { digiCertCodeSigningFns } from "./digicert-code-signing-fns";
 
 export { castDbEntryToDigiCertCertificateAuthority, getDigiCertClientCredentials };
 
-type TDigiCertCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnectionDAL" | "kmsDataKeyService"> & {
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "findExistingIdsForKeyShare">;
   appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
   >;
-  externalCertificateAuthorityDAL: Pick<TExternalCertificateAuthorityDALFactory, "create" | "update">;
-  certificateDAL: Pick<TCertificateDALFactory, "create" | "findById" | "transaction" | "updateById" | "findOne">;
-  certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
-  certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
-  kmsService: Pick<
-    TKmsServiceFactory,
-    "encryptWithKmsKey" | "generateKmsKey" | "createCipherPairWithDataKey" | "decryptWithKmsKey"
+  externalCertificateAuthorityDAL: Pick<
+    TExternalCertificateAuthorityDALFactory,
+    "create" | "update" | "findDigiCertConfigurationForUpdate"
   >;
-  projectDAL: Pick<TProjectDALFactory, "findById" | "findOne" | "updateById" | "transaction">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    "create" | "findById" | "transaction" | "updateById" | "findOneLiveFirst"
+  >;
+  certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
+  certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
+  kmsDataKeyService: TKmsDataKeyService;
+  kmsKeyService: TKmsKeyService;
 };
+
+export type TDigiCertBeforeOrderHook = (order: {
+  digicertCa: TDigiCertCertificateAuthority;
+  client: TDigiCertApiClient;
+  dnsNames: string[];
+}) => Promise<void>;
 
 const assertPurposeMatchesProduct = (purpose: DigiCertCaPurpose | undefined, productNameId: string): void => {
   const effectivePurpose = purpose ?? DigiCertCaPurpose.Ssl;
@@ -83,6 +113,36 @@ const assertPurposeMatchesProduct = (purpose: DigiCertCaPurpose | undefined, pro
   if (effectivePurpose === DigiCertCaPurpose.Ssl && isCsProduct) {
     throw new BadRequestError({
       message: `Product '${productNameId}' is a code-signing product but this CA is configured for SSL`
+    });
+  }
+};
+
+const assertDnsZonesAllowedForPurpose = (
+  purpose: DigiCertCaPurpose | undefined,
+  dnsZones: { hostedZoneId: string }[] | undefined
+): void => {
+  if (purpose === DigiCertCaPurpose.CodeSigning && dnsZones?.length) {
+    throw new BadRequestError({
+      message:
+        "DNS zones can only be linked to an SSL DigiCert certificate authority. Remove the DNS zones to use code signing."
+    });
+  }
+};
+
+const assertTlsProductForDnsZones = async (digicertConnection: TDigiCertConnection, productNameId: string) => {
+  let products: Awaited<ReturnType<typeof listDigiCertProducts>>;
+  try {
+    products = await listDigiCertProducts(digicertConnection);
+  } catch (error) {
+    logger.warn(
+      `DigiCert product list unavailable, saving DNS zones without checking the product type [productNameId=${productNameId}]: ${(error as Error)?.message}`
+    );
+    return;
+  }
+  const product = products.find(({ nameId }) => nameId === productNameId);
+  if (product && product.type !== DigiCertProductType.Ssl) {
+    throw new BadRequestError({
+      message: `DNS zones can only be linked to a DigiCert certificate authority that issues TLS certificates, and product '${productNameId}' isn't a TLS product. Remove the DNS zones or pick a TLS product.`
     });
   }
 };
@@ -118,16 +178,114 @@ export const DigiCertCertificateAuthorityFns = ({
   certificateDAL,
   certificateBodyDAL,
   certificateSecretDAL,
-  kmsService,
-  projectDAL
+  kmsDataKeyService,
+  kmsKeyService,
+  instanceConfigService,
+  oidcIssuerService,
+  gatewayV2Service,
+  gatewayPoolService
 }: TDigiCertCertificateAuthorityFnsDeps) => {
+  const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
+    appConnectionDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    oidcIssuerService,
+    gatewayV2Service,
+    gatewayPoolService
+  };
+
+  const $resolveDnsZones = async ({
+    dnsZones,
+    projectId,
+    actor
+  }: {
+    dnsZones: TCreateDigiCertCertificateAuthorityDTO["configuration"]["dnsZones"];
+    projectId: string;
+    actor: TActorContext;
+  }) => {
+    if (!dnsZones) return undefined;
+
+    const resolvedZones: TDigiCertDnsZone[] = await Promise.all(
+      dnsZones.map(async (zone) => {
+        const connection = await appConnectionService.validateAppConnectionUsageById(
+          ACME_DNS_PROVIDER_APP_CONNECTION_MAP[zone.provider],
+          { connectionId: zone.appConnectionId, projectId },
+          actor
+        );
+
+        let dnsZone: { id: string; name: string } | undefined;
+        try {
+          dnsZone = await DNS_TXT_RECORD_PROVIDERS[zone.provider].getZone(
+            connection,
+            zone.hostedZoneId,
+            dnsZoneLookupDeps
+          );
+        } catch (error) {
+          throw new BadRequestError({
+            message: `App connection with ID '${zone.appConnectionId}' couldn't use DNS zone '${zone.hostedZoneId}': ${(error as Error)?.message ?? "Unknown error"}`
+          });
+        }
+        if (!dnsZone) {
+          throw new BadRequestError({
+            message: `DNS zone '${zone.hostedZoneId}' wasn't found through App connection with ID '${zone.appConnectionId}'. Check the zone ID and that the connection can see the zone.`
+          });
+        }
+
+        return {
+          provider: zone.provider,
+          appConnectionId: connection.id,
+          hostedZoneId: dnsZone.id,
+          zoneName: dnsZone.name
+        };
+      })
+    );
+
+    const duplicateZone = resolvedZones.find(
+      ({ zoneName }, index) => resolvedZones.findIndex((zone) => zone.zoneName === zoneName) !== index
+    );
+    if (duplicateZone) {
+      throw new BadRequestError({
+        message: `DNS zone '${duplicateZone.zoneName}' is linked more than once. Link each zone once.`
+      });
+    }
+
+    return resolvedZones;
+  };
+
+  const $lockDnsZoneConnections = async (dnsZones: TDigiCertDnsZone[] | undefined, tx: Knex) => {
+    if (!dnsZones?.length) return;
+    const appConnectionIds = [...new Set(dnsZones.map(({ appConnectionId }) => appConnectionId))].sort();
+    const lockedConnectionIds = await appConnectionDAL.findExistingIdsForKeyShare(appConnectionIds, tx);
+    const deletedAppConnectionId = appConnectionIds.find((id) => !lockedConnectionIds.includes(id));
+    if (deletedAppConnectionId) {
+      throw new NotFoundError({
+        message: `App connection with ID '${deletedAppConnectionId}' was deleted while the certificate authority was being saved. Link the DNS zone with an existing connection.`
+      });
+    }
+  };
+
+  const $assertCanUseStoredDnsZoneConnections = async (
+    dnsZones: TDigiCertDnsZone[],
+    projectId: string,
+    actor: TActorContext
+  ) => {
+    const connectionsToCheck = new Map(
+      dnsZones.map(({ appConnectionId, provider }) => [appConnectionId, ACME_DNS_PROVIDER_APP_CONNECTION_MAP[provider]])
+    );
+    await Promise.all(
+      [...connectionsToCheck].map(([appConnectionId, app]) =>
+        appConnectionService.validateAppConnectionUsageById(app, { connectionId: appConnectionId, projectId }, actor)
+      )
+    );
+  };
+
   const codeSigningFns = digiCertCodeSigningFns({
     appConnectionDAL,
     certificateAuthorityDAL,
     certificateDAL,
     certificateBodyDAL,
-    kmsService,
-    projectDAL
+    kmsDataKeyService,
+    kmsKeyService
   });
 
   const createCertificateAuthority = async ({
@@ -141,13 +299,13 @@ export const DigiCertCertificateAuthorityFns = ({
     name: string;
     projectId: string;
     configuration: TCreateDigiCertCertificateAuthorityDTO["configuration"];
-    actor: OrgServiceActor;
+    actor: TActorContext;
   }) => {
-    const { appConnectionId, organizationId, productNameId, purpose, verifiedContact } = configuration;
+    const { appConnectionId, organizationId, productNameId, purpose, verifiedContact, dnsZones } = configuration;
 
     const appConnection = await appConnectionDAL.findById(appConnectionId);
     if (!appConnection) {
-      throw new NotFoundError({ message: `DigiCert app connection with ID '${appConnectionId}' not found` });
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.DigiCert);
     }
     if (appConnection.app !== AppConnection.DigiCert) {
       throw new BadRequestError({
@@ -155,13 +313,17 @@ export const DigiCertCertificateAuthorityFns = ({
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
+    const digicertConnection = await appConnectionService.validateAppConnectionUsageById(
       appConnection.app as AppConnection,
       { connectionId: appConnectionId, projectId },
       actor
     );
 
     assertPurposeMatchesProduct(purpose, productNameId);
+    assertDnsZonesAllowedForPurpose(purpose, dnsZones);
+    if (dnsZones?.length) {
+      await assertTlsProductForDnsZones(digicertConnection as TDigiCertConnection, productNameId);
+    }
 
     if (purpose === DigiCertCaPurpose.CodeSigning) {
       await codeSigningFns.assertCsOrgValidatedOrContactProvided({
@@ -172,7 +334,10 @@ export const DigiCertCertificateAuthorityFns = ({
       });
     }
 
+    const resolvedDnsZones = await $resolveDnsZones({ dnsZones, projectId, actor });
+
     const caEntity = await certificateAuthorityDAL.transaction(async (tx) => {
+      await $lockDnsZoneConnections(resolvedDnsZones, tx);
       try {
         const ca = await certificateAuthorityDAL.create(
           {
@@ -193,7 +358,8 @@ export const DigiCertCertificateAuthorityFns = ({
               organizationId,
               productNameId,
               purpose: purpose ?? DigiCertCaPurpose.Ssl,
-              ...(verifiedContact ? { verifiedContact } : {})
+              ...(verifiedContact ? { verifiedContact } : {}),
+              ...(resolvedDnsZones ? { dnsZones: resolvedDnsZones } : {})
             }
           },
           tx
@@ -204,16 +370,14 @@ export const DigiCertCertificateAuthorityFns = ({
         // 23505 = unique_violation — same CA name in the same project
         // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any
         if ((error as any)?.error?.code === "23505") {
-          throw new BadRequestError({
-            message: "Certificate authority with the same name already exists in your project"
-          });
+          throw duplicateCaNameError(name);
         }
         throw error;
       }
     });
 
     if (!caEntity.externalCa?.id) {
-      throw new BadRequestError({ message: "Failed to create external certificate authority" });
+      throw externalCaNotSavedError(name);
     }
 
     return castDbEntryToDigiCertCertificateAuthority(caEntity);
@@ -229,14 +393,17 @@ export const DigiCertCertificateAuthorityFns = ({
     id: string;
     status?: CaStatus;
     configuration?: TUpdateDigiCertCertificateAuthorityDTO["configuration"];
-    actor: OrgServiceActor;
+    actor: TActorContext;
     name?: string;
   }) => {
+    let dnsZonesToStore: TDigiCertDnsZone[] | undefined;
+    let accountSwitchCheckedConnectionIds: string[] | undefined;
+    let hasCheckedTlsProduct = false;
     if (configuration) {
-      const { appConnectionId, organizationId, productNameId, purpose, verifiedContact } = configuration;
+      const { appConnectionId, organizationId, productNameId, purpose, verifiedContact, dnsZones } = configuration;
       const appConnection = await appConnectionDAL.findById(appConnectionId);
       if (!appConnection) {
-        throw new NotFoundError({ message: `DigiCert app connection with ID '${appConnectionId}' not found` });
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.DigiCert);
       }
       if (appConnection.app !== AppConnection.DigiCert) {
         throw new BadRequestError({
@@ -244,18 +411,28 @@ export const DigiCertCertificateAuthorityFns = ({
         });
       }
 
-      const ca = await certificateAuthorityDAL.findById(id);
-      if (!ca) {
-        throw new NotFoundError({ message: `Could not find Certificate Authority with ID "${id}"` });
+      const caEntity = await certificateAuthorityDAL.findByIdWithAssociatedCa(id);
+      if (!caEntity) {
+        throw caNotFoundError(id);
       }
+      const ca = castDbEntryToDigiCertCertificateAuthority(caEntity);
 
-      await appConnectionService.validateAppConnectionUsageById(
+      const digicertConnection = await appConnectionService.validateAppConnectionUsageById(
         appConnection.app as AppConnection,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       );
 
       assertPurposeMatchesProduct(purpose, productNameId);
+      assertDnsZonesAllowedForPurpose(purpose, dnsZones);
+      const keepsStoredDnsZones =
+        !dnsZones &&
+        (purpose ?? DigiCertCaPurpose.Ssl) === DigiCertCaPurpose.Ssl &&
+        Boolean(ca.configuration.dnsZones?.length);
+      hasCheckedTlsProduct = Boolean(dnsZones?.length || keepsStoredDnsZones);
+      if (hasCheckedTlsProduct) {
+        await assertTlsProductForDnsZones(digicertConnection as TDigiCertConnection, productNameId);
+      }
 
       if (purpose === DigiCertCaPurpose.CodeSigning) {
         await codeSigningFns.assertCsOrgValidatedOrContactProvided({
@@ -265,11 +442,45 @@ export const DigiCertCertificateAuthorityFns = ({
           verifiedContact
         });
       }
+
+      const changesDigiCertAccount =
+        appConnection.id !== ca.configuration.appConnectionId || organizationId !== ca.configuration.organizationId;
+      if (changesDigiCertAccount && !dnsZones && (purpose ?? DigiCertCaPurpose.Ssl) === DigiCertCaPurpose.Ssl) {
+        await $assertCanUseStoredDnsZoneConnections(ca.configuration.dnsZones ?? [], ca.projectId, actor);
+        accountSwitchCheckedConnectionIds = (ca.configuration.dnsZones ?? []).map(
+          ({ appConnectionId: zoneConnectionId }) => zoneConnectionId
+        );
+      }
+
+      dnsZonesToStore = await $resolveDnsZones({ dnsZones, projectId: ca.projectId, actor });
     }
 
     const updatedCa = await certificateAuthorityDAL.transaction(async (tx) => {
       if (configuration) {
+        await $lockDnsZoneConnections(dnsZonesToStore, tx);
         const { appConnectionId, organizationId, productNameId, purpose, verifiedContact } = configuration;
+        if (!dnsZonesToStore && (purpose ?? DigiCertCaPurpose.Ssl) === DigiCertCaPurpose.Ssl) {
+          const lockedConfiguration = await externalCertificateAuthorityDAL.findDigiCertConfigurationForUpdate(id, tx);
+          dnsZonesToStore = lockedConfiguration?.dnsZones;
+          const switchesLockedAccount =
+            appConnectionId.toLowerCase() !== lockedConfiguration?.appConnectionId?.toLowerCase() ||
+            organizationId !== lockedConfiguration?.organizationId;
+          const checkedConnectionIds = accountSwitchCheckedConnectionIds ?? [];
+          const hasUncheckedZoneConnection = Boolean(
+            dnsZonesToStore?.some(
+              ({ appConnectionId: zoneConnectionId }) => !checkedConnectionIds.includes(zoneConnectionId)
+            )
+          );
+          if (
+            (switchesLockedAccount && hasUncheckedZoneConnection) ||
+            (!hasCheckedTlsProduct && Boolean(dnsZonesToStore?.length))
+          ) {
+            throw new BadRequestError({
+              message:
+                "The DNS zones on this certificate authority changed while it was being saved. Reload it and save again."
+            });
+          }
+        }
         await externalCertificateAuthorityDAL.update(
           {
             caId: id,
@@ -281,7 +492,8 @@ export const DigiCertCertificateAuthorityFns = ({
               organizationId,
               productNameId,
               purpose: purpose ?? DigiCertCaPurpose.Ssl,
-              ...(verifiedContact ? { verifiedContact } : {})
+              ...(verifiedContact ? { verifiedContact } : {}),
+              ...(dnsZonesToStore ? { dnsZones: dnsZonesToStore } : {})
             }
           },
           tx
@@ -321,30 +533,7 @@ export const DigiCertCertificateAuthorityFns = ({
     return cas.map(castDbEntryToDigiCertCertificateAuthority);
   };
 
-  const orderCertificate = async ({
-    caId,
-    commonName,
-    altNames = [],
-    signatureAlgorithm,
-    keyAlgorithm = CertKeyAlgorithm.RSA_2048,
-    csr,
-    ttl,
-    renewalOfOrderId
-  }: {
-    caId: string;
-    commonName: string;
-    altNames?: string[];
-    signatureAlgorithm?: string;
-    keyAlgorithm?: CertKeyAlgorithm;
-    csr?: string;
-    ttl: string;
-    renewalOfOrderId?: number;
-  }): Promise<{
-    metadata: TDigiCertCertificateRequestMetadata;
-    privateKey: string;
-    immediateCertificateId?: number;
-    orderId: number;
-  }> => {
+  const $getActiveDigiCertCa = async (caId: string, clientOptions?: { requestTimeoutMs?: number }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.DIGICERT) {
       throw new BadRequestError({ message: "CA is not a DigiCert certificate authority" });
@@ -355,8 +544,68 @@ export const DigiCertCertificateAuthorityFns = ({
       throw new BadRequestError({ message: `DigiCert CA is disabled [caId=${caId}]` });
     }
 
-    const { productNameId } = digicertCa.configuration;
+    const { apiKey, baseUrl } = await getDigiCertClientCredentials(
+      digicertCa.configuration.appConnectionId,
+      appConnectionDAL,
+      kmsDataKeyService
+    );
 
+    return { digicertCa, client: createDigiCertApiClient(apiKey, baseUrl, clientOptions) };
+  };
+
+  const $getOrderForCa = async (
+    client: TDigiCertApiClient,
+    configuration: Pick<TDigiCertCertificateAuthority["configuration"], "organizationId" | "productNameId">,
+    orderId: number
+  ) => {
+    const order = await client.getOrder(orderId);
+    if (
+      order.organization?.id !== configuration.organizationId ||
+      order.product?.name_id !== configuration.productNameId
+    ) {
+      throw new BadRequestError({
+        message: `DigiCert order ${orderId} belongs to a different DigiCert organization or product than this certificate authority.`
+      });
+    }
+    return order;
+  };
+
+  const $getCertificateLeaf = async (client: TDigiCertApiClient, digicertCertificateId: number) => {
+    const pem = await client.downloadCertificatePem(digicertCertificateId);
+    const { leaf } = extractLeafAndChain(pem);
+    return new x509.X509Certificate(leaf);
+  };
+
+  const $getStoredCertificate = async (certificate: { id: string; projectId: string }) => {
+    const certificateBody = await certificateBodyDAL.findOne({ certId: certificate.id });
+    if (!certificateBody) return null;
+    const kmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(certificate.projectId);
+    const kmsDecryptor = await kmsKeyService.decryptWithKmsKey({ kmsId });
+    const decrypted = await kmsDecryptor({ cipherTextBlob: certificateBody.encryptedCertificate });
+    const decryptedText = decrypted.toString("utf8");
+    return new x509.X509Certificate(
+      decryptedText.includes("-----BEGIN CERTIFICATE-----") ? decryptedText : new Uint8Array(decrypted)
+    );
+  };
+
+  const $getCertificateSerialNumber = async (client: TDigiCertApiClient, digicertCertificateId: number) =>
+    (await $getCertificateLeaf(client, digicertCertificateId)).serialNumber.toLowerCase();
+
+  const $buildCertificatePayload = async ({
+    caId,
+    commonName,
+    altNames,
+    signatureAlgorithm,
+    keyAlgorithm,
+    csr
+  }: {
+    caId: string;
+    commonName: string;
+    altNames: string[];
+    signatureAlgorithm?: string;
+    keyAlgorithm: CertKeyAlgorithm;
+    csr?: string;
+  }) => {
     const effectiveCommonName = commonName?.trim() || altNames.find((value) => value.trim().length > 0)?.trim() || "";
     if (!effectiveCommonName) {
       throw new BadRequestError({
@@ -389,13 +638,6 @@ export const DigiCertCertificateAuthorityFns = ({
       csrPem = csrObj.toString("pem");
     }
 
-    const { apiKey, baseUrl } = await getDigiCertClientCredentials(
-      digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsService
-    );
-    const client = createDigiCertApiClient(apiKey, baseUrl);
-
     const extraSans = altNames.filter((value) => value.toLowerCase() !== effectiveCommonName.toLowerCase());
 
     const normalizedSignature = signatureAlgorithm?.toLowerCase() ?? "";
@@ -403,15 +645,65 @@ export const DigiCertCertificateAuthorityFns = ({
     if (normalizedSignature.includes("sha512")) signatureHash = "sha512";
     else if (normalizedSignature.includes("sha384")) signatureHash = "sha384";
 
-    const validityDays = parseTtlToDays(ttl);
-
-    const baseOrderPayload = {
+    return {
       certificate: {
         common_name: effectiveCommonName,
         ...(extraSans.length > 0 ? { dns_names: extraSans } : {}),
         csr: csrPem,
         signature_hash: signatureHash
       },
+      privateKeyPem
+    };
+  };
+
+  const orderCertificate = async ({
+    caId,
+    commonName,
+    altNames = [],
+    signatureAlgorithm,
+    keyAlgorithm = CertKeyAlgorithm.RSA_2048,
+    csr,
+    ttl,
+    renewalOfOrderId,
+    onBeforeOrder
+  }: {
+    caId: string;
+    commonName: string;
+    altNames?: string[];
+    signatureAlgorithm?: string;
+    keyAlgorithm?: CertKeyAlgorithm;
+    csr?: string;
+    ttl: string;
+    renewalOfOrderId?: number;
+    onBeforeOrder?: TDigiCertBeforeOrderHook;
+  }): Promise<{
+    metadata: TDigiCertCertificateRequestMetadata;
+    privateKey: string;
+    immediateCertificateId?: number;
+    orderId: number;
+  }> => {
+    const { digicertCa, client } = await $getActiveDigiCertCa(caId);
+    const { productNameId } = digicertCa.configuration;
+
+    const { certificate, privateKeyPem } = await $buildCertificatePayload({
+      caId,
+      commonName,
+      altNames,
+      signatureAlgorithm,
+      keyAlgorithm,
+      csr
+    });
+
+    const validityDays = parseTtlToDays(ttl);
+
+    await onBeforeOrder?.({
+      digicertCa,
+      client,
+      dnsNames: [certificate.common_name, ...(certificate.dns_names ?? [])]
+    });
+
+    const baseOrderPayload = {
+      certificate,
       organization: { id: digicertCa.configuration.organizationId },
       order_validity: { days: validityDays },
       dcv_method: "dns-txt-token" as const,
@@ -461,6 +753,202 @@ export const DigiCertCertificateAuthorityFns = ({
     };
   };
 
+  const reissueCertificate = async ({
+    caId,
+    orderId,
+    commonName,
+    altNames = [],
+    signatureAlgorithm,
+    keyAlgorithm = CertKeyAlgorithm.RSA_2048,
+    csr,
+    ttl,
+    originalCertificateId,
+    onBeforeOrder,
+    onBeforeSubmit
+  }: {
+    caId: string;
+    orderId: number;
+    ttl: string;
+    originalCertificateId: string;
+    onBeforeOrder?: TDigiCertBeforeOrderHook;
+    onBeforeSubmit?: (prepared: { metadata: TDigiCertCertificateRequestMetadata; privateKey: string }) => Promise<void>;
+    commonName: string;
+    altNames?: string[];
+    signatureAlgorithm?: string;
+    keyAlgorithm?: CertKeyAlgorithm;
+    csr?: string;
+  }): Promise<{
+    metadata: TDigiCertCertificateRequestMetadata;
+    privateKey: string;
+    immediateCertificateId?: number;
+    orderId: number;
+  }> => {
+    const { digicertCa, client } = await $getActiveDigiCertCa(caId);
+    const { productNameId, organizationId } = digicertCa.configuration;
+
+    const order = await $getOrderForCa(client, digicertCa.configuration, orderId);
+    const orderStatus = order.status?.toLowerCase();
+    if (orderStatus === DigiCertOrderStatus.ReissuePending) {
+      throw new BadRequestError({
+        message: `DigiCert order ${orderId} already has a reissue in progress. Finish or cancel it in DigiCert CertCentral.`
+      });
+    }
+    if (orderStatus !== DigiCertOrderStatus.Issued || !order.certificate?.id) {
+      throw new BadRequestError({
+        message: `DigiCert order ${orderId} can't be reissued because its status in DigiCert is "${order.status ?? "unknown"}". Only issued orders can be reissued.`
+      });
+    }
+    const previousCertificateId = order.certificate.id;
+
+    const originalCertificate = await certificateDAL.findById(originalCertificateId);
+    if (!originalCertificate) {
+      throw new NotFoundError({ message: `Certificate not found [certificateId=${originalCertificateId}]` });
+    }
+    const originalMetadata = DigiCertExternalMetadataSchema.safeParse(originalCertificate.externalMetadata);
+    const storedCertificateId = originalMetadata.success ? originalMetadata.data.certificateId : undefined;
+    if (storedCertificateId && storedCertificateId !== previousCertificateId) {
+      throw new BadRequestError({
+        message: `This certificate is no longer the current one on DigiCert order ${orderId}, so it can't be reissued. Reissue the order's current certificate instead.`
+      });
+    }
+    const [currentOrderCertificate, storedCertificate] = await Promise.all([
+      $getCertificateLeaf(client, previousCertificateId),
+      $getStoredCertificate(originalCertificate)
+    ]);
+    if (!storedCertificate || !currentOrderCertificate.equal(storedCertificate)) {
+      throw new BadRequestError({
+        message: storedCertificateId
+          ? `This certificate doesn't match the one DigiCert issued on order ${orderId}, so it can't be reissued.`
+          : `This certificate is no longer the current one on DigiCert order ${orderId}, so it can't be reissued. Reissue the order's current certificate instead.`
+      });
+    }
+    if (originalMetadata.success && !storedCertificateId) {
+      await certificateDAL.updateById(originalCertificate.id, {
+        externalMetadata: { ...originalMetadata.data, certificateId: previousCertificateId }
+      });
+    }
+
+    const { certificate, privateKeyPem } = await $buildCertificatePayload({
+      caId,
+      commonName,
+      altNames,
+      signatureAlgorithm,
+      keyAlgorithm,
+      csr
+    });
+
+    const reissuePayload: TReissueOrderRequest = {
+      certificate: {
+        ...certificate,
+        cert_validity: { days: Math.min(parseTtlToDays(ttl), DIGICERT_MAX_CERTIFICATE_VALIDITY_DAYS) }
+      },
+      dcv_method: "dns-txt-token",
+      skip_approval: true
+    };
+    const metadata: TDigiCertCertificateRequestMetadata = {
+      digicert: {
+        orderId,
+        productNameId,
+        organizationId,
+        orderPlacedAt: new Date().toISOString(),
+        previousCertificateId
+      }
+    };
+    if (onBeforeOrder && digicertCa.configuration.dnsZones?.length) {
+      await onBeforeOrder({
+        digicertCa,
+        client,
+        dnsNames: [certificate.common_name, ...(certificate.dns_names ?? [])]
+      });
+      const orderAfterValidation = await $getOrderForCa(client, digicertCa.configuration, orderId);
+      if (
+        orderAfterValidation.status?.toLowerCase() !== DigiCertOrderStatus.Issued ||
+        orderAfterValidation.certificate?.id !== previousCertificateId
+      ) {
+        throw new BadRequestError({
+          message: `DigiCert order ${orderId} changed while its domains were being validated, so it wasn't reissued. Check the order's current certificate in DigiCert CertCentral.`
+        });
+      }
+    }
+    await onBeforeSubmit?.({ metadata, privateKey: privateKeyPem });
+
+    const reissueResponse = await client.reissueOrder(orderId, reissuePayload);
+    const immediateCertificateId =
+      reissueResponse.certificate_id && reissueResponse.certificate_id !== previousCertificateId
+        ? reissueResponse.certificate_id
+        : undefined;
+
+    return {
+      metadata: { digicert: { ...metadata.digicert, certificateId: immediateCertificateId } },
+      privateKey: privateKeyPem,
+      immediateCertificateId,
+      orderId
+    };
+  };
+
+  const cancelReissue = async ({
+    caId,
+    orderId,
+    requestTimeoutMs
+  }: {
+    caId: string;
+    orderId: number;
+    requestTimeoutMs?: number;
+  }): Promise<boolean> => {
+    try {
+      const { client } = await $getActiveDigiCertCa(caId, { requestTimeoutMs });
+      await client.cancelOrderReissue(orderId, "Canceled from Infisical");
+      logger.info(`DigiCert reissue canceled [caId=${caId}] [orderId=${orderId}]`);
+      return true;
+    } catch (error) {
+      logger.warn(error, `Failed to cancel DigiCert reissue [caId=${caId}] [orderId=${orderId}]`);
+      return false;
+    }
+  };
+
+  const cancelPendingRequest = async ({
+    caId,
+    metadata
+  }: {
+    caId: string;
+    metadata: string | null | undefined;
+  }): Promise<void> => {
+    if (!metadata) return;
+
+    let parsedMetadata: unknown;
+    try {
+      parsedMetadata = JSON.parse(metadata);
+    } catch {
+      return;
+    }
+
+    const parsed = DigiCertCertificateRequestMetadataSchema.safeParse(parsedMetadata);
+    if (!parsed.success || parsed.data.digicert.previousCertificateId === undefined) return;
+
+    const { orderId, previousCertificateId, organizationId, productNameId } = parsed.data.digicert;
+    const cancelFailedError = new BadRequestError({
+      message: `DigiCert didn't cancel the reissue on order ${orderId}, so the request is still open. Try again in a few minutes, or cancel the reissue in DigiCert CertCentral.`
+    });
+
+    let currentCertificateId: number | undefined;
+    try {
+      const { client } = await $getActiveDigiCertCa(caId);
+      currentCertificateId = (await $getOrderForCa(client, { organizationId, productNameId }, orderId)).certificate?.id;
+    } catch (error) {
+      logger.warn(
+        error,
+        `Failed to read DigiCert order before canceling its reissue [caId=${caId}] [orderId=${orderId}]`
+      );
+      throw cancelFailedError;
+    }
+    if (currentCertificateId !== previousCertificateId) {
+      throw new BadRequestError({
+        message: `DigiCert already issued the reissue on order ${orderId}, so it can't be canceled. It's added to Infisical on the next check.`
+      });
+    }
+    if (!(await cancelReissue({ caId, orderId }))) throw cancelFailedError;
+  };
+
   const fetchAndAttachIssuedCertificate = async ({
     caId,
     certificateRequest,
@@ -498,7 +986,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
       appConnectionDAL,
-      kmsService
+      kmsDataKeyService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -508,12 +996,8 @@ export const DigiCertCertificateAuthorityFns = ({
     const certObj = new x509.X509Certificate(leaf);
     const parsedFields = extractExternallyIssuedCertificateFields(certObj);
 
-    const certificateManagerKmsId = await getProjectKmsCertificateKeyId({
-      projectId: ca.projectId,
-      projectDAL,
-      kmsService
-    });
-    const kmsEncryptor = await kmsService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
+    const certificateManagerKmsId = await kmsDataKeyService.getProjectCertificateKmsKeyId(ca.projectId);
+    const kmsEncryptor = await kmsKeyService.encryptWithKmsKey({ kmsId: certificateManagerKmsId });
 
     const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
       plainText: Buffer.from(new Uint8Array(certObj.rawData))
@@ -539,7 +1023,8 @@ export const DigiCertCertificateAuthorityFns = ({
           signatureAlgorithm: parsedFields.signatureAlgorithm ?? certificateRequest.signatureAlgorithm ?? undefined,
           externalMetadata: {
             type: CaType.DIGICERT,
-            orderId: digicertOrderId
+            orderId: digicertOrderId,
+            certificateId: digicertCertificateId
           } satisfies TDigiCertExternalMetadata,
           renewedFromCertificateId: isRenewal && originalCertificateId ? originalCertificateId : null
         },
@@ -595,7 +1080,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
       appConnectionDAL,
-      kmsService
+      kmsDataKeyService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -629,11 +1114,11 @@ export const DigiCertCertificateAuthorityFns = ({
   const assertOrderMatchesCertificate = async ({
     caId,
     orderId,
-    serialNumber
+    certificatePem
   }: {
     caId: string;
     orderId: number;
-    serialNumber: string;
+    certificatePem: string;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.DIGICERT) {
@@ -644,20 +1129,11 @@ export const DigiCertCertificateAuthorityFns = ({
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
       appConnectionDAL,
-      kmsService
+      kmsDataKeyService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
-    const order = await client.getOrder(orderId);
-
-    if (
-      order.organization?.id !== digicertCa.configuration.organizationId ||
-      order.product?.name_id !== digicertCa.configuration.productNameId
-    ) {
-      throw new BadRequestError({
-        message: `DigiCert order ${orderId} belongs to a different DigiCert organization or product than this certificate authority.`
-      });
-    }
+    const order = await $getOrderForCa(client, digicertCa.configuration, orderId);
 
     const digicertCertificateId = order.certificate?.id;
     if (!digicertCertificateId) {
@@ -666,32 +1142,33 @@ export const DigiCertCertificateAuthorityFns = ({
       });
     }
 
-    const pem = await client.downloadCertificatePem(digicertCertificateId);
-    const { leaf } = extractLeafAndChain(pem);
-    const orderSerialNumber = new x509.X509Certificate(leaf).serialNumber;
-
-    if (orderSerialNumber.toLowerCase() !== serialNumber.toLowerCase()) {
+    const currentOrderCertificate = await $getCertificateLeaf(client, digicertCertificateId);
+    if (!currentOrderCertificate.equal(new x509.X509Certificate(certificatePem))) {
       throw new BadRequestError({
         message: `DigiCert order ${orderId} was issued for a different certificate than the one being imported. Check the order number in DigiCert CertCentral.`
       });
     }
+
+    return { certificateId: digicertCertificateId };
   };
 
   const revokeCertificate = async ({
     caId,
     serialNumber,
-    reason
+    reason,
+    allowPendingApproval = false
   }: {
     caId: string;
     serialNumber: string;
     reason: CrlReason;
-  }) => {
+    allowPendingApproval?: boolean;
+  }): Promise<number | undefined> => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.DIGICERT) {
       throw new BadRequestError({ message: `CA is not a DigiCert certificate authority [caId=${caId}]` });
     }
 
-    const cert = await certificateDAL.findOne({ caId, serialNumber });
+    const cert = await certificateDAL.findOneLiveFirst({ caId, serialNumber });
     if (!cert) {
       throw new NotFoundError({
         message: `Certificate not found for revocation [caId=${caId}] [serialNumber=${serialNumber}]`
@@ -703,23 +1180,59 @@ export const DigiCertCertificateAuthorityFns = ({
         message: `Certificate has no DigiCert order reference in externalMetadata — cannot revoke on DigiCert [certificateId=${cert.id}]`
       });
     }
-    const { orderId } = parsedMetadata.data;
+    const { orderId, certificateId: storedDigiCertCertificateId } = parsedMetadata.data;
 
     const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
       appConnectionDAL,
-      kmsService
+      kmsDataKeyService
     );
-    const client = createDigiCertApiClient(apiKey, baseUrl);
+    const client = createDigiCertApiClient(
+      apiKey,
+      baseUrl,
+      allowPendingApproval ? { requestTimeoutMs: DIGICERT_BOUNDED_REQUEST_TIMEOUT_MS } : undefined
+    );
+
+    let digicertCertificateId = storedDigiCertCertificateId;
+    if (!digicertCertificateId) {
+      const order = await client.getOrder(orderId);
+      const currentCertificateId = order.certificate?.id;
+      if (currentCertificateId) {
+        const currentSerialNumber = await $getCertificateSerialNumber(client, currentCertificateId);
+        if (currentSerialNumber !== cert.serialNumber.toLowerCase()) {
+          throw new BadRequestError({
+            message: `This certificate is no longer the current one on DigiCert order ${orderId}, and revoking the order would also revoke the certificate that replaced it. Revoke the certificate with serial number ${cert.serialNumber} in DigiCert CertCentral.`
+          });
+        }
+        digicertCertificateId = currentCertificateId;
+      }
+    }
 
     try {
-      await client.revokeOrder(orderId, `Revoked via Infisical — reason: ${reason}`);
+      const comments = `Revoked via Infisical. Reason: ${reason}`;
+      const revokeOptions = { skipApproval: allowPendingApproval };
+      const revocationRequest = digicertCertificateId
+        ? await client.revokeCertificate(digicertCertificateId, comments, revokeOptions)
+        : await client.revokeOrder(orderId, comments, revokeOptions);
+      if (allowPendingApproval && revocationRequest) {
+        if (revocationRequest.status === DigiCertRevocationRequestStatus.Rejected) {
+          throw new BadRequestError({
+            message: `DigiCert rejected the revocation request for order #${orderId}, so the certificate is still valid. Check the request in CertCentral.`
+          });
+        }
+        if (revocationRequest.status !== DigiCertRevocationRequestStatus.Approved) {
+          logger.info(
+            `DigiCert revocation waiting for approval [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [requestId=${revocationRequest.id}]`
+          );
+          return revocationRequest.id;
+        }
+      }
     } catch (err) {
       const message = (err as Error)?.message ?? "";
-      if (message.includes("order_already_revoked") || message.includes("order_is_revoked")) {
+      if (message.includes("already_revoked") || message.includes("is_revoked")) {
         logger.info(
-          `DigiCert order already revoked upstream — treating as success [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}]`
+          `DigiCert certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [digicertCertificateId=${digicertCertificateId ?? "none"}]`
         );
       } else {
         throw err;
@@ -727,8 +1240,14 @@ export const DigiCertCertificateAuthorityFns = ({
     }
 
     logger.info(
-      `DigiCert order revocation submitted [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [reason=${reason}]`
+      `DigiCert revocation submitted [caId=${caId}] [certificateId=${cert.id}] [orderId=${orderId}] [digicertCertificateId=${digicertCertificateId ?? "none"}] [reason=${reason}]`
     );
+  };
+
+  const getRevocationRequestStatus = async ({ caId, requestId }: { caId: string; requestId: number }) => {
+    const { client } = await $getActiveDigiCertCa(caId, { requestTimeoutMs: DIGICERT_BOUNDED_REQUEST_TIMEOUT_MS });
+    const request = await client.getRequest(requestId);
+    return request?.status ?? null;
   };
 
   return {
@@ -736,15 +1255,21 @@ export const DigiCertCertificateAuthorityFns = ({
     updateCertificateAuthority,
     listCertificateAuthorities,
     orderCertificate,
+    reissueCertificate,
+    cancelReissue,
+    cancelPendingRequest,
     fetchAndAttachIssuedCertificate,
     pollOrderForCertificate,
     revokeCertificate,
+    getRevocationRequestStatus,
     assertOrderMatchesCertificate,
     orderCodeSigningCertificate: codeSigningFns.orderCodeSigningCertificate,
     reissueCodeSigningCertificate: codeSigningFns.reissueCodeSigningCertificate,
     findCodeSigningOrderByReference: codeSigningFns.findCodeSigningOrderByReference,
     assertCodeSigningOrderReusable: codeSigningFns.assertCodeSigningOrderReusable,
     getCodeSigningOrderStatus: codeSigningFns.getCodeSigningOrderStatus,
+    fetchIssuedCodeSigningCertificate: codeSigningFns.fetchIssuedCodeSigningCertificate,
+    prepareCodeSigningCertificateImport: codeSigningFns.prepareCodeSigningCertificateImport,
     downloadCodeSigningCertificate: codeSigningFns.downloadCodeSigningCertificate
   };
 };

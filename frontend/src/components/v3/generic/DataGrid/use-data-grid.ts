@@ -20,9 +20,6 @@ import {
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { toast } from "sonner";
 
-import { useAsRef } from "./hooks/use-as-ref";
-import { useIsomorphicLayoutEffect } from "./hooks/use-isomorphic-layout-effect";
-import { useLazyRef } from "./hooks/use-lazy-ref";
 import type {
   CellPosition,
   CellUpdate,
@@ -46,6 +43,9 @@ import {
   sanitizeCssId,
   scrollCellIntoView
 } from "./data-grid-utils";
+import { useAsRef } from "./hooks/use-as-ref";
+import { useIsomorphicLayoutEffect } from "./hooks/use-isomorphic-layout-effect";
+import { useLazyRef } from "./hooks/use-lazy-ref";
 
 const DEFAULT_ROW_HEIGHT = "short";
 const OVERSCAN = 6;
@@ -93,8 +93,10 @@ function useStore<T>(store: DataGridStore, selector: (state: DataGridState) => T
   return React.useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
-interface UseDataGridProps<TData>
-  extends Omit<TableOptions<TData>, "pageCount" | "getCoreRowModel"> {
+interface UseDataGridProps<TData> extends Omit<
+  TableOptions<TData>,
+  "pageCount" | "getCoreRowModel"
+> {
   onDataChange?: (data: TData[]) => void;
   onRowAdd?: (
     event?: React.MouseEvent<HTMLDivElement>
@@ -326,11 +328,18 @@ function useDataGrid<TData>({
     return columnIds.filter((c) => !NON_NAVIGABLE_COLUMN_IDS.includes(c));
   }, [columnIds]);
 
+  const isColumnReadOnly = React.useCallback(
+    (columnId: string) => Boolean(tableRef.current?.getColumn(columnId)?.columnDef.meta?.readOnly),
+    []
+  );
+
   const onDataUpdate = React.useCallback(
     (updates: CellUpdate | Array<CellUpdate>) => {
       if (propsRef.current.readOnly) return;
 
-      const updateArray = Array.isArray(updates) ? updates : [updates];
+      const updateArray = (Array.isArray(updates) ? updates : [updates]).filter(
+        (update) => !isColumnReadOnly(update.columnId)
+      );
 
       if (updateArray.length === 0) return;
 
@@ -773,6 +782,7 @@ function useDataGrid<TData>({
         const currentRowCount = updatedRows?.length ?? 0;
 
         let cellsSkipped = 0;
+        let readOnlySkipped = 0;
 
         const columnMap = new Map(tableColumns.map((c) => [c.id, c]));
 
@@ -789,6 +799,12 @@ function useDataGrid<TData>({
 
             const targetColumnId = navigableColumnIds[targetColIndex];
             if (!targetColumnId) continue;
+
+            if (isColumnReadOnly(targetColumnId)) {
+              readOnlySkipped++;
+              cellsSkipped++;
+              continue;
+            }
 
             const pastedValue = pasteRow[pasteColIdx] ?? "";
             const column = columnMap.get(targetColumnId);
@@ -950,7 +966,8 @@ function useDataGrid<TData>({
 
           const allUpdates = [...updates];
 
-          if (currentState.cutCells.size > 0) {
+          // A cut whose values could not all land is kept, so the source cells are not lost
+          if (currentState.cutCells.size > 0 && readOnlySkipped === 0) {
             for (const cellKey of currentState.cutCells) {
               const { rowIndex, columnId } = parseCellKey(cellKey);
 
@@ -1011,7 +1028,7 @@ function useDataGrid<TData>({
         toast.error(error instanceof Error ? error.message : "Failed to paste. Please try again.");
       }
     },
-    [store, navigableColumnIds, propsRef, onDataUpdate, selectRange, restoreFocus]
+    [store, navigableColumnIds, propsRef, onDataUpdate, isColumnReadOnly, selectRange, restoreFocus]
   );
 
   // Release focus guard after delay to allow async data re-renders to settle.
@@ -1349,7 +1366,7 @@ function useDataGrid<TData>({
 
   const onCellEditingStart = React.useCallback(
     (rowIndex: number, columnId: string) => {
-      if (propsRef.current.readOnly) return;
+      if (propsRef.current.readOnly || isColumnReadOnly(columnId)) return;
 
       store.batch(() => {
         store.setState("focusedCell", { rowIndex, columnId });

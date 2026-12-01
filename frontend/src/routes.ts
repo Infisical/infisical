@@ -362,6 +362,7 @@ const pamRoutes = route("/organizations/$orgId/pam", [
     route("/access", [index("redirects/pam-org-access-redirect.tsx")]),
     route("/accounts", [
       index("pam/PamAccountsPage/route.tsx"),
+      route("/my-accounts", "pam/PamAccountsPage/PamMyAccountsPage/route.tsx"),
       route("/$folderId", "pam/PamAccountsPage/PamFolderPage/route.tsx")
     ]),
     route("/templates", "pam/PamTemplatesPage/route.tsx"),
@@ -378,7 +379,7 @@ const pamRoutes = route("/organizations/$orgId/pam", [
   ])
 ]);
 
-const agentVaultRoutes = route("/organizations/$orgId/agent-vault", [
+const agentVaultRoutes = route("/organizations/$orgId/projects/agent-vault/$projectId", [
   layout("agent-vault-layout", "agent-vault/layout.tsx", [
     index("redirects/agent-vault-index-redirect.tsx"),
     route("/sessions", "agent-vault/AgentVaultSessionsPage/route.tsx"),
@@ -386,7 +387,10 @@ const agentVaultRoutes = route("/organizations/$orgId/agent-vault", [
       index("agent-vault/AgentVaultAccessBundlesPage/route.tsx"),
       route("/$accessBundleId", "agent-vault/AgentVaultAccessBundleDetailPage/route.tsx")
     ]),
+    route("/services", "agent-vault/AgentVaultServicesPage/route.tsx"),
     route("/variables", "agent-vault/AgentVaultVariablesPage/route.tsx"),
+    route("/skills", "agent-vault/AgentVaultSkillsPage/route.tsx"),
+    route("/hooks", "agent-vault/AgentVaultHooksPage/route.tsx"),
     route("/proxies", "agent-vault/AgentVaultProxiesPage/route.tsx"),
     route("/settings", "agent-vault/AgentVaultSettingsPage/route.tsx"),
     route("/audit-logs", "project/AuditLogsPage/route-agent-vault.tsx"),
@@ -422,6 +426,14 @@ const organizationRoutes = route("/organizations/$orgId", [
       "organization/ProductSettingsPage/SecretsManagement/project-templates/route.tsx"
     )
   ]),
+  route(
+    "/projects/cert-manager/product-settings",
+    "organization/ProductSettingsPage/CertManager/route.tsx"
+  ),
+  route(
+    "/projects/secret-scanning/product-settings",
+    "organization/ProductSettingsPage/SecretScanning/route.tsx"
+  ),
   route("/projects/product-settings/$type", [
     index("organization/ProductSettingsPage/ProjectTemplates/route.tsx"),
     route(
@@ -469,6 +481,7 @@ export const routes = rootRoute("root.tsx", [
   route("/secret-request/secret/$secretRequestId", "public/ViewSecretRequestByIDPage/route.tsx"),
   route("/share-secret", "public/ShareSecretPage/legacy-route.tsx"),
   route("/cli-redirect", "auth/CliRedirectPage/route.tsx"),
+  route("/account-blocked", "auth/AccountBlockedPage/route.tsx"),
   middleware("restrict-login-signup.tsx", [
     route("/admin/signup", "admin/SignUpPage/route.tsx"),
     route("/login", [
@@ -493,6 +506,7 @@ export const routes = rootRoute("root.tsx", [
   middleware("authenticate.tsx", [
     route("/password-setup", "auth/PasswordSetupPage/route.tsx"),
     route("/mfa-session/$mfaSessionId", "MfaSessionPage/route.tsx"),
+    route("/agent-vault/oauth/callback", "agent-vault/AgentVaultOAuthCallbackPage/route.tsx"),
     route("/personal-settings", [
       layout("user/layout.tsx", [index("user/PersonalSettingsPage/route.tsx")])
     ]),

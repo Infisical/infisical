@@ -1,4 +1,30 @@
-import { TGenericPermission } from "@app/lib/types";
+import { TActorInput } from "@app/lib/types";
+import { TIdpMfaSignal } from "@app/services/auth/idp-mfa-signal";
+
+export const OIDC_CONFIG_AUDIT_FIELDS = [
+  "configurationType",
+  "discoveryURL",
+  "issuer",
+  "authorizationEndpoint",
+  "jwksUri",
+  "tokenEndpoint",
+  "userinfoEndpoint",
+  "allowedEmailDomains",
+  "isActive",
+  "manageGroupMemberships",
+  "jwtSignatureAlgorithm",
+  "mfaClaimName",
+  "mfaAmrValues"
+] as const;
+
+export const OIDC_CONFIG_AUDIT_URL_FIELDS = [
+  "discoveryURL",
+  "issuer",
+  "authorizationEndpoint",
+  "jwksUri",
+  "tokenEndpoint",
+  "userinfoEndpoint"
+] as const;
 
 export enum OIDCConfigurationType {
   CUSTOM = "custom",
@@ -23,13 +49,14 @@ export type TOidcLoginDTO = {
   callbackPort?: string;
   groups?: string[];
   manageGroupMemberships?: boolean | null;
+  idpMfa?: TIdpMfaSignal;
 };
 
 export type TGetOidcCfgDTO =
   | ({
       type: "external";
       organizationId: string;
-    } & TGenericPermission)
+    } & TActorInput)
   | {
       type: "internal";
       organizationId: string;
@@ -50,7 +77,9 @@ export type TCreateOidcCfgDTO = {
   organizationId: string;
   manageGroupMemberships: boolean;
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
-} & TGenericPermission;
+  mfaClaimName?: string;
+  mfaAmrValues?: string[] | null;
+} & TActorInput;
 
 export type TUpdateOidcCfgDTO = Partial<{
   issuer: string;
@@ -67,5 +96,11 @@ export type TUpdateOidcCfgDTO = Partial<{
   organizationId: string;
   manageGroupMemberships: boolean;
   jwtSignatureAlgorithm: OIDCJWTSignatureAlgorithm;
+  mfaClaimName: string;
+  mfaAmrValues: string[] | null;
 }> &
-  TGenericPermission;
+  TActorInput;
+
+export type TDeleteOidcCfgDTO = {
+  organizationId: string;
+} & TActorInput;

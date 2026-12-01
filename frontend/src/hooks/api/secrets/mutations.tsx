@@ -4,6 +4,8 @@ import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 import {
   PendingChanges,
+  PendingSecretCreate,
+  PendingSecretDelete,
   PendingSecretUpdate
 } from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
 
@@ -12,6 +14,9 @@ import { secretApprovalRequestKeys } from "../secretApprovalRequest/queries";
 import { PendingAction } from "../secretFolders/types";
 import { secretKeys } from "./queries";
 import {
+  TCreateCommitResponse,
+  TCreateCommitsDTO,
+  TCreateCommitsResponse,
   TCreateSecretBatchDTO,
   TCreateSecretsV3DTO,
   TDeleteSecretBatchDTO,
@@ -138,7 +143,8 @@ export const useUpdateSecretV3 = ({
       });
       queryClient.invalidateQueries({
         predicate: (query) =>
-          query.queryKey[0] === "secret-reference-tree" &&
+          (query.queryKey[0] === "secret-reference-tree" ||
+            query.queryKey[0] === "expanded-secret-value") &&
           (query.queryKey[1] as { projectId?: string })?.projectId === projectId
       });
       queryClient.invalidateQueries({
@@ -281,7 +287,8 @@ export const useUpdateSecretBatch = ({
       });
       queryClient.invalidateQueries({
         predicate: (query) =>
-          query.queryKey[0] === "secret-reference-tree" &&
+          (query.queryKey[0] === "secret-reference-tree" ||
+            query.queryKey[0] === "expanded-secret-value") &&
           (query.queryKey[1] as { projectId?: string })?.projectId === projectId
       });
       queryClient.invalidateQueries({
@@ -520,78 +527,79 @@ export const createSecret = async (dto: TCreateSecretsV3DTO) => {
   return data;
 };
 
-export const useCreateCommit = () => {
+type TCreateCommitDTO = {
+  projectId: string;
+  environment: string;
+  secretPath: string;
+  pendingChanges: PendingChanges;
+  message: string;
+};
+
+export const useCreateCommit = ({
+  options
+}: {
+  options?: Omit<MutationOptions<TCreateCommitResponse, object, TCreateCommitDTO>, "mutationFn">;
+} = {}) => {
   const queryClient = useQueryClient();
-  return useMutation<
-    object,
-    object,
-    {
-      projectId: string;
-      environment: string;
-      secretPath: string;
-      pendingChanges: PendingChanges;
-      message: string;
-    }
-  >({
+  return useMutation<TCreateCommitResponse, object, TCreateCommitDTO>({
     mutationFn: async ({ projectId, environment, secretPath, pendingChanges, message }) => {
-      const { data } = await apiRequest.post("/api/v1/pit/batch/commit", {
+      const secretCreates: PendingSecretCreate[] = [];
+      const secretUpdates: PendingSecretUpdate[] = [];
+      const secretDeletes: PendingSecretDelete[] = [];
+      pendingChanges.secrets.forEach((change) => {
+        if (change.type === PendingAction.Create) secretCreates.push(change);
+        else if (change.type === PendingAction.Update) secretUpdates.push(change);
+        else secretDeletes.push(change);
+      });
+
+      const { data } = await apiRequest.post<TCreateCommitResponse>("/api/v1/pit/batch/commit", {
         projectId,
         environment,
         secretPath,
+        message: message || undefined,
         changes: {
           secrets: {
-            create:
-              pendingChanges.secrets
-                .filter((change) => change.type === PendingAction.Create)
-                .map((change) => ({
-                  secretKey: change.secretKey,
-                  secretValue: change.secretValue,
-                  secretComment: change.secretComment,
-                  skipMultilineEncoding: change.skipMultilineEncoding,
-                  tagIds: change.tags?.map((tag) => tag.id),
-                  secretMetadata: change.secretMetadata
-                })) || [],
-            update:
-              pendingChanges.secrets
-                .filter((change) => change.type === PendingAction.Update)
-                .map((change: PendingSecretUpdate) => ({
-                  secretKey: change.secretKey,
-                  newSecretName: change.newSecretName,
-                  secretValue:
-                    change.secretValue === ""
-                      ? ""
-                      : change.secretValue || change.existingSecret.value,
-                  secretComment:
-                    change.secretComment === ""
-                      ? ""
-                      : change.secretComment || change.existingSecret.comment,
-                  skipMultilineEncoding:
-                    change.skipMultilineEncoding !== undefined
-                      ? change.skipMultilineEncoding
-                      : change.existingSecret.skipMultilineEncoding,
-                  tagIds:
-                    change.tags?.map((tag) => tag.id) ||
-                    change.existingSecret.tags?.map((tag) => tag.id),
-                  secretMetadata: change.secretMetadata || change.existingSecret.secretMetadata
-                })) || [],
-            delete:
-              pendingChanges.secrets.filter((change) => change.type === PendingAction.Delete) || []
+            create: secretCreates.map((change) => ({
+              secretKey: change.secretKey,
+              secretValue: change.secretValue,
+              secretComment: change.secretComment,
+              skipMultilineEncoding: change.skipMultilineEncoding ?? undefined,
+              tagIds: change.tags?.map((tag) => tag.id),
+              secretMetadata: change.secretMetadata
+            })),
+            update: secretUpdates.map((change) => ({
+              secretKey: change.secretKey,
+              newSecretName:
+                change.newSecretName && change.newSecretName !== change.secretKey
+                  ? change.newSecretName
+                  : undefined,
+              secretValue: change.secretValue,
+              secretComment: change.secretComment ?? change.originalComment,
+              skipMultilineEncoding: change.skipMultilineEncoding ?? undefined,
+              tagIds: (change.tags ?? change.originalTags)?.map((tag) => tag.id),
+              secretMetadata: change.secretMetadata
+            })),
+            delete: secretDeletes.map((change) => ({ secretKey: change.secretKey }))
           },
           folders: {
-            create:
-              pendingChanges.folders.filter((change) => change.type === PendingAction.Create) || [],
-            update:
-              pendingChanges.folders
-                .filter((change) => change.type === PendingAction.Update)
-                .map((change) => ({
-                  ...change,
-                  description: change.description || null
-                })) || [],
-            delete:
-              pendingChanges.folders.filter((change) => change.type === PendingAction.Delete) || []
+            create: pendingChanges.folders
+              .filter((change) => change.type === PendingAction.Create)
+              .map((change) => ({
+                folderName: change.folderName,
+                description: change.description || undefined
+              })),
+            update: pendingChanges.folders
+              .filter((change) => change.type === PendingAction.Update)
+              .map((change) => ({
+                id: change.id,
+                folderName: change.folderName,
+                description: change.description === "" ? null : change.description
+              })),
+            delete: pendingChanges.folders
+              .filter((change) => change.type === PendingAction.Delete)
+              .map((change) => ({ id: change.id, folderName: change.folderName }))
           }
-        },
-        message
+        }
       });
       return data;
     },
@@ -610,7 +618,8 @@ export const useCreateCommit = () => {
       });
       queryClient.invalidateQueries({
         predicate: (query) =>
-          query.queryKey[0] === "secret-reference-tree" &&
+          (query.queryKey[0] === "secret-reference-tree" ||
+            query.queryKey[0] === "expanded-secret-value") &&
           (query.queryKey[1] as { projectId?: string })?.projectId === projectId
       });
       queryClient.invalidateQueries({
@@ -618,6 +627,93 @@ export const useCreateCommit = () => {
       });
       queryClient.invalidateQueries({
         queryKey: commitKeys.history({ projectId, environment, directory: secretPath })
+      });
+      queryClient.invalidateQueries({ queryKey: secretApprovalRequestKeys.count({ projectId }) });
+      queryClient.invalidateQueries({
+        queryKey: secretApprovalRequestKeys.listAllForProject({ projectId })
+      });
+    },
+    ...options
+  });
+};
+
+export const useCreateCommits = () => {
+  const queryClient = useQueryClient();
+  return useMutation<TCreateCommitsResponse, object, TCreateCommitsDTO>({
+    mutationFn: async ({ projectId, secretPath, message, secrets }) => {
+      const environments = [...new Set(secrets.map((secret) => secret.environment))];
+      const results = await Promise.allSettled(
+        environments.map(async (environment) => {
+          const envSecrets = secrets.filter((secret) => secret.environment === environment);
+          const { data } = await apiRequest.post<TCreateCommitResponse>(
+            "/api/v1/pit/batch/commit",
+            {
+              projectId,
+              environment,
+              secretPath,
+              message: message || undefined,
+              changes: {
+                secrets: {
+                  create: envSecrets
+                    .filter((secret) => secret.isCreate)
+                    .map(({ secretKey, secretValue, secretComment }) => ({
+                      secretKey,
+                      secretValue,
+                      secretComment
+                    })),
+                  update: envSecrets
+                    .filter((secret) => !secret.isCreate)
+                    .map(({ secretKey, secretValue, secretComment, tagIds }) => ({
+                      secretKey,
+                      secretValue,
+                      secretComment,
+                      tagIds
+                    }))
+                },
+                folders: {}
+              }
+            }
+          );
+          return data;
+        })
+      );
+      return {
+        commits: environments.map((environment, index) => {
+          const result = results[index];
+          return result.status === "fulfilled"
+            ? { environment, commit: result.value }
+            : { environment, error: result.reason as unknown };
+        })
+      };
+    },
+    onSuccess: ({ commits: allCommits }, { projectId, secretPath }) => {
+      const commits = allCommits.filter(({ commit }) => commit);
+      if (!commits.length) return;
+      queryClient.invalidateQueries({
+        queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath })
+      });
+      queryClient.invalidateQueries({
+        predicate: (query) =>
+          (query.queryKey[0] as { projectId?: string })?.projectId === projectId &&
+          (query.queryKey[1] === "secrets-import-sec" ||
+            query.queryKey[1] === "imported-folders-all-envs")
+      });
+      queryClient.invalidateQueries({
+        predicate: (query) =>
+          (query.queryKey[0] === "secret-reference-tree" ||
+            query.queryKey[0] === "expanded-secret-value") &&
+          (query.queryKey[1] as { projectId?: string })?.projectId === projectId
+      });
+      commits.forEach(({ environment }) => {
+        queryClient.invalidateQueries({
+          queryKey: secretKeys.getProjectSecret({ projectId, environment, secretPath })
+        });
+        queryClient.invalidateQueries({
+          queryKey: commitKeys.count({ projectId, environment, directory: secretPath })
+        });
+        queryClient.invalidateQueries({
+          queryKey: commitKeys.history({ projectId, environment, directory: secretPath })
+        });
       });
       queryClient.invalidateQueries({ queryKey: secretApprovalRequestKeys.count({ projectId }) });
       queryClient.invalidateQueries({

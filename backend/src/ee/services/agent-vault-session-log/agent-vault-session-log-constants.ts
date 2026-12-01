@@ -4,6 +4,8 @@ import RE2 from "re2";
 // than 8 MiB, or smaller than an empty one: 30 bytes, a 12-byte IV, 2 bytes of content and a 16-byte tag.
 export const AGENT_VAULT_SESSION_LOG_MIN_CHUNK_BYTES = 30; // the 12-byte IV, an empty "[]" and the 16-byte AES-GCM tag
 export const AGENT_VAULT_SESSION_LOG_MAX_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MiB
+// Proxies seal at most 1,000 records per chunk; the bound only rejects nonsense, the count is never trusted for limits.
+export const AGENT_VAULT_SESSION_LOG_MAX_CHUNK_RECORDS = 10_000;
 
 // Lowercase because the browser rebuilds the AAD from the id in the object name. v7 because the name orders chunks
 // by the time in the id.
@@ -20,10 +22,6 @@ export const AGENT_VAULT_SESSION_LOG_CHUNK_ID_REGEX = new RE2(`^${AGENT_VAULT_SE
 export const AGENT_VAULT_SESSION_LOG_CLOCK_SKEW_MS = 5 * 60_000; // 5 minutes
 export const AGENT_VAULT_SESSION_LOG_LATE_CHUNK_GRACE_MS = 24 * 60 * 60_000; // 24 hours: after a session ends, its proxy has one more day to upload what it still holds
 export const AGENT_VAULT_SESSION_LOG_MAX_CHUNK_AGE_MS = 30 * 24 * 60 * 60_000; // 30 days: a chunk that ended longer ago than this means the proxy's clock is behind
-
-// While the License Server can't be reached, the last plan it returned decides for this long, so a downgrade
-// still lands within an hour of an outage starting.
-export const AGENT_VAULT_SESSION_LOG_LAST_KNOWN_PLAN_MAX_AGE_MS = 60 * 60_000; // 1 hour
 
 // A link to upload or download a chunk expires after 5 minutes.
 export const AGENT_VAULT_SESSION_LOG_PRESIGN_EXPIRY_SECONDS = 300; // 5 minutes
@@ -54,8 +52,20 @@ export const AGENT_VAULT_SESSION_LOG_FEED_TTL_SECONDS = 120; // 2 minutes
 // mention the AWS account, bucket and connection.
 export const AGENT_VAULT_SESSION_LOG_STORAGE_UNAVAILABLE_MESSAGE =
   "Session logs can't be read right now. Try again in a bit, or ask an Agent Vault admin if it keeps happening.";
+// Default storage belongs to whoever runs Infisical, so no org admin can fix it: Infisical on cloud, the server
+// administrator when self-hosted.
+export const AGENT_VAULT_SESSION_LOG_DEFAULT_STORAGE_UNAVAILABLE_MESSAGE =
+  "Session logs can't be read right now. Try again in a bit, or contact Infisical support if it keeps happening.";
+export const AGENT_VAULT_SESSION_LOG_DEFAULT_STORAGE_UNAVAILABLE_SELF_HOSTED_MESSAGE =
+  "Session logs can't be read right now. Try again in a bit, or contact your server administrator if it keeps happening.";
 export const AGENT_VAULT_SESSION_LOG_STORAGE_NEEDS_ADMIN_MESSAGE =
   "Session logs can't be read. Ask an Agent Vault admin to check the session log settings.";
 
-export const AGENT_VAULT_SESSION_LOGS_NOT_ON_PLAN =
-  "Session logs are not available on your current plan. Please upgrade to continue.";
+export const AGENT_VAULT_SESSION_LOG_DEFAULT_STORAGE_NOT_ON_PLAN =
+  "Default storage for session logs isn't on your current plan. Upgrade your plan to use it.";
+export const AGENT_VAULT_SESSION_LOG_EXTERNAL_STORAGE_NOT_ON_PLAN =
+  "External storage for session logs isn't on your current plan. Upgrade your plan to use it.";
+
+// How long default storage keeps session logs when the plan's retention is null. The instance's lifecycle rule for
+// each retention tag is what deletes them.
+export const AGENT_VAULT_SESSION_LOG_DEFAULT_RETENTION_DAYS = 30;

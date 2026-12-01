@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import { Spinner } from "@app/components/v2";
 import { Button } from "@app/components/v3/generic/Button";
+import { Spinner } from "@app/components/v3/generic/Spinner";
 import { cn } from "@app/components/v3/utils";
 import { PamAccountType, useGetPamAccountById } from "@app/hooks/api/pam";
 
@@ -29,7 +29,8 @@ import { useQueryTabs } from "./use-query-tabs";
 const DIALECT_BY_ACCOUNT_TYPE: Partial<Record<PamAccountType, SqlDialect>> = {
   [PamAccountType.MySQL]: "mysql",
   [PamAccountType.Snowflake]: "snowflake",
-  [PamAccountType.ClickHouse]: "clickhouse"
+  [PamAccountType.ClickHouse]: "clickhouse",
+  [PamAccountType.MsSQL]: "mssql"
 };
 
 type Props = {
@@ -56,6 +57,8 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     defaultSchema = connectionDetails?.database ?? "";
   } else if (dialect === "snowflake") {
     defaultSchema = connectionDetails?.schema ?? "PUBLIC";
+  } else if (dialect === "mssql") {
+    defaultSchema = "dbo";
   } else if (dialect === "clickhouse") {
     defaultSchema = connectionDetails?.database ?? "default";
   } else {
@@ -164,7 +167,6 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     return () => {
       disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadTables = useCallback(
@@ -255,7 +257,6 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     if (!isConnected) {
       wasConnectedRef.current = false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected]);
 
   const handleSchemaChange = useCallback(
@@ -301,8 +302,8 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
 
   if (isConnecting && !isConnected) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-background">
-        <Spinner className="h-8 w-8" />
+      <div className="flex h-dvh w-screen flex-col items-center justify-center gap-4 bg-background">
+        <Spinner label="Connecting to database" />
         <p className="text-sm text-muted">Connecting to database...</p>
       </div>
     );
@@ -317,7 +318,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
       >
         {mfaState.verifying ? (
           <div className="flex items-center justify-center gap-2 text-xs text-muted">
-            <Spinner className="h-4 w-4" />
+            <Spinner size="xs" label="Waiting for MFA verification" />
             Waiting for verification...
           </div>
         ) : (
@@ -363,7 +364,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
   const tabOpeningDisabled = isOpeningTab || atTabLimit;
 
   return (
-    <div ref={mountRef} className="flex h-screen w-screen flex-col bg-background">
+    <div ref={mountRef} className="flex h-dvh w-screen flex-col bg-background">
       <div className="flex flex-1 overflow-hidden">
         <DataExplorerSidebar
           schemas={schemas}

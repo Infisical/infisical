@@ -2,17 +2,17 @@ import RE2 from "re2";
 import { z } from "zod";
 
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
-import { TProjectPermission } from "@app/lib/types";
+import { OrderByDirection, TActorInput } from "@app/lib/types";
 
 import {
   TCodeSigningRequestScopeInput,
   TCodeSigningScope
 } from "../approval-policy/code-signing/code-signing-policy-types";
-import { CertKeyAlgorithm } from "../certificate/certificate-types";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
-import { CertKeySource, SignerStatus, SigningOperationStatus } from "./signer-enums";
+import { CertKeyAlgorithm, CrlReason } from "../certificate/certificate-types";
+import { CertKeySource, SignerOrderBy, SignerStatus, SigningOperationStatus } from "./signer-enums";
 
-type TActorPermission = Omit<TProjectPermission, "projectId">;
+type TActorPermission = TActorInput;
 
 export type TCreateSignerMemberInput = {
   kind: "user" | "identity" | "group";
@@ -28,17 +28,16 @@ export type TCreateSignerApprovalPolicyInput = {
 export type TSignerCertificateInput = {
   keySource?: CertKeySource;
   hsmConnectorId?: string;
+  hsmKeyLabel?: string;
+  hsmKeyId?: string;
 };
 
-export type TSignerExternalConfigurationInput =
-  | {
-      caType: CaType.DIGICERT;
-      reissueFromExternalOrderId?: string;
-    }
-  | {
-      caType: CaType.ADCS;
-      template?: string;
-    };
+export type TSignerExternalConfigurationInput = {
+  caType?: CaType.DIGICERT | CaType.ADCS;
+  reissueFromExternalOrderId?: string;
+  importFromExternalOrderId?: string;
+  template?: string;
+};
 
 const RE_NO_NEWLINES = new RE2("^[^\\r\\n]+$");
 
@@ -70,7 +69,8 @@ export type TCreateSignerDTO = {
   approvalPolicy?: TCreateSignerApprovalPolicyInput;
   certificate?: TSignerCertificateInput;
   externalConfiguration?: TSignerExternalConfigurationInput;
-} & TProjectPermission;
+  projectId: string;
+} & TActorInput;
 
 export type TUpdateSignerDTO = {
   signerId: string;
@@ -91,7 +91,10 @@ export type TListSignersDTO = {
   offset?: number;
   limit?: number;
   search?: string;
-} & TProjectPermission;
+  orderBy?: SignerOrderBy;
+  orderDirection?: OrderByDirection;
+  projectId: string;
+} & TActorInput;
 
 export type TSignDataDTO = {
   signerId: string;
@@ -113,6 +116,34 @@ export type TSignDataDTO = {
 export type TGetPublicKeyDTO = {
   signerId: string;
 } & TActorPermission;
+
+export enum SigningActivityRange {
+  SevenDays = "7d",
+  ThirtyDays = "30d",
+  SixMonths = "6m"
+}
+
+export enum SigningActivityOrderBy {
+  Total = "total",
+  Failed = "failed"
+}
+
+export const MAX_SIGNING_ACTIVITY_SIGNERS = 7;
+
+export type TGetSigningActivityTrendDTO = {
+  range: SigningActivityRange;
+  signerId?: string;
+  signerIds?: string[];
+  projectId: string;
+} & TActorInput;
+
+export type TGetSigningActivityBySignerDTO = {
+  range: SigningActivityRange;
+  signerIds?: string[];
+  orderBy: SigningActivityOrderBy;
+  orderDirection: OrderByDirection;
+  projectId: string;
+} & TActorInput;
 
 export type TListSigningOperationsDTO = {
   signerId: string;
@@ -142,6 +173,30 @@ export type TReissueCertificateDTO = {
   keyAlgorithm?: CertKeyAlgorithm;
   certificate?: TSignerCertificateInput;
   externalConfiguration?: TSignerExternalConfigurationInput;
+} & TActorPermission;
+
+export type TRenewCertificateDTO = {
+  signerId: string;
+} & TActorPermission;
+
+export type TRevokeSignerCertificateDTO = {
+  signerId: string;
+  revocationReason: CrlReason;
+} & TActorPermission;
+
+export type TImportCertificateDTO = {
+  signerId: string;
+  caId: string;
+  externalOrderId: string;
+  certificate: { hsmConnectorId: string; hsmKeyLabel: string; hsmKeyId?: string };
+  certificateRenewBeforeDays?: number | null;
+} & TActorPermission;
+
+export type TCheckCertificateImportDTO = {
+  projectId: string;
+  caId: string;
+  externalOrderId: string;
+  certificate: { hsmConnectorId: string; hsmKeyLabel: string; hsmKeyId?: string };
 } & TActorPermission;
 
 export type TExportCertificateDTO = {

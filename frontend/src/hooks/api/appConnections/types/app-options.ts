@@ -293,6 +293,10 @@ export type TKempLoadMasterConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.KempLoadMaster;
 };
 
+export type TImpervaConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Imperva;
+};
+
 export type TAnthropicConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Anthropic;
 };
@@ -379,8 +383,36 @@ export type TDaytonaConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.Daytona;
 };
 
+export type TServiceNowConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ServiceNow;
+};
+
 export type TS3CompatibleConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.S3Compatible;
+};
+
+export type TJiraConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Jira;
+};
+
+export type TClickHouseConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ClickHouse;
+};
+
+export type TIncidentIoConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.IncidentIo;
+};
+
+export type TJenkinsConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Jenkins;
+};
+
+export type TCoolifyConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Coolify;
+};
+
+export type TRfc2136ConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.Rfc2136;
 };
 
 export type TAppConnectionOption =
@@ -452,6 +484,7 @@ export type TAppConnectionOption =
   | TPaloAltoNetworksConnectionOption
   | TKeeperConnectionOption
   | TKempLoadMasterConnectionOption
+  | TImpervaConnectionOption
   | TAnthropicConnectionOption
   | TOvhConnectionOption
   | TDevinConnectionOption
@@ -475,7 +508,14 @@ export type TAppConnectionOption =
   | TNutanixPrismCentralConnectionOption
   | TSpaceliftConnectionOption
   | TDaytonaConnectionOption
-  | TS3CompatibleConnectionOption;
+  | TServiceNowConnectionOption
+  | TS3CompatibleConnectionOption
+  | TJiraConnectionOption
+  | TClickHouseConnectionOption
+  | TIncidentIoConnectionOption
+  | TJenkinsConnectionOption
+  | TCoolifyConnectionOption
+  | TRfc2136ConnectionOption;
 
 export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
@@ -546,6 +586,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.PaloAltoNetworks]: TPaloAltoNetworksConnectionOption;
   [AppConnection.Keeper]: TKeeperConnectionOption;
   [AppConnection.KempLoadMaster]: TKempLoadMasterConnectionOption;
+  [AppConnection.Imperva]: TImpervaConnectionOption;
   [AppConnection.Anthropic]: TAnthropicConnectionOption;
   [AppConnection.OVH]: TOvhConnectionOption;
   [AppConnection.Devin]: TDevinConnectionOption;
@@ -569,5 +610,12 @@ export type TAppConnectionOptionMap = {
   [AppConnection.NutanixPrismCentral]: TNutanixPrismCentralConnectionOption;
   [AppConnection.Spacelift]: TSpaceliftConnectionOption;
   [AppConnection.Daytona]: TDaytonaConnectionOption;
+  [AppConnection.ServiceNow]: TServiceNowConnectionOption;
   [AppConnection.S3Compatible]: TS3CompatibleConnectionOption;
+  [AppConnection.Jira]: TJiraConnectionOption;
+  [AppConnection.ClickHouse]: TClickHouseConnectionOption;
+  [AppConnection.IncidentIo]: TIncidentIoConnectionOption;
+  [AppConnection.Jenkins]: TJenkinsConnectionOption;
+  [AppConnection.Coolify]: TCoolifyConnectionOption;
+  [AppConnection.Rfc2136]: TRfc2136ConnectionOption;
 };

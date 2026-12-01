@@ -2,16 +2,18 @@ import { z } from "zod";
 
 import { HoneyTokensSchema } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
+import { HoneyTokenManagedBy, HoneyTokenType } from "@app/ee/services/honey-token/honey-token-enums";
 import {
   HONEY_TOKEN_CREDENTIALS_RESPONSE_SCHEMA_MAP,
   HONEY_TOKEN_REGISTER_ROUTER_MAP
 } from "@app/ee/services/honey-token/honey-token-provider-fns";
+import { AwsHoneyTokenRowConfigSchema } from "@app/ee/services/honey-token/honey-token-types";
+import { HONEY_TOKENS } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const HoneyTokenResponseSchema = HoneyTokensSchema.pick({
@@ -24,6 +26,8 @@ const HoneyTokenResponseSchema = HoneyTokensSchema.pick({
   secretsMapping: true,
   createdAt: true,
   updatedAt: true
+}).extend({
+  config: AwsHoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config)
 });
 
 const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
@@ -38,6 +42,8 @@ const HoneyTokenDetailsResponseSchema = HoneyTokensSchema.pick({
   createdAt: true,
   updatedAt: true
 }).extend({
+  config: AwsHoneyTokenRowConfigSchema.describe(HONEY_TOKENS.CONFIG.config),
+  folderId: z.string().uuid(),
   environment: z
     .object({
       id: z.string(),
@@ -77,6 +83,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "getHoneyTokenLimits",
       querystring: z.object({
         projectId: z.string().trim()
       }),
@@ -88,7 +95,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      return server.services.honeyToken.getOrgHoneyTokenLimit({ projectId: req.query.projectId }, req.permission);
+      return server.services.honeyToken.getOrgHoneyTokenLimit({ projectId: req.query.projectId }, req.actor);
     }
   });
 
@@ -100,9 +107,21 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "createHoneyToken",
       body: z.object({
         projectId: z.string().trim(),
         type: z.nativeEnum(HoneyTokenType),
+        // Defaults to the organization's own account because that is how every token was created before
+        // instance-managed tokens existed, so callers that do not send it keep the same behaviour.
+        config: z
+          .object({
+            managedBy: z
+              .nativeEnum(HoneyTokenManagedBy)
+              .default(HoneyTokenManagedBy.Organization)
+              .describe(HONEY_TOKENS.CONFIG.managedBy)
+          })
+          .default({})
+          .describe(HONEY_TOKENS.CONFIG.config),
         name: slugSchema({ field: "name" }),
         description: z.string().trim().max(256).nullish(),
         secretsMapping: z.record(z.string(), z.string().min(1)),
@@ -122,7 +141,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
       }
     },
     handler: async (req) => {
-      const { honeyToken, stackDeployment } = await server.services.honeyToken.create(req.body, req.permission);
+      const { honeyToken, stackDeployment } = await server.services.honeyToken.create(req.body, req.actor);
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,
@@ -133,6 +152,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
             honeyTokenId: honeyToken.id,
             name: honeyToken.name,
             type: honeyToken.type as HoneyTokenType,
+            managedBy: honeyToken.config.managedBy,
             environment: req.body.environment,
             secretPath: req.body.secretPath
           }
@@ -143,10 +163,11 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
         .sendPostHogEvents({
           event: PostHogEventTypes.HoneyTokenCreated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             honeyTokenId: honeyToken.id,
             type: honeyToken.type,
+            managedBy: honeyToken.config.managedBy,
             projectId: honeyToken.projectId,
             environment: req.body.environment,
             secretPath: req.body.secretPath
@@ -166,6 +187,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "getHoneyToken",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -178,7 +200,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const { honeyToken } = await server.services.honeyToken.getHoneyTokenById(
         { honeyTokenId: req.params.id },
-        req.permission
+        req.actor
       );
       return { honeyToken };
     }
@@ -192,6 +214,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "updateHoneyToken",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -215,7 +238,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
           description,
           secretsMapping
         },
-        req.permission
+        req.actor
       );
 
       await server.services.auditLog.createAuditLog({
@@ -237,7 +260,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
         .sendPostHogEvents({
           event: PostHogEventTypes.HoneyTokenUpdated,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             honeyTokenId: honeyToken.id,
             type: honeyToken.type,
@@ -258,6 +281,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "resetHoneyToken",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -270,13 +294,13 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const { honeyToken } = await server.services.honeyToken.resetHoneyToken(
         { honeyTokenId: req.params.id },
-        req.permission
+        req.actor
       );
       await server.services.telemetry
         .sendPostHogEvents({
           event: PostHogEventTypes.HoneyTokenReset,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             honeyTokenId: honeyToken.id,
             type: honeyToken.type,
@@ -303,6 +327,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "revokeHoneyToken",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -315,7 +340,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const { honeyTokenId, honeyToken, folderInfo } = await server.services.honeyToken.revokeHoneyToken(
         { honeyTokenId: req.params.id },
-        req.permission
+        req.actor
       );
 
       await server.services.auditLog.createAuditLog({
@@ -337,7 +362,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
         .sendPostHogEvents({
           event: PostHogEventTypes.HoneyTokenRevoked,
           distinctId: getTelemetryDistinctId(req),
-          organizationId: req.permission.orgId,
+          organizationId: req.actor.orgId,
           properties: {
             honeyTokenId,
             type: honeyToken.type,
@@ -351,6 +376,62 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
   });
 
   server.route({
+    url: "/:id",
+    method: "DELETE",
+    config: {
+      rateLimit: writeLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    schema: {
+      operationId: "deleteHoneyToken",
+      params: z.object({
+        id: z.string().uuid()
+      }),
+      response: {
+        200: z.object({
+          honeyToken: HoneyTokenResponseSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const { honeyToken, folderInfo } = await server.services.honeyToken.deleteHoneyToken(
+        { honeyTokenId: req.params.id },
+        req.actor
+      );
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        projectId: honeyToken.projectId,
+        event: {
+          type: EventType.DELETE_HONEY_TOKEN,
+          metadata: {
+            honeyTokenId: honeyToken.id,
+            name: honeyToken.name,
+            type: honeyToken.type as HoneyTokenType,
+            environment: folderInfo.environmentSlug,
+            secretPath: folderInfo.path
+          }
+        }
+      });
+
+      await server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.HoneyTokenDeleted,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: {
+            honeyTokenId: honeyToken.id,
+            type: honeyToken.type,
+            projectId: honeyToken.projectId
+          }
+        })
+        .catch(() => {});
+
+      return { honeyToken };
+    }
+  });
+
+  server.route({
     url: "/:id/credentials",
     method: "GET",
     config: {
@@ -358,6 +439,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "getHoneyTokenCredentials",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -368,7 +450,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     handler: async (req) => {
       const { type, credentials } = await server.services.honeyToken.getCredentials(
         { honeyTokenId: req.params.id },
-        req.permission
+        req.actor
       );
       return {
         type,
@@ -385,6 +467,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "listHoneyTokenEvents",
       params: z.object({
         id: z.string().uuid()
       }),
@@ -415,7 +498,7 @@ export const registerHoneyTokenGenericRouter = async (server: FastifyZodProvider
           offset: req.query.offset,
           limit: req.query.limit
         },
-        req.permission
+        req.actor
       );
       return { events, totalCount };
     }

@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import { ScimEventsSchema, ScimTokensSchema } from "@app/db/schemas";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode } from "@app/services/auth/auth-type";
 
 const ScimUserSchema = z.object({
   schemas: z.array(z.string()),
@@ -54,6 +54,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     schema: {
+      operationId: "createScimToken",
       body: z.object({
         organizationId: z.string().trim(),
         description: z.string().trim().default(""),
@@ -67,11 +68,8 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const { scimToken } = await server.services.scim.createScimToken({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         orgId: req.body.organizationId,
-        actorAuthMethod: req.permission.authMethod,
         description: req.body.description,
         ttlDays: req.body.ttlDays
       });
@@ -88,6 +86,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "listScimTokens",
       querystring: z.object({
         organizationId: z.string().trim()
       }),
@@ -99,10 +98,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const scimTokens = await server.services.scim.listScimTokens({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
+        actor: req.actor,
         orgId: req.query.organizationId
       });
 
@@ -118,6 +114,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     schema: {
+      operationId: "deleteScimToken",
       params: z.object({
         scimTokenId: z.string().trim()
       }),
@@ -130,10 +127,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const scimToken = await server.services.scim.deleteScimToken({
         scimTokenId: req.params.scimTokenId,
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId
+        actor: req.actor
       });
 
       return { scimToken };
@@ -148,6 +142,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
     schema: {
+      operationId: "listScimEvents",
       querystring: z.object({
         since: z.string().trim().optional(),
         limit: z.coerce.number().min(1).max(100).default(30).optional(),
@@ -161,11 +156,8 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     handler: async (req) => {
       const scimEvents = await server.services.scim.listScimEvents({
-        actor: req.permission.type,
-        actorId: req.permission.id,
-        actorAuthMethod: req.permission.authMethod,
-        actorOrgId: req.permission.orgId,
-        orgId: req.permission.orgId,
+        actor: req.actor,
+        orgId: req.actor.orgId,
         since: req.query.since,
         limit: req.query.limit,
         offset: req.query.offset
@@ -186,6 +178,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     },
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     schema: {
+      operationId: "getScimServiceProviderConfig",
       response: {
         200: z.object({
           schemas: z.array(z.string()),
@@ -273,6 +266,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Users",
     method: "GET",
     schema: {
+      operationId: "listScimUsers",
       querystring: z.object({
         startIndex: z.coerce.number().default(1),
         count: z.coerce.number().default(20),
@@ -294,7 +288,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
         startIndex: req.query.startIndex,
         limit: req.query.count,
         filter: req.query.filter,
-        orgId: req.permission.orgId
+        orgId: req.actor.orgId
       });
       return users;
     }
@@ -304,6 +298,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Users/:orgMembershipId",
     method: "GET",
     schema: {
+      operationId: "getScimUser",
       params: z.object({
         orgMembershipId: z.string().trim()
       }),
@@ -315,7 +310,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const user = await req.server.services.scim.getScimUser({
         orgMembershipId: req.params.orgMembershipId,
-        orgId: req.permission.orgId
+        orgId: req.actor.orgId
       });
       return user;
     }
@@ -328,6 +323,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
       rateLimit: writeLimit
     },
     schema: {
+      operationId: "createScimUser",
       body: z.object({
         schemas: z.array(z.string()).default(["urn:ietf:params:scim:schemas:core:2.0:User"]),
         userName: z.string().trim(),
@@ -360,7 +356,8 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
         email: primaryEmail,
         firstName: req.body?.name?.givenName,
         lastName: req.body?.name?.familyName,
-        orgId: req.permission.orgId
+        active: req.body.active,
+        orgId: req.actor.orgId
       });
 
       return user;
@@ -371,6 +368,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Users/:orgMembershipId",
     method: "DELETE",
     schema: {
+      operationId: "deleteScimUser",
       params: z.object({
         orgMembershipId: z.string().trim()
       }),
@@ -382,7 +380,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req, res) => {
       await req.server.services.scim.deleteScimUser({
         orgMembershipId: req.params.orgMembershipId,
-        orgId: req.permission.orgId
+        orgId: req.actor.orgId
       });
 
       return res.status(204).send("");
@@ -393,6 +391,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Users/:orgMembershipId",
     method: "PUT",
     schema: {
+      operationId: "replaceScimUser",
       params: z.object({
         orgMembershipId: z.string().trim()
       }),
@@ -442,7 +441,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
       const primaryEmail = req.body.emails?.find((email) => email.primary)?.value;
       const user = await req.server.services.scim.replaceScimUser({
         orgMembershipId: req.params.orgMembershipId,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         firstName: req.body?.name?.givenName,
         lastName: req.body?.name?.familyName,
         active: req.body?.active,
@@ -457,6 +456,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Users/:orgMembershipId",
     method: "PATCH",
     schema: {
+      operationId: "patchScimUser",
       params: z.object({
         orgMembershipId: z.string().trim()
       }),
@@ -491,7 +491,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const user = await req.server.services.scim.updateScimUser({
         orgMembershipId: req.params.orgMembershipId,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         operations: req.body.Operations
       });
 
@@ -502,6 +502,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups",
     method: "POST",
     schema: {
+      operationId: "createScimGroup",
       body: z.object({
         schemas: z.array(z.string()).default(["urn:ietf:params:scim:schemas:core:2.0:Group"]),
         displayName: z.string().trim(),
@@ -522,7 +523,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
       const group = await req.server.services.scim.createScimGroup({
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         ...req.body
       });
 
@@ -534,6 +535,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups",
     method: "GET",
     schema: {
+      operationId: "listScimGroups",
       querystring: z.object({
         startIndex: z.coerce.number().default(1),
         count: z.coerce.number().default(20),
@@ -553,7 +555,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     onRequest: verifyAuth([AuthMode.SCIM_TOKEN]),
     handler: async (req) => {
       const groups = await req.server.services.scim.listScimGroups({
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         startIndex: req.query.startIndex,
         filter: req.query.filter,
         limit: req.query.count,
@@ -571,6 +573,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups/:groupId",
     method: "GET",
     schema: {
+      operationId: "getScimGroup",
       params: z.object({
         groupId: z.string().trim()
       }),
@@ -585,7 +588,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const group = await req.server.services.scim.getScimGroup({
         groupId: req.params.groupId,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         isMembersExcluded: req.query.excludedAttributes === "members"
       });
 
@@ -597,6 +600,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups/:groupId",
     method: "PUT",
     schema: {
+      operationId: "replaceScimGroup",
       params: z.object({
         groupId: z.string().trim()
       }),
@@ -621,7 +625,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const group = await req.server.services.scim.replaceScimGroup({
         groupId: req.params.groupId,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         ...req.body
       });
 
@@ -633,6 +637,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups/:groupId",
     method: "PATCH",
     schema: {
+      operationId: "patchScimGroup",
       params: z.object({
         groupId: z.string().trim()
       }),
@@ -667,7 +672,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req) => {
       const group = await req.server.services.scim.updateScimGroup({
         groupId: req.params.groupId,
-        orgId: req.permission.orgId,
+        orgId: req.actor.orgId,
         operations: req.body.Operations
       });
       return group;
@@ -678,6 +683,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     url: "/Groups/:groupId",
     method: "DELETE",
     schema: {
+      operationId: "deleteScimGroup",
       params: z.object({
         groupId: z.string().trim()
       }),
@@ -689,7 +695,7 @@ export const registerScimRouter = async (server: FastifyZodProvider) => {
     handler: async (req, res) => {
       await req.server.services.scim.deleteScimGroup({
         groupId: req.params.groupId,
-        orgId: req.permission.orgId
+        orgId: req.actor.orgId
       });
 
       return res.status(204).send("");

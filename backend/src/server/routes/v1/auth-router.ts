@@ -1,18 +1,19 @@
 import { z } from "zod";
 
+import { AuthMode, AuthTokenType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { getMinExpiresIn } from "@app/lib/fn";
 import { authRateLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AuthMode, AuthTokenType } from "@app/services/auth/auth-type";
 
 export const registerAuthRoutes = async (server: FastifyZodProvider) => {
   server.route({
     url: "/logout",
     method: "POST",
     config: {
-      rateLimit: authRateLimit
+      rateLimit: authRateLimit,
+      skipOrgBlocklistCheck: true
     },
     schema: {
       operationId: "logout",
@@ -126,18 +127,16 @@ export const registerAuthRoutes = async (server: FastifyZodProvider) => {
       if (!isGraceHit) {
         // Normal rotation: issue new refresh token and invalidate the old one
         const rotation = await server.services.authToken.rotateRefreshToken(decodedToken, tokenVersion);
-        newRefreshToken = rotation.newRefreshToken;
+        if (!rotation.isGraceHit) newRefreshToken = rotation.newRefreshToken;
       }
 
       let expiresIn: string | number = appCfg.JWT_AUTH_LIFETIME;
 
       if (decodedToken.organizationId) {
-        const org = await server.services.org.findOrganizationById({
+        const org = await server.services.org.findOrganizationByIdForUser({
           userId: decodedToken.userId,
-          orgId: decodedToken.subOrganizationId ? decodedToken.subOrganizationId : decodedToken.organizationId,
-          actorAuthMethod: decodedToken.authMethod,
-          actorOrgId: decodedToken.subOrganizationId ? decodedToken.subOrganizationId : decodedToken.organizationId,
-          rootOrgId: decodedToken.organizationId
+          authMethod: decodedToken.authMethod,
+          orgId: decodedToken.subOrganizationId ? decodedToken.subOrganizationId : decodedToken.organizationId
         });
         if (org && org.userTokenExpiration) {
           expiresIn = getMinExpiresIn(appCfg.JWT_AUTH_LIFETIME, org.userTokenExpiration);
@@ -153,8 +152,10 @@ export const registerAuthRoutes = async (server: FastifyZodProvider) => {
           accessVersion: tokenVersion.accessVersion,
           organizationId: decodedToken.organizationId,
           ...(decodedToken.subOrganizationId && { subOrganizationId: decodedToken.subOrganizationId }),
+          issuingRootOrgId: decodedToken.issuingRootOrgId,
           isMfaVerified: decodedToken.isMfaVerified,
-          mfaMethod: decodedToken.mfaMethod
+          mfaMethod: decodedToken.mfaMethod,
+          idpMfaOrgId: decodedToken.idpMfaOrgId
         },
         appCfg.AUTH_SECRET,
         { expiresIn }
