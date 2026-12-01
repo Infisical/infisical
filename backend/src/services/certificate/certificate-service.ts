@@ -13,6 +13,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
@@ -24,6 +25,7 @@ import { TCertificateAuthorityCrlDALFactory } from "@app/ee/services/certificate
 import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-types";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { TIdentityPrincipal, TUserPrincipal } from "@app/lib/auth/principal";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import { asSentence } from "@app/lib/fn/string";
@@ -131,7 +133,8 @@ import {
 } from "../certificate-common/certificate-issuance-utils";
 import {
   assertCanDeleteOrRequestDeletion,
-  assertCanRevokeOrRequestRevocation
+  assertCanRevokeOrRequestRevocation,
+  canActOrRequestCertificateAction
 } from "../certificate-common/certificate-permission-fns";
 import { validatePqcLicense } from "../certificate-common/certificate-utils";
 import {
@@ -170,6 +173,7 @@ import {
   CertificateDeletionStatus,
   CertificateRevocationSource,
   CertificateRevocationStatus,
+  CertificateSoftDeleteOutcomeKind,
   CertKeyUsage,
   CertStatus,
   CrlReason,
@@ -233,6 +237,7 @@ type TCertificateServiceFactoryDep = {
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
+  actorContextService: Pick<TActorContextService, "forPrincipal">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
@@ -253,6 +258,11 @@ type TCertificateServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update" | "findByIdForUpdate">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
+};
+
+const CERTIFICATE_REQUEST_ACTIONS: Record<TCertificateActionPolicyType, ApplicationCertificatePermissionActions> = {
+  [ApprovalPolicyType.CertRevocation]: ApplicationCertificatePermissionActions.RequestRevocation,
+  [ApprovalPolicyType.CertDeletion]: ApplicationCertificatePermissionActions.RequestDeletion
 };
 
 type TApprovedDeletionOutcome =
@@ -305,6 +315,7 @@ export const certificateServiceFactory = ({
   signerDAL,
   userDAL,
   identityDAL,
+  actorContextService,
   approvalPolicyService,
   approvalPolicyDAL,
   approvalRequestDAL,
@@ -819,6 +830,90 @@ export const certificateServiceFactory = ({
       message: `Certificate '${getCertificateDisplayName(cert)}' was already deleted${deletedAt ? ` on ${new Date(deletedAt).toISOString()}` : ""}.`
     });
 
+  type TSoftDeleteCertificateOutcome =
+    | {
+        kind: CertificateSoftDeleteOutcomeKind.Deleted;
+        deletedCert: TCertificates;
+        pkiSyncIdsHoldingCertificate: string[];
+      }
+    | { kind: CertificateSoftDeleteOutcomeKind.AlreadyDeleted; deletedAt?: Date | null }
+    | { kind: CertificateSoftDeleteOutcomeKind.UsedBySigner }
+    | { kind: CertificateSoftDeleteOutcomeKind.CoverageChanged };
+
+  // Deleting a certificate directly and deleting it after an approval both run these steps, in this order, under the
+  // serial number lock. expectedCoverage refuses the delete when the certificate's Application or profile changed
+  // since the caller decided whether the deletion needed approval.
+  const $softDeleteCertificate = ({
+    certificateId,
+    serialNumber,
+    deletedBy,
+    expectedCoverage
+  }: {
+    certificateId: string;
+    serialNumber: string;
+    deletedBy: { actorType: ActorType; actorId?: string | null };
+    expectedCoverage?: { applicationId?: string | null; profileId?: string | null };
+  }) =>
+    certificateDAL.transaction(async (tx): Promise<TSoftDeleteCertificateOutcome> => {
+      await certificateDAL.lockSerialNumber(serialNumber, tx);
+      const locked = await certificateDAL.findByIdForUpdate(certificateId, tx);
+      if (!locked || locked.deletedAt) {
+        return { kind: CertificateSoftDeleteOutcomeKind.AlreadyDeleted, deletedAt: locked?.deletedAt };
+      }
+      if (
+        expectedCoverage &&
+        (locked.applicationId !== expectedCoverage.applicationId || locked.profileId !== expectedCoverage.profileId)
+      ) {
+        return { kind: CertificateSoftDeleteOutcomeKind.CoverageChanged };
+      }
+      if (await signerDAL.findOne({ certificateId }, tx))
+        return { kind: CertificateSoftDeleteOutcomeKind.UsedBySigner };
+
+      const { deletedCertificates, pkiSyncIdsHoldingCertificates } = await softDeleteCertificates(
+        { certificateIds: [certificateId], ...deletedBy },
+        {
+          certificateDAL,
+          certificateBodyDAL,
+          certificateSecretDAL,
+          certificateRequestDAL,
+          pkiCollectionItemDAL,
+          certificateSyncDAL
+        },
+        tx
+      );
+      const [deletedCert] = deletedCertificates;
+      if (!deletedCert) return { kind: CertificateSoftDeleteOutcomeKind.AlreadyDeleted };
+      return {
+        kind: CertificateSoftDeleteOutcomeKind.Deleted,
+        deletedCert,
+        pkiSyncIdsHoldingCertificate: pkiSyncIdsHoldingCertificates
+      };
+    });
+
+  const $finishCertificateDeletion = async (
+    {
+      deletedCert,
+      pkiSyncIdsHoldingCertificate,
+      orgId
+    }: { deletedCert: TCertificates; pkiSyncIdsHoldingCertificate: string[]; orgId: string },
+    auditLogInfo?: TDeleteCertDTO["auditLogInfo"]
+  ) => {
+    await triggerSyncsForDeletedCertificate(
+      deletedCert.id,
+      pkiSyncIdsHoldingCertificate,
+      { pkiSyncDAL, pkiSyncQueue, auditLogService, pkiApplicationDAL },
+      {
+        commonName: deletedCert.commonName,
+        projectId: deletedCert.projectId,
+        applicationId: deletedCert.applicationId
+      },
+      auditLogInfo
+    );
+
+    usageMeteringService.emit(orgId, Meter.ActiveCerts);
+    usageMeteringService.emit(orgId, Meter.WildcardCerts);
+  };
+
   /**
    * Delete certificate with serial number [serialNumber]
    */
@@ -853,6 +948,10 @@ export const certificateServiceFactory = ({
       });
     }
 
+    // Read before anything is written: a failed read after a commit would answer with an error for a request that
+    // was opened or a certificate that was deleted. A certificate assigned to an Application can't move to another.
+    const applicationName = await $resolveApplicationName(cert.applicationId);
+
     if (approval && cert.applicationId) {
       const { policy, profile } = approval;
       const requestData: TCertDeletionRequestData = {
@@ -883,57 +982,36 @@ export const certificateServiceFactory = ({
         status: CertificateDeletionStatus.PendingApproval as const,
         ...opened,
         cert,
-        applicationName: await $resolveApplicationName(cert.applicationId)
+        applicationName
       };
     }
 
-    const { deletedCert, pkiSyncIdsHoldingCertificate } = await certificateDAL.transaction(async (tx) => {
-      await certificateDAL.lockSerialNumber(cert.serialNumber, tx);
-      const lockedCert = await certificateDAL.findByIdForUpdate(cert.id, tx);
-      if (!lockedCert || lockedCert.deletedAt) throw $alreadyDeletedError(cert, lockedCert?.deletedAt);
-      // Coverage was decided from the row read before the lock, so an assignment to an Application that committed
-      // since would let this delete skip that Application's deletion policy.
-      if (lockedCert.applicationId !== cert.applicationId || lockedCert.profileId !== cert.profileId) {
-        throw new BadRequestError({
-          message: `The Application or profile of certificate '${getCertificateDisplayName(cert)}' changed while it was being deleted, so it wasn't deleted. Delete it again.`
-        });
-      }
-
-      const signer = await signerDAL.findOne({ certificateId: cert.id }, tx);
-      if (signer) throw $deletionSignerError();
-
-      const { deletedCertificates, pkiSyncIdsHoldingCertificates } = await softDeleteCertificates(
-        { certificateIds: [cert.id], actorType: actor.principal.type, actorId: actor.principal.id },
-        {
-          certificateDAL,
-          certificateBodyDAL,
-          certificateSecretDAL,
-          certificateRequestDAL,
-          pkiCollectionItemDAL,
-          certificateSyncDAL
-        },
-        tx
-      );
-
-      return { deletedCert: deletedCertificates[0], pkiSyncIdsHoldingCertificate: pkiSyncIdsHoldingCertificates };
+    // Coverage was decided from the row read before the lock, so an assignment to an Application that committed
+    // since would let this delete skip that Application's deletion policy.
+    const outcome = await $softDeleteCertificate({
+      certificateId: cert.id,
+      serialNumber: cert.serialNumber,
+      deletedBy: { actorType: actor.principal.type, actorId: actor.principal.id },
+      expectedCoverage: { applicationId: cert.applicationId, profileId: cert.profileId }
     });
+    if (outcome.kind === CertificateSoftDeleteOutcomeKind.AlreadyDeleted) {
+      throw $alreadyDeletedError(cert, outcome.deletedAt);
+    }
+    if (outcome.kind === CertificateSoftDeleteOutcomeKind.UsedBySigner) throw $deletionSignerError();
+    if (outcome.kind === CertificateSoftDeleteOutcomeKind.CoverageChanged) {
+      throw new BadRequestError({
+        message: `The Application or profile of certificate '${getCertificateDisplayName(cert)}' changed while it was being deleted, so it wasn't deleted. Delete it again.`
+      });
+    }
 
-    await triggerSyncsForDeletedCertificate(
-      cert.id,
-      pkiSyncIdsHoldingCertificate,
-      { pkiSyncDAL, pkiSyncQueue, auditLogService, pkiApplicationDAL },
-      { commonName: cert.commonName, projectId: cert.projectId, applicationId: cert.applicationId },
-      auditLogInfo
-    );
-
-    usageMeteringService.emit(actor.org.id, Meter.ActiveCerts);
-    usageMeteringService.emit(actor.org.id, Meter.WildcardCerts);
+    const { deletedCert } = outcome;
+    await $finishCertificateDeletion({ ...outcome, orgId: actor.org.id }, auditLogInfo);
 
     return {
       status: CertificateDeletionStatus.Deleted as const,
       deletedCert,
       statusAtDeletion: resolveCertificateStatus(deletedCert),
-      applicationName: await $resolveApplicationName(deletedCert.applicationId)
+      applicationName
     };
   };
 
@@ -1562,16 +1640,92 @@ export const certificateServiceFactory = ({
     };
   };
 
-  // Runs as the approval's post-approval routine after the approval has committed, so a failure here can't undo the
-  // approval and the requester never sees the error. It records its outcome in the audit log instead and never throws.
-  const $runApprovedCertificateAction = async <R extends { certificateId: string }, O extends { kind: string }>(
+  const $requesterPrincipal = async (
+    approvalRequest: TApprovalRequest
+  ): Promise<TUserPrincipal | TIdentityPrincipal | null> => {
+    if (approvalRequest.requesterId) {
+      const user = await userDAL.findById(approvalRequest.requesterId);
+      if (!user) return null;
+      return {
+        type: ActorType.USER,
+        id: approvalRequest.requesterId,
+        username: user.username,
+        email: user.email ?? null,
+        authMethod: null,
+        isSuperAdmin: Boolean(user.superAdmin)
+      };
+    }
+    if (approvalRequest.machineIdentityId) {
+      const identity = await identityDAL.findById(approvalRequest.machineIdentityId);
+      if (!identity) return null;
+      return {
+        type: ActorType.IDENTITY,
+        id: approvalRequest.machineIdentityId,
+        name: identity.name,
+        isInstanceAdmin: false
+      };
+    }
+    return null;
+  };
+
+  // An approval lets the requester's action go ahead, so it runs only while the requester could still ask for it.
+  // Otherwise a member removed from the Application, or whose role lost the request action, gets it done in their
+  // name. Returns why the action can't run, or null when it can.
+  const $findRequesterRefusal = async (
     approvalRequest: TApprovalRequest,
     policyType: TCertificateActionPolicyType,
-    perform: (requestData: R) => Promise<O>,
-    record: (requestData: R, outcome: O) => Promise<void>
+    applicationId: string
+  ): Promise<string | null> => {
+    const { noun } = CERTIFICATE_ACTIONS[policyType];
+    const requester = approvalRequest.requesterName ? `'${approvalRequest.requesterName}'` : "The requester";
+    try {
+      const principal = await $requesterPrincipal(approvalRequest);
+      if (!principal) {
+        return `${requester}, who requested this ${noun}, was deleted, so the approved ${noun} didn't run. Someone who can still request it has to request it again.`;
+      }
+      const actor = await actorContextService.forPrincipal({ principal, orgId: approvalRequest.organizationId });
+      const canStillRequest = await canActOrRequestCertificateAction({
+        actor,
+        projectId: approvalRequest.projectId,
+        applicationId,
+        requestAction: CERTIFICATE_REQUEST_ACTIONS[policyType],
+        applicationPermissionService
+      });
+      if (canStillRequest) return null;
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to check the requester of an approved ${noun} [approvalRequestId=${approvalRequest.id}]`
+      );
+      return `Infisical couldn't check that ${requester === "The requester" ? "the requester" : requester} can still request this ${noun}, so the approved ${noun} didn't run. Request it again.`;
+    }
+
+    const applicationName = await $resolveApplicationName(applicationId).catch(() => null);
+    return `${requester} can no longer request ${noun} of certificates in ${applicationName ? `Application '${applicationName}'` : "the certificate's Application"}, so the approved ${noun} didn't run. Someone who can still request it has to request it again.`;
+  };
+
+  // Runs as the approval's post-approval routine after the approval has committed, so a failure here can't undo the
+  // approval and the requester never sees the error. It records its outcome in the audit log instead and never throws.
+  const $runApprovedCertificateAction = async <
+    R extends { certificateId: string; applicationId: string },
+    O extends { kind: string }
+  >(
+    approvalRequest: TApprovalRequest,
+    policyType: TCertificateActionPolicyType,
+    {
+      perform,
+      fail,
+      record
+    }: {
+      perform: (requestData: R) => Promise<O>;
+      fail: (reason: string) => O;
+      record: (requestData: R, outcome: O) => Promise<void>;
+    }
   ) => {
     const requestData = approvalRequest.requestData.requestData as unknown as R;
-    const outcome = await perform(requestData);
+    // Checked before the action starts, outside its transaction, so the permission reads never hold its locks.
+    const refusal = await $findRequesterRefusal(approvalRequest, policyType, requestData.applicationId);
+    const outcome = refusal ? fail(refusal) : await perform(requestData);
     try {
       await record(requestData, outcome);
     } catch (error) {
@@ -1779,57 +1933,39 @@ export const certificateServiceFactory = ({
   };
 
   const revokeApprovedCertificate = (approvalRequest: TApprovalRequest) =>
-    $runApprovedCertificateAction(
-      approvalRequest,
-      ApprovalPolicyType.CertRevocation,
-      (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
-      (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome)
-    );
+    $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertRevocation, {
+      perform: (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
+      fail: (reason): TApprovedRevocationOutcome => ({ kind: ApprovedRevocationOutcomeKind.Failed, reason }),
+      record: (requestData, outcome) => $recordApprovedRevocation(approvalRequest, requestData, outcome)
+    });
 
   const $deleteForApproval = async (
     approvalRequest: TApprovalRequest,
     { certificateId, commonName, friendlyName, serialNumber }: TCertDeletionRequestData
   ): Promise<TApprovedDeletionOutcome> => {
     // The certificate shows as deleted by whoever asked for it. The audit log records that an approval let it happen.
-    // Deleting the requester clears its ID on the request, and only a user requester has an email.
-    const deletedBy =
-      approvalRequest.requesterId || approvalRequest.requesterEmail
-        ? { actorType: ActorType.USER, actorId: approvalRequest.requesterId }
-        : { actorType: ActorType.IDENTITY, actorId: approvalRequest.machineIdentityId };
+    // The requester check before this refuses a request whose requester was deleted, so one of the IDs is set.
+    const deletedBy = approvalRequest.requesterId
+      ? { actorType: ActorType.USER, actorId: approvalRequest.requesterId }
+      : { actorType: ActorType.IDENTITY, actorId: approvalRequest.machineIdentityId };
     try {
-      return await certificateDAL.transaction(async (tx): Promise<TApprovedDeletionOutcome> => {
-        await certificateDAL.lockSerialNumber(serialNumber, tx);
-        const locked = await certificateDAL.findByIdForUpdate(certificateId, tx);
-        // A certificate whose CA was deleted is gone with it, which is the end the request asked for.
-        if (!locked || locked.deletedAt) return { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted };
-
-        if (await signerDAL.findOne({ certificateId }, tx)) {
-          return {
-            kind: ApprovedDeletionOutcomeKind.Failed,
-            reason: `Certificate '${getCertificateDisplayName({ commonName, friendlyName, serialNumber })}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
-          };
-        }
-
-        const { deletedCertificates, pkiSyncIdsHoldingCertificates } = await softDeleteCertificates(
-          { certificateIds: [certificateId], ...deletedBy },
-          {
-            certificateDAL,
-            certificateBodyDAL,
-            certificateSecretDAL,
-            certificateRequestDAL,
-            pkiCollectionItemDAL,
-            certificateSyncDAL
-          },
-          tx
-        );
-        const [deletedCert] = deletedCertificates;
-        if (!deletedCert) return { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted };
+      const outcome = await $softDeleteCertificate({ certificateId, serialNumber, deletedBy });
+      // A certificate whose CA was deleted is gone with it, which is the end the request asked for.
+      if (outcome.kind === CertificateSoftDeleteOutcomeKind.AlreadyDeleted) {
+        return { kind: ApprovedDeletionOutcomeKind.AlreadyDeleted };
+      }
+      if (outcome.kind === CertificateSoftDeleteOutcomeKind.Deleted) {
         return {
           kind: ApprovedDeletionOutcomeKind.Deleted,
-          deletedCert,
-          pkiSyncIdsHoldingCertificate: pkiSyncIdsHoldingCertificates
+          deletedCert: outcome.deletedCert,
+          pkiSyncIdsHoldingCertificate: outcome.pkiSyncIdsHoldingCertificate
         };
-      });
+      }
+      // No expectedCoverage: a certificate assigned to an Application can't move, so only a signer can stop it here.
+      return {
+        kind: ApprovedDeletionOutcomeKind.Failed,
+        reason: `Certificate '${getCertificateDisplayName({ commonName, friendlyName, serialNumber })}' is now used by a code signing signer, so it wasn't deleted. Remove it from the signer, then delete it again.`
+      };
     } catch (error) {
       logger.error(
         error,
@@ -1886,16 +2022,8 @@ export const certificateServiceFactory = ({
       return;
     }
 
-    const { deletedCert, pkiSyncIdsHoldingCertificate } = outcome;
-    await triggerSyncsForDeletedCertificate(
-      deletedCert.id,
-      pkiSyncIdsHoldingCertificate,
-      { pkiSyncDAL, pkiSyncQueue, auditLogService, pkiApplicationDAL },
-      { commonName: deletedCert.commonName, projectId: deletedCert.projectId, applicationId: deletedCert.applicationId }
-    );
-
-    usageMeteringService.emit(approvalRequest.organizationId, Meter.ActiveCerts);
-    usageMeteringService.emit(approvalRequest.organizationId, Meter.WildcardCerts);
+    const { deletedCert } = outcome;
+    await $finishCertificateDeletion({ ...outcome, orgId: approvalRequest.organizationId });
 
     await recorder.audit({
       type: EventType.DELETE_CERT,
@@ -1919,12 +2047,11 @@ export const certificateServiceFactory = ({
   };
 
   const deleteApprovedCertificate = (approvalRequest: TApprovalRequest) =>
-    $runApprovedCertificateAction(
-      approvalRequest,
-      ApprovalPolicyType.CertDeletion,
-      (requestData: TCertDeletionRequestData) => $deleteForApproval(approvalRequest, requestData),
-      (requestData, outcome) => $recordApprovedDeletion(approvalRequest, requestData, outcome)
-    );
+    $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertDeletion, {
+      perform: (requestData: TCertDeletionRequestData) => $deleteForApproval(approvalRequest, requestData),
+      fail: (reason): TApprovedDeletionOutcome => ({ kind: ApprovedDeletionOutcomeKind.Failed, reason }),
+      record: (requestData, outcome) => $recordApprovedDeletion(approvalRequest, requestData, outcome)
+    });
 
   /**
    * Return certificate body and certificate chain for certificate with

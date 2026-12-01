@@ -20,6 +20,7 @@ import {
   getApprovalRequest,
   issueApplicationCertificate,
   listProjectApprovalRequests,
+  removeApplicationMember,
   updateApplicationMemberRole,
   updateApprovalPolicy
 } from "../../testUtils/cert-manager";
@@ -209,6 +210,51 @@ describe("Certificate deletion approval", { timeout: 60_000 }, () => {
             approvalRequestId,
             requesterName: "operator",
             requesterEmail: operator.username
+          })
+        })
+      })
+    ]);
+  });
+
+  test.each([
+    [
+      "removed from the Application",
+      (applicationId: string, memberId: string) =>
+        removeApplicationMember({ applicationId, kind: "users", memberId, authToken: adminToken })
+    ],
+    [
+      "demoted to Auditor",
+      (applicationId: string, memberId: string) =>
+        updateApplicationMemberRole({
+          applicationId,
+          kind: "users",
+          memberId,
+          role: ResourceMembershipRole.Auditor,
+          authToken: adminToken
+        })
+    ]
+  ])("a requester %s before the approval doesn't get the certificate deleted", async (_label, loseAccess) => {
+    const { application, covered, approver, operator, issue } = await setUp();
+    const certificateId = await issue(covered.id);
+    const requestId = await deleteCertificate({ certificateId, authToken: operator.token });
+    await loseAccess(application.id, operator.userId);
+
+    const decided = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertDeletion,
+      requestId,
+      decision: "approve",
+      authToken: approver.token
+    });
+
+    expect(decided.status).toBe("approved");
+    expect((await storedCertificate(certificateId))?.deletedAt).toBeNull();
+    expect(auditEvents(EventType.DELETE_CERT)).toEqual([]);
+    expect(auditEvents(EventType.CERT_DELETION_FAILED)).toEqual([
+      expect.objectContaining({
+        event: expect.objectContaining({
+          metadata: expect.objectContaining({
+            certId: certificateId,
+            error: `'operator' can no longer request deletion of certificates in Application '${application.name}', so the approved deletion didn't run. Someone who can still request it has to request it again.`
           })
         })
       })

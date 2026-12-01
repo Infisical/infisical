@@ -7,6 +7,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub,
@@ -176,6 +177,36 @@ const assertCanActOrRequestApproval = async <T extends TAssertCanEditCertificate
   }
 
   return canActDirectly;
+};
+
+// The same rule as assertCanActOrRequestApproval, answered without throwing, for an actor checked outside their own
+// request (the requester of an approved action). Someone who is no longer a member of the project can't ask.
+export const canActOrRequestCertificateAction = async ({
+  actor,
+  projectId,
+  applicationId,
+  requestAction,
+  applicationPermissionService
+}: {
+  actor: TActorContext;
+  projectId: string;
+  applicationId: string;
+  requestAction: ApplicationCertificatePermissionActions;
+  applicationPermissionService: TApplicationPermissionService;
+}): Promise<boolean> => {
+  let permission: Awaited<ReturnType<TApplicationPermissionService["getApplicationPermission"]>>;
+  try {
+    permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+  } catch (error) {
+    if (error instanceof PermissionDeniedError && error.name === "ProjectMembershipNotFound") return false;
+    throw error;
+  }
+  return (
+    permission.can({
+      action: ApplicationCertificatePermissionActions.Delete,
+      subject: ApplicationPermissionSub.Certificates
+    }) || permission.can({ action: requestAction, subject: ApplicationPermissionSub.Certificates })
+  );
 };
 
 export const assertCanRevokeOrRequestRevocation = async (

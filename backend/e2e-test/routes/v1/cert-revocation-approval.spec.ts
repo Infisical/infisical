@@ -312,6 +312,28 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     await expectCanStillDecide(fixture, requests);
   });
 
+  test("a requester removed from the Application before the approval doesn't get the certificate revoked", async () => {
+    const fixture = await setUp({ approverVia: "user", steps: oneStep });
+    const certificateId = await fixture.issue();
+    const requestId = await revokeCertificate({ certificateId, authToken: fixture.other.token });
+    await removeApplicationMember({
+      applicationId: fixture.application.id,
+      kind: "users",
+      memberId: fixture.other.userId,
+      authToken: adminToken
+    });
+
+    const approved = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId,
+      decision: "approve",
+      authToken: fixture.approver.token
+    });
+
+    expect(approved.status).toBe("approved");
+    expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
+  });
+
   test("an approver removed from the Application can't decide and isn't told the revocation failed", async () => {
     const fixture = await setUp({ approverVia: "user", steps: oneStep });
     const pending = await fixture.raiseRequest();
