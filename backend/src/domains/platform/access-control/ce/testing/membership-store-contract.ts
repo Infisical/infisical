@@ -8,10 +8,11 @@ import {
   RESOURCE_SCOPE
 } from "@app/db/schemas";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { OrderByDirection } from "@app/lib/types";
 
 import { ActorRef } from "../models/actor-ref";
 import { Membership, TMembershipScope } from "../models/membership";
-import { TMembershipStore, TPrivilegeStore } from "../services/dependencies";
+import { GroupMembershipOrderBy, TMembershipStore, TPrivilegeStore } from "../services/dependencies";
 import { PAST, TGrantSeeder } from "./grant-fixture";
 import { InMemoryGrantSeeder } from "./in-memory-grant-seeder";
 import { InMemoryGrantStore } from "./in-memory-grant-store";
@@ -587,6 +588,136 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
 
       // Assert
       expect(deleted).toBe(1);
+    });
+
+    test("should find a group's membership with the group's name and its roles", async () => {
+      // Setup
+      const { seed, membershipStore, orgId } = await arrange();
+      const scope = { scope: AccessScope.Organization as const, orgId };
+      const group = await seed.group({ orgId, name: "platform", slug: `platform-${randomUUID()}` });
+      const membership = await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { groupId: group.id },
+        roles: [{ role: OrgMembershipRole.Member }, { role: OrgMembershipRole.Admin }]
+      });
+
+      // Action
+      const found = await membershipStore.findGroupMembership(scope, group.id);
+
+      // Assert
+      expect(found?.id).toBe(membership.id);
+      expect(found?.group).toEqual({ id: group.id, name: "platform", slug: group.slug, orgId: group.orgId });
+      expect(found?.roles.map((role) => role.role).sort()).toEqual([OrgMembershipRole.Admin, OrgMembershipRole.Member]);
+    });
+
+    test("should not find a group's membership in another org", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, newOrg } = await arrange();
+      const group = await seed.group({ orgId, name: "platform", slug: `platform-${randomUUID()}` });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { groupId: group.id },
+        roles: [{ role: OrgMembershipRole.Member }]
+      });
+      const otherOrgId = await newOrg();
+
+      // Action
+      const found = await membershipStore.findGroupMembership(
+        { scope: AccessScope.Organization, orgId: otherOrgId },
+        group.id
+      );
+
+      // Assert
+      expect(found).toBeNull();
+    });
+
+    test("should not list a group's project membership among the org's", async () => {
+      // Setup
+      const { seed, membershipStore, orgId, projectId } = await arrange();
+      const group = await seed.group({ orgId });
+      await seed.membership({ scope: AccessScope.Project, orgId, projectId, actor: { groupId: group.id } });
+
+      // Action
+      const listed = await membershipStore.listGroupMemberships({ scope: AccessScope.Organization, orgId }, {});
+
+      // Assert
+      expect(listed).toEqual({ memberships: [], totalCount: 0 });
+    });
+
+    test("should filter group memberships by name and role and count every match beyond the page", async () => {
+      // Setup
+      const { seed, membershipStore, orgId } = await arrange();
+      const link = async (groupName: string, roles: { role: string }[]) => {
+        const group = await seed.group({ orgId, name: groupName, slug: `${groupName}-${randomUUID()}` });
+        await seed.membership({ scope: AccessScope.Organization, orgId, actor: { groupId: group.id }, roles });
+      };
+      await link("alpha-admins", [{ role: OrgMembershipRole.Admin }]);
+      await link("alpha-members", [{ role: OrgMembershipRole.Member }]);
+      await link("alpha-more-admins", [{ role: OrgMembershipRole.Admin }]);
+      await link("beta-admins", [{ role: OrgMembershipRole.Admin }]);
+
+      // Action
+      const listed = await membershipStore.listGroupMemberships(
+        { scope: AccessScope.Organization, orgId },
+        { search: "ALPHA", roles: [OrgMembershipRole.Admin], limit: 1 }
+      );
+
+      // Assert
+      expect(listed.totalCount).toBe(2);
+      expect(listed.memberships.map((membership) => membership.group.name)).toEqual(["alpha-admins"]);
+    });
+
+    test("should order group memberships by name descending and page with an offset", async () => {
+      // Setup
+      const { seed, membershipStore, orgId } = await arrange();
+      const link = async (groupName: string) => {
+        const group = await seed.group({ orgId, name: groupName, slug: `${groupName}-${randomUUID()}` });
+        await seed.membership({
+          scope: AccessScope.Organization,
+          orgId,
+          actor: { groupId: group.id },
+          roles: [{ role: OrgMembershipRole.Member }]
+        });
+      };
+      await link("a-group");
+      await link("b-group");
+      await link("c-group");
+
+      // Action
+      const listed = await membershipStore.listGroupMemberships(
+        { scope: AccessScope.Organization, orgId },
+        { orderBy: GroupMembershipOrderBy.Name, orderDirection: OrderByDirection.DESC, offset: 1, limit: 2 }
+      );
+
+      // Assert
+      expect(listed.memberships.map((membership) => membership.group.name)).toEqual(["b-group", "a-group"]);
+      expect(listed.totalCount).toBe(3);
+    });
+
+    test("should return every role of a listed group even when filtering by one of them", async () => {
+      // Setup
+      const { seed, membershipStore, orgId } = await arrange();
+      const group = await seed.group({ orgId, name: "mixed", slug: `mixed-${randomUUID()}` });
+      await seed.membership({
+        scope: AccessScope.Organization,
+        orgId,
+        actor: { groupId: group.id },
+        roles: [{ role: OrgMembershipRole.Admin }, { role: OrgMembershipRole.Member }]
+      });
+
+      // Action
+      const listed = await membershipStore.listGroupMemberships(
+        { scope: AccessScope.Organization, orgId },
+        { roles: [OrgMembershipRole.Admin] }
+      );
+
+      // Assert
+      expect(listed.memberships[0].roles.map((role) => role.role).sort()).toEqual([
+        OrgMembershipRole.Admin,
+        OrgMembershipRole.Member
+      ]);
     });
   });
 };
