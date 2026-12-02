@@ -1175,8 +1175,9 @@ export const certificateApprovalServiceFactory = (
       };
 
       // Validate against certificate policy
+      const { validity: _validity, ...datedRequestInput } = certificateRequestInput;
       const mappedCertificateRequest = mapEnumsForValidation({
-        ...certificateRequestInput,
+        ...(certificateRequestInput.notAfter ? datedRequestInput : certificateRequestInput),
         subjectAlternativeNames: certificateRequestInput.altNames
       });
 

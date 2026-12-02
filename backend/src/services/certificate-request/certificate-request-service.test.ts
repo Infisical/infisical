@@ -94,6 +94,7 @@ describe("CertificateRequestService", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     mockQueueService.cancelActiveJob.mockReturnValue(true);
     (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
     mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");

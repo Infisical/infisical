@@ -2326,6 +2326,61 @@ describe("CertificateV3Service", () => {
       });
     });
 
+    describe("validity dates on an external CA order", () => {
+      const orderWithDates = async (
+        defaults: Record<string, unknown>,
+        dates: { notBefore?: Date; notAfter?: Date }
+      ) => {
+        vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
+          id: "profile-pca-order",
+          projectId: "project-123",
+          enrollmentType: EnrollmentType.API,
+          issuerType: IssuerType.CA,
+          caId: "ca-123",
+          certificatePolicyId: "policy-123",
+          slug: "pca-order-profile",
+          apiConfigId: "api-config-1",
+          defaults
+        } as any);
+        vi.mocked(mockCertificateAuthorityDAL.findByIdWithAssociatedCa).mockResolvedValue({
+          id: "ca-123",
+          projectId: "project-123",
+          status: CaStatus.ACTIVE,
+          externalCa: { id: "ext-ca-1", type: CaType.AWS_PCA }
+        } as any);
+        vi.mocked(mockCertificatePolicyService.validateCertificateRequest).mockResolvedValue({
+          isValid: true,
+          errors: []
+        } as any);
+        vi.mocked(mockApprovalPolicyDAL.findByProjectId).mockResolvedValue([]);
+        vi.mocked(mockCertificateIssuanceQueue.queueCertificateIssuance).mockClear();
+
+        return service.orderCertificate({
+          profileId: "profile-pca-order",
+          certificateOrder: {
+            ...mockCertificateOrder,
+            validity: undefined,
+            ...dates,
+            csr: "-----BEGIN CERTIFICATE REQUEST-----\nMIIC..."
+          } as any,
+          ...mockActorContext
+        });
+      };
+      const inAYear = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+
+      it("refuses notAfter alone, so nothing unchecked reaches the CA", async () => {
+        await expect(orderWithDates({}, { notAfter: inAYear() })).rejects.toThrow("sets the validity dates itself");
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+
+      it("refuses dates even when the profile has a default TTL the CA would use instead", async () => {
+        await expect(orderWithDates({ ttlDays: 30 }, { notBefore: new Date(), notAfter: inAYear() })).rejects.toThrow(
+          "sets the validity dates itself"
+        );
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
+      });
+    });
+
     it("refuses a GoDaddy order whose default SAN GoDaddy cannot issue before holding it for approval", async () => {
       vi.mocked(mockCertificateProfileDAL.findByIdWithConfigs).mockResolvedValue({
         id: "profile-godaddy",

@@ -56,8 +56,9 @@ export const calculateRenewalThreshold = (
  * Priority order:
  * 1. Request TTL (user explicitly passed)
  * 2. Profile's defaults.ttlDays (validates against policy max)
- * 3. Flow-specific default (for ACME, EST, etc.)
- * 4. Error - throws if no TTL source is available
+ * 3. The span from notBefore (or now) to notAfter, when the request gives notAfter
+ * 4. Flow-specific default (for ACME, EST, etc.)
+ * 5. Error - throws if no TTL source is available
  *
  * @param requestTtl - TTL from the certificate request
  * @param profileDefaultTtlDays - Profile's default TTL in days
@@ -71,12 +72,16 @@ export const resolveEffectiveTtl = ({
   requestTtl,
   profileDefaultTtlDays,
   policyMaxValidity,
-  flowDefaultTtl
+  flowDefaultTtl,
+  notBefore,
+  notAfter
 }: {
   requestTtl?: string;
   profileDefaultTtlDays?: number | null;
   policyMaxValidity?: string | null;
   flowDefaultTtl: string;
+  notBefore?: Date | null;
+  notAfter?: Date | null;
 }): string => {
   // Priority 1: Request TTL (user explicitly passed)
   if (requestTtl) {
@@ -99,7 +104,16 @@ export const resolveEffectiveTtl = ({
     return `${profileDefaultTtlDays}d`;
   }
 
-  // Priority 3: Flow default (for ACME, EST, etc.)
+  if (notAfter) {
+    const rangeMs = notAfter.getTime() - (notBefore ?? new Date()).getTime();
+    if (rangeMs > 0) {
+      const dayMs = 24 * 60 * 60 * 1000;
+      const hourMs = 60 * 60 * 1000;
+      return rangeMs % dayMs === 0 ? `${rangeMs / dayMs}d` : `${Math.ceil(rangeMs / hourMs)}h`;
+    }
+  }
+
+  // Priority 4: Flow default (for ACME, EST, etc.)
   if (flowDefaultTtl) {
     return flowDefaultTtl;
   }
