@@ -83,12 +83,16 @@ Rules:
   (`services/org/license-org-deleted-consumer.ts`) calls `closeDeletedOrg`, for root orgs on cloud. It throws so
   the outbox retries; the License Server delete is idempotent.
 - **License depends on no domain and is built right after Events.** What it needs from domains built later arrives
-  through two calls `domains.ts` makes once, after building them: `registerOrgDirectory` (Organizations'
-  `TLicenseOrgDirectory`: root lookups and billable actor counts) and `registerUsageCounters` (one `TUsageCounter` per
-  count meter, keyed by the meter: the seat meters from Organizations, the rest from the owning product). Every count
-  meter is a required key of `TUsageCounters`, so one added to the catalog without a counter does not compile; a
-  second registration throws, and `start()` refuses to run until both happened. Nothing may read the directory while
-  domains are being built (the instance license, the FIPS check and the HSM entitlement don't). License keeps the
+  through one call `domains.ts` makes after building them, `license.register({ orgDirectory, usageCounters })`:
+  Organizations' `TLicenseOrgDirectory` (root lookups, billable actor counts and their owners) and one
+  `TUsageCounter<K>` per product count meter (`TProductUsageCounters`, keyed by the meter, each counter typed with its
+  own meter). License counts the seat meters itself (`seatUsageCounters` in `services/helpers/usage-counters.ts`,
+  with `SeatUsage`'s rule), so the billed seat count and `getSeatUsage` come from one place. A missing meter, a
+  missing directory, a duplicate, or a counter under another meter's key does not compile; `register` rechecks all of
+  it (`CounterRegistry.complete`), a second call throws, and `start()` refuses to run before it. Name every meter in
+  `domains.ts` rather than spreading a product's counters, which would let a duplicate through. The services read the
+  dependents only when a request or job runs (`LicenseDependents`); nothing reads them while domains are being built
+  (the instance license, the FIPS check and the HSM entitlement don't). License keeps the
   root conversion itself (`getPlan`, seats, metering, the usage worker), so queue payloads stay unchanged. Plan
   fetches send only the root org's id. A meter's `scope` picks the reporter: `org-tree` reports at the root, `org` at
   the org that changed. Metering events (`recordMeteringEvents`) follow the same rule, from their meter's scope.
@@ -119,7 +123,7 @@ Rules:
   `.github/workflows/run-backend-bdd-tests.yml` `sed`s feature lines in it by path, so update that workflow if the
   file moves.
 - **Tests:** `ce/testing/build-license.ts` builds the module on an in-memory key store and queue, with
-  `FakeLicenseServer` (policy and License Server), registering `FakeOrganizationsService` as the org directory and the
-  seat counters the way `domains.ts` does. `testFeatures()` is
+  `FakeLicenseServer` (policy and License Server), registering `FakeOrganizationsService` as the org directory and a
+  zero counter for every product meter (`zeroProductCounters`), overridden by the test's `counters`. `testFeatures()` is
   test data, not product defaults. Consumers use `FakeLicenseService` (records `refreshes`) / `FakeUsageMeteringService` (scripted `setBreakdown`); product
-  domains read their counters with `usageCounter(module.usageCounters, Meter.X)`.
+  domains read their counters as `module.usageCounters[Meter.X.key]`.

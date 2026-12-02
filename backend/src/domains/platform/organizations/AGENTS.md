@@ -84,9 +84,9 @@ What every request and every domain needs about orgs.
   audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`) over the legacy telemetry service; routes send
   `PostHogEventTypes` directly. Group delete, group members and
   sub-org create and delete stay in the legacy routers.
-- **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
-  counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to
-  `license.registerUsageCounters`. They move to User Accounts and Machine Identities when those own users and identities.
+- **Registers with License:** `domains.ts` passes `organizationsService` as the `orgDirectory` of `license.register`.
+  License counts the seat meters from it. The billable actor reads move to User Accounts and Machine Identities when
+  those own users and identities.
 - **Declared exception:** it reads tables no domain owns yet (`organizations`, `projects`, `memberships`, `users`,
   `identities`, `user_group_membership`, `identity_group_membership`, and `saml_configs`/`oidc_configs` for an org's
   `orgAuthMethod`), and its org rows carry columns other domains own (login, MFA, secret sharing, AI, billing). Updating
