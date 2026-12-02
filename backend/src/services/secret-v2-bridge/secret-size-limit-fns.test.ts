@@ -10,7 +10,8 @@ import {
   assertSecretValuesWithinSizeLimit,
   encryptedSecretFieldBytes,
   formatByteSize,
-  secretFolderBytes
+  secretFolderBytes,
+  secretReadPayloadBytes
 } from "./secret-size-limit-fns";
 import { fnSecretBulkInsert, fnSecretBulkUpdate } from "./secret-v2-bridge-fns";
 
@@ -219,5 +220,40 @@ describe("fnSecretBulkUpdate size limits", () => {
     const deps = writeDeps([]);
     await fnSecretBulkUpdate({ ...deps, inputSecrets: [updateInput({ skipMultilineEncoding: true })] } as never);
     expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+  });
+});
+
+describe("skipSizeLimits (values a provider generated after changing the credential)", () => {
+  test("an insert skips both limits and the folder query", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkInsert({ ...deps, inputSecrets: [insertInput("ROTATED", 101)], skipSizeLimits: true } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+
+  test("an update skips both limits and the folder queries", async () => {
+    const deps = writeDeps([]);
+    await fnSecretBulkUpdate({
+      ...deps,
+      inputSecrets: [updateInput({ encryptedValue: encryptedOfSize(101), references: [], blindIndexes: null })],
+      skipSizeLimits: true
+    } as never);
+    expect(deps.secretDAL.sumSharedSecretBytesInFolder).not.toHaveBeenCalled();
+    expect(deps.secretVersionDAL.insertMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("secretReadPayloadBytes", () => {
+  const payload = { secrets: [{ id: "s1", secretKey: "API_KEY", secretValue: "é-value" }], imports: [] };
+
+  test("takes the referenced secret ids off, leaving the bytes of the payload the response is built from", () => {
+    const ids = ["b5f0a1c2-0000-4000-8000-000000000002", "a5f0a1c2-0000-4000-8000-000000000001"].sort();
+    const serialized = Buffer.from(JSON.stringify({ ...payload, referencedSecretIds: ids }));
+    expect(secretReadPayloadBytes(serialized, ids)).toBe(Buffer.byteLength(JSON.stringify(payload)));
+  });
+
+  test("is the whole payload when no secret was referenced", () => {
+    const serialized = Buffer.from(JSON.stringify(payload));
+    expect(secretReadPayloadBytes(serialized, [])).toBe(serialized.byteLength);
   });
 });

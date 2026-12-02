@@ -200,6 +200,9 @@ export type TFnSecretBulkInsert = {
   folderId: string;
   orgId: string;
   tx?: Knex;
+  // Only for writes of values a provider generated after it already changed the credential (secret rotation):
+  // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
+  skipSizeLimits?: boolean;
   commitChanges?: TCommitResourceChangeDTO[];
   inputSecrets: Array<
     Omit<TSecretsV2Insert, "folderId" | "metadata" | "secretValueBlindIndex" | "secretValueOrgBlindIndex"> & {
@@ -269,6 +272,9 @@ export type TFnSecretBulkUpdate = {
   // Required because the folder size check runs after the update and relies on the rollback to undo it.
   tx: Knex;
   commitChanges?: TCommitResourceChangeDTO[];
+  // Only for writes of values a provider generated after it already changed the credential (secret rotation):
+  // refusing them there would leave the provider and the stored secret out of sync, with nothing to undo it.
+  skipSizeLimits?: boolean;
 };
 
 export type TFnSecretBulkDelete = {

@@ -24,6 +24,12 @@ export const secretFolderBytes = ({ key, encryptedValue, encryptedComment }: TSi
   encryptedSecretFieldBytes(encryptedValue) +
   encryptedSecretFieldBytes(encryptedComment);
 
+// The read payload also carries the ids of referenced secrets (appended last by withReferencedSecretIds in getSecrets)
+// for reference reporting, and the response leaves them out, so their bytes are taken off.
+export const secretReadPayloadBytes = (serialized: Buffer, referencedIds: string[]) =>
+  serialized.byteLength -
+  (referencedIds.length ? Buffer.byteLength(`,"referencedSecretIds":${JSON.stringify(referencedIds)}`) : 0);
+
 export const isSharedSecretType = (type?: string | null) => !type || type === SecretType.Shared;
 
 export const formatByteSize = (bytes: number) => {

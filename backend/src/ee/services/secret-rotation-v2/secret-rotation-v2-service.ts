@@ -95,6 +95,7 @@ import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-fold
 import { previousSecretLocation } from "@app/services/secret-folder/secret-folder-events";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { emitSecretsModified } from "@app/services/secret-v2-bridge/secret-events";
+import { assertFolderSizeWithinLimit } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import {
   fnSecretBulkDelete,
@@ -665,6 +666,14 @@ export const secretRotationV2ServiceFactory = ({
       folderId: folder.id
     });
 
+    // The provider generates the values only once it has issued the credentials, and a refusal after that would
+    // orphan them, so only the names are held to the folder size limit here and the insert below skips it.
+    assertFolderSizeWithinLimit({
+      used: await secretV2BridgeDAL.sumSharedSecretBytesInFolder(folder.id),
+      adding: Object.values(secretsMapping).reduce((total, key) => total + Buffer.byteLength(key, "utf8"), 0),
+      scope: { environment, secretPath }
+    });
+
     try {
       const currentTime = new Date();
 
@@ -747,7 +756,8 @@ export const secretRotationV2ServiceFactory = ({
             actor: {
               type: actor.principal.type,
               actorId: actor.principal.id
-            }
+            },
+            skipSizeLimits: true
           });
 
           await secretRotationV2DAL.insertSecretMappings(
@@ -1506,7 +1516,8 @@ export const secretRotationV2ServiceFactory = ({
                 type: ActorType.PLATFORM
               },
               secretTagDAL,
-              resourceMetadataDAL
+              resourceMetadataDAL,
+              skipSizeLimits: true
             });
 
             const currentTime = new Date();
@@ -2229,7 +2240,8 @@ export const secretRotationV2ServiceFactory = ({
             folderCommitService,
             actor: { type: ActorType.PLATFORM },
             secretTagDAL,
-            resourceMetadataDAL
+            resourceMetadataDAL,
+            skipSizeLimits: true
           });
 
           isRecovery = await $markRotationSucceeded(rotationId, tx);

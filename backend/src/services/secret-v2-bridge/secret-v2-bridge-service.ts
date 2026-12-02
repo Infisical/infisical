@@ -80,6 +80,7 @@ import {
 } from "../secret/secret-types";
 import { secretMetadataServiceFactory } from "./secret-metadata-service";
 import { expandSecretReferencesFactory, getAllSecretReferences } from "./secret-reference-fns";
+import { secretReadPayloadBytes } from "./secret-size-limit-fns";
 import {
   LARGE_SECRET_CACHE_LOG_BYTES,
   MAX_SECRET_CACHE_BYTES,
@@ -1347,8 +1348,15 @@ export const secretV2BridgeServiceFactory = ({
       });
 
     // Measures the serialized payload, the bytes the response is built from, so an oversized read shows up whether
-    // the cache served it or not.
-    const recordReadBytes = (bytes: number, cacheResult: SecretCacheAccessResult, secretCount: number) => {
+    // the cache served it or not. Called right before each return, so a request that fails over from the cache to a
+    // fresh read is recorded once.
+    const recordReadBytes = (
+      serialized: Buffer,
+      referencedIds: string[],
+      cacheResult: SecretCacheAccessResult,
+      secretCount: number
+    ) => {
+      const bytes = secretReadPayloadBytes(serialized, referencedIds);
       const isLarge = bytes > getConfig().SECRET_READ_LARGE_RESPONSE_BYTES;
       recordSecretReadBytesMetric({ bytes, cacheResult, isLarge });
       if (!isLarge) return;
@@ -1380,7 +1388,6 @@ export const secretV2BridgeServiceFactory = ({
           const cachedSecretCount =
             secrets.length + imports.reduce((count, folder) => count + folder.secrets.length, 0);
           reportSize(cachedSecretCount);
-          recordReadBytes(cachedSecrets.byteLength, SecretCacheAccessResult.HIT, cachedSecretCount);
           cachedReferencedSecretIds.forEach((secretId) => onSecretReferenced?.(secretId));
           // Parsed array is owned here, so rehydrate dates in place instead of cloning every secret.
           for (const secret of secrets) {
@@ -1391,6 +1398,7 @@ export const secretV2BridgeServiceFactory = ({
           await keyStore.hashSet(etagRedisKey, etagField, cachedEtag);
           await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
           recordSecretCacheAccessMetric(SecretCacheAccessResult.HIT, { hasIfNoneMatch, etagMissReason });
+          recordReadBytes(cachedSecrets, cachedReferencedSecretIds, SecretCacheAccessResult.HIT, cachedSecretCount);
           return { ...payload, etag: cachedEtag };
         } catch (err) {
           if (err instanceof ServerBusyError) throw err;
@@ -1627,7 +1635,6 @@ export const secretV2BridgeServiceFactory = ({
           await keyStore.setItemWithExpiry(cacheKey, SECRET_DAL_TTL(), encryptedUpdatedCachedSecrets);
         }
         recordSecretCacheWriteMetric({ bytes: cacheBytes, stored });
-        recordReadBytes(serializedPayload.byteLength, SecretCacheAccessResult.MISS, decryptedSecrets.length);
         logLargeSecretCacheEntry({
           cacheBytes,
           uncompressedBytes: serializedPayload.byteLength,
@@ -1639,6 +1646,12 @@ export const secretV2BridgeServiceFactory = ({
         await keyStore.hashSet(etagRedisKey, etagField, computedEtag);
         await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
         reportReferencedSecrets();
+        recordReadBytes(
+          serializedPayload,
+          [...referencedSecretIds],
+          SecretCacheAccessResult.MISS,
+          decryptedSecrets.length
+        );
         return { ...payload, etag: computedEtag };
       }
 
@@ -1729,11 +1742,6 @@ export const secretV2BridgeServiceFactory = ({
       }
       recordSecretCacheWriteMetric({ bytes: cacheBytes, stored });
       const importedSecretCount = importedSecrets.reduce((count, folder) => count + folder.secrets.length, 0);
-      recordReadBytes(
-        serializedPayload.byteLength,
-        SecretCacheAccessResult.MISS,
-        decryptedSecrets.length + importedSecretCount
-      );
       logLargeSecretCacheEntry({
         cacheBytes,
         uncompressedBytes: serializedPayload.byteLength,
@@ -1745,6 +1753,12 @@ export const secretV2BridgeServiceFactory = ({
       await keyStore.hashSet(etagRedisKey, etagField, computedEtag);
       await keyStore.setExpiry(etagRedisKey, KeyStoreTtls.SecretEtagInSeconds);
       reportReferencedSecrets();
+      recordReadBytes(
+        serializedPayload,
+        [...referencedSecretIds],
+        SecretCacheAccessResult.MISS,
+        decryptedSecrets.length + importedSecretCount
+      );
       return { ...payload, etag: computedEtag };
     };
 
