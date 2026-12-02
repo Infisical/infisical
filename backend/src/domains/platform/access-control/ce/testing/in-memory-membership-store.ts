@@ -1,5 +1,5 @@
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { OrderByDirection } from "@app/lib/types";
 
@@ -8,7 +8,6 @@ import { Membership, TMembershipScope } from "../models/membership";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TRoleHolder,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -328,7 +327,13 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return this.projectLookup?.() ?? [];
   }
 
-  async findOrgMembershipsReaching({ actor, orgIds }: { actor: TRoleHolder; orgIds: string[] }): Promise<Membership[]> {
+  async findOrgMembershipsReaching({
+    actor,
+    orgIds
+  }: {
+    actor: TPrincipalActor;
+    orgIds: string[];
+  }): Promise<Membership[]> {
     const groupIds = this.groupIdsOf(actor);
     const column = InMemoryMembershipStore.directColumn(actor);
     return [...this.grantStore.rows.memberships.values()]
@@ -382,7 +387,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return { memberships: page, totalCount: matching.length };
   }
 
-  private groupIdsOf(actor: TRoleHolder): string[] {
+  private groupIdsOf(actor: TPrincipalActor): string[] {
     const { userGroupMembers, identityGroupMembers } = this.grantStore.rows;
     return actor.type === ActorType.USER
       ? [...userGroupMembers.values()].filter((member) => member.userId === actor.id).map((member) => member.groupId)
@@ -391,7 +396,7 @@ export class InMemoryMembershipStore implements TMembershipStore {
           .map((member) => member.groupId);
   }
 
-  private static directColumn(actor: TRoleHolder): "actorUserId" | "actorIdentityId" {
+  private static directColumn(actor: TPrincipalActor): "actorUserId" | "actorIdentityId" {
     return actor.type === ActorType.USER ? "actorUserId" : "actorIdentityId";
   }
 

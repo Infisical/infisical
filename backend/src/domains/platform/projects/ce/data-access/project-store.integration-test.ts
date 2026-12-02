@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectType, TableName } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { poolStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Project } from "../models/project";
 import { describeProjectStoreContract } from "../testing/project-store-contract";
@@ -285,7 +285,7 @@ describe("ProjectStore listings", () => {
     await h.factories.project({ orgId: org.id, name: "web gone", deleteAfter: new Date() });
 
     // Action
-    const member = { type: ActorType.USER as const, id: randomUUID() };
+    const member = Actor.user(randomUUID());
     const byNewest = await store().search({
       orgId: org.id,
       member,

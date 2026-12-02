@@ -2,10 +2,11 @@ import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
 
 import { TemporaryPermissionMode } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { PROJECT_USER_ADDITIONAL_PRIVILEGE } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
@@ -83,7 +84,7 @@ export const registerUserProjectPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.createPrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.USER, id: userId },
+        target: Actor.user(userId),
         name: req.body.slug || slugify(alphaNumericNanoId(8)),
         permissions: req.body.permissions,
         temporary: req.body.type
@@ -153,7 +154,7 @@ export const registerUserProjectPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.updatePrivilege({
         actor: req.actor,
         projectId: existing.projectId,
-        target: { type: ActorType.USER, id: existing.actorUserId },
+        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId,
         changes: { name: req.body.slug, permissions: req.body.permissions, ...req.body.type }
       });
@@ -193,7 +194,7 @@ export const registerUserProjectPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.deletePrivilege({
         actor: req.actor,
         projectId: existing.projectId,
-        target: { type: ActorType.USER, id: existing.actorUserId },
+        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId
       });
 
@@ -236,7 +237,7 @@ export const registerUserProjectPrivilegeRouter = async (
       const privileges = await projectPrivilegeService.listPrivilegesWithApprovalStatus({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.USER, id: userId }
+        target: Actor.user(userId)
       });
 
       return {
@@ -269,7 +270,7 @@ export const registerUserProjectPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.getPrivilege({
         actor: req.actor,
         projectId: existing.projectId,
-        target: { type: ActorType.USER, id: existing.actorUserId },
+        target: Actor.user(existing.actorUserId),
         privilegeId: req.params.privilegeId
       });
 

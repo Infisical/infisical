@@ -1,8 +1,8 @@
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
 
 import { Membership, TMembershipScope } from "../models/membership";
-import { TReachableProjectsPage, TRoleHolder } from "../services/dependencies";
+import { TReachableProjectsPage } from "../services/dependencies";
 import { TRemoveMembersInput, TRemoveMembersResult } from "../services/memberships/membership-writes";
 import {
   TAddMembersRequest,
@@ -42,7 +42,7 @@ export class FakeMembershipService implements TMembershipService {
 
   pageReachableProjects = (input: TReachableProjectsPage) => this.access.membershipService.pageReachableProjects(input);
 
-  findOrgsWithActiveMembership = (input: { actor: TRoleHolder; orgIds: string[] }) =>
+  findOrgsWithActiveMembership = (input: { actor: TPrincipalActor; orgIds: string[] }) =>
     this.access.membershipService.findOrgsWithActiveMembership(input);
 
   within = (tx: TTransaction) => this.access.membershipService.within(tx);

@@ -1,6 +1,7 @@
 import { packRules } from "@casl/ability/extra";
 
 import { ProjectType, RESOURCE_SCOPE, ResourceType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -129,7 +130,7 @@ const arrangeMemberships = () => {
   return { service, seed, projectId, assign };
 };
 
-const user = (id: string) => ({ type: ActorType.USER as const, id });
+const user = (id: string) => Actor.user(id);
 const launch = { allOf: [PamResourcePermissionActions.LaunchSessions] };
 
 describe("PamPermissionService.getResourceIdsWithActions", () => {

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { TAdditionalPrivileges, TemporaryPermissionMode } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { unpackPermissions } from "@app/lib/casl/permission-schemas";
@@ -23,9 +23,15 @@ export type TPrivilegeTemporaryInput = {
   temporaryAccessStartTime?: string | Date | null;
 };
 
+// The column of `additional_privileges` that names each kind of holder.
+export const PRIVILEGE_ACTOR_COLUMNS: Readonly<Record<TPrivilegeHolderKind, "actorUserId" | "actorIdentityId">> = {
+  [ActorType.USER]: "actorUserId",
+  [ActorType.IDENTITY]: "actorIdentityId"
+};
+
 export type TNewPrivilege = TPrivilegeTemporaryInput & {
   projectId: string;
-  actor: Actor;
+  actor: Actor<TPrivilegeHolderKind>;
   name: string;
   // Unpacked CASL rules; held and stored packed.
   rules: unknown;
@@ -78,7 +84,6 @@ export class Privilege {
     { projectId, actor, name, rules, isTemporary, temporaryRange, temporaryAccessStartTime }: TNewPrivilege,
     now: Date = new Date()
   ): Privilege {
-    if (actor.isGroup) throw new RuleViolationError({ message: "A group can't hold an additional privilege" });
     assertSafeTemplates(rules);
     const record: TPrivilegeRecord = {
       id: randomUUID(),
@@ -89,8 +94,9 @@ export class Privilege {
       temporaryAccessStartTime: null,
       temporaryAccessEndTime: null,
       permissions: packed(rules),
-      actorUserId: actor.type === ActorType.USER ? actor.id : null,
-      actorIdentityId: actor.type === ActorType.IDENTITY ? actor.id : null,
+      actorUserId: null,
+      actorIdentityId: null,
+      [PRIVILEGE_ACTOR_COLUMNS[actor.type]]: actor.id,
       orgId: null,
       projectId,
       folderId: null,
@@ -146,7 +152,7 @@ export class Privilege {
     return this.record.grantId ?? null;
   }
 
-  get actorRef(): Actor | null {
+  get actor(): Actor<TPrivilegeHolderKind> | null {
     if (this.record.actorUserId) return Actor.user(this.record.actorUserId);
     if (this.record.actorIdentityId) return Actor.identity(this.record.actorIdentityId);
     return null;

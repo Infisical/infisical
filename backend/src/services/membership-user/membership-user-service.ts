@@ -334,7 +334,7 @@ export const membershipUserServiceFactory = ({
         ifAlreadyMember: "skip"
       })
     );
-    const addedUserIds = new Set(added.map((membership) => membership.actorRef.id));
+    const addedUserIds = new Set(added.map((membership) => membership.actor.id));
     const memberships = added.map((membership) => {
       const { roles: _roles, ...row } = membership.toJSON();
       return row;

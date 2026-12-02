@@ -1,5 +1,5 @@
 import { AccessScope, TGroups } from "@app/db/schemas";
-import { Actor, TRoleHolder } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor, TPrivilegeHolderKind } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import { OrderByDirection } from "@app/lib/types";
@@ -10,14 +10,12 @@ import { Privilege } from "../models/privilege";
 import { ProjectMemberGrants } from "../models/project-member-grants";
 import { Role } from "../models/role";
 
-export type { TRoleHolder };
-
 export type TGrantScope = TMembershipScope;
 
 export type TGroup = Pick<TGroups, "id" | "orgId" | "name" | "slug">;
 
 // Held directly or through one of the actor's groups.
-export type TActorMembership = { actor: TRoleHolder; membership: Membership };
+export type TActorMembership = { actor: TPrincipalActor; membership: Membership };
 
 export type TRoleOwner = { orgId: string } | { projectId: string };
 
@@ -26,11 +24,11 @@ export type TGrantStore = {
   // Memberships (direct or via groups) with roles, org/project privileges (never folder grants), attributes and an
   // identity's name.
   // At a resource scope: active memberships only, no privileges.
-  findActorGrants(actor: TRoleHolder, scope: TGrantScope, options?: TReadOptions): Promise<ActorGrants>;
+  findActorGrants(actor: TPrincipalActor, scope: TGrantScope, options?: TReadOptions): Promise<ActorGrants>;
   // Covers the project, its resources and its org. Changes on any membership, role assignment, custom role,
   // privilege or attribute change, when an identity is renamed, and when a temporary grant ends.
   findGrantsFingerprint(
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     scope: { orgId: string; projectId: string },
     options?: TReadOptions
   ): Promise<string>;
@@ -41,17 +39,17 @@ export type TGrantStore = {
     options?: TReadOptions
   ): Promise<ProjectMemberGrants>;
   // The actor's own folder grants in a project, active or not.
-  findFolderGrants(input: { actor: TRoleHolder; projectId: string }, options?: TReadOptions): Promise<Privilege[]>;
+  findFolderGrants(input: { actor: TPrincipalActor; projectId: string }, options?: TReadOptions): Promise<Privilege[]>;
   // Every user's and identity's folder grants, active or not.
   findProjectFolderGrants(input: { projectId: string }, options?: TReadOptions): Promise<Privilege[]>;
   // Direct or via groups, active or not.
   findResourceMembershipsForActor(
-    input: { actor: TRoleHolder; projectId: string; resourceType: string },
+    input: { actor: TPrincipalActor; projectId: string; resourceType: string },
     options?: TReadOptions
   ): Promise<Membership[]>;
   // Fixed number of queries. A group's membership comes back once per requested actor in that group.
   findResourceMembershipsForActors(
-    input: { actors: TRoleHolder[]; projectId: string; resourceTypes: string[] },
+    input: { actors: TPrincipalActor[]; projectId: string; resourceTypes: string[] },
     options?: TReadOptions
   ): Promise<TActorMembership[]>;
   // Slugs with no custom role are left out.
@@ -80,14 +78,14 @@ export type TRoleStore = {
 
 export type TActorGrantsCache = {
   getOrLoad(input: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     projectId: string;
     fingerprint: () => Promise<string>;
     load: () => Promise<ActorGrants>;
   }): Promise<ActorGrants>;
   // Fingerprint of what getOrLoad serves now: the live marker's, otherwise a fresh one.
   readFingerprint(input: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     projectId: string;
     fingerprint: () => Promise<string>;
   }): Promise<string>;
@@ -147,7 +145,7 @@ export type TMembershipStore = {
   ): Promise<{ projectIds: string[]; totalCount: number }>;
   // The actor's org memberships in these orgs, its own and its groups', whose status is accepted or unset.
   findOrgMembershipsReaching(
-    input: { actor: TRoleHolder; orgIds: string[] },
+    input: { actor: TPrincipalActor; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Membership[]>;
   listGroupMemberships(
@@ -188,7 +186,7 @@ export type TProjectResourceActors = {
 export type TAdminCountScope = { scope: "org"; orgId: string } | { scope: "project"; projectId: string };
 
 export type TReachableProjectsPage = {
-  actor: TRoleHolder;
+  actor: TPrincipalActor;
   orgIds: string[];
   type?: string;
   limit?: number;
@@ -197,7 +195,7 @@ export type TReachableProjectsPage = {
 
 // A user's or identity's additional privileges in one project. Folder grants live in the same table but are the
 // folder-permission service's, so none of these find, change or delete one.
-export type TActorPrivilegeScope = { projectId: string; actor: Actor };
+export type TActorPrivilegeScope = { projectId: string; actor: Actor<TPrivilegeHolderKind> };
 
 export type TPrivilegeApprovalStatus = {
   isLinkedToAccessApproval: boolean;
@@ -243,8 +241,12 @@ export type TGroupMemberStore = {
 
 // identity_metadata: the attributes a user or identity holds in one org.
 export type TIdentityAttributeStore = {
-  replace(input: { orgId: string; actor: Actor; attributes: { key: string; value: string }[] }): Promise<void>;
-  deleteForActor(input: { orgId: string; actor: Actor }): Promise<void>;
+  replace(input: {
+    orgId: string;
+    actor: TPrincipalActor;
+    attributes: { key: string; value: string }[];
+  }): Promise<void>;
+  deleteForActor(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
 };
 
 // Scopes a group can hold a membership in, for the group membership listings.

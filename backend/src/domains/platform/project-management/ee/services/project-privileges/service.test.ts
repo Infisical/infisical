@@ -1,9 +1,9 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
 
 import { AccessScope, ProjectType, RESOURCE_SCOPE } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
+import { type TActorContext, Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { ActorPermission, Actor } from "@app/domains/platform/access-control/ce/module";
+import { ActorPermission } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -80,13 +80,8 @@ const setup = ({
   lookupStore.addUser(TARGET_ID, { username: "target", email: "target@example.com", superAdmin: false });
   lookupStore.addIdentity(IDENTITY_ID, { name: "deployer" });
 
-  const targetMembers = targetIsMember
-    ? [
-        { type: ActorType.USER, id: TARGET_ID },
-        { type: ActorType.IDENTITY, id: IDENTITY_ID }
-      ]
-    : [];
-  const actorPermission = permissionOf(actorRules, [{ type: ActorType.USER, id: ACTOR_ID }]);
+  const targetMembers = targetIsMember ? [Actor.user(TARGET_ID), Actor.identity(IDENTITY_ID)] : [];
+  const actorPermission = permissionOf(actorRules, [Actor.user(ACTOR_ID)]);
   const targetPermission = permissionOf([], targetMembers);
   const projectPermissionService = {
     getProjectPermission: async ({ actor }: { actor: TActorContext }) =>
@@ -125,8 +120,8 @@ const setup = ({
   return { service, accessControl, seedMembers };
 };
 
-const user = { type: ActorType.USER as const, id: TARGET_ID };
-const identity = { type: ActorType.IDENTITY as const, id: IDENTITY_ID };
+const user = Actor.user(TARGET_ID);
+const identity = Actor.identity(IDENTITY_ID);
 
 const create = (
   service: ProjectPrivilegeService,

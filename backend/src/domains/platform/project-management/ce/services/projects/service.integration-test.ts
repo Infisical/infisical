@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectType, TableName, TEventOutbox } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { MORE_PROJECTS_THAN_BINDS, seedBulkProjects, setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
 import {
   actorContext,

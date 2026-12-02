@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";

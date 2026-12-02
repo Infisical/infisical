@@ -1,7 +1,8 @@
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
-import { Actor, TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
+import { TMembershipsTransaction } from "@app/domains/platform/access-control/ce/module";
 import { EventModificationType, TEventEmitterTransaction } from "@app/domains/platform/events/ce/module";
 
 import { OrgRoles } from "../../models/org-roles";

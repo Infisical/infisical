@@ -1,4 +1,4 @@
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
@@ -43,10 +43,10 @@ export type TMembershipsTransaction = {
   removeFromOrgOwnedGroups(input: TOrgActors): Promise<void>;
   replaceAttributes(input: {
     orgId: string;
-    actor: Actor;
+    actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
   }): Promise<void>;
-  deleteAttributes(input: { orgId: string; actor: Actor }): Promise<void>;
+  deleteAttributes(input: { orgId: string; actor: TPrincipalActor }): Promise<void>;
   lockAndFindActorsWithOrgAccess(
     input: TOrgAccessCheckInput
   ): Promise<{ userIds: Set<string>; identityIds: Set<string> }>;
@@ -119,11 +119,11 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     return this.transactionRunner.run(({ stores }) => stores.groupMemberStore.removeFromGroupsOwnedByOrgs(input));
   }
 
-  replaceAttributes(input: { orgId: string; actor: Actor; attributes: { key: string; value: string }[] }) {
+  replaceAttributes(input: { orgId: string; actor: TPrincipalActor; attributes: { key: string; value: string }[] }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.replace(input));
   }
 
-  deleteAttributes(input: { orgId: string; actor: Actor }) {
+  deleteAttributes(input: { orgId: string; actor: TPrincipalActor }) {
     return this.transactionRunner.run(({ stores }) => stores.identityAttributeStore.deleteForActor(input));
   }
 

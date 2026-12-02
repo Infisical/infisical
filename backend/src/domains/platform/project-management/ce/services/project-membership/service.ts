@@ -1,9 +1,8 @@
 import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
-import { TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
-  Actor,
   Membership,
   TMembershipPlanFlags,
   TMembershipService,

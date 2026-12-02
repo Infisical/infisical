@@ -1,8 +1,7 @@
 import { AccessScope, TAdditionalPrivileges } from "@app/db/schemas";
-import type { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
+import { type TActorContext, type TActorContextBase, type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
-  Actor,
   Privilege,
   TMembershipService,
   TPrivilegeApprovalStatus,
@@ -22,7 +21,7 @@ import type {
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
-import { memberActorContext, TPrivilegeTarget } from "./member-actor-context";
+import { memberActorContext } from "./member-actor-context";
 import { assertPrivilegeWithinBounds } from "./privilege-bounds";
 
 // How the API returns a privilege: the stored row with its rules unpacked.
@@ -34,7 +33,7 @@ export type TPrivilegeTemporary =
   | { isTemporary: false }
   | { isTemporary: true; temporaryRange: string; temporaryAccessStartTime: string };
 
-type TTargetInput = { actor: TActorContext; projectId: string; target: TPrivilegeTarget };
+type TTargetInput = { actor: TActorContext; projectId: string; target: TPrincipalActor };
 
 export type TCreateProjectPrivilegeInput = TTargetInput & {
   name: string;
@@ -77,15 +76,12 @@ const toView = (privilege: Privilege): TPrivilegeView => ({
   permissions: privilege.unpackedRules()
 });
 
-const actorRefOf = (target: TPrivilegeTarget) =>
-  target.type === ActorType.USER ? Actor.user(target.id) : Actor.identity(target.id);
-
-const editOf = (target: TPrivilegeTarget) =>
+const editOf = (target: TPrincipalActor) =>
   target.type === ActorType.USER
     ? ({ action: ProjectPermissionMemberActions.Edit, subject: ProjectPermissionSub.Member } as const)
     : ({ action: ProjectPermissionIdentityActions.Edit, subject: ProjectPermissionSub.Identity } as const);
 
-const readOf = (target: TPrivilegeTarget) =>
+const readOf = (target: TPrincipalActor) =>
   target.type === ActorType.USER
     ? ({ action: ProjectPermissionMemberActions.Read, subject: ProjectPermissionSub.Member } as const)
     : ({ action: ProjectPermissionIdentityActions.Read, subject: ProjectPermissionSub.Identity } as const);
@@ -135,7 +131,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
 
     const privilege = await this.privilegeService.createPrivilege({
       projectId,
-      actor: actorRefOf(target),
+      actor: target,
       name,
       rules: permissions,
       ...temporary
@@ -163,7 +159,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
         if (changes.permissions || !actor.org.shouldUseNewPrivilegeSystem) return changes.permissions;
         const existing = await this.privilegeService.getPrivilege({
           projectId,
-          actor: actorRefOf(target),
+          actor: target,
           privilegeId
         });
         return existing.unpackedRules();
@@ -173,7 +169,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
 
     const privilege = await this.privilegeService.changePrivilege({
       projectId,
-      actor: actorRefOf(target),
+      actor: target,
       privilegeId,
       changes: {
         name: changes.name,
@@ -193,7 +189,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     privilegeId
   }: TTargetInput & { privilegeId: string }): Promise<TPrivilegeView> {
     await this.assertMemberAccess({ actor, projectId, target, check: editOf(target) });
-    return toView(await this.privilegeService.deletePrivilege({ projectId, actor: actorRefOf(target), privilegeId }));
+    return toView(await this.privilegeService.deletePrivilege({ projectId, actor: target, privilegeId }));
   }
 
   async getPrivilege({
@@ -203,7 +199,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     privilegeId
   }: TTargetInput & { privilegeId: string }): Promise<TPrivilegeView> {
     await this.assertMemberAccess({ actor, projectId, target, check: readOf(target) });
-    return toView(await this.privilegeService.getPrivilege({ projectId, actor: actorRefOf(target), privilegeId }));
+    return toView(await this.privilegeService.getPrivilege({ projectId, actor: target, privilegeId }));
   }
 
   async getPrivilegeByName({
@@ -213,12 +209,12 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     name
   }: TTargetInput & { name: string }): Promise<TPrivilegeView> {
     await this.assertMemberAccess({ actor, projectId, target, check: readOf(target) });
-    return toView(await this.privilegeService.getPrivilegeByName({ projectId, actor: actorRefOf(target), name }));
+    return toView(await this.privilegeService.getPrivilegeByName({ projectId, actor: target, name }));
   }
 
   async listPrivileges({ actor, projectId, target }: TTargetInput): Promise<TPrivilegeView[]> {
     await this.assertMemberAccess({ actor, projectId, target, check: readOf(target) });
-    const privileges = await this.privilegeService.listPrivileges({ projectId, actor: actorRefOf(target) });
+    const privileges = await this.privilegeService.listPrivileges({ projectId, actor: target });
     return privileges.map(toView);
   }
 
@@ -230,7 +226,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     await this.assertMemberAccess({ actor, projectId, target, check: readOf(target) });
     const listed = await this.privilegeService.listPrivilegesWithApprovalStatus({
       projectId,
-      actor: actorRefOf(target)
+      actor: target
     });
     return listed.map(({ privilege, approval }) => ({ ...toView(privilege), ...approval }));
   }
@@ -288,7 +284,7 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     const isMember = await this.membershipService.hasDirectMembershipInProject({
       orgId: actor.org.id,
       projectId,
-      actor: actorRefOf(target)
+      actor: target
     });
     if (!isMember) throw noMembership();
   }

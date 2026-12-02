@@ -1,7 +1,7 @@
 import { AccessScope } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
-  Actor,
   Membership,
   TCustomRoleIds,
   TMembershipService,

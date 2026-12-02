@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, ProjectMembershipRole } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
-import { ActorType } from "@app/lib/auth/actor-types";
 
-import { TRoleHolder } from "../services/dependencies";
 import { InMemoryGrantSeeder } from "../testing/in-memory-grant-seeder";
 import { InMemoryGrantStore } from "../testing/in-memory-grant-store";
 import { ActorGrantsCache } from "./actor-grants-cache";
@@ -19,9 +18,9 @@ const arrange = (markerTtlSeconds?: number) => {
   const cache = new ActorGrantsCache(keyStore, markerTtlSeconds);
   const orgId = randomUUID();
   const projectId = randomUUID();
-  const actor: TRoleHolder = { type: ActorType.USER, id: randomUUID() };
+  const actor: TPrincipalActor = Actor.user(randomUUID());
   const counts = { loads: 0, fingerprints: 0 };
-  const read = (forActor: TRoleHolder = actor, inProject = projectId) =>
+  const read = (forActor: TPrincipalActor = actor, inProject = projectId) =>
     cache.getOrLoad({
       actor: forActor,
       projectId: inProject,
@@ -34,7 +33,7 @@ const arrange = (markerTtlSeconds?: number) => {
         return store.findActorGrants(forActor, { scope: AccessScope.Project, orgId, projectId: inProject });
       }
     });
-  const addMembership = (role: string, forActor: TRoleHolder = actor) =>
+  const addMembership = (role: string, forActor: TPrincipalActor = actor) =>
     seed.membership({
       scope: AccessScope.Project,
       orgId,
@@ -152,7 +151,7 @@ describe("ActorGrantsCache.getOrLoad", () => {
   test("should keep the grants of different actors and projects apart", async () => {
     // Setup
     const { read, addMembership, actor } = arrange(0);
-    const other: TRoleHolder = { type: ActorType.USER, id: randomUUID() };
+    const other: TPrincipalActor = Actor.user(randomUUID());
     await addMembership(ProjectMembershipRole.Admin);
     await addMembership(ProjectMembershipRole.Viewer, other);
 

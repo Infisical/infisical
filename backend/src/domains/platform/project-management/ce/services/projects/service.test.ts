@@ -325,8 +325,8 @@ const arrangeReads = () => {
       { orgId: overrides.orgId ?? org.id, name, type: overrides.type ?? ProjectType.SecretManager },
       { deleteAfter: overrides.deleteAfter ?? null }
     );
-  const joinProject = (projectId: string, actorRef: { userId: string } | { groupId: string } = { userId }) =>
-    projects.seed.membership({ scope: AccessScope.Project, orgId: org.id, projectId, actor: actorRef });
+  const joinProject = (projectId: string, member: { userId: string } | { groupId: string } = { userId }) =>
+    projects.seed.membership({ scope: AccessScope.Project, orgId: org.id, projectId, actor: member });
   const joinOrg = (orgId: string, { role = OrgMembershipRole.Member, isActive = true } = {}) =>
     projects.seed.membership({
       scope: AccessScope.Organization,

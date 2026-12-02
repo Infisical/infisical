@@ -1,5 +1,5 @@
+import { type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
-import type { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import { withCacheFingerprint } from "@app/lib/cache/with-cache";
 
 import { Project, TProjectRecord } from "../models/project";
@@ -12,8 +12,10 @@ const DATA_TTL_SECONDS = 600;
 
 // Bump the version when the cached shape changes so a deploy never reads the old shape.
 const ProjectKeys = {
-  data: (projectId: string, actor: TRoleHolder) => `projects:project:v3:data:${projectId}:${actor.type}:${actor.id}`,
-  marker: (projectId: string, actor: TRoleHolder) => `projects:project:v3:marker:${projectId}:${actor.type}:${actor.id}`
+  data: (projectId: string, actor: TPrincipalActor) =>
+    `projects:project:v3:data:${projectId}:${actor.type}:${actor.id}`,
+  marker: (projectId: string, actor: TPrincipalActor) =>
+    `projects:project:v3:marker:${projectId}:${actor.type}:${actor.id}`
 };
 
 export class ProjectCache implements TProjectCache {
@@ -30,7 +32,7 @@ export class ProjectCache implements TProjectCache {
     load
   }: {
     projectId: string;
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project> {

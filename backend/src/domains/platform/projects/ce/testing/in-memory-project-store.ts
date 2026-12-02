@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectsSchema, ProjectType } from "@app/db/schemas";
-import { TRoleHolder } from "@app/domains/lib/actor-context";
+import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { Project, TProjectRecord } from "../models/project";
@@ -31,13 +31,13 @@ export class InMemoryProjectStore implements TProjectStore {
 
   // Memberships live in Access Control's store; builders hand them in (project id to whether the row is direct), as
   // Postgres reads them in the search query.
-  private membershipLookup: ((member: TRoleHolder) => Map<string, boolean>) | null = null;
+  private membershipLookup: ((member: TPrincipalActor) => Map<string, boolean>) | null = null;
 
-  useMemberships(lookup: (member: TRoleHolder) => Map<string, boolean>): void {
+  useMemberships(lookup: (member: TPrincipalActor) => Map<string, boolean>): void {
     this.membershipLookup = lookup;
   }
 
-  private membershipsOf(member: TRoleHolder): Map<string, boolean> {
+  private membershipsOf(member: TPrincipalActor): Map<string, boolean> {
     return this.membershipLookup?.(member) ?? new Map<string, boolean>();
   }
 

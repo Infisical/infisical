@@ -1,13 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { ProjectType } from "@app/db/schemas";
-import type { TActorContext } from "@app/domains/lib/actor-context";
-import {
-  ActorGrants,
-  Permission,
-  RuleIdentity,
-  RuleSet,
-  TRoleHolder
-} from "@app/domains/platform/access-control/ce/module";
+import { type TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
+import { ActorGrants, Permission, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import {
   Project,
   ProjectPermission,
@@ -77,10 +71,16 @@ export class FakeSecretsPermissionService implements TSecretsPermissionService {
   getFolderGrantPermissions = async (): Promise<Permission<ProjectPermissionSet>[]> =>
     FolderGrants.inForce(this.folderGrants).list.map((grant) => grant.allowPermission());
 
-  getPermissionFingerprint = async ({ actor, projectId }: { actor: TRoleHolder; orgId: string; projectId: string }) =>
-    `${actor.type}:${actor.id}:${this.folderVersions.get(projectId) ?? 0}`;
+  getPermissionFingerprint = async ({
+    actor,
+    projectId
+  }: {
+    actor: TPrincipalActor;
+    orgId: string;
+    projectId: string;
+  }) => `${actor.type}:${actor.id}:${this.folderVersions.get(projectId) ?? 0}`;
 
-  getPermissionCacheFingerprint = async (input: { actor: TRoleHolder; orgId: string; projectId: string }) =>
+  getPermissionCacheFingerprint = async (input: { actor: TPrincipalActor; orgId: string; projectId: string }) =>
     this.getPermissionFingerprint(input);
 
   invalidateFolderGrants = async ({ projectIds }: { projectIds: string[] }) => {

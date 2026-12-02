@@ -343,7 +343,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         await insertMember(projectScope, Actor.user(await newUser()));
 
         // Action
-        const found = await membershipStore.listByScope(projectScope, { actorType: identity.actorRef.type });
+        const found = await membershipStore.listByScope(projectScope, { actorType: identity.actor.type });
 
         // Assert
         expect(found.map((membership) => membership.id)).toEqual([identity.id]);
@@ -529,7 +529,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       await seed.membership({ scope: AccessScope.Project, orgId, projectId: bravo, actor: { userId: user } });
       await seed.membership({ scope: AccessScope.Project, orgId, projectId: deleted, actor: { userId: user } });
       await seed.membership({ scope: AccessScope.Project, orgId, projectId: theirs, actor: { userId: someoneElse } });
-      const actor = { type: ActorType.USER as const, id: user };
+      const actor = Actor.user(user);
 
       // Action
       const all = await membershipStore.pageReachableProjects({ actor, orgIds: [orgId] });
@@ -560,7 +560,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
         projectId: elsewhere,
         actor: { identityId: identity }
       });
-      const actor = { type: ActorType.IDENTITY as const, id: identity };
+      const actor = Actor.identity(identity);
 
       // Action
       const inOrg = await membershipStore.pageReachableProjects({ actor, orgIds: [orgId] });
@@ -614,7 +614,7 @@ export const describeMembershipStoreContract = (name: string, setup: () => Promi
       await seed.membership({ scope: AccessScope.Organization, orgId: unlisted, actor: { userId: user } });
 
       // Action
-      const actor = { type: ActorType.USER as const, id: user };
+      const actor = Actor.user(user);
       const memberships = await membershipStore.findOrgMembershipsReaching({
         actor,
         orgIds: [active, deactivated, viaGroup, inactiveGroup]

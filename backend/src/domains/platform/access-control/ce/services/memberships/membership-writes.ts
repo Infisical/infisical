@@ -121,7 +121,7 @@ export const addMembers = async (
   }: TAddMembersInput
 ): Promise<TAddMembersResult> => {
   const existing = await stores.membershipStore.findByActors(scope, actors);
-  const alreadyMembers = actors.filter((actor) => existing.some((membership) => membership.actorRef.equals(actor)));
+  const alreadyMembers = actors.filter((actor) => existing.some((membership) => membership.actor.equals(actor)));
   if (alreadyMembers.length && ifAlreadyMember === "refuse") {
     throw new RuleViolationError({ message: `${alreadyMembers[0].label} is already a member` });
   }
@@ -179,7 +179,7 @@ export const changeMembership = async (
 const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventInput[] => {
   if (scope.scope === AccessScope.Organization) {
     const actors = removed
-      .map((membership) => membership.actorRef)
+      .map((membership) => membership.actor)
       .filter((actor) => !actor.isGroup)
       .map((actor) => ({ actorType: actor.type as ActorType.USER | ActorType.IDENTITY, actorId: actor.id }));
     return actors.length ? buildOrgMembershipRemovedEvents({ orgId: scope.orgId, actors }) : [];
@@ -192,8 +192,8 @@ const removalEvents = (scope: TMembershipScope, removed: Membership[]): TEventIn
       projectId: scope.projectId,
       resourceType: membership.resourceType,
       resourceId: membership.resourceId,
-      actorType: membership.actorRef.type,
-      actorId: membership.actorRef.id
+      actorType: membership.actor.type,
+      actorId: membership.actor.id
     })
   );
 };
@@ -216,7 +216,7 @@ export const removeMembers = async (
   const removed = memberships.filter((membership) => present.has(membership.id));
   for (const membership of removed) {
     // eslint-disable-next-line no-await-in-loop
-    await stores.privilegeStore.deleteForActorInScope({ scope, actor: membership.actorRef });
+    await stores.privilegeStore.deleteForActorInScope({ scope, actor: membership.actor });
   }
   await stores.membershipStore.deleteByIds(removed.map((membership) => membership.id));
 

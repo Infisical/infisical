@@ -21,7 +21,7 @@ describe("Privilege.create", () => {
     const privilege = permanent();
 
     // Assert
-    expect(privilege.actorRef?.equals(Actor.identity("identity-1"))).toBe(true);
+    expect(privilege.actor?.equals(Actor.identity("identity-1"))).toBe(true);
     expect(privilege.isActive(new Date("2100-01-01"))).toBe(true);
     expect(privilege.unpackedRules()).toEqual([expect.objectContaining(readSecrets[0])]);
   });
@@ -60,23 +60,6 @@ describe("Privilege.create", () => {
     expect(create).toThrow(new RuleViolationError({ message: "Temporary mode expects start time and range" }));
   });
 
-  test("should refuse a group as the holder", () => {
-    // Action
-    const create = () =>
-      Privilege.create({
-        projectId: "project-1",
-        actor: Actor.group("group-1"),
-        name: "g",
-        rules: readSecrets,
-        isTemporary: false
-      });
-
-    // Assert
-    expect(create).toThrow(RuleViolationError);
-  });
-});
-
-describe("Privilege.change", () => {
   test("should keep the name and rules it holds when the change leaves them out", () => {
     // Setup
     const privilege = permanent();

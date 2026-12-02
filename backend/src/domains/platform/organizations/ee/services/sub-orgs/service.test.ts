@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {

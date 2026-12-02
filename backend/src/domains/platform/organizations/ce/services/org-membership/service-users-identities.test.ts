@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";

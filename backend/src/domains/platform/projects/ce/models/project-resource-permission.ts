@@ -1,5 +1,6 @@
 import { AbilityTuple } from "@casl/ability";
 
+import {} from "@app/domains/lib/actor-context";
 import {
   ActorGrants,
   Grant,

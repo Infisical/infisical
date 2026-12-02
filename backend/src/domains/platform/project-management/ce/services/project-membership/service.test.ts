@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import {
   actorContext,
   actorOrg,

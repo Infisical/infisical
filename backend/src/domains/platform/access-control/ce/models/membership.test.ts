@@ -1,6 +1,5 @@
 import { AccessScope, OrgMembershipStatus, ProjectMembershipRole, TemporaryPermissionMode } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Membership } from "./membership";
 
@@ -173,7 +172,7 @@ describe("Membership.activeOrgIds", () => {
     ];
 
     // Action
-    const active = Membership.activeOrgIds(memberships, { type: ActorType.USER, id: userId });
+    const active = Membership.activeOrgIds(memberships, Actor.user(userId));
 
     // Assert
     expect([...active].sort()).toEqual(["org-active", "org-via-group"]);

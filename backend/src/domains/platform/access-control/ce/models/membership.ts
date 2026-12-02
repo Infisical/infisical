@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 import { AccessScope, OrgMembershipStatus, RESOURCE_SCOPE, TMemberships } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TActorKind, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { asDate } from "@app/lib/fn/dates";
@@ -36,10 +36,16 @@ export const scopeColumns = (scope: TMembershipScope) => ({
 
 export type TMembershipRecord = TMemberships & { roles: TRoleAssignmentRecord[] };
 
-export type TMembershipActor =
-  | { type: ActorType.USER; id: string }
-  | { type: ActorType.IDENTITY; id: string }
-  | { type: "group"; id: string };
+// The column of `memberships` that names each kind of actor. Exactly one is set per row.
+export const MEMBERSHIP_ACTOR_COLUMNS: Readonly<
+  Record<TActorKind, "actorUserId" | "actorIdentityId" | "actorGroupId">
+> = {
+  [ActorType.USER]: "actorUserId",
+  [ActorType.IDENTITY]: "actorIdentityId",
+  group: "actorGroupId"
+};
+
+const ACTOR_KINDS = Object.keys(MEMBERSHIP_ACTOR_COLUMNS) as TActorKind[];
 
 // A group's membership applies to every member of the group.
 const RBAC_REFUSAL: Record<Actor["label"], string> = {
@@ -94,9 +100,10 @@ export class Membership {
       {
         id,
         ...scopeColumns(scope),
-        actorUserId: actor.type === ActorType.USER ? actor.id : null,
-        actorIdentityId: actor.type === ActorType.IDENTITY ? actor.id : null,
-        actorGroupId: actor.isGroup ? actor.id : null,
+        actorUserId: null,
+        actorIdentityId: null,
+        actorGroupId: null,
+        [MEMBERSHIP_ACTOR_COLUMNS[actor.type]]: actor.id,
         isActive: true,
         status,
         inviteEmail,
@@ -175,20 +182,13 @@ export class Membership {
     return this.record.inviteEmail ?? null;
   }
 
-  get actorRef(): Actor {
-    const { actor } = this;
-    if (actor.type === "group") return Actor.group(actor.id);
-    return actor.type === ActorType.USER ? Actor.user(actor.id) : Actor.identity(actor.id);
-  }
-
   // Of these org memberships of one actor (its own and its groups'), the orgs where it is active: its own row decides
   // on its own; without one, any active group row does.
-  static activeOrgIds(memberships: Membership[], actor: { type: ActorType; id: string }): Set<string> {
+  static activeOrgIds(memberships: Membership[], actor: TPrincipalActor): Set<string> {
     const direct = new Map<string, boolean>();
     const viaGroup = new Set<string>();
     memberships.forEach((membership) => {
-      const { type, id } = membership.actor;
-      if (type === actor.type && id === actor.id) direct.set(membership.orgId, membership.isActive);
+      if (actor.equals(membership.actor)) direct.set(membership.orgId, membership.isActive);
       else if (membership.isActive) viaGroup.add(membership.orgId);
     });
     const active = new Set([...direct].filter(([, isActive]) => isActive).map(([orgId]) => orgId));
@@ -200,7 +200,7 @@ export class Membership {
 
   // Replaces every role assignment. Same rules as a new membership.
   changeRoles(roles: TRoleInput[], customRoleIds: TCustomRoleIds, now: Date = new Date()): void {
-    Membership.assertValidRoles(this.actorRef, roles);
+    Membership.assertValidRoles(this.actor, roles);
     this.roleAssignments = roles.map((role) => RoleAssignment.create(role, customRoleIds.get(role.role) ?? null, now));
   }
 
@@ -240,10 +240,9 @@ export class Membership {
     return this.record.scopeResourceType ?? null;
   }
 
-  get actor(): TMembershipActor {
-    if (this.record.actorUserId) return { type: ActorType.USER, id: this.record.actorUserId };
-    if (this.record.actorIdentityId) return { type: ActorType.IDENTITY, id: this.record.actorIdentityId };
-    return { type: "group", id: this.record.actorGroupId as string };
+  get actor(): Actor {
+    const type = ACTOR_KINDS.find((kind) => this.record[MEMBERSHIP_ACTOR_COLUMNS[kind]]) as TActorKind;
+    return Actor.restore({ type, id: this.record[MEMBERSHIP_ACTOR_COLUMNS[type]] as string });
   }
 
   get viaGroupId(): string | null {
@@ -258,11 +257,9 @@ export class Membership {
     return this.roleAssignments.filter((role) => role.isActive(now));
   }
 
-  isFor({ actor, groupIds }: { actor: { type: ActorType; id: string }; groupIds: Set<string> }): boolean {
+  isFor({ actor, groupIds }: { actor: TPrincipalActor; groupIds: Set<string> }): boolean {
     if (this.record.actorGroupId) return groupIds.has(this.record.actorGroupId);
-    return actor.type === ActorType.USER
-      ? this.record.actorUserId === actor.id
-      : this.record.actorIdentityId === actor.id;
+    return this.record[MEMBERSHIP_ACTOR_COLUMNS[actor.type]] === actor.id;
   }
 
   toJSON(): TMembershipRecord {

@@ -1,6 +1,6 @@
+import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TDomainKeyStore } from "@app/domains/lib/key-store";
 import { TTransaction, unsealTransaction } from "@app/domains/lib/transactions";
-import { TRoleHolder } from "@app/domains/platform/access-control/ce/module";
 import { withCacheFingerprint } from "@app/lib/cache/with-cache";
 
 import { FolderGrant, TFolderGrantRecord } from "../models/folder-grant";
@@ -18,9 +18,9 @@ const FOLDER_VERSION_EXPIRY = "2d";
 // Bump the v1 in the keys when the cached shape changes so a deploy never reads an old one.
 const FolderGrantKeys = {
   folderVersion: (projectId: string) => `project-folder-permission-version:${projectId}`,
-  data: (projectId: string, actor: TRoleHolder) =>
+  data: (projectId: string, actor: TPrincipalActor) =>
     `secrets:folder-grants:v1:data:${projectId}:${actor.type}:${actor.id}`,
-  marker: (projectId: string, actor: TRoleHolder) =>
+  marker: (projectId: string, actor: TPrincipalActor) =>
     `secrets:folder-grants:v1:marker:${projectId}:${actor.type}:${actor.id}`
 };
 
@@ -37,7 +37,7 @@ export class FolderGrantCache implements TFolderGrantCache {
     fingerprint,
     load
   }: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     projectId: string;
     fingerprint: () => Promise<string>;
     load: () => Promise<FolderGrant[]>;
@@ -54,7 +54,13 @@ export class FolderGrantCache implements TFolderGrantCache {
     return records.map((record) => FolderGrant.restore(record));
   }
 
-  async findLiveFingerprint({ actor, projectId }: { actor: TRoleHolder; projectId: string }): Promise<string | null> {
+  async findLiveFingerprint({
+    actor,
+    projectId
+  }: {
+    actor: TPrincipalActor;
+    projectId: string;
+  }): Promise<string | null> {
     if (this.markerTtlSeconds <= 0) return null;
     return (await this.keyStore.getItem(FolderGrantKeys.marker(projectId, actor))) || null;
   }

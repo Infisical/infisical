@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { pamActorKey, PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
+import { Actor, TPrincipalActor } from "@app/domains/platform/access-control/ce/module";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
@@ -17,15 +18,15 @@ import { LIVE_PAM_SESSION_STATUSES, sendPamSessionCancellationSignal, terminateP
 // Users and machine identities can both hold PAM sessions, and the two are tracked in separate columns
 // (`userId` / `identityId` on the session, `actorUserId` / `actorIdentityId` on the membership). Carrying
 // the kind alongside the id is what keeps a lookup from silently crossing the two.
-export type TPamSessionActor = { type: ActorType.USER | ActorType.IDENTITY; id: string };
+export type TPamSessionActor = TPrincipalActor;
 
 // Exactly one actor column is set per session row.
 export const resolveSessionActor = (session: {
   userId?: string | null;
   identityId?: string | null;
 }): TPamSessionActor | null => {
-  if (session.identityId) return { type: ActorType.IDENTITY, id: session.identityId };
-  if (session.userId) return { type: ActorType.USER, id: session.userId };
+  if (session.identityId) return Actor.identity(session.identityId);
+  if (session.userId) return Actor.user(session.userId);
   return null;
 };
 

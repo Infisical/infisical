@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME, RuleViolationError } from "@app/domains/lib/errors";
-import { Actor, TRoleInput } from "@app/domains/platform/access-control/ce/module";
+import { TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 import {
   actorContext,

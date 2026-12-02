@@ -1,12 +1,12 @@
 import { TableName } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TStoreConnection } from "@app/domains/lib/data-access";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
 import { TIdentityAttributeStore } from "../services/dependencies";
+import { ATTRIBUTE_OWNER_COLUMNS } from "./actor-columns";
 
-const ownerColumn = (actor: Actor) => (actor.type === ActorType.USER ? "userId" : "identityId");
+const ownerColumn = (actor: TPrincipalActor) => ATTRIBUTE_OWNER_COLUMNS[actor.type];
 
 // Writes identity_metadata, the attributes a user or identity holds in one org.
 export class IdentityAttributeStore implements TIdentityAttributeStore {
@@ -18,7 +18,7 @@ export class IdentityAttributeStore implements TIdentityAttributeStore {
     attributes
   }: {
     orgId: string;
-    actor: Actor;
+    actor: TPrincipalActor;
     attributes: { key: string; value: string }[];
   }): Promise<void> {
     try {
@@ -36,7 +36,7 @@ export class IdentityAttributeStore implements TIdentityAttributeStore {
     }
   }
 
-  async deleteForActor({ orgId, actor }: { orgId: string; actor: Actor }): Promise<void> {
+  async deleteForActor({ orgId, actor }: { orgId: string; actor: TPrincipalActor }): Promise<void> {
     try {
       await this.connection
         .writer()(TableName.IdentityMetadata)

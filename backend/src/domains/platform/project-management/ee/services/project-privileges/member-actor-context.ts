@@ -1,11 +1,9 @@
-import type { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
+import type { TActorContext, TActorContextBase, TPrincipalActor } from "@app/domains/lib/actor-context";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { delegatedOauthOf } from "@app/lib/auth/principal";
 
 import { TProjectPrivilegeLookupStore } from "../dependencies";
-
-export type TPrivilegeTarget = { type: ActorType.USER | ActorType.IDENTITY; id: string };
 
 // The context a member's own permission is built from. The requester's delegated OAuth scopes carry over; for a user
 // target so does the requester's sign-in method, which is checked against the org's sign-in policy. Same org, so the
@@ -13,7 +11,7 @@ export type TPrivilegeTarget = { type: ActorType.USER | ActorType.IDENTITY; id: 
 export const memberActorContext = async (
   actorContextService: TActorContextService<TActorContextBase>,
   projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
-  { requester, target }: { requester: TActorContext; target: TPrivilegeTarget }
+  { requester, target }: { requester: TActorContext; target: TPrincipalActor }
 ): Promise<{ actor: TActorContext; userEmail?: string }> => {
   if (requester.principal.type === target.type && requester.principal.id === target.id) {
     const userEmail =

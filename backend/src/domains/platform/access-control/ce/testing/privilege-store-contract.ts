@@ -102,7 +102,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(found?.id).toBe(stored.id);
-      expect(found?.actorRef?.equals(Actor.identity(identityId))).toBe(true);
+      expect(found?.actor?.equals(Actor.identity(identityId))).toBe(true);
       expect(missing).toBeNull();
     });
 

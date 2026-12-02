@@ -1,7 +1,8 @@
 import { ProjectType } from "@app/db/schemas";
+import { type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
-import type { ActorGrants, TRoleHolder } from "@app/domains/platform/access-control/ce/module";
+import type { ActorGrants } from "@app/domains/platform/access-control/ce/module";
 import { TIdentityOwnership } from "@app/domains/platform/organizations/ce/module";
 
 import { Project } from "../models/project";
@@ -20,7 +21,7 @@ export type TProjectSearchSort = "name" | "description" | "createdAt";
 export type TProjectSearch = {
   orgId: string;
   // Flags each project by whether this user or identity holds a membership in it, directly or through a group.
-  member: TRoleHolder;
+  member: TPrincipalActor;
   name?: string;
   type?: ProjectType;
   projectIds?: string[];
@@ -97,7 +98,7 @@ export type TProjectCache = {
   // Cached per actor (like the legacy engine did), so an actor's first request always sees current settings.
   getOrLoad(input: {
     projectId: string;
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     fingerprint: () => Promise<string>;
     load: () => Promise<Project>;
   }): Promise<Project>;

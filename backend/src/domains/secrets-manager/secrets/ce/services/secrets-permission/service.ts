@@ -1,5 +1,5 @@
 import { ProjectType } from "@app/db/schemas";
-import { roleHolderOf, TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
@@ -8,7 +8,6 @@ import {
   Permission,
   Privilege,
   TActorGrantsService,
-  TRoleHolder,
   TGroupService
 } from "@app/domains/platform/access-control/ce/module";
 import {
@@ -35,7 +34,7 @@ export type TSecretsPermission = {
 };
 
 // `grants` is only read to skip built-in admins.
-export type TFolderGrantTargetInput = { target: TRoleHolder; projectId: string; grants: ActorGrants };
+export type TFolderGrantTargetInput = { target: TPrincipalActor; projectId: string; grants: ActorGrants };
 
 export type TSecretsPermissionService = {
   // Every Secret Manager check goes through this. Folder grants override project roles at their folders; service
@@ -50,10 +49,10 @@ export type TSecretsPermissionService = {
   // One permission per grant (allow rules only), for privilege boundaries. Empty outside Secret Manager or for admins.
   getFolderGrantPermissions(input: TFolderGrantTargetInput): Promise<Permission<ProjectPermissionSet>[]>;
   // Changes when the actor's grants, the project's folder grants or its folder tree change. Use as a cache key.
-  getPermissionFingerprint(input: { actor: TRoleHolder; orgId: string; projectId: string }): Promise<string>;
+  getPermissionFingerprint(input: { actor: TPrincipalActor; orgId: string; projectId: string }): Promise<string>;
   // Read from the caches while fresh so a cache built on it (secret list ETag) never pairs a newer fingerprint with
   // older cached data.
-  getPermissionCacheFingerprint(input: { actor: TRoleHolder; orgId: string; projectId: string }): Promise<string>;
+  getPermissionCacheFingerprint(input: { actor: TPrincipalActor; orgId: string; projectId: string }): Promise<string>;
   // Outside a transaction only. Inside one, use within(tx) so the bump commits with the change.
   invalidateFolderGrants(input: { projectIds: string[] }): Promise<void>;
   within(tx: TTransaction): TSecretsPermissionTransaction;
@@ -158,7 +157,7 @@ export class SecretsPermissionService implements TSecretsPermissionService {
     orgId,
     projectId
   }: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     orgId: string;
     projectId: string;
   }): Promise<string> {
@@ -174,7 +173,7 @@ export class SecretsPermissionService implements TSecretsPermissionService {
     orgId,
     projectId
   }: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     orgId: string;
     projectId: string;
   }): Promise<string> {
@@ -200,7 +199,7 @@ export class SecretsPermissionService implements TSecretsPermissionService {
     orgId,
     projectId
   }: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     orgId: string;
     projectId: string;
   }): Promise<FolderGrants> {
@@ -250,7 +249,7 @@ export class SecretsPermissionService implements TSecretsPermissionService {
     const folderGrants = access.holdsBuiltInAdmin
       ? FolderGrants.none()
       : await this.cachedFolderGrants({
-          actor: roleHolderOf(actor.principal, { projectId: access.project.id }),
+          actor: Actor.fromPrincipal(actor.principal, { projectId: access.project.id }),
           orgId: access.project.orgId,
           projectId: access.project.id
         });

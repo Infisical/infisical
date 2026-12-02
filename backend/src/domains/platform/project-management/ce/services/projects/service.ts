@@ -1,9 +1,9 @@
 import { ProjectType, TProjects } from "@app/db/schemas";
-import { TActorContext } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { TMembershipService, TRoleHolder, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
   OrgPermissionAdminConsoleAction,
@@ -131,10 +131,8 @@ export type TProjectManagementService = {
 };
 
 // A service token or anything else lists as the user it acts for, as the listings always have.
-const memberOf = (actor: TActorContext): TRoleHolder => ({
-  type: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
-  id: actor.principal.id
-});
+const memberOf = (actor: TActorContext): TPrincipalActor =>
+  actor.principal.type === ActorType.IDENTITY ? Actor.identity(actor.principal.id) : Actor.user(actor.principal.id);
 
 export class ProjectManagementService implements TProjectManagementService {
   constructor(
@@ -310,7 +308,7 @@ export class ProjectManagementService implements TProjectManagementService {
     const subOrgIds = (organizations.find((organization) => organization.id === orgId)?.subOrganizations ?? []).map(
       ({ id }) => id
     );
-    const user: TRoleHolder = { type: ActorType.USER, id: userId };
+    const user: TPrincipalActor = Actor.user(userId);
     const activeSubOrgs = await this.membershipService.findOrgsWithActiveMembership({ actor: user, orgIds: subOrgIds });
     const orgIds = [orgId, ...subOrgIds.filter((id) => activeSubOrgs.has(id))];
     const { projectIds } = await this.membershipService.pageReachableProjects({ actor: user, orgIds });

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope, OrgMembershipRole, OrgMembershipStatus, TableName, TMemberships } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { buildOrganizationsModule } from "@app/domains/platform/organizations/ce/testing/organizations-module";
 
 const ROLLBACK = new Error("rollback");

@@ -1,6 +1,7 @@
 import { AccessScope, ProjectMembershipRole, TProjects } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { TTransaction } from "@app/domains/lib/transactions";
-import { Actor, Role, TMembershipService, TRoleInput } from "@app/domains/platform/access-control/ce/module";
+import { Role, TMembershipService, TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import { Project, TNewProjectInput, TProjectsService } from "@app/domains/platform/projects/ce/module";
 

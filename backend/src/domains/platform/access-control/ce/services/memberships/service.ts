@@ -1,5 +1,5 @@
 import { RESOURCE_SCOPE, AccessScope } from "@app/db/schemas";
-import { Actor } from "@app/domains/lib/actor-context";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -8,7 +8,6 @@ import { Membership, TCustomRoleIds, TMembershipScope } from "../../models/membe
 import { TRoleInput } from "../../models/role-assignment";
 import {
   TAccessControlStores,
-  TRoleHolder,
   TGrantStore,
   TMembershipStore,
   TReachableProjectsPage,
@@ -70,7 +69,7 @@ export type TMembershipService = {
   // Every project the actor is a member of, directly or through a group. Read from the replica.
   pageReachableProjects(input: TReachableProjectsPage): Promise<{ projectIds: string[]; totalCount: number }>;
   // Of these orgs, those where the actor's effective org membership is accepted and active.
-  findOrgsWithActiveMembership(input: { actor: TRoleHolder; orgIds: string[] }): Promise<Set<string>>;
+  findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>>;
   within(tx: TTransaction): TMembershipsTransaction;
 };
 
@@ -91,7 +90,7 @@ export class MembershipService implements TMembershipService {
     return this.membershipStore.pageReachableProjects(input);
   }
 
-  async findOrgsWithActiveMembership(input: { actor: TRoleHolder; orgIds: string[] }): Promise<Set<string>> {
+  async findOrgsWithActiveMembership(input: { actor: TPrincipalActor; orgIds: string[] }): Promise<Set<string>> {
     return Membership.activeOrgIds(await this.membershipStore.findOrgMembershipsReaching(input), input.actor);
   }
 
@@ -146,7 +145,7 @@ export class MembershipService implements TMembershipService {
       }
       const customRoleIds = await this.resolveRoles({
         scope: membership.membershipScope,
-        actor: membership.actorRef,
+        actor: membership.actor,
         roles,
         builtInRoles,
         plan: plan ?? { customRoles: false, temporaryAccess: false }

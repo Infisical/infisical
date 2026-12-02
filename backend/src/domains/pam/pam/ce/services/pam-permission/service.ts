@@ -2,15 +2,11 @@ import { MongoAbility, RawRuleOf } from "@casl/ability";
 import { PackRule, packRules } from "@casl/ability/extra";
 
 import { ProjectType, ResourceType } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
-import {
-  Membership,
-  TActorGrantsService,
-  TActorMembership,
-  TRoleHolder
-} from "@app/domains/platform/access-control/ce/module";
+import { Membership, TActorGrantsService, TActorMembership } from "@app/domains/platform/access-control/ce/module";
 import {
   ProjectResourcePermission,
   TProjectResourcePermissionService,
@@ -45,13 +41,13 @@ export type TPamAccountRef = { id: string; folderId?: string | null };
 type TPackedPamRules = PackRule<RawRuleOf<MongoAbility<PamResourcePermissionSet>>>[];
 
 // Users and identities are separate id spaces, so the type has to be in the key.
-export const pamActorKey = ({ type, id }: TRoleHolder) => `${type}:${id}`;
+export const pamActorKey = ({ type, id }: TPrincipalActor) => `${type}:${id}`;
 
 // Reads on the caller's tx, so a re-check sees membership changes it hasn't committed yet.
 export type TPamPermissionTransaction = {
   // Keyed by pamActorKey.
   getResourceIdsWithActionsForActors(input: {
-    actors: TRoleHolder[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<Map<string, { folderIds: Set<string>; accountIds: Set<string> }>>;
@@ -78,13 +74,13 @@ export type TPamPermissionService = {
     actions: TPamActionFilter;
   }): Promise<TPamResourceIds>;
   getResourceIdsWithActionsForActors(input: {
-    actors: TRoleHolder[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }): Promise<Map<string, { folderIds: Set<string>; accountIds: Set<string> }>>;
   // LaunchSessions time left from account or folder roles: null if a granting role is permanent, 0 if none grants it.
   getLaunchAccessRemainingMs(input: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     projectId: string;
     account: TPamAccountRef;
   }): Promise<number | null>;
@@ -182,7 +178,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId,
     actions
   }: {
-    actors: TRoleHolder[];
+    actors: TPrincipalActor[];
     projectId: string;
     actions: TPamActionFilter;
   }) {
@@ -201,7 +197,7 @@ export class PamPermissionService implements TPamPermissionService {
     projectId,
     account
   }: {
-    actor: TRoleHolder;
+    actor: TPrincipalActor;
     projectId: string;
     account: TPamAccountRef;
   }): Promise<number | null> {
@@ -289,12 +285,12 @@ export class PamPermissionService implements TPamPermissionService {
   }
 
   // PAM is never reached through assumed privileges, so use the principal directly.
-  private static grantActorOf(actor: TActorContext): TRoleHolder {
-    return { type: actor.principal.type, id: actor.principal.id } as TRoleHolder;
+  private static grantActorOf(actor: TActorContext): TPrincipalActor {
+    return Actor.fromPrincipal(actor.principal);
   }
 
   private static resourceIdsByActor(
-    actors: TRoleHolder[],
+    actors: TPrincipalActor[],
     memberships: TActorMembership[],
     actions: TPamActionFilter,
     roles: PamFolderRoles

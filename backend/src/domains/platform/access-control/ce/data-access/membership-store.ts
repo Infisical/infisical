@@ -8,9 +8,8 @@ import {
   TMembershipRoles,
   TMemberships
 } from "@app/db/schemas";
-import { Actor, TActorKind } from "@app/domains/lib/actor-context";
+import { Actor, TActorKind, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
 import { OrderByDirection } from "@app/lib/types";
@@ -20,7 +19,6 @@ import { TRoleAssignmentRecord } from "../models/role-assignment";
 import {
   GroupMembershipOrderBy,
   TAdminCountScope,
-  TRoleHolder,
   TGroupMembershipFilter,
   TGroupMembershipRoleView,
   TGroupMembershipScope,
@@ -30,6 +28,7 @@ import {
   TProjectResourceActors,
   TReachableProjectsPage
 } from "../services/dependencies";
+import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS } from "./actor-columns";
 
 type TGroupMembershipRow = {
   id: string;
@@ -53,14 +52,11 @@ type TGroupMembershipRow = {
   membershipRoleUpdatedAt: Date;
 };
 
-const actorColumns = (actor: TRoleHolder) =>
-  actor.type === ActorType.USER
-    ? ({ actorColumn: "actorUserId", groupTable: TableName.UserGroupMembership, groupActorColumn: "userId" } as const)
-    : ({
-        actorColumn: "actorIdentityId",
-        groupTable: TableName.IdentityGroupMembership,
-        groupActorColumn: "identityId"
-      } as const);
+const actorColumns = (actor: TPrincipalActor) => ({
+  actorColumn: MEMBERSHIP_ACTOR_COLUMNS[actor.type],
+  groupTable: GROUP_MEMBER_TABLES[actor.type].table,
+  groupActorColumn: GROUP_MEMBER_TABLES[actor.type].actorColumn
+});
 
 const joinedGroupMemberships = (knex: Knex, scope: TGroupMembershipScope) =>
   knex(TableName.Membership)
@@ -503,7 +499,7 @@ export class MembershipStore implements TMembershipStore {
   }
 
   async findOrgMembershipsReaching(
-    { actor, orgIds }: { actor: TRoleHolder; orgIds: string[] },
+    { actor, orgIds }: { actor: TPrincipalActor; orgIds: string[] },
     options?: TReadOptions
   ): Promise<Membership[]> {
     if (!orgIds.length) return [];
@@ -675,9 +671,7 @@ export class MembershipStore implements TMembershipStore {
 
   // The memberships column that holds this kind of actor.
   static actorColumn(type: TActorKind): "actorUserId" | "actorIdentityId" | "actorGroupId" {
-    if (type === ActorType.USER) return "actorUserId";
-    if (type === ActorType.IDENTITY) return "actorIdentityId";
-    return "actorGroupId";
+    return MEMBERSHIP_ACTOR_COLUMNS[type];
   }
 
   private static async withRoles(knex: Knex, rows: TMemberships[]): Promise<Membership[]> {

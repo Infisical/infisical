@@ -1,9 +1,8 @@
 import { AccessScope, OrganizationActionScope, OrgMembershipStatus } from "@app/db/schemas";
-import { TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
+import { Actor, TActorContext, TActorContextBase } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction } from "@app/domains/lib/transactions";
 import {
-  Actor,
   Membership,
   TemporaryAccess,
   TGroupMembershipFilter,
@@ -287,12 +286,12 @@ export class OrgMembershipService implements TOrgMembershipService {
     const membership = await this.membershipService.getMemberById(membershipId);
     if (
       !membership ||
-      membership.actorRef.type !== ActorType.USER ||
+      membership.actor.type !== ActorType.USER ||
       !membership.isInScope({ scope: AccessScope.Organization, orgId: actor.org.id })
     ) {
       throw membershipNotFound(membershipId);
     }
-    await assertTarget?.({ userId: membership.actorRef.id });
+    await assertTarget?.({ userId: membership.actor.id });
 
     const targetOps: { action: typeof edit; message: string }[] = [];
     if (role !== undefined || metadata !== undefined) {
@@ -353,7 +352,7 @@ export class OrgMembershipService implements TOrgMembershipService {
     return {
       orgId,
       membershipId,
-      actor: membership.actorRef,
+      actor: membership.actor,
       roles: role ? { roles: [{ role, isTemporary: false }], customRoleIds } : undefined,
       isActive,
       attributes: metadata,
@@ -550,7 +549,7 @@ export class OrgMembershipService implements TOrgMembershipService {
           isActive,
           mustRetainRole: mustRetainAdmin ? OrgRoles.retainAdminIn(orgId) : undefined
         });
-        if (attributes) await memberships.replaceAttributes({ orgId, actor, attributes });
+        if (attributes && actor.isPrincipalActor()) await memberships.replaceAttributes({ orgId, actor, attributes });
         return { wasActive, membership: membership.toJSON() };
       },
       unlinkGroup: async ({ orgId, groupId, projectIds }) => {

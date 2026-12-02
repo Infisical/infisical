@@ -3,9 +3,10 @@ import { z } from "zod";
 
 import { TemporaryPermissionMode } from "@app/db/schemas";
 import { TProjectPrivilegeService } from "@app/domains/domains";
+import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { backfillPermissionV1SchemaToV2Schema } from "@app/domains/platform/projects/ce/module";
 import { ApiDocsTags, IDENTITY_ADDITIONAL_PRIVILEGE } from "@app/lib/api-docs";
-import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { UnauthorizedError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
@@ -79,7 +80,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.createPrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.body.identityId },
+        target: Actor.identity(req.body.identityId),
         name: req.body.slug || slugify(alphaNumericNanoId(8)),
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore-error this is valid ts
@@ -166,7 +167,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.createPrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.body.identityId },
+        target: Actor.identity(req.body.identityId),
         name: req.body.slug || slugify(alphaNumericNanoId(8)),
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore-error this is valid ts
@@ -268,7 +269,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.updatePrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.body.identityId },
+        target: Actor.identity(req.body.identityId),
         privilegeId: privilegeDoc.id,
         changes: {
           isTemporary: updatedInfo.isTemporary,
@@ -334,7 +335,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.deletePrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.body.identityId },
+        target: Actor.identity(req.body.identityId),
         privilegeId
       });
 
@@ -394,7 +395,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privilege = await projectPrivilegeService.getPrivilege({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.query.identityId },
+        target: Actor.identity(req.query.identityId),
         privilegeId
       });
 
@@ -446,7 +447,7 @@ export const registerIdentityProjectAdditionalPrivilegeRouter = async (
       const privileges = await projectPrivilegeService.listPrivileges({
         actor: req.actor,
         projectId,
-        target: { type: ActorType.IDENTITY, id: req.query.identityId }
+        target: Actor.identity(req.query.identityId)
       });
 
       return {

@@ -3,7 +3,6 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
-import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
@@ -12,6 +11,7 @@ import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/ap
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
 import { TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../services/dependencies";
+import { PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
 // The packed rules go in as JSON text: the driver would send a JS array as a Postgres array literal.
 const writable = (privilege: Privilege) => {
@@ -19,8 +19,7 @@ const writable = (privilege: Privilege) => {
   return { ...row, permissions: JSON.stringify(row.permissions ?? []) };
 };
 
-const actorColumn = (scope: TActorPrivilegeScope) =>
-  scope.actor.type === ActorType.IDENTITY ? "actorIdentityId" : "actorUserId";
+const actorColumn = (scope: TActorPrivilegeScope) => PRIVILEGE_ACTOR_COLUMNS[scope.actor.type];
 
 // A user's or identity's own privileges in a project: folder grants (folderId set) are not theirs to manage here.
 const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = false) => {
@@ -221,13 +220,10 @@ export class PrivilegeStore implements TPrivilegeStore {
   }
 
   async deleteForActorInScope({ scope, actor }: { scope: TMembershipScope; actor: Actor }): Promise<number> {
-    if (actor.isGroup || scope.scope === RESOURCE_SCOPE) return 0;
+    if (!actor.isPrincipalActor() || scope.scope === RESOURCE_SCOPE) return 0;
     try {
       const knex = this.connection.writer();
-      const query = knex(TableName.AdditionalPrivilege).where(
-        actor.type === ActorType.USER ? "actorUserId" : "actorIdentityId",
-        actor.id
-      );
+      const query = knex(TableName.AdditionalPrivilege).where(PRIVILEGE_ACTOR_COLUMNS[actor.type], actor.id);
       if (scope.scope === AccessScope.Project) void query.where("projectId", scope.projectId);
       else void query.where("orgId", scope.orgId).whereNull("projectId");
       const deleted = (await query.delete().returning(["id", "grantId"])) as { id: string; grantId?: string | null }[];

@@ -1,6 +1,7 @@
 import { ProjectType } from "@app/db/schemas";
+import { TPrincipalActor } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
-import { ActorGrants, RuleIdentity, RuleSet, TRoleHolder } from "@app/domains/platform/access-control/ce/module";
+import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { Project, ProjectPermission, TProjectRule } from "@app/domains/platform/projects/ce/module";
 
 import {
@@ -55,7 +56,7 @@ export class FakeAccessBundlePermissionService implements TAccessBundlePermissio
     };
   }
 
-  async findReachableAccessBundleIds({ projectId, actor }: { projectId: string; actor: TRoleHolder }) {
+  async findReachableAccessBundleIds({ projectId, actor }: { projectId: string; actor: TPrincipalActor }) {
     return this.access.get(`${actor.id}:${projectId}`)?.grantedAccessBundleIds ?? [];
   }
 

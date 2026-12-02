@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { ProjectType } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Project } from "../models/project";
 import { TProjectStore } from "../services/dependencies";
@@ -89,7 +89,7 @@ export const describeProjectStoreContract = (name: string, setup: () => Promise<
       const listed = await store.listByIds({ projectIds: [beta.id, alpha.id], orgIds: [orgId] });
       const searched = await store.search({
         orgId,
-        member: { type: ActorType.USER, id: randomUUID() },
+        member: Actor.user(randomUUID()),
         name: "bet",
         sortBy: "name",
         sortDir: "asc",

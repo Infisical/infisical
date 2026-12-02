@@ -1,9 +1,9 @@
 import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, TableName } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { PgSqlLock } from "@app/keystore/keystore";
 
 import { buildProjectManagementModule } from "../../testing/project-management-module";

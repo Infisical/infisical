@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, TableName } from "@app/db/schemas";
+import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
@@ -12,14 +13,15 @@ import { Privilege, TPrivilegeRecord } from "../models/privilege";
 import { ProjectMemberGrants, TOwnedAttributeRecord } from "../models/project-member-grants";
 import { Role } from "../models/role";
 import { TRoleAssignmentRecord } from "../models/role-assignment";
-import { TActorMembership, TRoleHolder, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
+import { TActorMembership, TGrantScope, TGrantStore, TGroup, TRoleOwner } from "../services/dependencies";
+import { GROUP_MEMBER_TABLES, MEMBERSHIP_ACTOR_COLUMNS, PRIVILEGE_ACTOR_COLUMNS } from "./actor-columns";
 
 type TMembershipRoleRow = Record<string, unknown> & { membershipId: string; membershipRoleId: string };
 
 export class GrantStore implements TGrantStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async findActorGrants(actor: TRoleHolder, scope: TGrantScope, options?: TReadOptions): Promise<ActorGrants> {
+  async findActorGrants(actor: TPrincipalActor, scope: TGrantScope, options?: TReadOptions): Promise<ActorGrants> {
     try {
       const knex = this.connection.reader(options);
       const memberships = await GrantStore.findMemberships(knex, actor, scope);
@@ -38,7 +40,7 @@ export class GrantStore implements TGrantStore {
   }
 
   async findGrantsFingerprint(
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     scope: { orgId: string; projectId: string },
     options?: TReadOptions
   ): Promise<string> {
@@ -135,14 +137,14 @@ export class GrantStore implements TGrantStore {
   }
 
   async findFolderGrants(
-    { actor, projectId }: { actor: TRoleHolder; projectId: string },
+    { actor, projectId }: { actor: TPrincipalActor; projectId: string },
     options?: TReadOptions
   ): Promise<Privilege[]> {
     try {
       const rows = await this.connection
         .reader(options)(TableName.AdditionalPrivilege)
         .where({ projectId })
-        .where(actor.type === ActorType.USER ? { actorUserId: actor.id } : { actorIdentityId: actor.id })
+        .where(PRIVILEGE_ACTOR_COLUMNS[actor.type], actor.id)
         .whereNotNull("folderId")
         .select("*")
         .orderBy("id");
@@ -167,7 +169,7 @@ export class GrantStore implements TGrantStore {
   }
 
   async findResourceMembershipsForActor(
-    { actor, projectId, resourceType }: { actor: TRoleHolder; projectId: string; resourceType: string },
+    { actor, projectId, resourceType }: { actor: TPrincipalActor; projectId: string; resourceType: string },
     options?: TReadOptions
   ): Promise<Membership[]> {
     try {
@@ -193,7 +195,7 @@ export class GrantStore implements TGrantStore {
   }
 
   async findResourceMembershipsForActors(
-    { actors, projectId, resourceTypes }: { actors: TRoleHolder[]; projectId: string; resourceTypes: string[] },
+    { actors, projectId, resourceTypes }: { actors: TPrincipalActor[]; projectId: string; resourceTypes: string[] },
     options?: TReadOptions
   ): Promise<TActorMembership[]> {
     const userIds = actors.filter((actor) => actor.type === ActorType.USER).map((actor) => actor.id);
@@ -213,13 +215,11 @@ export class GrantStore implements TGrantStore {
               .select("groupId", "identityId") as Promise<{ groupId: string; identityId: string }[]>)
           : Promise.resolve([])
       ]);
-      const membersOfGroup = new Map<string, TRoleHolder[]>();
-      const addMember = (groupId: string, actor: TRoleHolder) =>
+      const membersOfGroup = new Map<string, TPrincipalActor[]>();
+      const addMember = (groupId: string, actor: TPrincipalActor) =>
         membersOfGroup.set(groupId, [...(membersOfGroup.get(groupId) ?? []), actor]);
-      userGroups.forEach(({ groupId, userId }) => addMember(groupId, { type: ActorType.USER, id: userId }));
-      identityGroups.forEach(({ groupId, identityId }) =>
-        addMember(groupId, { type: ActorType.IDENTITY, id: identityId })
-      );
+      userGroups.forEach(({ groupId, userId }) => addMember(groupId, Actor.user(userId)));
+      identityGroups.forEach(({ groupId, identityId }) => addMember(groupId, Actor.identity(identityId)));
 
       const memberships = await knex(TableName.Membership)
         .where({ scope: RESOURCE_SCOPE, scopeProjectId: projectId })
@@ -242,8 +242,8 @@ export class GrantStore implements TGrantStore {
           ...row,
           roles: roles.filter((role) => role.membershipId === row.id)
         });
-        if (row.actorUserId) return [{ actor: { type: ActorType.USER, id: row.actorUserId }, membership }];
-        if (row.actorIdentityId) return [{ actor: { type: ActorType.IDENTITY, id: row.actorIdentityId }, membership }];
+        if (row.actorUserId) return [{ actor: Actor.user(row.actorUserId), membership }];
+        if (row.actorIdentityId) return [{ actor: Actor.identity(row.actorIdentityId), membership }];
         return (membersOfGroup.get(row.actorGroupId as string) ?? []).map((actor) => ({ actor, membership }));
       });
     } catch (error) {
@@ -286,13 +286,11 @@ export class GrantStore implements TGrantStore {
   // and scans every membership.
   private static actorMembershipIds(
     knex: Knex,
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     { orgId, projectId, scopes }: { orgId: string; projectId?: string; scopes: (AccessScope | typeof RESOURCE_SCOPE)[] }
   ): Knex.QueryBuilder {
-    const directColumn = actor.type === ActorType.USER ? "actorUserId" : "actorIdentityId";
-    const groupTable =
-      actor.type === ActorType.USER ? TableName.UserGroupMembership : TableName.IdentityGroupMembership;
-    const groupActorColumn = actor.type === ActorType.USER ? "userId" : "identityId";
+    const directColumn = MEMBERSHIP_ACTOR_COLUMNS[actor.type];
+    const { table: groupTable, actorColumn: groupActorColumn } = GROUP_MEMBER_TABLES[actor.type];
     const actorGroupIds = () =>
       knex(TableName.Groups)
         .join(groupTable, `${groupTable}.groupId`, `${TableName.Groups}.id`)
@@ -329,25 +327,20 @@ export class GrantStore implements TGrantStore {
       .orderBy(`${TableName.MembershipRole}.id`)) as unknown as (TRoleAssignmentRecord & { membershipId: string })[];
   }
 
-  private static whereActorOrItsGroups(knex: Knex, qb: Knex.QueryBuilder, actor: TRoleHolder) {
-    const groupSubquery: Knex.QueryBuilder =
-      actor.type === ActorType.USER
-        ? knex(TableName.UserGroupMembership).where("userId", actor.id).select("groupId")
-        : knex(TableName.IdentityGroupMembership).where("identityId", actor.id).select("groupId");
-    const directColumn =
-      actor.type === ActorType.USER ? `${TableName.Membership}.actorUserId` : `${TableName.Membership}.actorIdentityId`;
+  private static whereActorOrItsGroups(knex: Knex, qb: Knex.QueryBuilder, actor: TPrincipalActor) {
+    const { table, actorColumn } = GROUP_MEMBER_TABLES[actor.type];
+    const groupSubquery: Knex.QueryBuilder = knex(table).where(actorColumn, actor.id).select("groupId");
+    const directColumn = `${TableName.Membership}.${MEMBERSHIP_ACTOR_COLUMNS[actor.type]}`;
     return qb.where(directColumn, actor.id).orWhereIn(`${TableName.Membership}.actorGroupId`, groupSubquery);
   }
 
-  private static privilegeActorColumn(actor: TRoleHolder) {
-    return actor.type === ActorType.USER
-      ? `${TableName.AdditionalPrivilege}.actorUserId`
-      : `${TableName.AdditionalPrivilege}.actorIdentityId`;
+  private static privilegeActorColumn(actor: TPrincipalActor) {
+    return `${TableName.AdditionalPrivilege}.${PRIVILEGE_ACTOR_COLUMNS[actor.type]}`;
   }
 
   private static async findMemberships(
     knex: Knex,
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     scope: TGrantScope
   ): Promise<TMembershipRecord[]> {
     const query = knex(TableName.Membership)
@@ -450,7 +443,7 @@ export class GrantStore implements TGrantStore {
 
   private static async findPrivileges(
     knex: Knex,
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     scope: Exclude<TGrantScope, { scope: typeof RESOURCE_SCOPE }>
   ): Promise<TPrivilegeRecord[]> {
     const query = knex(TableName.AdditionalPrivilege)
@@ -466,7 +459,12 @@ export class GrantStore implements TGrantStore {
 
   // User attributes are per org. An identity is in one org, so no org filter needed. Its rows start from the
   // identity, so its name comes back in the same round trip whether or not it has attributes.
-  private static attributeQuery(knex: Knex, actor: TRoleHolder, orgId: string, columns: string[]): Knex.QueryBuilder {
+  private static attributeQuery(
+    knex: Knex,
+    actor: TPrincipalActor,
+    orgId: string,
+    columns: string[]
+  ): Knex.QueryBuilder {
     const attributeColumns = columns.map((column) => knex.ref(column).withSchema(TableName.IdentityMetadata));
     if (actor.type === ActorType.USER) {
       return knex(TableName.IdentityMetadata)
@@ -484,7 +482,7 @@ export class GrantStore implements TGrantStore {
 
   private static async findAttributes(
     knex: Knex,
-    actor: TRoleHolder,
+    actor: TPrincipalActor,
     orgId: string
   ): Promise<{ attributes: TIdentityAttributeRecord[]; actorName: string | null }> {
     const rows = (await GrantStore.attributeQuery(knex, actor, orgId, ["id", "key", "value"])) as {
