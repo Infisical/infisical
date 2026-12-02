@@ -7,10 +7,9 @@ import { FakeSecretsEnvironmentService } from "@app/domains/secrets-manager/secr
 import { FakeSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-permission-service";
 
 import { TProjectManagementStores } from "../services/dependencies";
-import { ProjectLifecycleService } from "../services/project-lifecycle/service";
 import { ProjectMembershipService } from "../services/project-membership/service";
-import { ProjectReadsService } from "../services/project-reads/service";
 import { ProjectRoleService } from "../services/project-roles/service";
+import { ProjectManagementService } from "../services/projects/service";
 
 // Projects Core and Access Control in memory (see buildProjects), plus Project Management's services on top of them.
 export const buildProjectManagement = ({
@@ -30,13 +29,6 @@ export const buildProjectManagement = ({
     },
     (locks) => ({ locks })
   );
-  const projectLifecycleService = new ProjectLifecycleService(
-    projects.projectPermissionService,
-    projects.orgPermissionService,
-    projects.projectsService,
-    projects.membershipService,
-    projects.eventEmitterService
-  );
   const projectMembershipService = new ProjectMembershipService(
     projects.orgPermissionService,
     projects.membershipService,
@@ -47,12 +39,13 @@ export const buildProjectManagement = ({
   );
   const organizationsService = new FakeOrganizationsService();
   const secretsEnvironmentService = new FakeSecretsEnvironmentService();
-  const projectReadsService = new ProjectReadsService(
+  const projectManagementService = new ProjectManagementService(
+    projects.projectPermissionService,
+    projects.orgPermissionService,
     projects.projectsService,
     projects.membershipService,
-    projects.orgPermissionService,
+    projects.eventEmitterService,
     organizationsService,
-    projects.projectPermissionService,
     projects.roleService,
     secretsEnvironmentService,
     new FakeSecretsPermissionService()
@@ -68,9 +61,8 @@ export const buildProjectManagement = ({
     licenseService,
     organizationsService,
     secretsEnvironmentService,
-    projectLifecycleService,
+    projectManagementService,
     projectMembershipService,
-    projectReadsService,
     projectRoleService
   };
 };

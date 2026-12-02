@@ -121,7 +121,7 @@ import { registerWorkflowIntegrationRouter } from "./workflow-integration-router
 
 const projectsRouterDeps = (server: FastifyZodProvider, domains: TDomains): TProjectsRouterDeps => ({
   projectMembershipService: domains.projectManagement.projectMembershipService,
-  projectLifecycleService: domains.projectManagement.projectLifecycleService,
+  projectManagementService: domains.projectManagement.projectManagementService,
   // Read per call: routes register before the services exist when the OpenAPI spec is generated.
   projectAccessNotifier: {
     notifyOrgAdminSelfGrant: (input) => server.services.projectAccessNotifier.notifyOrgAdminSelfGrant(input)
@@ -225,8 +225,7 @@ export const registerV1Routes = async (server: FastifyZodProvider, { domains }: 
     async (projectRouter) => {
       await projectRouter.register(registerProjectRouter);
       await projectRouter.register(registerProjectManagementRouter, {
-        projectReadsService: domains.projectManagement.projectReadsService,
-        projectLifecycleService: domains.projectManagement.projectLifecycleService
+        projectManagementService: domains.projectManagement.projectManagementService
       });
       await projectRouter.register(registerProjectMembershipRouter);
       await projectRouter.register(registerProjectIdentityRouter);

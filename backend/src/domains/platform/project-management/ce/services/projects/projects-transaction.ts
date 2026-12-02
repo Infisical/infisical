@@ -19,7 +19,7 @@ export type TCreateProjectInput = {
   creator?: Actor | null;
 };
 
-export type TProjectLifecycleTransaction = {
+export type TProjectManagementTransaction = {
   // The project row, the template's roles and members, and the creator's admin membership. The caller holds the
   // project-creation lock and checks the plan's limit first, in the same transaction.
   createProject(input: TCreateProjectInput): Promise<TProjects>;
@@ -32,7 +32,7 @@ export type TProjectLifecycleTransaction = {
 
 const BUILT_IN_ROLES = new Set<string>(Object.values(ProjectMembershipRole));
 
-export class ProjectLifecycleTransaction implements TProjectLifecycleTransaction {
+export class ProjectManagementTransaction implements TProjectManagementTransaction {
   constructor(
     private readonly projectsService: TProjectsService,
     private readonly membershipService: TMembershipService,

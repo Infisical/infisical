@@ -32,11 +32,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
-import {
-  projectProductPolicy,
-  TProjectLifecycleService,
-  TProjectReadsService
-} from "@app/domains/platform/project-management/ce/module";
+import { projectProductPolicy, TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
 import {
   Project,
   TProjectsService,
@@ -142,8 +138,7 @@ export const DEFAULT_PROJECT_ENVS = [
 type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
-  projectLifecycleService: TProjectLifecycleService;
-  projectReadsService: Pick<TProjectReadsService, "getProject">;
+  projectManagementService: TProjectManagementService;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
@@ -228,8 +223,7 @@ const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>
 export const projectServiceFactory = ({
   projectDAL,
   projectsService,
-  projectLifecycleService,
-  projectReadsService,
+  projectManagementService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -482,7 +476,7 @@ export const projectServiceFactory = ({
         creator = Actor.identity(actor.principal.id);
       }
 
-      const project = await projectLifecycleService.within(sealKnexTransaction(tx)).createProject({
+      const project = await projectManagementService.within(sealKnexTransaction(tx)).createProject({
         project: {
           orgId: organization.id,
           name: workspaceName,
@@ -620,7 +614,7 @@ export const projectServiceFactory = ({
   const deleteProject = async ({ actor, filter, hardDelete = false }: TDeleteProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
 
-    await projectLifecycleService.authorizeDelete({ actor, project });
+    await projectManagementService.authorizeDelete({ actor, project });
 
     if (project.type === ProjectType.CertificateManager) {
       const certManagerProjects = await projectDAL.find({
@@ -677,7 +671,7 @@ export const projectServiceFactory = ({
 
       // One UPDATE: the project disappears from every read, and the hard-delete worker runs the expensive cascade
       // once deleteAfter passes.
-      const { project: softDeletedProject, hasGracePeriod } = await projectLifecycleService.softDelete({
+      const { project: softDeletedProject, hasGracePeriod } = await projectManagementService.softDelete({
         actor,
         project,
         hardDelete
@@ -695,10 +689,10 @@ export const projectServiceFactory = ({
   };
 
   const listDeletedProjects = async ({ type, actor }: TListDeletedProjectsDTO) =>
-    projectLifecycleService.listDeletedProjects({ actor, type });
+    projectManagementService.listDeletedProjects({ actor, type });
 
   const restoreProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
-    const project = await projectLifecycleService.findDeletedProject({ actor: dto.actor, projectId });
+    const project = await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
     Project.restore(project).assertRestorable();
 
     // The hard-delete worker holds this lock while it purges, so a restore can't land mid-purge.
@@ -716,7 +710,7 @@ export const projectServiceFactory = ({
     try {
       // Re-read under the lock: an overlapping restore may have just finished, and this one failing later
       // would cancel the revocations it queued.
-      await projectLifecycleService.findDeletedProject({ actor: dto.actor, projectId });
+      await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
 
       // Revoking a lease that expired while the project was deleted fails because the project can't be
       // resolved, and its retries may have run out, so queue those revocations again. They're queued
@@ -795,7 +789,7 @@ export const projectServiceFactory = ({
             });
           }
 
-          return projectLifecycleService.within(sealKnexTransaction(tx)).restoreProject(project.id);
+          return projectManagementService.within(sealKnexTransaction(tx)).restoreProject(project.id);
         });
         restoredProject = restored;
       } catch (error) {
@@ -817,7 +811,7 @@ export const projectServiceFactory = ({
   };
 
   const permanentlyDeleteProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
-    const project = await projectLifecycleService.findDeletedProject({ actor: dto.actor, projectId });
+    const project = await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
 
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
     try {
@@ -832,7 +826,7 @@ export const projectServiceFactory = ({
 
     try {
       // Ends the grace period so the hard-delete worker picks it up, and frees the slug right away.
-      const expiredProject = await projectLifecycleService.expireDeletedProject(project.id);
+      const expiredProject = await projectManagementService.expireDeletedProject(project.id);
 
       return { ...expiredProject, slug: project.slug };
     } finally {
@@ -981,7 +975,10 @@ export const projectServiceFactory = ({
   } & TActorInput) => {
     if (projectId) return projectId;
     if (!projectSlug) throw new BadRequestError({ message: "You must provide projectSlug or workspaceId" });
-    const project = await projectReadsService.getProject({ filter: { orgId: actor.org.id, slug: projectSlug }, actor });
+    const project = await projectManagementService.getProject({
+      filter: { orgId: actor.org.id, slug: projectSlug },
+      actor
+    });
 
     if (!project) throw new NotFoundError({ message: `No project found with slug ${projectSlug}` });
     return project.id;

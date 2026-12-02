@@ -1,6 +1,6 @@
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import type { TProjectLifecycleService } from "@app/domains/platform/project-management/ce/module";
+import type { TProjectManagementService } from "@app/domains/platform/project-management/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -55,7 +55,7 @@ type TProjectCleanupQueueFactoryDep = {
     | "deleteById"
     | "transaction"
   >;
-  projectLifecycleService: Pick<TProjectLifecycleService, "within">;
+  projectManagementService: Pick<TProjectManagementService, "within">;
   userDAL: Pick<TUserDALFactory, "deleteById">;
   kmsDataKeyService: TKmsDataKeyService;
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findExternallyKeyedByProjectId">;
@@ -70,7 +70,7 @@ export type TProjectCleanupQueueFactory = ReturnType<typeof projectCleanupQueueF
 
 export const projectCleanupQueueFactory = ({
   projectDAL,
-  projectLifecycleService,
+  projectManagementService,
   userDAL,
   kmsDataKeyService,
   certificateAuthoritySecretDAL,
@@ -193,7 +193,7 @@ export const projectCleanupQueueFactory = ({
         // capture the ghost user before its project membership is removed below
         const ghostUser = await projectDAL.findProjectGhostUser(projectId, tx).catch(() => null);
 
-        const delProject = await projectLifecycleService.within(sealKnexTransaction(tx)).hardDeleteProject(projectId);
+        const delProject = await projectManagementService.within(sealKnexTransaction(tx)).hardDeleteProject(projectId);
         // a racing worker may have hard-deleted it after our re-read but before we acquired the row
         if (!delProject) return null;
 

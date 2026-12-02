@@ -61,7 +61,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projects: workspaces, totalCount } = await server.services.projectReads.listProjects({
+      const { projects: workspaces, totalCount } = await server.services.projectManagement.listProjects({
         includeRoles: req.query.includeRoles,
         actor: req.actor,
         type: req.query.type,
@@ -98,7 +98,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const workspace = await server.services.projectReads.getProject({
+      const workspace = await server.services.projectManagement.getProject({
         filter: { projectId: req.params.workspaceId },
         actor: req.actor
       });
@@ -599,7 +599,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projects, totalCount } = await server.services.projectReads.searchProjects({
+      const { projects, totalCount } = await server.services.projectManagement.searchProjects({
         actor: req.actor,
         ...req.body
       });

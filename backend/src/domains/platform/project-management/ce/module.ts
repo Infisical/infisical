@@ -12,10 +12,9 @@ import type {
 
 import { ProjectProductPolicy } from "./models/project-product-policies";
 import { TProjectManagementStores } from "./services/dependencies";
-import { ProjectLifecycleService, TProjectLifecycleService } from "./services/project-lifecycle/service";
 import { ProjectMembershipService, TProjectMembershipService } from "./services/project-membership/service";
-import { ProjectReadsService, TProjectReadsService } from "./services/project-reads/service";
 import { ProjectRoleService, TProjectRoleService } from "./services/project-roles/service";
+import { ProjectManagementService, TProjectManagementService } from "./services/projects/service";
 
 export { ProjectDeletedEventV1 } from "./services/helpers/project-events";
 export { ProjectMemberKind, ProjectMemberRules } from "./models/project-member-rules";
@@ -23,10 +22,14 @@ export type {
   TCreateProjectInput,
   TDeletedProject,
   TInitialProjectMember,
-  TProjectLifecycleService,
-  TProjectLifecycleTransaction,
+  TProjectDetails,
+  TProjectFilter,
+  TProjectListing,
+  TProjectManagementService,
+  TProjectManagementTransaction,
+  TProjectSearchResult,
   TProjectTemplateRole
-} from "./services/project-lifecycle/service";
+} from "./services/projects/service";
 export type {
   TAuthorizeProjectMemberAddInput,
   TAuthorizeProjectMemberRemovalInput,
@@ -54,13 +57,6 @@ export type { TProjectProductPolicy } from "./models/project-product-policies";
 export { registerOrgAdminProjectRouter } from "./router/org-admin-project-router";
 export { deletedBySchema, projectWithEnv, registerProjectRouter } from "./router/project-router";
 export type { TProjectRouterDeps } from "./router/project-router";
-export type {
-  TProjectDetails,
-  TProjectFilter,
-  TProjectListing,
-  TProjectReadsService,
-  TProjectSearchResult
-} from "./services/project-reads/service";
 export type { TProjectsRouterDeps } from "./router/types";
 
 export type TProjectManagementDeps = {
@@ -80,13 +76,11 @@ export type TProjectManagementDeps = {
 // The project admin plane: what only routes, workers and legacy orchestrators call, never a product. Built after the
 // products, so it may depend on them; products depend on Projects Core only.
 export class ProjectManagementModule {
-  readonly projectLifecycleService: TProjectLifecycleService;
+  readonly projectManagementService: TProjectManagementService;
 
   readonly projectMembershipService: TProjectMembershipService;
 
   readonly projectRoleService: TProjectRoleService;
-
-  readonly projectReadsService: TProjectReadsService;
 
   constructor({
     db,
@@ -102,12 +96,16 @@ export class ProjectManagementModule {
     secretsPermissionService
   }: TProjectManagementDeps) {
     const transactionRunner = new TransactionRunner<TProjectManagementStores>(db, (_trx, locks) => ({ locks }));
-    this.projectLifecycleService = new ProjectLifecycleService(
+    this.projectManagementService = new ProjectManagementService(
       projectPermissionService,
       orgPermissionService,
       projectsService,
       membershipService,
-      eventEmitterService
+      eventEmitterService,
+      organizationsService,
+      roleService,
+      secretsEnvironmentService,
+      secretsPermissionService
     );
     this.projectMembershipService = new ProjectMembershipService(
       orgPermissionService,
@@ -116,16 +114,6 @@ export class ProjectManagementModule {
       transactionRunner,
       projectPermissionService,
       licenseService
-    );
-    this.projectReadsService = new ProjectReadsService(
-      projectsService,
-      membershipService,
-      orgPermissionService,
-      organizationsService,
-      projectPermissionService,
-      roleService,
-      secretsEnvironmentService,
-      secretsPermissionService
     );
     this.projectRoleService = new ProjectRoleService(
       projectPermissionService,

@@ -16,10 +16,10 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   folders and project-managed identities are still written there. It takes `PgSqlLock.CreateProject`, checks the
   plan's limit with Projects Core's `within(tx).lockAndCountWorkspaces`, resolves the template's members (users by
   username among the org's members, groups by slug, identities by id), then calls
-  `projectLifecycleService.within(tx).createProject`: the row through Projects Core, the template's roles copied as
+  `projectManagementService.within(tx).createProject`: the row through Projects Core, the template's roles copied as
   stored, its members and the creator's admin membership through Access Control. Keep those locks in that order: the
-  race test in `services/project-lifecycle/service.integration-test.ts` fails without them.
-- **Deleting a project:** `projectLifecycleService` decides; Projects Core writes the row. Legacy
+  race test in `services/projects/service.integration-test.ts` fails without them.
+- **Deleting a project:** `projectManagementService` decides; Projects Core writes the row. Legacy
   `projectService.deleteProject`, `restoreProject` and `permanentlyDeleteProject` keep the cross-pod
   `ProjectDeleteLock` and what a delete or restore does to other domains' rows (Cert Manager checks, cross-project
   sharing, honey tokens, secret caches, dynamic secret leases, sync and honey token limits), and call `authorizeDelete`
@@ -48,14 +48,14 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   The v1 routes and the deprecated `/api/v1/workspace/:projectSlug` and `/api/v2/workspace` ones are EE routers
   (`ee/router/*project-role*`), mounted from `server/routes/v1/projects-ee-routers.ts`; Cert Manager's role routes
   take the service from their mount site.
-- **Project reads (`projectReadsService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
+- **Project reads (`projectManagementService`):** `GET /api/v1/projects`, `/:projectId`, `/slug/:slug`, `POST /search` and
   `GET /accessible-with-sub-orgs`. The page of projects an actor reaches comes from Access Control
   (`membershipService.pageReachableProjects`, which cuts the page in SQL, and `findOrgsWithActiveMembership` for
   sub-orgs); the page's rows from Projects Core (`listProjectsByIds`, `findProject`, `findProjectBySlug`,
   `searchProjects`, whose membership flags are computed in its query); environments and deleted environments from Secrets
   (`secretsEnvironmentService`, a constructor dependency), and roles, read only for the page's projects. Get checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token,
   whose access is its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
-  `list-projects` tool reach it through `server.services.projectReads`.
+  `list-projects` tool reach it through `server.services.projectManagement`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
   `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them; audit logs go
   through the Audit Log domain's `auditLogRecorderService`, called directly in each route on `req.actor`.

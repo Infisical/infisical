@@ -10,7 +10,6 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedProjectSchema } from "@app/server/routes/sanitizedSchemas";
 import { SearchProjectSortBy } from "@app/services/project/project-types";
 
-import { TProjectReadsService } from "../services/project-reads/service";
 import { TProjectsRouterDeps } from "./types";
 
 export const deletedBySchema = z
@@ -48,16 +47,14 @@ export const projectWithEnv = SanitizedProjectSchema.merge(
   })
 );
 
-export type TProjectRouterDeps = Pick<TProjectsRouterDeps, "projectLifecycleService"> & {
-  projectReadsService: TProjectReadsService;
-};
+export type TProjectRouterDeps = Pick<TProjectsRouterDeps, "projectManagementService">;
 
 // The project listings, project reads and the org's deleted projects. Mounted at /api/v1/projects beside the legacy
 // router, which still serves create, update, delete, restore and permanent delete: those hold the cross-pod delete
 // lock and change other domains' rows.
 export const registerProjectRouter = async (
   server: FastifyZodProvider,
-  { projectReadsService, projectLifecycleService }: TProjectRouterDeps
+  { projectManagementService }: TProjectRouterDeps
 ) => {
   server.route({
     method: "GET",
@@ -76,7 +73,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
-      const projects = await projectReadsService.listAccessibleWithSubOrgs({
+      const projects = await projectManagementService.listAccessibleWithSubOrgs({
         userId: req.actor.id,
         orgId: req.actor.orgId
       });
@@ -123,7 +120,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.API_KEY, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projects, totalCount } = await projectReadsService.listProjects({
+      const { projects, totalCount } = await projectManagementService.listProjects({
         includeRoles: req.query.includeRoles,
         actor: req.actor,
         type: req.query.type,
@@ -161,7 +158,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.SERVICE_TOKEN, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const project = await projectReadsService.getProject({
+      const project = await projectManagementService.getProject({
         filter: { projectId: req.params.projectId },
         actor: req.actor
       });
@@ -194,7 +191,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const project = await projectReadsService.getProject({
+      const project = await projectManagementService.getProject({
         filter: { orgId: req.actor.orgId, slug: req.params.slug },
         actor: req.actor
       });
@@ -238,7 +235,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projects, totalCount } = await projectReadsService.searchProjects({
+      const { projects, totalCount } = await projectManagementService.searchProjects({
         actor: req.actor,
         ...req.body
       });
@@ -283,7 +280,7 @@ export const registerProjectRouter = async (
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const projects = await projectLifecycleService.listDeletedProjects({
+      const projects = await projectManagementService.listDeletedProjects({
         actor: req.actor,
         type: req.query.type
       });

@@ -199,7 +199,7 @@ export const registerSecretManagerTools = ({
     },
     async () => {
       $assertCanSeeProjectContents();
-      const { projects } = await server.services.projectReads.listProjects({
+      const { projects } = await server.services.projectManagement.listProjects({
         ...actor,
         includeRoles: false,
         type: ProjectType.SecretManager

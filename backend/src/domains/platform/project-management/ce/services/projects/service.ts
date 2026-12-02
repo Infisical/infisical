@@ -1,8 +1,12 @@
 import { ProjectType, TProjects } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError } from "@app/domains/lib/errors";
-import { TRoleHolder, TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TTransaction } from "@app/domains/lib/transactions";
+import { TMembershipService, TRoleHolder, TRoleService } from "@app/domains/platform/access-control/ce/module";
+import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import {
+  OrgPermissionAdminConsoleAction,
   OrgPermissionMemberActions,
   OrgPermissionSubjects,
   TOrganizationsService,
@@ -10,6 +14,10 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import {
   getPredefinedProjectRoles,
+  Project,
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  TDeletedProjectView,
   TProjectPermissionService,
   TProjectSearchSort,
   TProjectsService
@@ -21,6 +29,19 @@ import {
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+
+import { ProjectProductPolicy } from "../../models/project-product-policies";
+import {
+  ProjectManagementTransaction,
+  TCreateProjectInput,
+  TInitialProjectMember,
+  TProjectManagementTransaction,
+  TProjectTemplateRole
+} from "./projects-transaction";
+
+export type { TCreateProjectInput, TInitialProjectMember, TProjectManagementTransaction, TProjectTemplateRole };
+
+export type TDeletedProject = TProjects & { deleteAfter: Date };
 
 export type TProjectListingRole = {
   id: string;
@@ -71,7 +92,30 @@ export type TSearchProjectsInput = {
 
 export type TProjectFilter = { projectId: string } | { orgId: string; slug: string };
 
-export type TProjectReadsService = {
+export type TProjectDeletionTarget = {
+  id: string;
+  slug: string;
+  type: string;
+  hasDeleteProtection?: boolean | null;
+};
+
+// The project admin use cases: creating, deleting, restoring and expiring a project, and the project listings and reads.
+// What a delete or restore also does to other domains' rows (secret caches, honey tokens, dynamic secret leases, plan
+// limits on syncs) and the cross-pod delete lock stay with the caller, which calls these in order around them.
+export type TProjectManagementService = {
+  // The project's Delete permission, then the rules that refuse any delete. Call before anything else happens.
+  authorizeDelete(input: { actor: TActorContext; project: TProjectDeletionTarget }): Promise<void>;
+  softDelete(input: {
+    actor: TActorContext;
+    project: TProjectDeletionTarget;
+    hardDelete: boolean;
+  }): Promise<{ project: TProjects; hasGracePeriod: boolean }>;
+  listDeletedProjects(input: { actor: TActorContext; type?: string }): Promise<TDeletedProjectView[]>;
+  // A deleted project of the actor's org, for an org admin: it can't be reached through project permissions.
+  findDeletedProject(input: { actor: TActorContext; projectId: string }): Promise<TDeletedProject>;
+  // Ends the grace period so the cleanup worker removes it, and frees the slug at once.
+  expireDeletedProject(projectId: string): Promise<TProjects>;
+
   // The projects the actor is a member of, directly or through a group, in its org.
   listProjects(input: TListProjectsInput): Promise<{ projects: TProjectListing[]; totalCount: number }>;
   // Refuses a project the actor can't access.
@@ -83,6 +127,7 @@ export type TProjectReadsService = {
     userId: string;
     orgId: string;
   }): Promise<Pick<TProjects, "id" | "orgId" | "name" | "slug" | "type">[]>;
+  within(tx: TTransaction): TProjectManagementTransaction;
 };
 
 // A service token or anything else lists as the user it acts for, as the listings always have.
@@ -91,18 +136,73 @@ const memberOf = (actor: TActorContext): TRoleHolder => ({
   id: actor.principal.id
 });
 
-export class ProjectReadsService implements TProjectReadsService {
+export class ProjectManagementService implements TProjectManagementService {
   constructor(
+    private readonly projectPermissionService: TProjectPermissionService,
+    private readonly orgPermissionService: TOrgPermissionService,
     private readonly projectsService: TProjectsService,
     private readonly membershipService: TMembershipService,
-    private readonly orgPermissionService: TOrgPermissionService,
+    private readonly eventEmitterService: TEventEmitterService,
     private readonly organizationsService: TOrganizationsService,
-    private readonly projectPermissionService: TProjectPermissionService,
     private readonly roleService: TRoleService,
     private readonly secretsEnvironmentService: TSecretsEnvironmentService,
     // Service tokens only: their access comes from the token's scopes, which Secrets reads.
     private readonly secretsPermissionService: TSecretsPermissionService
   ) {}
+
+  async authorizeDelete({ actor, project }: { actor: TActorContext; project: TProjectDeletionTarget }) {
+    const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId: project.id });
+    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
+    Project.restore({ ...project, name: project.slug, orgId: actor.org.id }).assertDeletable();
+    ProjectProductPolicy.forType(project.type).assertCanDelete();
+  }
+
+  async softDelete({
+    actor,
+    project: target,
+    hardDelete
+  }: {
+    actor: TActorContext;
+    project: TProjectDeletionTarget;
+    hardDelete: boolean;
+  }) {
+    const existing = await this.projectsService.findIncludingDeleted(target.id, { readFrom: ReadFrom.Primary });
+    if (!existing) throw new EntityNotFoundError({ message: `Project with ID '${target.id}' not found` });
+    const { hasGracePeriod } = existing.softDelete({
+      hardDelete,
+      gracePeriod: ProjectProductPolicy.forType(existing.type).gracePeriod,
+      deletedBy: { type: actor.principal.type, id: actor.principal.id }
+    });
+    const deleted = await this.projectsService.softDeleteProject(existing);
+    if (!deleted) throw new EntityNotFoundError({ message: `Project with ID '${target.id}' not found` });
+    return { project: deleted.toJSON(), hasGracePeriod };
+  }
+
+  async listDeletedProjects({ actor, type }: { actor: TActorContext; type?: string }) {
+    await this.assertCanManageDeletedProjects(actor);
+    return this.projectsService.listDeletedProjects(actor.org.id, type);
+  }
+
+  async findDeletedProject({ actor, projectId }: { actor: TActorContext; projectId: string }) {
+    await this.assertCanManageDeletedProjects(actor);
+    const project = await this.projectsService.findIncludingDeleted(projectId, { readFrom: ReadFrom.Primary });
+    if (!project) throw Project.deletedNotFound(projectId);
+    project.assertDeletedInOrg(actor.org.id);
+    return project.toJSON() as TDeletedProject;
+  }
+
+  async expireDeletedProject(projectId: string) {
+    const existing = await this.projectsService.findIncludingDeleted(projectId, { readFrom: ReadFrom.Primary });
+    if (!existing) throw Project.deletedNotFound(projectId);
+    existing.expire(new Date());
+    const expired = await this.projectsService.expireDeletedProject(existing);
+    if (!expired) throw Project.deletedNotFound(projectId);
+    return expired.toJSON();
+  }
+
+  within(tx: TTransaction): TProjectManagementTransaction {
+    return new ProjectManagementTransaction(this.projectsService, this.membershipService, this.eventEmitterService, tx);
+  }
 
   async listProjects({ actor, includeRoles, type, limit, offset = 0 }: TListProjectsInput) {
     const { projectIds, totalCount } = await this.membershipService.pageReachableProjects({
@@ -222,5 +322,13 @@ export class ProjectReadsService implements TProjectReadsService {
       slug,
       type
     }));
+  }
+
+  private async assertCanManageDeletedProjects(actor: TActorContext) {
+    const permission = await this.orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionAdminConsoleAction.AccessAllProjects,
+      subject: OrgPermissionSubjects.AdminConsole
+    });
   }
 }

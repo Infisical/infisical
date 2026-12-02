@@ -231,7 +231,7 @@ export const registerDeprecatedProjectRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const project = await server.services.projectReads.getProject({
+      const project = await server.services.projectManagement.getProject({
         filter: { orgId: req.actor.orgId, slug: req.params.slug },
         actor: req.actor
       });

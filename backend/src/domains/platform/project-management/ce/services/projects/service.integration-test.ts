@@ -4,17 +4,22 @@ import { Knex } from "knex";
 
 import { AccessScope, ProjectMembershipRole, ProjectType, TableName, TEventOutbox } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { setupIntegration } from "@app/domains/lib/testing/integration";
+import { MORE_PROJECTS_THAN_BINDS, seedBulkProjects, setupIntegration } from "@app/domains/lib/testing/integration";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { EventResultStatus, EventsModule } from "@app/domains/platform/events/ce/module";
+import {
+  actorContext,
+  actorOrg,
+  userPrincipal
+} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 
 import { buildProjectManagementModule } from "../../testing/project-management-module";
 import { ProjectDeletedEventV1 } from "../helpers/project-events";
 import { TCreateProjectInput } from "./service";
 
 // Project create and the workspace limit check, both on the caller's transaction (see ../../../AGENTS.md).
-describe("ProjectLifecycleService.within(tx).createProject", () => {
+describe("ProjectManagementService.within(tx).createProject", () => {
   const h = setupIntegration();
 
   const build = () => {
@@ -23,7 +28,7 @@ describe("ProjectLifecycleService.within(tx).createProject", () => {
       within: (tx: ReturnType<typeof sealKnexTransaction>) => ({
         lockAndCountWorkspaces: (orgId: string) => projects.projectsService.within(tx).lockAndCountWorkspaces(orgId),
         createProject: (input: TCreateProjectInput) =>
-          projectManagement.projectLifecycleService.within(tx).createProject(input)
+          projectManagement.projectManagementService.within(tx).createProject(input)
       }),
       countWorkspaces: (orgId: string) => projects.projectsService.countWorkspaces(orgId)
     };
@@ -222,7 +227,7 @@ describe("ProjectLifecycleService.within(tx).createProject", () => {
 });
 
 // The cleanup worker's last step as it runs it: its own Knex transaction, Projects joined through within(tx).
-describe("ProjectLifecycleService hard delete on Postgres", () => {
+describe("ProjectManagementService hard delete on Postgres", () => {
   const h = setupIntegration();
 
   const build = () => {
@@ -241,11 +246,11 @@ describe("ProjectLifecycleService hard delete on Postgres", () => {
       subscribesTo: (type) => type === ProjectDeletedEventV1.type,
       handle: async (batch) => batch.map((event) => ({ id: event.id, status: EventResultStatus.Delivered }))
     });
-    const { projectLifecycleService } = buildProjectManagementModule(h.db, {
+    const { projectManagementService } = buildProjectManagementModule(h.db, {
       eventEmitterService: events.eventEmitterService
     }).projectManagement;
     const outbox = () => h.db(TableName.EventOutbox).where({ consumer }).select<TEventOutbox[]>("*");
-    return { projectLifecycleService, outbox };
+    return { projectManagementService, outbox };
   };
 
   const arrangeProject = async () => {
@@ -269,12 +274,12 @@ describe("ProjectLifecycleService hard delete on Postgres", () => {
 
   test("should remove the project and its memberships and write one event in the caller's transaction", async () => {
     // Setup
-    const { projectLifecycleService, outbox } = build();
+    const { projectManagementService, outbox } = build();
     const { org, project } = await arrangeProject();
 
     // Action
     const deleted = await h.db.transaction((trx) =>
-      projectLifecycleService.within(sealKnexTransaction(trx)).hardDeleteProject(project.id)
+      projectManagementService.within(sealKnexTransaction(trx)).hardDeleteProject(project.id)
     );
 
     // Assert
@@ -288,12 +293,12 @@ describe("ProjectLifecycleService hard delete on Postgres", () => {
 
   test("should keep the project, its memberships and no event when the worker's transaction rolls back", async () => {
     // Setup
-    const { projectLifecycleService, outbox } = build();
+    const { projectManagementService, outbox } = build();
     const { project } = await arrangeProject();
 
     // Action
     const result = h.db.transaction(async (trx) => {
-      await projectLifecycleService.within(sealKnexTransaction(trx)).hardDeleteProject(project.id);
+      await projectManagementService.within(sealKnexTransaction(trx)).hardDeleteProject(project.id);
       throw new Error("releasing the KMS keys failed");
     });
 
@@ -303,4 +308,50 @@ describe("ProjectLifecycleService hard delete on Postgres", () => {
     expect(await membershipsOf(project.id)).toHaveLength(1);
     expect(await outbox()).toEqual([]);
   });
+});
+
+describe("ProjectManagementService on Postgres", () => {
+  const h = setupIntegration();
+
+  // An org this size would push every project id into one query if a read bound them one by one.
+  test("should list, search and page a member's projects in an org with more projects than a query may bind", async () => {
+    // Setup
+    const { projectManagementService } = buildProjectManagementModule(h.db).projectManagement;
+    const { org, admin, project } = await h.newTenant();
+    await seedBulkProjects(h.db, {
+      templateProjectId: project.id,
+      orgId: org.id,
+      userId: admin.id,
+      count: MORE_PROJECTS_THAN_BINDS,
+      prefix: "bulk"
+    });
+    const total = MORE_PROJECTS_THAN_BINDS + 1;
+    const actor = actorContext({
+      principal: userPrincipal({ id: admin.id, username: admin.username, email: admin.email ?? null }),
+      org: actorOrg({ id: org.id, name: org.name })
+    });
+
+    // Action
+    const firstPage = await projectManagementService.listProjects({ actor, includeRoles: true, limit: 2, offset: 0 });
+    const lastPage = await projectManagementService.listProjects({
+      actor,
+      includeRoles: false,
+      limit: 2,
+      offset: total - 1
+    });
+    const everything = await projectManagementService.listProjects({ actor, includeRoles: false });
+    const searched = await projectManagementService.searchProjects({ actor, name: "bulk-0000", limit: 5, offset: 0 });
+    const accessible = await projectManagementService.listAccessibleWithSubOrgs({ userId: admin.id, orgId: org.id });
+
+    // Assert
+    expect(firstPage.totalCount).toBe(total);
+    expect(firstPage.projects.map((p) => p.name)).toEqual(["bulk-000001", "bulk-000002"]);
+    expect(firstPage.projects[0].roles?.length).toBeGreaterThan(0);
+    expect(lastPage).toMatchObject({ totalCount: total });
+    expect(lastPage.projects).toHaveLength(1);
+    expect(everything.projects).toHaveLength(total);
+    expect(searched.totalCount).toBe(99);
+    expect(searched.projects.every((p) => p.isMember && p.isDirectMember)).toBe(true);
+    expect(accessible).toHaveLength(total);
+  }, 180_000);
 });
