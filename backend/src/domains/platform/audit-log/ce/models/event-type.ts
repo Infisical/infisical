@@ -16,7 +16,8 @@ export enum UserAgentType {
   OTHER = "other",
   PYTHON_SDK = "InfisicalPythonSDK",
   NODE_SDK = "InfisicalNodeSDK",
-  REMOTE_MCP = "remote-mcp"
+  REMOTE_MCP = "remote-mcp",
+  SLACK = "slack"
 }
 
 export enum EventType {

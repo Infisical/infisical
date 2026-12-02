@@ -12857,6 +12857,7 @@ const (
 	ListOrganizationAuditLogsParamsUserAgentTypeK8Operator         ListOrganizationAuditLogsParamsUserAgentType = "k8-operator"
 	ListOrganizationAuditLogsParamsUserAgentTypeOther              ListOrganizationAuditLogsParamsUserAgentType = "other"
 	ListOrganizationAuditLogsParamsUserAgentTypeRemoteMcp          ListOrganizationAuditLogsParamsUserAgentType = "remote-mcp"
+	ListOrganizationAuditLogsParamsUserAgentTypeSlack              ListOrganizationAuditLogsParamsUserAgentType = "slack"
 	ListOrganizationAuditLogsParamsUserAgentTypeTerraform          ListOrganizationAuditLogsParamsUserAgentType = "terraform"
 	ListOrganizationAuditLogsParamsUserAgentTypeWeb                ListOrganizationAuditLogsParamsUserAgentType = "web"
 )
@@ -16835,6 +16836,7 @@ type UpdateAdminConfigJSONBody struct {
 	PageFrameContent                *string `json:"pageFrameContent,omitempty"`
 	SlackClientId                   *string `json:"slackClientId,omitempty"`
 	SlackClientSecret               *string `json:"slackClientSecret,omitempty"`
+	SlackSigningSecret              *string `json:"slackSigningSecret,omitempty"`
 	TrustLdapEmails                 *bool   `json:"trustLdapEmails,omitempty"`
 }
 

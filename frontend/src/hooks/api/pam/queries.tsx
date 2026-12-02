@@ -35,6 +35,7 @@ import {
   TPamAccountTemplateWithCount,
   TPamAccountTypeMetadata,
   TPamApprovalConfig,
+  TPamSlackApproverMatches,
   TPamDiscoveredAccount,
   TPamDiscoveryRun,
   TPamDiscoverySource,
@@ -124,7 +125,9 @@ export const pamKeys = {
     offset?: number;
     limit?: number;
   }) => [...pamKeys.accessRequest(), "list", params] as const,
-  approvalConfig: (folderId: string) => [...pamKeys.all, "approval-config", folderId] as const
+  approvalConfig: (folderId: string) => [...pamKeys.all, "approval-config", folderId] as const,
+  slackApproverMatches: (folderId: string) =>
+    [...pamKeys.all, "slack-approver-matches", folderId] as const
 };
 
 const fetchFolderPermissions = async (folderId: string) => {
@@ -712,6 +715,31 @@ export const useListPamAccessRequests = (params?: {
       return data;
     },
     placeholderData: (prev) => prev
+  });
+};
+
+export const useGetPamSlackApproverMatches = ({
+  folderId,
+  workflowIntegrationId,
+  approvers
+}: {
+  folderId: string;
+  workflowIntegrationId?: string | null;
+  approvers: { type: PamApproverType; id: string }[];
+}) => {
+  const approverKey = approvers.map((approver) => `${approver.type}:${approver.id}`).join(",");
+  return useQuery({
+    queryKey: [...pamKeys.slackApproverMatches(folderId), workflowIntegrationId, approverKey],
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TPamSlackApproverMatches>(
+        `/api/v1/pam/folders/${folderId}/approval-configuration/slack-matches`,
+        { params: { workflowIntegrationId, approvers: approverKey } }
+      );
+      return data;
+    },
+    enabled: Boolean(folderId && workflowIntegrationId),
+    placeholderData: (prev) => prev,
+    staleTime: 5 * 60 * 1000
   });
 };
 
