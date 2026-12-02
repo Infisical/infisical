@@ -1450,8 +1450,7 @@ const Form = ({
                   <FieldContent>
                     <FieldTitle>Auto-Approval</FieldTitle>
                     <FieldDescription>
-                      Approve requests automatically when they pass every condition of a rule. Rules
-                      are checked first, as soon as a change request is created. Requests that
+                      Approve requests automatically when they pass every condition of a rule. Requests that
                       don&apos;t pass go to the approvers above, and the bypass settings still apply
                       to them.
                     </FieldDescription>
