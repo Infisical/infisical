@@ -1066,14 +1066,15 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
   };
 
   // A fingerprint starts with the commit its location was found in.
+  // Found through the findings, whose index keeps this to their locations rather than every location of the resource.
   const findScannedLocationsByCommits = async (
-    { resourceId, commitShas }: { resourceId: string; commitShas: string[] },
+    { resourceId, commitShas, findingIds }: { resourceId: string; commitShas: string[]; findingIds: string[] },
     tx?: Knex
   ): Promise<TSecretScanningScannedLocation[]> => {
     try {
       const locations: TSecretScanningScannedLocation[] = [];
 
-      for (const chunk of chunkArray(commitShas, FINDINGS_UPSERT_CHUNK_SIZE)) {
+      for (const chunk of chunkArray(findingIds, FINDINGS_UPSERT_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
         const rows = await (tx || db)(TableName.SecretScanningFindingLocation)
           .join(
@@ -1081,8 +1082,12 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
             `${TableName.SecretScanningFinding}.id`,
             `${TableName.SecretScanningFindingLocation}.findingId`
           )
+          .whereIn(`${TableName.SecretScanningFindingLocation}.findingId`, chunk)
           .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
-          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk])
+          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [
+            `${TableName.SecretScanningFindingLocation}.fingerprint`,
+            commitShas
+          ])
           .select(
             db.ref("id").withSchema(TableName.SecretScanningFinding),
             db.ref("status").withSchema(TableName.SecretScanningFinding),

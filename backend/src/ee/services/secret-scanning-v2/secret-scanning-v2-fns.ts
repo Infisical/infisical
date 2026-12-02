@@ -42,6 +42,7 @@ import {
   TCloneRepository,
   TFindingLocationRow,
   TGetFindingsPayload,
+  TSecretScanningCoveredCommits,
   TSecretScanningDataSourceListItem,
   TSecretScanningScannedLocation
 } from "./secret-scanning-v2-types";
@@ -328,6 +329,27 @@ export const planCommitBatches = async ({
     }));
 
   return { totalCommits, batches, resumed: resumableIndex >= 0 };
+};
+
+const SCANNER_VERSION_TIMEOUT_MS = 10_000;
+let scannerVersion: string | undefined;
+
+// The scanner's rules come with its version, so a result is only reusable by a scan on the same version. Only a
+// version read successfully is kept, so a failed read is retried on the next call.
+export const getScannerVersion = async () => {
+  if (scannerVersion) return scannerVersion;
+
+  try {
+    const output = await execFileBounded("infisical", ["--version"], {
+      phase: SecretScanningExecPhase.Scan,
+      timeoutMs: SCANNER_VERSION_TIMEOUT_MS
+    });
+    scannerVersion = output.trim() || undefined;
+  } catch (error) {
+    logger.warn(error, "secretScanningV2: could not read the scanner's version");
+  }
+
+  return scannerVersion ?? null;
 };
 
 export async function scanDirectory(
@@ -686,16 +708,16 @@ export const completeDiffScan = async (
     resourceId,
     scanId,
     rows,
-    coveredCommits = [],
+    covered,
     getMetadata
   }: {
     dataSource: TScanDataSource;
     resourceId: string;
     scanId: string;
     rows: TFindingLocationRow[];
-    // Commits an earlier scan of the resource already scanned, so this one didn't; their saved locations count as
-    // matched by this scan.
-    coveredCommits?: string[];
+    // Commits an earlier scan of the resource already scanned, so this one didn't. Their saved locations of the findings
+    // that scan matched count as matched by this one; other saved locations, such as of a value since allowlisted, don't.
+    covered?: TSecretScanningCoveredCommits;
     getMetadata?: (scannedLocations: TSecretScanningScannedLocation[]) => unknown;
   }
 ) => {
@@ -706,12 +728,9 @@ export const completeDiffScan = async (
       ? await secretScanningV2DAL.findings.persistLocations({ resourceId, scanId, rows }, tx)
       : { scannedLocations: [], reopenedFindings: [] };
 
-    if (coveredCommits.length) {
+    if (covered?.commitShas.length && covered.findingIds.length) {
       const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
-      const coveredLocations = await secretScanningV2DAL.locations.findScannedByCommits(
-        { resourceId, commitShas: coveredCommits },
-        tx
-      );
+      const coveredLocations = await secretScanningV2DAL.locations.findScannedByCommits({ resourceId, ...covered }, tx);
 
       persisted.scannedLocations.push(
         ...coveredLocations.filter(({ fingerprint }) => !scannedFingerprints.has(fingerprint))

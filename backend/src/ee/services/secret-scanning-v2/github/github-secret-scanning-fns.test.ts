@@ -58,6 +58,13 @@ vi.mock("@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-
   }
 }));
 
+const scannerVersion = vi.fn<() => Promise<string | null>>();
+
+vi.mock("@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns")>()),
+  getScannerVersion: () => scannerVersion()
+}));
+
 const scannedContents = () => scanContents.mock.calls.flatMap(([contents]) => contents);
 
 vi.mock("@app/lib/logger", () => ({
@@ -716,23 +723,26 @@ describe("scanGitHubPullRequest", () => {
     pullRequest: { number: 7, baseSha: sha("e"), headSha: sha("c") },
     checkRunId: 1
   };
-  const scan = (
-    scanPayload: typeof payload & { previousScan?: { headSha: string; scanSettingsDigest: string } },
-    skipMergeCommits = true
-  ) =>
+  type TPreviousScan = { baseSha: string; headSha: string; scanSettingsDigest: string; findingIds: string[] };
+  const scan = (scanPayload: typeof payload & { previousScan?: TPreviousScan }, skipMergeCommits = true) =>
     scanGitHubPullRequest({ payload: scanPayload, resourceName: "acme/api", skipMergeCommits, instanceConfigService });
-  // The digest a scan with the same settings saves, so a check built on it can skip its commits.
-  const getPreviousScan = async () => {
+  // The previous check listed a and b; its digest is the one a scan with the same settings saves.
+  const getPreviousScan = async (): Promise<TPreviousScan> => {
     const { details } = await scan(payload);
     reposGetCommit.mockClear();
     reposCompareCommitsWithBasehead.mockClear();
-    return { headSha: sha("b"), scanSettingsDigest: details!.scanSettingsDigest! };
+    return {
+      baseSha: sha("e"),
+      headSha: sha("b"),
+      scanSettingsDigest: details!.scanSettingsDigest!,
+      findingIds: ["f"]
+    };
   };
-  const comparePullRequestOr = (compareSince: () => Promise<unknown>) =>
+  const comparePullRequestOr = (comparePreviousCheck: () => Promise<unknown>) =>
     reposCompareCommitsWithBasehead.mockImplementation(async ({ basehead }) =>
       basehead === `${sha("e")}...${sha("c")}`
         ? { data: { total_commits: 3, commits: pullRequestCommits } }
-        : compareSince()
+        : comparePreviousCheck()
     );
 
   beforeEach(() => {
@@ -741,22 +751,40 @@ describe("scanGitHubPullRequest", () => {
     reposGetCommit.mockReset();
     reposGetCommit.mockResolvedValue({ data: { parents: [{ sha: sha("0") }], files: [] } });
     reposCompareCommitsWithBasehead.mockReset();
-    comparePullRequestOr(async () => ({ data: { total_commits: 1, commits: [toCompareCommit(sha("c"))] } }));
+    comparePullRequestOr(async () => ({
+      data: { total_commits: 2, commits: [sha("a"), sha("b")].map(toCompareCommit) }
+    }));
+    scannerVersion.mockResolvedValue("infisical version 1.0.0");
   });
 
-  test("scans only the commits since the previous check's head and returns the rest as covered", async () => {
+  test("scans only the commits the previous check didn't list and carries its findings for the rest", async () => {
     const { details } = await scan({ ...payload, previousScan: await getPreviousScan() });
 
     expect(reposCompareCommitsWithBasehead).toHaveBeenCalledWith(
-      expect.objectContaining({ basehead: `${sha("b")}...${sha("c")}` })
+      expect.objectContaining({ basehead: `${sha("e")}...${sha("b")}` })
     );
     expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("c")]);
     expect(details).toEqual(
-      expect.objectContaining({ scannedCommitCount: 1, totalCommitCount: 3, coveredCommitShas: [sha("a"), sha("b")] })
+      expect.objectContaining({
+        scannedCommitCount: 1,
+        totalCommitCount: 3,
+        covered: { commitShas: [sha("a"), sha("b")], findingIds: ["f"] }
+      })
     );
   });
 
-  test("scans the whole pull request when the previous check's head can't be compared", async () => {
+  test("scans a commit that joined the pull request when its base changed, though the previous head reaches it", async () => {
+    const previousScan = await getPreviousScan();
+    // a was on the previous base, so the previous check didn't list it.
+    comparePullRequestOr(async () => ({ data: { total_commits: 1, commits: [toCompareCommit(sha("b"))] } }));
+
+    const { details } = await scan({ ...payload, previousScan });
+
+    expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("a"), sha("c")]);
+    expect(details?.covered?.commitShas).toEqual([sha("b")]);
+  });
+
+  test("scans the whole pull request when the previous check's commits can't be listed", async () => {
     const previousScan = await getPreviousScan();
     comparePullRequestOr(async () => {
       throw Object.assign(new Error("No common ancestor"), { status: 404 });
@@ -765,10 +793,10 @@ describe("scanGitHubPullRequest", () => {
     const { details } = await scan({ ...payload, previousScan });
 
     expect(reposGetCommit).toHaveBeenCalledTimes(3);
-    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, coveredCommitShas: [] }));
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, covered: undefined }));
   });
 
-  test("fails rather than scanning everything when comparing with the previous check's head is rate limited", async () => {
+  test("fails rather than scanning everything when listing the previous check's commits is rate limited", async () => {
     const previousScan = await getPreviousScan();
     comparePullRequestOr(async () => {
       throw Object.assign(new Error("API rate limit exceeded"), { status: 403 });
@@ -785,7 +813,19 @@ describe("scanGitHubPullRequest", () => {
 
     expect(reposCompareCommitsWithBasehead).toHaveBeenCalledTimes(1);
     expect(reposGetCommit).toHaveBeenCalledTimes(3);
-    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, coveredCommitShas: [] }));
+    expect(details).toEqual(expect.objectContaining({ scannedCommitCount: 3, covered: undefined }));
     expect(details?.scanSettingsDigest).not.toBe(previousScan.scanSettingsDigest);
+  });
+
+  test("scans the whole pull request on another scanner version, or when the version is unknown", async () => {
+    const previousScan = await getPreviousScan();
+
+    scannerVersion.mockResolvedValue("infisical version 2.0.0");
+    expect((await scan({ ...payload, previousScan })).details?.covered).toBeUndefined();
+
+    scannerVersion.mockResolvedValue(null);
+    const { details } = await scan({ ...payload, previousScan });
+    expect(details?.covered).toBeUndefined();
+    expect(details?.scanSettingsDigest).toBeUndefined();
   });
 });

@@ -17,13 +17,16 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   provide (commits past the compare limit, files past the 3,000 a commit lists, a missing patch for a file over
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
-- A PR check scans only the commits since its pull request's last completed check (`previousScan` on the payload,
-  found by `findPreviousPullRequestScan`), and `completeDiffScan` adds the saved locations at the rest
-  (`coveredCommitShas`) to what the scan matched, so the check and its `findingIds` still cover the whole pull
-  request. It builds on a check only if that one scanned every commit it listed (`isComplete`) with the same
-  merge-commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't compare the two heads,
-  it scans the whole pull request. Anything new that changes a scan's result belongs in that digest. A rebase or force push needs no special case:
-  rewritten commits have new SHAs, so they come back as new.
+- A PR check skips the commits its pull request's last completed check listed (`previousScan` on the payload, found
+  by `findPreviousPullRequestScan` before the check run is created), and `completeDiffScan` adds that check's saved
+  findings at them (`covered`) to what the scan matched, so the check and its `findingIds` still cover the whole pull
+  request. Decide coverage from the previous check's own list (`previousBase...previousHead`), never from what the
+  previous head reaches: a commit that was on the old base joins the pull request when its base changes, unscanned.
+  Carry only the previous check's `findingIds`, never every location saved at a covered commit, or a value allowlisted
+  since comes back. It builds on a check only if that one scanned every commit it listed (`isComplete`) with the same
+  scanner version, merge commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't list
+  the previous check's commits, it scans the whole pull request. Anything new that changes a scan's result belongs in
+  that digest. A rebase or force push needs no special case: rewritten commits have new SHAs, so they're scanned.
 - Don't skip push commits GitHub marks `distinct: false`. It means the commit was pushed before, not that it was
   scanned: scanning new commits may have been off then, or the repository not yet in the data source.
 - Options for how a data source scans go in its `config` (jsonb), not in new columns. Keys every type has live in

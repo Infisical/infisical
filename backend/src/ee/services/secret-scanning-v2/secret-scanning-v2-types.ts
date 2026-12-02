@@ -224,6 +224,8 @@ export type TSecretScanningFactoryGetFullScanPath<T extends TSecretScanningDataS
 // What a provider learned about the scanned changes beyond the findings, for the scan's report.
 export type TSecretScanningRealtimeScanDetails = TGitHubRealtimeScanDetails;
 
+export type TSecretScanningCoveredCommits = NonNullable<TSecretScanningRealtimeScanDetails["covered"]>;
+
 export type TSecretScanningRealtimeScanFindings = {
   findings: TFindingsPayload;
   details?: TSecretScanningRealtimeScanDetails;
