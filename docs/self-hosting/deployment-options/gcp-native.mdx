@@ -77,18 +77,10 @@ For production deployments with many users or secrets, increase these values.
   | Rule | Source | Destination | Ports | Purpose |
   |------|--------|-------------|-------|---------|
   | Allow internal | VPC CIDR | VPC CIDR | All | Internal communication |
-  | Allow health checks | 130.211.0.0/22, 35.191.0.0/16 | GKE nodes | 8080 | Load balancer health checks |
-  | Allow GKE to Cloud SQL | GKE pods | Cloud SQL | 5432 | Database access |
+    | Allow GKE to Cloud SQL | GKE pods | Cloud SQL | 5432 | Database access |
   | Allow GKE to Memorystore | GKE pods | Memorystore | 6379 | Redis access |
 
-  ```bash
-  # Allow health check traffic
-  gcloud compute firewall-rules create allow-health-checks \
-    --network=infisical-vpc \
-    --allow=tcp:8080 \
-    --source-ranges=130.211.0.0/22,35.191.0.0/16 \
-    --target-tags=gke-infisical
-  ```
+  GKE creates the firewall rules that load balancer health checks need when it provisions the ingress, so you don't create them yourself.
 
   **Enable Private Google Access:**
 
@@ -126,7 +118,8 @@ For production deployments with many users or secrets, increase these values.
     --master-ipv4-cidr 172.16.0.0/28 \
     --no-enable-basic-auth \
     --no-issue-client-certificate \
-    --enable-stackdriver-kubernetes \
+    --logging=SYSTEM,WORKLOAD \
+    --monitoring=SYSTEM \
     --enable-autoscaling \
     --min-nodes 1 \
     --max-nodes 5 \
@@ -230,7 +223,7 @@ For production deployments with many users or secrets, increase these values.
 
 
 <Step title="Provision Memorystore for Redis">
-  Create a Memorystore for Redis instance with [AUTH](https://cloud.google.com/memorystore/docs/redis/about-redis-auth) turned on, so clients need a password to connect:
+  Create a Memorystore for Redis instance with [AUTH](https://cloud.google.com/memorystore/docs/redis/about-redis-auth) turned on, so clients need a password to connect. Infisical keeps queue state in Redis, so the instance also uses the `noeviction` policy and hourly RDB snapshots, as the [Redis requirements](/self-hosting/configuration/requirements) describe:
 
   ```bash
   # Enable the Memorystore API
@@ -243,7 +236,10 @@ For production deployments with many users or secrets, increase these values.
     --network=infisical-vpc \
     --tier=STANDARD_HA \
     --redis-version=redis_7_0 \
-    --enable-auth
+    --enable-auth \
+    --redis-config=maxmemory-policy=noeviction \
+    --persistence-mode=rdb \
+    --rdb-snapshot-period=1h
   ```
 
   **Verify:** Confirm Memorystore is ready, and get its host IP and AUTH string:
@@ -278,6 +274,9 @@ For production deployments with many users or secrets, increase these values.
 
   # Generate AUTH_SECRET (32-byte base64 string)
   AUTH_SECRET=$(openssl rand -base64 32)
+
+  # Generate INSTANCE_SETUP_TOKEN, which the first admin enters at signup
+  INSTANCE_SETUP_TOKEN=$(openssl rand -hex 16)
   ```
 
   <Warning>
@@ -292,9 +291,11 @@ For production deployments with many users or secrets, increase these values.
     --namespace infisical \
     --from-literal=ENCRYPTION_KEY="$ENCRYPTION_KEY" \
     --from-literal=AUTH_SECRET="$AUTH_SECRET" \
-    --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical" \
+    --from-literal=INSTANCE_SETUP_TOKEN="$INSTANCE_SETUP_TOKEN" \
+    --from-literal=DB_CONNECTION_URI="postgresql://infisical_user:<password>@<cloud-sql-ip>:5432/infisical?sslmode=require" \
     --from-literal=REDIS_URL="redis://:<auth-string>@<memorystore-ip>:6379" \
-    --from-literal=SITE_URL="https://infisical.example.com"
+    --from-literal=SITE_URL="https://infisical.example.com" \
+    --from-literal=HTTPS_ENABLED="true"
   ```
 
   To keep a backup copy of each value in [Google Secret Manager](https://cloud.google.com/secret-manager/docs), store the values there as well:
@@ -323,6 +324,15 @@ For production deployments with many users or secrets, increase these values.
   ```
 
   Create an **A record** in your DNS provider that points `infisical.example.com` to this address.
+
+  The load balancer forwards each request from a Google front end and adds the client IP and this address to the `X-Forwarded-For` header. Trust both so Infisical records the real client IP in audit logs and IP allowlists, replacing `<static-ip>` with the address:
+  ```bash
+  kubectl patch secret infisical-secrets -n infisical --type merge -p '{
+    "stringData": {
+      "TRUSTED_PROXY_CIDRS": "130.211.0.0/22,35.191.0.0/16,<static-ip>/32"
+    }
+  }'
+  ```
 
   Then create a certificate with one of the following options. Each option ends with the `ingress` block to use in your Helm values in the next step.
 
@@ -420,7 +430,7 @@ For production deployments with many users or secrets, increase these values.
   </Tabs>
 
   <Note>
-    GKE only creates a load balancer for an ingress with the `kubernetes.io/ingress.class: "gce"` annotation. Setting `nginx.enabled: false` stops the chart from installing its bundled ingress-nginx controller.
+    The chart always sets `ingressClassName`, so GKE only creates a load balancer when the ingress also has the `kubernetes.io/ingress.class: "gce"` annotation. Setting `nginx.enabled: false` stops the chart from installing its bundled ingress-nginx controller.
   </Note>
 </Step>
 
@@ -509,7 +519,7 @@ For production deployments with many users or secrets, increase these values.
   ```
 
   <Tip>
-    The first user to sign up becomes the instance administrator. Complete this step before you share the URL with others.
+    The first user to sign up becomes the instance administrator. The signup page asks for the `INSTANCE_SETUP_TOKEN` you generated, so only someone with the token can claim the instance. For more settings, see [production hardening](/self-hosting/guides/production-hardening).
   </Tip>
 </Step>
 </Steps>
@@ -568,7 +578,7 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
     kubectl logs -l component=infisical -n infisical | grep -i migration
     ```
 
-    If an upgrade fails, don't reverse migrations by hand. Restore the Cloud SQL backup you took before the upgrade, following the upgrade instructions in [additional configuration](#additional-configuration).
+    If an upgrade fails, don't reverse migrations by hand. Restore the Cloud SQL backup you took before the upgrade, following the steps in [upgrading Infisical](/self-hosting/guides/upgrading-infisical).
   </Accordion>
 
   <Accordion title="Backup strategy">
@@ -610,7 +620,19 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
     kubectl rollout status deployment/infisical -n infisical
     ```
 
-    The new version runs its database migrations when it starts. To roll back, restore the pre-upgrade Cloud SQL backup, then run `helm rollback infisical -n infisical`. Rolling back the chart alone leaves the newer database schema in place. For details, see [upgrading Infisical](/self-hosting/guides/upgrading-infisical).
+    The new version runs its database migrations when it starts. Rolling back the chart alone leaves the newer database schema in place. To roll back:
+
+    1. Stop Infisical, so no pod runs the new migrations during the restore:
+       ```bash
+       kubectl scale deployment/infisical --replicas=0 -n infisical
+       ```
+    2. Restore the pre-upgrade Cloud SQL backup
+    3. Roll back the release, which also restores the replica count:
+       ```bash
+       helm rollback infisical -n infisical
+       ```
+
+    For details, see [upgrading Infisical](/self-hosting/guides/upgrading-infisical).
   </Accordion>
 
   <Accordion title="Monitoring and telemetry">
@@ -720,9 +742,6 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
     # Delete NAT and router
     gcloud compute routers nats delete infisical-nat --router=infisical-router --region=us-central1
     gcloud compute routers delete infisical-router --region=us-central1
-
-    # Delete firewall rules
-    gcloud compute firewall-rules delete allow-health-checks
 
     # Delete the VPC (after all other resources are removed)
     gcloud compute networks subnets delete infisical-subnet --region=us-central1
@@ -929,6 +948,15 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
       authorized_network = google_compute_network.infisical_vpc.id
       redis_version      = "REDIS_7_0"
       auth_enabled       = true
+
+      redis_configs = {
+        "maxmemory-policy" = "noeviction"
+      }
+
+      persistence_config {
+        persistence_mode    = "RDB"
+        rdb_snapshot_period = "ONE_HOUR"
+      }
     }
 
     # Outputs
@@ -1037,7 +1065,6 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
     **Common causes:**
     - DNS not propagated: Wait for DNS propagation (can take up to 48 hours)
     - Domain verification failed: Ensure A record is correct
-    - Rate limiting: Let's Encrypt has rate limits for certificate issuance
     - Ingress not ready: Ensure ingress has an external IP assigned
   </Accordion>
 
@@ -1063,11 +1090,11 @@ Your Infisical instance is now running on GCP. Open `https://infisical.example.c
     **Common causes:**
     - Wrong `ENCRYPTION_KEY`: Verify the key matches what was used to encrypt data
     - Key not set: Ensure the secret contains `ENCRYPTION_KEY`
-    - Key changed: The encryption key cannot be changed after initial setup
+    - Key changed: To change the key, follow [rotating the encryption key](/self-hosting/guides/rotating-the-encryption-key) instead of replacing it in the secret
 
-    **Verify key is set:**
+    **Verify key is set:** The command prints the key length without showing the key, and should print `32`:
     ```bash
-    kubectl get secret infisical-secrets -n infisical -o jsonpath='{.data.ENCRYPTION_KEY}' | base64 -d
+    kubectl get secret infisical-secrets -n infisical -o jsonpath='{.data.ENCRYPTION_KEY}' | base64 -d | wc -c
     ```
 
     <Warning>
