@@ -9,6 +9,7 @@ import { ServerBusyError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import {
   recordSecretRateLimitExceededMetric,
+  recordSecretReadOversizedOrgShareMetric,
   recordSecretReadSizeMetric,
   registerSecretReadBudgetGauges
 } from "@app/lib/telemetry/metrics";
@@ -44,6 +45,7 @@ vi.mock("@app/lib/logger", () => ({
 vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
   recordSecretRateLimitExceededMetric: vi.fn(),
+  recordSecretReadOversizedOrgShareMetric: vi.fn(),
   recordSecretReadSizeMetric: vi.fn(),
   registerSecretReadBudgetGauges: vi.fn()
 }));
@@ -129,6 +131,7 @@ describe("secretReadConcurrencyLimit", () => {
   afterEach(() => {
     Object.assign(config, defaults);
     vi.mocked(recordSecretRateLimitExceededMetric).mockClear();
+    vi.mocked(recordSecretReadOversizedOrgShareMetric).mockClear();
     vi.mocked(recordSecretReadSizeMetric).mockClear();
     vi.mocked(registerSecretReadBudgetGauges).mockClear();
     vi.mocked(logger.warn).mockClear();
@@ -540,6 +543,10 @@ describe("secretReadConcurrencyLimit", () => {
       expect([firstRefused, secondRefused].map((res) => res.headers["retry-after"])).toEqual(["1", "1"]);
       expect(gauges?.getUsed()).toBe(10_000);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal], [orgShareRefusal]]);
+      expect(vi.mocked(recordSecretReadOversizedOrgShareMetric).mock.calls).toEqual([
+        [{ outcome: "refused", planSlug: "pro" }],
+        [{ outcome: "refused", planSlug: "pro" }]
+      ]);
 
       const other = list("org-b");
       await flush();
@@ -564,6 +571,7 @@ describe("secretReadConcurrencyLimit", () => {
       held[3].reportSize(2000);
       expect((await requests[3]).statusCode).toBe(503);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal]]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       held.slice(0, 3).forEach((request) => request.finish());
       expect((await Promise.all(requests.slice(0, 3))).map((res) => res.statusCode)).toEqual([200, 200, 200]);
@@ -585,6 +593,7 @@ describe("secretReadConcurrencyLimit", () => {
 
       expect((await list("org-a")).statusCode).toBe(503);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal]]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       const other = list("org-b");
       await flush();
@@ -613,6 +622,7 @@ describe("secretReadConcurrencyLimit", () => {
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
         [{ bucket: "read_budget", outcome: "refused", planSlug: "pro" }]
       ]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       held.forEach((request) => request.finish());
       expect((await Promise.all(requests)).map((res) => res.statusCode)).toEqual([200, 200, 200, 200]);
@@ -646,6 +656,25 @@ describe("secretReadConcurrencyLimit", () => {
       expect(gauges?.getUsed()).toBe(200);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
         [{ bucket: "read_budget_org_share", outcome: "would_refuse", planSlug: "pro" }]
+      ]);
+
+      held.forEach((request) => request.finish());
+      expect((await Promise.all(requests)).map((res) => res.statusCode)).toEqual([200, 200]);
+    });
+
+    test("reports a read larger than the share that its organization's other reads keep out, in observe mode", async () => {
+      config.SECRET_READ_CONCURRENCY_LIMIT_MODE = "observe";
+      const { held, list } = await buildServer({ budget: 30_000, withRateLimiter: true });
+
+      const requests = [list("org-a", "project-1"), list("org-a", "project-2")];
+      await flush();
+      held[1].reportSize(10_000);
+
+      expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
+        [{ bucket: "read_budget_org_share", outcome: "would_refuse", planSlug: "pro" }]
+      ]);
+      expect(vi.mocked(recordSecretReadOversizedOrgShareMetric).mock.calls).toEqual([
+        [{ outcome: "would_refuse", planSlug: "pro" }]
       ]);
 
       held.forEach((request) => request.finish());

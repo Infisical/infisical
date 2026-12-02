@@ -10,6 +10,7 @@ import { ServerBusyError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import {
   recordSecretRateLimitExceededMetric,
+  recordSecretReadOversizedOrgShareMetric,
   recordSecretReadSizeMetric,
   registerSecretReadBudgetGauges,
   SecretRateLimitBucket,
@@ -147,11 +148,11 @@ export const secretReadConcurrencyLimit = fp(async (server) => {
     weight: number
   ) => {
     logNoRoom(req, bucket, weight);
-    recordSecretRateLimitExceededMetric({
-      bucket,
-      outcome: isEnforced ? SecretRateLimitOutcome.Refused : SecretRateLimitOutcome.WouldRefuse,
-      planSlug: req.rateLimitPlanSlug
-    });
+    const outcome = isEnforced ? SecretRateLimitOutcome.Refused : SecretRateLimitOutcome.WouldRefuse;
+    recordSecretRateLimitExceededMetric({ bucket, outcome, planSlug: req.rateLimitPlanSlug });
+    if (bucket === SecretRateLimitBucket.ReadBudgetOrgShare && weight > orgCapacity) {
+      recordSecretReadOversizedOrgShareMetric({ outcome, planSlug: req.rateLimitPlanSlug });
+    }
     if (isEnforced) {
       void reply.header("Retry-After", 1);
       throw new ServerBusyError({ message: REFUSAL_MESSAGE });

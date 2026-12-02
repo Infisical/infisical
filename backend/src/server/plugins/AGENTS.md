@@ -97,7 +97,9 @@ service takes no slot. A route that does neither is outside the budget. The slot
 - A read larger than the whole budget is admitted only when the instance holds nothing, so it runs alone.
 
 A refusal records `infisical.secret.rate_limit.exceeded.count` with bucket `read_budget`, or `read_budget_org_share`
-when the organization's share is what had no room. The instance also reports
+when the organization's share is what had no room. A `read_budget_org_share` refusal of a read larger than the whole
+share also records `infisical.secret.read_budget.org_share.oversized.count`, so a large read kept out by its own
+organization's smaller reads can be told apart from a share that is simply full. The instance also reports
 `infisical.secret.read_budget.capacity`, `.used` and `.peak_used` (gauges; `.peak_used` is the highest `used` since the last export and resets on each read, so never read it from anywhere but the exporter), and once per read `infisical.secret.read.size` (by
 `estimate.source`) and `infisical.secret.read.estimate.error`. Do not label any of them with the organization: a histogram per
 organization is one set of bucket series per customer per instance, which the `InfisicalCore` rules in `backend/AGENTS.md` forbid. The

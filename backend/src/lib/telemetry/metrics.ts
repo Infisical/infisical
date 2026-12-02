@@ -601,6 +601,26 @@ export const recordSecretRateLimitExceededMetric = (params: {
   });
 };
 
+export const secretReadOversizedOrgShareCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.read_budget.org_share.oversized.count",
+  {
+    description:
+      "Secret list requests an organization's share of the read budget refused, or would have refused while the limit only observes, that are larger than the whole share, so they run only when their organization holds no other read on the instance, by plan and outcome.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretReadOversizedOrgShareMetric = (params: {
+  outcome: SecretRateLimitOutcome;
+  planSlug?: string | null;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretReadOversizedOrgShareCounter.add(1, {
+    outcome: params.outcome,
+    "plan.slug": planSlugAttribute(params.planSlug)
+  });
+};
+
 export const secretOrgBudgetUsageHistogram = infisicalCoreMeter.createHistogram("infisical.secret.org_budget.usage", {
   description:
     "Credits an organization has spent from its secret read budget in the current window, recorded after each read that costs credits, by plan.",
