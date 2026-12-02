@@ -16371,7 +16371,10 @@ type CreateAccessApprovalPolicyJSONBody struct {
 	Name                  *string                                             `json:"name,omitempty"`
 	ProjectSlug           string                                              `json:"projectSlug"`
 	RequestExpirationTime *string                                             `json:"requestExpirationTime,omitempty"`
-	SecretPath            string                                              `json:"secretPath"`
+
+	// RequireJustification Refuse access requests that do not include a note explaining why access is needed. Defaults to false.
+	RequireJustification *bool  `json:"requireJustification,omitempty"`
+	SecretPath           string `json:"secretPath"`
 }
 
 // CreateAccessApprovalPolicyJSONBodyApprovers0 defines parameters for CreateAccessApprovalPolicy.
@@ -16472,7 +16475,10 @@ type UpdateAccessApprovalPolicyJSONBody struct {
 	MaxTimePeriod         *string                                             `json:"maxTimePeriod,omitempty"`
 	Name                  *string                                             `json:"name,omitempty"`
 	RequestExpirationTime *string                                             `json:"requestExpirationTime,omitempty"`
-	SecretPath            *string                                             `json:"secretPath,omitempty"`
+
+	// RequireJustification Refuse access requests that do not include a note explaining why access is needed. Leave out to keep the current setting.
+	RequireJustification *bool   `json:"requireJustification,omitempty"`
+	SecretPath           *string `json:"secretPath,omitempty"`
 }
 
 // UpdateAccessApprovalPolicyJSONBodyApprovers0 defines parameters for UpdateAccessApprovalPolicy.
@@ -87169,6 +87175,7 @@ type ListAccessApprovalPoliciesResponse struct {
 			Name                  string             `json:"name"`
 			ProjectId             string             `json:"projectId"`
 			RequestExpirationTime *string            `json:"requestExpirationTime,omitempty"`
+			RequireJustification  *bool              `json:"requireJustification,omitempty"`
 			SecretPath            string             `json:"secretPath"`
 			UpdatedAt             time.Time          `json:"updatedAt"`
 		} `json:"approvals,omitempty"`
@@ -87214,11 +87221,12 @@ type CreateAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87265,11 +87273,12 @@ type DeleteAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87328,6 +87337,7 @@ type GetAccessApprovalPolicyResponse struct {
 			Name                  string             `json:"name"`
 			ProjectId             string             `json:"projectId"`
 			RequestExpirationTime *string            `json:"requestExpirationTime,omitempty"`
+			RequireJustification  *bool              `json:"requireJustification,omitempty"`
 			SecretPath            string             `json:"secretPath"`
 			UpdatedAt             time.Time          `json:"updatedAt"`
 		} `json:"approval"`
@@ -87371,11 +87381,12 @@ type UpdateAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87452,6 +87463,7 @@ type ListAccessApprovalRequestsResponse struct {
 				MaxTimePeriod         *string    `json:"maxTimePeriod,omitempty"`
 				Name                  string     `json:"name"`
 				RequestExpirationTime *string    `json:"requestExpirationTime,omitempty"`
+				RequireJustification  *bool      `json:"requireJustification,omitempty"`
 				SecretPath            *string    `json:"secretPath,omitempty"`
 			} `json:"policy"`
 			PolicyId  *openapi_types.UUID `json:"policyId"`
