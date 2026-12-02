@@ -208,27 +208,17 @@ describe("applyOauthScopeToProjectRules", () => {
     expect(applyOauthScopeToProjectRules(rules, [OauthScope.SecretsRead])).toEqual([]);
   });
 
-  test("secrets:insights:read lets the user read insights and nothing else", () => {
-    const ability = createMongoAbility(
-      applyOauthScopeToProjectRules([{ action: "manage", subject: "all" }], [OauthScope.SecretsInsightsRead])
-    );
+  test.each([OauthScope.SecretsDescribe, OauthScope.SecretsRead])(
+    "%s lets the user read insights without generating reports",
+    (scope) => {
+      const ability = createMongoAbility(
+        applyOauthScopeToProjectRules([{ action: "manage", subject: "all" }], [scope])
+      );
 
-    expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(true);
-    expect(ability.can(ProjectPermissionInsightsActions.GenerateReport, ProjectPermissionSub.Insights)).toBe(false);
-    expect(ability.can(ProjectPermissionSecretActions.DescribeSecret, ProjectPermissionSub.Secrets)).toBe(false);
-  });
-
-  // OAuth applications using the REST API hold secrets:read, so it must not start granting insights.
-  test("the secrets scopes don't grant insights", () => {
-    const ability = createMongoAbility(
-      applyOauthScopeToProjectRules(
-        [{ action: "manage", subject: "all" }],
-        [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite]
-      )
-    );
-
-    expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(false);
-  });
+      expect(ability.can(ProjectPermissionInsightsActions.Read, ProjectPermissionSub.Insights)).toBe(true);
+      expect(ability.can(ProjectPermissionInsightsActions.GenerateReport, ProjectPermissionSub.Insights)).toBe(false);
+    }
+  );
 
   test("empty scopes deny all (no allow-rules survive)", () => {
     const rules = [{ action: "manage", subject: "all" }];

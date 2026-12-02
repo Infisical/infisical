@@ -1019,40 +1019,38 @@ export const registerSecretManagerTools = ({
 
   // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so the tool needs
   // no plan check of its own.
-  if (scopes.includes(OauthScope.SecretsInsightsRead)) {
-    registerTool(
-      "list-stale-secrets",
-      {
-        description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. Needs a plan that includes Secret Access Insights.`,
-        inputSchema: z.object({
-          projectId: ProjectIdSchema,
-          offset: z.number().int().min(0).max(10_000).default(0).describe("How many stale secrets to skip."),
-          limit: z.number().int().min(1).max(100).default(50).describe("How many stale secrets to return.")
-        }),
-        annotations: { readOnlyHint: true }
-      },
-      async ({ projectId, offset, limit }) => {
-        const { staleSecrets, totalStaleCount } = await server.services.insights.getSummary(
-          { projectId, staleSecretsOffset: offset, staleSecretsLimit: limit },
-          req.actor
-        );
+  registerTool(
+    "list-stale-secrets",
+    {
+      description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. Needs a plan that includes Secret Access Insights.`,
+      inputSchema: z.object({
+        projectId: ProjectIdSchema,
+        offset: z.number().int().min(0).max(10_000).default(0).describe("How many stale secrets to skip."),
+        limit: z.number().int().min(1).max(100).default(50).describe("How many stale secrets to return.")
+      }),
+      annotations: { readOnlyHint: true }
+    },
+    async ({ projectId, offset, limit }) => {
+      const { staleSecrets, totalStaleCount } = await server.services.insights.getSummary(
+        { projectId, staleSecretsOffset: offset, staleSecretsLimit: limit },
+        req.actor
+      );
 
-        await server.services.auditLog.createAuditLog({
-          ...auditLogInfo,
-          projectId,
-          event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
-        });
+      await server.services.auditLog.createAuditLog({
+        ...auditLogInfo,
+        projectId,
+        event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: { projectId } }
+      });
 
-        return {
-          staleSecrets: staleSecrets.map(({ key, environment, secretPath, updatedAt }) => ({
-            secretKey: key,
-            environmentSlug: environment,
-            secretPath,
-            lastChangedAt: updatedAt
-          })),
-          totalStaleCount
-        };
-      }
-    );
-  }
+      return {
+        staleSecrets: staleSecrets.map(({ key, environment, secretPath, updatedAt }) => ({
+          secretKey: key,
+          environmentSlug: environment,
+          secretPath,
+          lastChangedAt: updatedAt
+        })),
+        totalStaleCount
+      };
+    }
+  );
 };

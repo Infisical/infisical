@@ -18,7 +18,9 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
     { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
     // The MCP environment tools look an environment up by slug, which needs read.
-    { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] }
+    { subject: ProjectPermissionSub.Environments, actions: [ProjectPermissionActions.Read] },
+    // Insights show metadata about secrets, never their values.
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
   ],
   [OauthScope.SecretsRead]: [
     {
@@ -30,7 +32,8 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
       ]
     },
     { subject: ProjectPermissionSub.SecretFolders, actions: [ProjectPermissionActions.Read] },
-    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] }
+    { subject: ProjectPermissionSub.SecretImports, actions: [ProjectPermissionActions.Read] },
+    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
   ],
   [OauthScope.SecretsWrite]: [
     {
@@ -50,9 +53,6 @@ export const PROJECT_OAUTH_SCOPE_RULES: Record<OauthScope, { subject: ProjectPer
       subject: ProjectPermissionSub.Environments,
       actions: [ProjectPermissionActions.Create, ProjectPermissionActions.Edit, ProjectPermissionActions.Delete]
     }
-  ],
-  [OauthScope.SecretsInsightsRead]: [
-    { subject: ProjectPermissionSub.Insights, actions: [ProjectPermissionInsightsActions.Read] }
   ]
 };
 

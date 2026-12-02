@@ -367,21 +367,9 @@ describe("MCP tools", () => {
 });
 
 describe("list-stale-secrets", () => {
-  const listToolNames = async (scopes: OauthScope[]) => {
-    const { tools } = await callMcp<{ tools: { name: string }[] }>(scopes, "tools/list");
-    return tools.map(({ name }) => name);
-  };
-
-  test("is listed only on a connection granted secrets:insights:read", async () => {
-    expect(await listToolNames([OauthScope.SecretsRead])).not.toContain("list-stale-secrets");
-    expect(await listToolNames([OauthScope.SecretsRead, OauthScope.SecretsInsightsRead])).toContain(
-      "list-stale-secrets"
-    );
-  });
-
   const callListStaleSecrets = (getSummary: ReturnType<typeof vi.fn>, createAuditLog = vi.fn()) =>
     callMcp<TToolResult>(
-      [OauthScope.SecretsDescribe, OauthScope.SecretsInsightsRead],
+      [OauthScope.SecretsDescribe],
       "tools/call",
       { name: "list-stale-secrets", arguments: { projectId: "project-id" } },
       {
