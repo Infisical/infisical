@@ -1,0 +1,80 @@
+---
+title: "Delete a folder"
+description: "Delete a folder with the Python SDK."
+---
+
+`client.folders.delete_folder()` deletes a [folder](/documentation/platform/folder).
+
+<Note>
+  `delete_folder` requires `infisicalsdk` version 1.0.17 or newer.
+</Note>
+
+## Parameters
+
+<ResponseField name="folder_id_or_name" type="str" required>
+  The ID or name of the folder.
+</ResponseField>
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the project.
+</ResponseField>
+
+<ResponseField name="environment_slug" type="str" required>
+  The slug of the environment that the folder is in.
+</ResponseField>
+
+<ResponseField name="path" type="str" default="/">
+  The path of the folder's parent folder.
+</ResponseField>
+
+<ResponseField name="force_delete" type="bool" default="False">
+  Whether to delete the folder even if it still holds secrets or subfolders.
+</ResponseField>
+
+<Warning>
+  If you set `force_delete=True`, Infisical also deletes every secret and subfolder in the folder.
+</Warning>
+
+## Returns
+
+<ResponseField name="folder" type="DeleteFolderResponseItem">
+  The deleted folder, with its `id`, `name`, and `description`. Unlike the other folder methods, it has no `path`.
+</ResponseField>
+
+<RequestExample>
+
+```python By name
+folder = client.folders.delete_folder(
+    folder_id_or_name="backend",
+    project_id="<project-id>",
+    environment_slug="dev",
+)
+```
+
+```python With its contents
+folder = client.folders.delete_folder(
+    folder_id_or_name="<folder-id>",
+    project_id="<project-id>",
+    environment_slug="dev",
+    force_delete=True,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "backend",
+  "description": "Secrets for the backend service",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "version": 1,
+  "createdAt": "2026-11-02T09:10:05.220Z",
+  "updatedAt": "2026-11-02T09:10:05.220Z"
+}
+```
+
+</ResponseExample>

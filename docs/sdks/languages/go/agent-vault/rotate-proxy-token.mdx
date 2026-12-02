@@ -1,0 +1,58 @@
+---
+title: "Rotate a proxy token"
+description: "Issue a new Agent Vault proxy token with the Go SDK."
+---
+
+`client.AgentVault().Proxies().RotateToken()` issues a new proxy token. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Issue a new proxy token if the current token leaked. Rotating the token also restores a revoked proxy's access. The old token stops working right away. To restart the proxy and its agents, follow the steps in [Rotate a proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token).
+
+## Parameters
+
+<ResponseField name="proxyID" type="string" required>
+  The ID of the proxy.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="AgentVaultProxyWithToken">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Proxy" type="AgentVaultProxy">
+      The proxy.
+    </ResponseField>
+    <ResponseField name="ProxyToken" type="string">
+      The new proxy token. Infisical returns the token only once.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Proxies().RotateToken("<proxy-id>")
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxy": {
+    "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+    "name": "edge-proxy",
+    "description": "Proxy for CI runners",
+    "heartbeat": "2026-12-02T12:04:51Z",
+    "isHealthy": true,
+    "rootCaFingerprint": "<sha-256-fingerprint>",
+    "rootCaExpiresAt": "2027-12-01T09:00:00Z",
+    "trafficPolicy": "service-hosts",
+    "allowedHosts": "registry.npmjs.org",
+    "pollInterval": 30,
+    "createdAt": "2026-12-01T09:00:00Z"
+  },
+  "proxyToken": "<proxy-token>"
+}
+```
+
+</ResponseExample>

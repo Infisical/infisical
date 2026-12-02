@@ -1,0 +1,101 @@
+---
+title: "List sessions"
+description: "List Agent Vault sessions with the Go SDK."
+---
+
+`client.AgentVault().Sessions().List()` lists the [sessions](/documentation/platform/agent-vault/sessions) in an Agent Vault project. Admins can list every session, and members only their own.
+
+## Parameters
+
+<ResponseField name="options" type="AgentVaultListSessionsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list sessions from.
+    </ResponseField>
+    <ResponseField name="Scope" type="AgentVaultSessionScope" default="AgentVaultSessionScopeMine">
+      The sessions to list: `AgentVaultSessionScopeMine` for your own sessions, or `AgentVaultSessionScopeAll` for every session if you're an admin.
+    </ResponseField>
+    <ResponseField name="Statuses" type="[]AgentVaultSessionStatus">
+      The statuses to include, from `AgentVaultSessionStatusActive`, `AgentVaultSessionStatusRevoked`, and `AgentVaultSessionStatusExpired`. Defaults to all three.
+    </ResponseField>
+    <ResponseField name="Search" type="string">
+      Text to find in each session's [label](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata), owner name, owner email, access bundle name, or the name or email of the user that the session was [created on behalf of](/documentation/platform/agent-vault/sessions-on-behalf-of-users).
+    </ResponseField>
+    <ResponseField name="Metadata" type="map[string]string">
+      Up to 20 key/value pairs. `List` returns only the sessions whose [metadata](/documentation/platform/agent-vault/sessions#label-a-session-and-add-metadata) has every one of these keys with exactly these values.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="20">
+      The maximum number of sessions to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of sessions to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="AgentVaultListSessionsResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Sessions" type="[]AgentVaultSession">
+      The matching sessions, up to `Limit` of them.
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching sessions.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Sessions().List(infisical.AgentVaultListSessionsOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+```go With filters
+result, err := client.AgentVault().Sessions().List(infisical.AgentVaultListSessionsOptions{
+	ProjectID: "<project-id>",
+	Scope:     infisical.AgentVaultSessionScopeMine,
+	Statuses:  []infisical.AgentVaultSessionStatus{infisical.AgentVaultSessionStatusActive},
+	Search:    "nightly deploy",
+	Metadata:  map[string]string{"runId": "8812"},
+	Limit:     20,
+	Offset:    0,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "sessions": [
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "label": "nightly deploy",
+      "actor": {
+        "type": "machineIdentity",
+        "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+        "name": "deploy-bot"
+      },
+      "onBehalfOf": null,
+      "status": "active",
+      "expiresAt": "2026-12-02T13:00:00Z",
+      "revokedAt": null,
+      "createdAt": "2026-12-02T12:00:00Z",
+      "accessBundle": {
+        "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+        "name": "release"
+      },
+      "services": [],
+      "metadata": { "runId": "8812" }
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

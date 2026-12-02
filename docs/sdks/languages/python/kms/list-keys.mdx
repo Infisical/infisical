@@ -1,0 +1,81 @@
+---
+title: "List keys"
+description: "List the keys in a KMS project with the Python SDK."
+---
+
+`client.kms.list_keys()` lists the keys in a [KMS](/documentation/platform/kms/overview) project.
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the KMS project.
+</ResponseField>
+
+<ResponseField name="search" type="str">
+  Text to find in key names.
+</ResponseField>
+
+<ResponseField name="order_by" type="KmsKeysOrderBy" default="KmsKeysOrderBy.NAME">
+  What to sort the keys by.
+</ResponseField>
+
+<ResponseField name="order_direction" type="OrderDirection" default="OrderDirection.ASC">
+  The direction to sort in, `OrderDirection.ASC` or `OrderDirection.DESC`.
+</ResponseField>
+
+<ResponseField name="limit" type="int" default="100">
+  The maximum number of keys to return.
+</ResponseField>
+
+<ResponseField name="offset" type="int" default="0">
+  The number of keys to skip.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListKmsKeysResponse">
+  The keys in `keys`, and the total number of matching keys in `totalCount`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.kms.list_keys(project_id="<project-id>")
+
+for key in response.keys:
+    print(key.name, key.id)
+```
+
+```python Search
+response = client.kms.list_keys(
+    project_id="<project-id>",
+    search="payments",
+    limit=20,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "keys": [
+    {
+      "id": "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f",
+      "name": "payments-data",
+      "description": "",
+      "projectId": "5e8d7c6b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+      "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+      "encryptionAlgorithm": "aes-256-gcm",
+      "version": 1,
+      "isDisabled": false,
+      "createdAt": "2026-12-02T11:20:08.774Z",
+      "updatedAt": "2026-12-02T11:20:08.774Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

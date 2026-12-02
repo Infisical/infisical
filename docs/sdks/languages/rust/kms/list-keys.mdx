@@ -1,0 +1,88 @@
+---
+title: "List keys"
+description: "List the KMS keys in a project with the Rust SDK."
+---
+
+`client.kms().list()` lists the keys in a [KMS](/documentation/platform/kms/overview) project. It returns at most 100 keys.
+
+## Parameters
+
+Pass the required parameter to `ListKmsKeysRequest::builder()`.
+
+<ResponseField name="project_id" type="impl Into<String>" required>
+  The ID of the KMS project.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="keys" type="Vec<KmsKey>">
+  The keys. Each `KmsKey` has these fields:
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="id" type="String">
+      The ID of the key, which the other KMS methods take.
+    </ResponseField>
+    <ResponseField name="name" type="String">
+      The name of the key.
+    </ResponseField>
+    <ResponseField name="description" type="String">
+      The description of the key.
+    </ResponseField>
+    <ResponseField name="key_usage" type="String">
+      `encrypt-decrypt` or `sign-verify`.
+    </ResponseField>
+    <ResponseField name="encryption_algorithm" type="String">
+      The key's algorithm, such as `aes-256-gcm` or `RSA_4096`.
+    </ResponseField>
+    <ResponseField name="is_disabled" type="bool">
+      Whether the key is disabled.
+    </ResponseField>
+    <ResponseField name="version" type="i32">
+      The version of the key.
+    </ResponseField>
+    <ResponseField name="project_id" type="String">
+      The ID of the KMS project.
+    </ResponseField>
+    <ResponseField name="org_id" type="String">
+      The ID of the organization.
+    </ResponseField>
+    <ResponseField name="created_at" type="String">
+      When the key was created.
+    </ResponseField>
+    <ResponseField name="updated_at" type="String">
+      When the key was last changed.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+use infisical::kms::ListKmsKeysRequest;
+
+let request = ListKmsKeysRequest::builder("<project-id>").build();
+let keys = client.kms().list(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  {
+    "id": "3f1e2d4c-5b6a-4789-8a0b-1c2d3e4f5a6b",
+    "description": "Encrypts customer records",
+    "isDisabled": false,
+    "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+    "name": "customer-data",
+    "createdAt": "2026-11-18T14:22:10.000Z",
+    "updatedAt": "2026-11-18T14:22:10.000Z",
+    "projectId": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+    "keyUsage": "encrypt-decrypt",
+    "version": 1,
+    "encryptionAlgorithm": "aes-256-gcm"
+  }
+]
+```
+
+</ResponseExample>

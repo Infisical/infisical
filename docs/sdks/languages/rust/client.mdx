@@ -1,0 +1,70 @@
+---
+title: "Client and authentication"
+description: "Configure the Rust SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through a `Client`. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Build the client with `Client::builder()`, and pass the URL of your Infisical instance to `base_url`. If you use the US region of Infisical Cloud, you can leave `base_url` out.
+
+<CodeGroup>
+```rust US Cloud
+use infisical::Client;
+
+let mut client = Client::builder().build().await?;
+```
+
+```rust EU Cloud
+let mut client = Client::builder()
+    .base_url("https://eu.infisical.com")
+    .build()
+    .await?;
+```
+
+```rust Self-hosted
+let mut client = Client::builder()
+    .base_url("<your-instance-url>")
+    .build()
+    .await?;
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="base_url" type="impl Into<String>" default="https://app.infisical.com">
+  The URL of your Infisical instance, including `https://`.
+</ResponseField>
+
+<ResponseField name="request_timeout" type="std::time::Duration" default="10 seconds">
+  How long to wait for each request before it fails.
+</ResponseField>
+
+<ResponseField name="user_agent" type="impl Into<String>" default="infisical-rs">
+  The `User-Agent` header to send with every request.
+</ResponseField>
+
+## Log in
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request. If you call another method first, it returns `InfisicalError::NotAuthenticated`.
+
+```rust
+use infisical::AuthMethod;
+
+client
+    .login(AuthMethod::new_universal_auth("<client-id>", "<client-secret>"))
+    .await?;
+```
+
+**Parameters:**
+
+<ResponseField name="client_id" type="impl Into<String>" required>
+  The machine identity's client ID.
+</ResponseField>
+
+<ResponseField name="client_secret" type="impl Into<String>" required>
+  The machine identity's client secret.
+</ResponseField>
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, call `login` again before the token expires. The token lasts as long as the **Access Token TTL** of the machine identity's Universal Auth settings.

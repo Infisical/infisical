@@ -1,0 +1,90 @@
+---
+title: "List proxies"
+description: "List Agent Vault proxies with the Go SDK."
+---
+
+`client.AgentVault().Proxies().List()` lists the [proxies](/documentation/platform/agent-vault/proxies) in an Agent Vault project. If the client logs in as a member, the proxies have no `TrafficPolicy`, `AllowedHosts`, `PollInterval`, or `CreatedAt`.
+
+## Parameters
+
+<ResponseField name="options" type="AgentVaultListProxiesOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list proxies from.
+    </ResponseField>
+    <ResponseField name="Search" type="string">
+      Text to find in proxy names and descriptions.
+    </ResponseField>
+    <ResponseField name="OrderBy" type="string" default="createdAt">
+      The field to sort the proxies by, `name` or `createdAt`.
+    </ResponseField>
+    <ResponseField name="OrderDirection" type="AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
+      The direction to sort in, `AgentVaultOrderDirectionAsc` or `AgentVaultOrderDirectionDesc`.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="20">
+      The maximum number of proxies to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of proxies to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="AgentVaultListProxiesResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Proxies" type="[]AgentVaultProxy">
+      The matching proxies, up to `Limit` of them.
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching proxies.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().Proxies().List(infisical.AgentVaultListProxiesOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+```go Search and sort
+result, err := client.AgentVault().Proxies().List(infisical.AgentVaultListProxiesOptions{
+	ProjectID:      "<project-id>",
+	Search:         "edge",
+	OrderBy:        "name",
+	OrderDirection: infisical.AgentVaultOrderDirectionAsc,
+	Limit:          20,
+	Offset:         0,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxies": [
+    {
+      "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+      "name": "edge-proxy",
+      "description": "Proxy for CI runners",
+      "heartbeat": "2026-12-02T12:04:51Z",
+      "isHealthy": true,
+      "rootCaFingerprint": "<sha-256-fingerprint>",
+      "rootCaExpiresAt": "2027-12-01T09:00:00Z",
+      "trafficPolicy": "service-hosts",
+      "allowedHosts": "registry.npmjs.org,registry.yarnpkg.com",
+      "pollInterval": 60,
+      "createdAt": "2026-12-01T09:00:00Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

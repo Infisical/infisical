@@ -1,0 +1,74 @@
+---
+title: "Add users and groups"
+description: "Add users and groups to an Agent Vault delegation with the Go SDK."
+---
+
+`client.AgentVault().Delegations().AddSubjects()` adds users and groups to a machine identity's delegation. The users and groups that are already in the delegation stay in it. Pass at least one ID. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If the machine identity has no delegation, `AddSubjects` creates one with the `AgentVaultDelegationScopeSelected` scope
+- If the delegation covers all members, you can't add users or groups to it
+
+## Parameters
+
+<ResponseField name="machineIdentityID" type="string" required>
+  The ID of the machine identity.
+</ResponseField>
+
+<ResponseField name="options" type="AgentVaultChangeDelegationSubjectsOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) that the delegation is in.
+    </ResponseField>
+    <ResponseField name="UserIDs" type="[]string">
+      The IDs of up to 100 users to add.
+    </ResponseField>
+    <ResponseField name="GroupIDs" type="[]string">
+      The IDs of up to 100 groups to add.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="delegation" type="AgentVaultDelegation">
+  The delegation after the change, with `MissingAccessBundles`.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+delegation, err := client.AgentVault().Delegations().AddSubjects("<machine-identity-id>", infisical.AgentVaultChangeDelegationSubjectsOptions{
+	ProjectID: "<project-id>",
+	UserIDs:   []string{"<user-id>"},  // Optional
+	GroupIDs:  []string{"<group-id>"}, // Optional
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "machineIdentity": {
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "scope": "selected",
+  "users": [
+    {
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "username": "jsmith@example.com",
+      "email": "jsmith@example.com",
+      "firstName": "Jo",
+      "lastName": "Smith",
+      "addedAt": "2026-12-02T13:10:00Z"
+    }
+  ],
+  "groups": [],
+  "createdAt": "2026-11-20T10:00:00Z",
+  "updatedAt": "2026-12-02T13:10:00Z"
+}
+```
+
+</ResponseExample>

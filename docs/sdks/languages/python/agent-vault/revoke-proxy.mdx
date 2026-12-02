@@ -1,0 +1,48 @@
+---
+title: "Revoke a proxy"
+description: "Revoke an Agent Vault proxy's access with the Python SDK."
+---
+
+`client.agent_vault.proxies.revoke()` revokes a proxy's access. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Revoke a proxy's access if you think a machine that runs the proxy is compromised. The proxy stops attaching credentials to requests until you [rotate its token](/sdks/languages/python/agent-vault/rotate-proxy-token).
+
+## Parameters
+
+<ResponseField name="proxy_id" type="str" required>
+  The ID of the proxy.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="proxy" type="AgentVaultProxy">
+  The revoked proxy.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+proxy = client.agent_vault.proxies.revoke(proxy_id="<proxy-id>")
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+  "name": "edge-proxy",
+  "description": "Proxy for CI runners",
+  "heartbeat": "2026-12-02T12:04:51.000Z",
+  "isHealthy": false,
+  "rootCaFingerprint": "<sha-256-fingerprint>",
+  "rootCaExpiresAt": "2027-12-01T09:00:00.000Z",
+  "trafficPolicy": "service-hosts",
+  "allowedHosts": "pypi.org",
+  "pollInterval": 30,
+  "createdAt": "2026-12-01T09:00:00.000Z"
+}
+```
+
+</ResponseExample>

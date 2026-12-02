@@ -1,0 +1,102 @@
+---
+title: "List folders"
+description: "List the folders in an environment with the Java SDK."
+---
+
+`sdk.Folders().List()` lists the folders in a folder of an environment of a project. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can read secrets, such as **Viewer**.
+
+## Parameters
+
+<ResponseField name="input" type="ListFoldersInput" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="String" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="environmentSlug" type="String" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="folderPath" type="String" default="/">
+      The path of the folder to list the folders in.
+    </ResponseField>
+    <ResponseField name="recursive" type="Boolean" default="false">
+      Whether to also list the folders inside each folder.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folders" type="List<Folder>">
+  The folders. Each `Folder` has these properties, which you read with methods such as `getName()`:
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="id" type="String">
+      The ID of the folder.
+    </ResponseField>
+    <ResponseField name="name" type="String">
+      The name of the folder.
+    </ResponseField>
+    <ResponseField name="description" type="String">
+      The description of the folder.
+    </ResponseField>
+    <ResponseField name="parentId" type="String">
+      The ID of the folder that the folder is in.
+    </ResponseField>
+    <ResponseField name="environmentId" type="String">
+      The ID of the environment.
+    </ResponseField>
+    <ResponseField name="version" type="String">
+      The version of the folder.
+    </ResponseField>
+    <ResponseField name="createdAt" type="String">
+      When the folder was created.
+    </ResponseField>
+    <ResponseField name="updatedAt" type="String">
+      When the folder was last changed.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```java Basic
+import com.infisical.sdk.models.Folder;
+import com.infisical.sdk.models.ListFoldersInput;
+
+List<Folder> folders = sdk.Folders().List(
+    ListFoldersInput.builder()
+        .projectId("<project-id>")
+        .environmentSlug("dev")
+        .folderPath("/")
+        .build());
+```
+
+```java Recursive
+List<Folder> folders = sdk.Folders().List(
+    ListFoldersInput.builder()
+        .projectId("<project-id>")
+        .environmentSlug("dev")
+        .recursive(true)
+        .build());
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  {
+    "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+    "name": "backend",
+    "version": "1",
+    "createdAt": "2026-11-18T14:22:10.000Z",
+    "updatedAt": "2026-11-18T14:22:10.000Z",
+    "envId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+    "parentId": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+    "isReserved": false,
+    "description": "Secrets for the backend services"
+  }
+]
+```
+
+</ResponseExample>

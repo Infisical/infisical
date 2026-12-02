@@ -1,0 +1,70 @@
+---
+title: "Sign data"
+description: "Sign data with a KMS key from the Rust SDK."
+---
+
+`client.kms().sign()` signs data with a signing key in a [KMS](/documentation/platform/kms/overview) project.
+
+The data must be encoded in base64. To encode text, call `infisical::encode_base64`.
+
+## Parameters
+
+Pass the required parameters to `SignRequest::builder()`, and set the others with the builder's methods.
+
+<ResponseField name="key_id" type="impl Into<String>" required>
+  The ID of a signing key.
+</ResponseField>
+
+<ResponseField name="data" type="impl Into<String>" required>
+  The data to sign, encoded in base64.
+</ResponseField>
+
+<ResponseField name="signing_algorithm" type="SigningAlgorithm" default="SigningAlgorithm::RsassaPkcs1V15Sha256">
+  The signing algorithm, which has to suit the key, such as `RsassaPssSha256` for an RSA key or `EcdsaSha256` for an ECC key. To list the algorithms that a key supports, call [`get_signing_algorithms`](/sdks/languages/rust/kms/list-signing-algorithms).
+</ResponseField>
+
+<ResponseField name="is_digest" type="bool" default="false">
+  Whether `data` is already a hash of the data to sign.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="SignResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="signature" type="String">
+      The signature, encoded in base64, which [`verify`](/sdks/languages/rust/kms/verify) takes.
+    </ResponseField>
+    <ResponseField name="key_id" type="String">
+      The ID of the key.
+    </ResponseField>
+    <ResponseField name="signing_algorithm" type="String">
+      The signing algorithm.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+use infisical::encode_base64;
+use infisical::kms::{SignRequest, SigningAlgorithm};
+
+let request = SignRequest::builder("<key-id>", encode_base64("release-v1.4.0"))
+    .signing_algorithm(SigningAlgorithm::RsassaPssSha256)
+    .build();
+let result = client.kms().sign(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "signature": "c2lnbmF0dXJlLWJ5dGVzLWZvci1kb2NzLWV4YW1wbGU=",
+  "keyId": "6b5a4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+  "signingAlgorithm": "RSASSA_PSS_SHA_256"
+}
+```
+
+</ResponseExample>

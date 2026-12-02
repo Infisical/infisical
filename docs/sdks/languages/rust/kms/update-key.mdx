@@ -1,0 +1,74 @@
+---
+title: "Update a key"
+description: "Rename or disable a KMS key with the Rust SDK."
+---
+
+`client.kms().update()` changes a key's name or description, or disables it. A disabled key can't encrypt, decrypt, sign, or verify until you enable it again.
+
+The settings that you don't set stay as they are.
+
+## Parameters
+
+Pass the required parameter to `UpdateKmsKeyRequest::builder()`, and set the others with the builder's methods.
+
+<ResponseField name="key_id" type="impl Into<String>" required>
+  The ID of the key.
+</ResponseField>
+
+<ResponseField name="name" type="impl Into<String>">
+  The new name of the key.
+</ResponseField>
+
+<ResponseField name="description" type="impl Into<String>">
+  The new description.
+</ResponseField>
+
+<ResponseField name="is_disabled" type="bool">
+  `true` to disable the key, or `false` to enable it.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="key" type="KmsKey">
+  The updated key, with the same fields as each key that [`list`](/sdks/languages/rust/kms/list-keys#returns) returns.
+</ResponseField>
+
+<RequestExample>
+
+```rust Rename
+use infisical::kms::UpdateKmsKeyRequest;
+
+let request = UpdateKmsKeyRequest::builder("<key-id>")
+    .name("customer-records")
+    .build();
+let key = client.kms().update(request).await?;
+```
+
+```rust Disable
+let request = UpdateKmsKeyRequest::builder("<key-id>")
+    .is_disabled(true)
+    .build();
+let key = client.kms().update(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3f1e2d4c-5b6a-4789-8a0b-1c2d3e4f5a6b",
+  "description": "Encrypts customer records",
+  "isDisabled": false,
+  "orgId": "2c1b0a9f-8e7d-4c6b-5a4f-3e2d1c0b9a8f",
+  "name": "customer-records",
+  "createdAt": "2026-11-18T14:22:10.000Z",
+  "updatedAt": "2026-12-02T12:36:15.000Z",
+  "projectId": "8a7b6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "keyUsage": "encrypt-decrypt",
+  "version": 1,
+  "encryptionAlgorithm": "aes-256-gcm"
+}
+```
+
+</ResponseExample>

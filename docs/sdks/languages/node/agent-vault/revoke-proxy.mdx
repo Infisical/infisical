@@ -1,0 +1,48 @@
+---
+title: "Revoke a proxy"
+description: "Revoke an Agent Vault proxy's access with the Node.js SDK."
+---
+
+`client.agentVault().proxies.revoke()` revokes a proxy's access. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Revoke a proxy's access if you think a machine that runs the proxy is compromised. The proxy stops attaching credentials to requests until you [rotate its token](/sdks/languages/node/agent-vault/rotate-proxy-token).
+
+## Parameters
+
+<ResponseField name="proxyId" type="string" required>
+  The ID of the proxy.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="proxy" type="AgentVaultProxyWithSettings">
+  The revoked proxy.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const proxy = await client.agentVault().proxies.revoke("<proxy-id>");
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+  "name": "edge-proxy",
+  "description": "Proxy for CI runners",
+  "heartbeat": "2026-12-02T12:04:51.000Z",
+  "isHealthy": false,
+  "rootCaFingerprint": "<sha-256-fingerprint>",
+  "rootCaExpiresAt": "2027-12-01T09:00:00.000Z",
+  "trafficPolicy": "service-hosts",
+  "allowedHosts": "registry.npmjs.org",
+  "pollInterval": 30,
+  "createdAt": "2026-12-01T09:00:00.000Z"
+}
+```
+
+</ResponseExample>

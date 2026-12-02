@@ -1,0 +1,71 @@
+---
+title: "Renew a lease"
+description: "Keep a lease's credentials valid for longer with the Node.js SDK."
+---
+
+`client.dynamicSecrets().leases.renew()` keeps a lease's credentials valid for longer. Renew the lease before it expires, because an expired lease's credentials are already revoked.
+
+## Parameters
+
+<ResponseField name="leaseId" type="string" required>
+  The ID of the lease.
+</ResponseField>
+
+<ResponseField name="options" type="RenewDynamicSecretLeaseOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectSlug" type="string" required>
+      The slug of the project.
+    </ResponseField>
+    <ResponseField name="environmentSlug" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="path" type="string" default="/">
+      The path of the folder that the dynamic secret is in.
+    </ResponseField>
+    <ResponseField name="ttl" type="string">
+      How much longer the credentials stay valid, such as `1h`. Defaults to the dynamic secret's default TTL.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="RenewLeaseResponse">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="lease" type="Lease">
+      The renewed lease, with its new expiry time in `expireAt`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const { lease } = await client.dynamicSecrets().leases.renew("<lease-id>", {
+  projectSlug: "<project-slug>",
+  environmentSlug: "dev",
+  ttl: "1h",
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "lease": {
+    "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+    "version": 1,
+    "externalEntityId": "inf_a8f3k2",
+    "expireAt": "2026-12-02T12:25:00.000Z",
+    "status": null,
+    "statusDetails": null,
+    "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+    "createdAt": "2026-12-02T11:00:00.000Z",
+    "updatedAt": "2026-12-02T11:25:00.000Z"
+  }
+}
+```
+
+</ResponseExample>

@@ -1,0 +1,74 @@
+---
+title: "Create a folder"
+description: "Create a folder in an environment with the Node.js SDK."
+---
+
+`client.folders().create()` creates a [folder](/documentation/platform/folder) in an environment of a project.
+
+## Parameters
+
+<ResponseField name="options" type="CreateFolderOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="environment" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="path" type="string" required>
+      The path of the folder to create the new folder in, such as `/` for the environment's root folder.
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      The name of the new folder.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      A description of the folder.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="Folder">
+  The new folder, with its `id`, `name`, and `description`.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const folder = await client.folders().create({
+  projectId: "<project-id>",
+  environment: "dev",
+  path: "/",
+  name: "backend",
+});
+```
+
+```typescript With a description
+const folder = await client.folders().create({
+  projectId: "<project-id>",
+  environment: "dev",
+  path: "/",
+  name: "backend",
+  description: "Secrets for the backend service",
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "backend",
+  "description": "Secrets for the backend service",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "version": 1,
+  "createdAt": "2026-12-02T10:30:18.402Z",
+  "updatedAt": "2026-12-02T10:30:18.402Z"
+}
+```
+
+</ResponseExample>

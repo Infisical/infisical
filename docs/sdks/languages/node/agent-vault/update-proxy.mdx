@@ -1,0 +1,76 @@
+---
+title: "Update a proxy"
+description: "Change an Agent Vault proxy's settings with the Node.js SDK."
+---
+
+`client.agentVault().proxies.update()` changes a [proxy's](/documentation/platform/agent-vault/proxies) name, description, or settings. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+The proxy's name, description, and settings that you don't pass stay as they are. If the proxy is running, it applies the changes within one poll interval.
+
+## Parameters
+
+<ResponseField name="proxyId" type="string" required>
+  The ID of the proxy.
+</ResponseField>
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="name" type="string">
+      The new name of the proxy.
+    </ResponseField>
+    <ResponseField name="trafficPolicy" type="AgentVaultTrafficPolicy">
+      The new traffic policy.
+    </ResponseField>
+    <ResponseField name="allowedHosts" type="string[] | string">
+      The new exceptions, which replace the current ones, or an empty array or string to remove every exception.
+    </ResponseField>
+    <ResponseField name="pollInterval" type="number">
+      The new poll interval in seconds, from 10 to 300.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      The new description, or an empty string to remove the description.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="proxy" type="AgentVaultProxyWithSettings">
+  The updated proxy.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+import { AgentVaultTrafficPolicy } from "@infisical/sdk";
+
+const proxy = await client.agentVault().proxies.update("<proxy-id>", {
+  name: "edge-proxy", // Optional
+  trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts, // Optional
+  allowedHosts: ["registry.npmjs.org"], // Optional
+  pollInterval: 30, // Optional
+  description: "Proxy for CI runners" // Optional
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+  "name": "edge-proxy",
+  "description": "Proxy for CI runners",
+  "heartbeat": "2026-12-02T12:04:51.000Z",
+  "isHealthy": true,
+  "rootCaFingerprint": "<sha-256-fingerprint>",
+  "rootCaExpiresAt": "2027-12-01T09:00:00.000Z",
+  "trafficPolicy": "service-hosts",
+  "allowedHosts": "registry.npmjs.org",
+  "pollInterval": 30,
+  "createdAt": "2026-12-01T09:00:00.000Z"
+}
+```
+
+</ResponseExample>

@@ -1,0 +1,86 @@
+---
+title: "Create a proxy"
+description: "Create an Agent Vault proxy with the Node.js SDK."
+---
+
+`client.agentVault().proxies.create()` creates a [proxy](/documentation/platform/agent-vault/proxies) and its proxy token. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+## Parameters
+
+<ResponseField name="options" type="object" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="projectId" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to create the proxy in.
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      The name of the proxy, in lowercase letters, numbers, and hyphens (up to 64 characters).
+    </ResponseField>
+    <ResponseField name="trafficPolicy" type="AgentVaultTrafficPolicy">
+      The proxy's [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), either `AgentVaultTrafficPolicy.AnyHost` (`"any-host"`) to forward requests to any host or `AgentVaultTrafficPolicy.ServiceHosts` (`"service-hosts"`) to refuse requests to hosts that none of the session's services cover (defaults to `AgentVaultTrafficPolicy.AnyHost`).
+    </ResponseField>
+    <ResponseField name="allowedHosts" type="string[] | string">
+      Hosts that agents can reach under `AgentVaultTrafficPolicy.ServiceHosts` even if none of the session's services cover them, as an array or a comma-separated string (see [Exceptions](/documentation/platform/agent-vault/proxies#exceptions)).
+    </ResponseField>
+    <ResponseField name="pollInterval" type="number">
+      How often, in seconds, the proxy checks its sessions and settings with Infisical, from 10 to 300 (defaults to `60`).
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      What the proxy is for (up to 256 characters, without line breaks or tabs).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="AgentVaultProxyWithTokenResponse">
+  The proxy in `proxy`, and its proxy token in `proxyToken` (Infisical returns the token only once).
+</ResponseField>
+
+To start the proxy with the proxy token, run one of the commands in [Create a proxy and start it](/documentation/platform/agent-vault/proxies#create-a-proxy-and-start-it).
+
+<RequestExample>
+
+```typescript Basic
+const { proxy, proxyToken } = await client.agentVault().proxies.create({
+  projectId: "<project-id>",
+  name: "edge-proxy"
+});
+```
+
+```typescript Service hosts only
+import { AgentVaultTrafficPolicy } from "@infisical/sdk";
+
+const { proxy, proxyToken } = await client.agentVault().proxies.create({
+  projectId: "<project-id>",
+  name: "edge-proxy",
+  trafficPolicy: AgentVaultTrafficPolicy.ServiceHosts,
+  allowedHosts: ["registry.npmjs.org", "registry.yarnpkg.com"],
+  pollInterval: 60,
+  description: "Proxy for CI runners"
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxy": {
+    "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+    "name": "edge-proxy",
+    "description": "Proxy for CI runners",
+    "heartbeat": null,
+    "isHealthy": false,
+    "rootCaFingerprint": null,
+    "rootCaExpiresAt": null,
+    "trafficPolicy": "service-hosts",
+    "allowedHosts": "registry.npmjs.org,registry.yarnpkg.com",
+    "pollInterval": 60,
+    "createdAt": "2026-12-02T12:10:00.000Z"
+  },
+  "proxyToken": "<proxy-token>"
+}
+```
+
+</ResponseExample>

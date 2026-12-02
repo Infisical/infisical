@@ -1,0 +1,59 @@
+---
+title: "List folders"
+description: "List the subfolders of a folder with the Go SDK."
+---
+
+`client.Folders().List()` lists the subfolders of a [folder](/documentation/platform/folder) in an environment of a project.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.ListFoldersOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="Environment" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="Path" type="string" default="/">
+      The path of the folder whose subfolders to list.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folders" type="[]infisical.Folder">
+  The folders, each with its `ID`, `Name`, `Version`, `EnvironmentID`, `ParentID`, `CreatedAt`, and `UpdatedAt`.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+folders, err := client.Folders().List(infisical.ListFoldersOptions{
+	ProjectID:   "<project-id>",
+	Environment: "dev",
+	Path:        "/",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+[
+  {
+    "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+    "name": "backend",
+    "version": 1,
+    "createdAt": "2026-12-02T10:30:18.402Z",
+    "updatedAt": "2026-12-02T10:30:18.402Z",
+    "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+    "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+    "isReserved": false
+  }
+]
+```
+
+</ResponseExample>

@@ -1,0 +1,76 @@
+---
+title: "Delete a lease"
+description: "Revoke a lease's credentials with the Go SDK."
+---
+
+`client.DynamicSecrets().Leases().DeleteById()` deletes a lease and revokes its credentials in the external system, such as by deleting the database user.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.DeleteDynamicSecretLeaseOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="LeaseId" type="string" required>
+      The ID of the lease.
+    </ResponseField>
+    <ResponseField name="ProjectSlug" type="string" required>
+      The slug of the project.
+    </ResponseField>
+    <ResponseField name="EnvironmentSlug" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="SecretPath" type="string" required>
+      The path of the folder that the dynamic secret is in, such as `/`.
+    </ResponseField>
+    <ResponseField name="IsForced" type="bool" default="false">
+      Whether to delete the lease in Infisical even if Infisical can't revoke the credentials in the external system. If you force a delete, the credentials can stay valid in the external system.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="lease" type="infisical.DynamicSecretLease">
+  The deleted lease.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+lease, err := client.DynamicSecrets().Leases().DeleteById(infisical.DeleteDynamicSecretLeaseOptions{
+	LeaseId:         "<lease-id>",
+	ProjectSlug:     "<project-slug>",
+	EnvironmentSlug: "dev",
+	SecretPath:      "/",
+})
+```
+
+```go Force
+lease, err := client.DynamicSecrets().Leases().DeleteById(infisical.DeleteDynamicSecretLeaseOptions{
+	LeaseId:         "<lease-id>",
+	ProjectSlug:     "<project-slug>",
+	EnvironmentSlug: "dev",
+	SecretPath:      "/",
+	IsForced:        true,
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+  "type": "",
+  "number": 0,
+  "externalEntityId": "inf_a8f3k2",
+  "expireAt": "2026-12-02T12:25:00Z",
+  "status": "",
+  "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "statusDetails": "",
+  "createdAt": "2026-12-02T11:00:00Z",
+  "updatedAt": "2026-12-02T11:25:00Z"
+}
+```
+
+</ResponseExample>

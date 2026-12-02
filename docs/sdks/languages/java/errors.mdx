@@ -1,0 +1,27 @@
+---
+title: "Errors"
+description: "Handle errors in the Java SDK."
+---
+
+If a call fails, the SDK throws an `InfisicalException`. Its `getMessage()` says why the call failed:
+
+- If Infisical returned an error response, the message holds the [HTTP status code](/api-reference/overview/errors#common-status-codes), such as `code=404`, and the JSON of the error response, whose `message` describes the error
+- If you left out a parameter that the method requires, the message names the parameter, such as `Folder ID is required`
+- If the SDK couldn't reach Infisical, the message holds the error from the connection
+
+This example creates a secret if it doesn't exist yet:
+
+```java
+import com.infisical.sdk.util.InfisicalException;
+
+try {
+  sdk.Secrets().GetSecret("SESSION_KEY", "<project-id>", "dev", "/", null, null, null);
+} catch (InfisicalException e) {
+  if (e.getMessage() == null || !e.getMessage().contains("code=404")) {
+    throw e;
+  }
+  sdk.Secrets().CreateSecret("SESSION_KEY", "<new-session-key>", "<project-id>", "dev", "/");
+}
+```
+
+The SDK doesn't retry a request that fails. To retry one, call the method again.

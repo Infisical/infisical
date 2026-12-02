@@ -1,0 +1,61 @@
+---
+title: "Create a folder"
+description: "Create a folder with the Go SDK."
+---
+
+`client.Folders().Create()` creates a [folder](/documentation/platform/folder) in an environment of a project.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.CreateFolderOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="Environment" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="Name" type="string" required>
+      The name of the new folder.
+    </ResponseField>
+    <ResponseField name="Path" type="string" default="/">
+      The path of the folder to create the new folder in.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="infisical.Folder">
+  The new folder.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+folder, err := client.Folders().Create(infisical.CreateFolderOptions{
+	ProjectID:   "<project-id>",
+	Environment: "dev",
+	Name:        "backend",
+	Path:        "/",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "backend",
+  "version": 1,
+  "createdAt": "2026-12-02T10:30:18.402Z",
+  "updatedAt": "2026-12-02T10:30:18.402Z",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "isReserved": false
+}
+```
+
+</ResponseExample>

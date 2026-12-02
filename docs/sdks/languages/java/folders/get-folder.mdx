@@ -1,0 +1,44 @@
+---
+title: "Get a folder"
+description: "Fetch a folder by ID with the Java SDK."
+---
+
+`sdk.Folders().Get()` fetches a folder by its ID. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can read secrets, such as **Viewer**.
+
+## Parameters
+
+<ResponseField name="folderId" type="String" required>
+  The ID of the folder.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="Folder">
+  The folder, with the same properties as each folder that [`List`](/sdks/languages/java/folders/list-folders#returns) returns.
+</ResponseField>
+
+<RequestExample>
+
+```java Basic
+Folder folder = sdk.Folders().Get("<folder-id>");
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "name": "backend",
+  "version": "1",
+  "createdAt": "2026-11-18T14:22:10.000Z",
+  "updatedAt": "2026-11-18T14:22:10.000Z",
+  "envId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "parentId": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+  "isReserved": false,
+  "description": "Secrets for the backend services"
+}
+```
+
+</ResponseExample>

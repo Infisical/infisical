@@ -1,0 +1,73 @@
+---
+title: "Delete a folder"
+description: "Delete a folder with the Go SDK."
+---
+
+`client.Folders().Delete()` deletes a [folder](/documentation/platform/folder).
+
+## Parameters
+
+<ResponseField name="options" type="infisical.DeleteFolderOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="FolderID" type="string">
+      The ID of the folder. Pass `FolderID` or `FolderName`. If you pass both, the SDK uses `FolderID`.
+    </ResponseField>
+    <ResponseField name="FolderName" type="string">
+      The name of the folder.
+    </ResponseField>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="Environment" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="Path" type="string" default="/">
+      The path of the folder that the folder is in.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="infisical.Folder">
+  The deleted folder.
+</ResponseField>
+
+<RequestExample>
+
+```go By name
+folder, err := client.Folders().Delete(infisical.DeleteFolderOptions{
+	FolderName:  "api",
+	ProjectID:   "<project-id>",
+	Environment: "dev",
+	Path:        "/",
+})
+```
+
+```go By ID
+folder, err := client.Folders().Delete(infisical.DeleteFolderOptions{
+	FolderID:    "<folder-id>",
+	ProjectID:   "<project-id>",
+	Environment: "dev",
+	Path:        "/",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+  "name": "api",
+  "version": 2,
+  "createdAt": "2026-12-02T10:30:18.402Z",
+  "updatedAt": "2026-12-02T10:44:51.117Z",
+  "envId": "c4e2a1b9-7d3f-4a6e-9b8c-5f0e1d2c3b4a",
+  "parentId": "8b7a6c5d-4e3f-4a2b-9c1d-0e9f8a7b6c5d",
+  "isReserved": false
+}
+```
+
+</ResponseExample>

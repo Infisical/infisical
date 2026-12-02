@@ -1,0 +1,80 @@
+---
+title: "Errors and retries"
+description: "Handle errors and retries in the Go SDK."
+---
+
+## Errors
+
+If a call fails, the SDK returns one of these errors:
+
+| Error | When the SDK returns it |
+| --- | --- |
+| `*infisical.APIError` | Infisical returned an error response. The error's `StatusCode` holds the [HTTP status code](/api-reference/overview/errors#common-status-codes), `ErrorMessage` holds Infisical's description of the error, and `ReqId` holds the request ID to give Infisical support. |
+| `*infisical.RequestError` | The request still failed after the SDK retried it, such as because the SDK couldn't reach Infisical. `errors.Unwrap` returns the error of the last attempt. |
+| `*infisical.NotModifiedError` | You passed `IfNoneMatch` to [`ListSecrets`](/sdks/languages/go/secrets/list-secrets), and the secrets haven't changed since |
+| Other errors | A method got arguments it can't use, such as neither `ProjectID` nor `ProjectSlug`, or the SDK couldn't get the credentials that a `Login` method needs, such as a Kubernetes service account token |
+
+Check for them with `errors.As`. This example creates a secret if it doesn't exist yet:
+
+```go
+import "errors"
+
+_, err := client.Secrets().Retrieve(infisical.RetrieveSecretOptions{
+	SecretKey:   "SESSION_KEY",
+	ProjectID:   "<project-id>",
+	Environment: "dev",
+	SecretPath:  "/",
+})
+
+var apiErr *infisical.APIError
+if errors.As(err, &apiErr) && apiErr.StatusCode == 404 {
+	_, err = client.Secrets().Create(infisical.CreateSecretOptions{
+		SecretKey:   "SESSION_KEY",
+		SecretValue: "<new-session-key>",
+		ProjectID:   "<project-id>",
+		Environment: "dev",
+		SecretPath:  "/",
+	})
+}
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+## Retries
+
+If a request fails with a network error, such as a refused connection or a timeout, the SDK retries the request up to three times. It waits about one second before the first retry and doubles the wait before each retry after that, up to 30 seconds. If a request creates or deletes something in Agent Vault, the SDK retries it only if the connection never opened, so a retry can't make the change twice.
+
+By default, the SDK doesn't retry a request that Infisical [rate-limits](/api-reference/overview/rate-limits) or that fails with a server error. To also retry those requests, and to change the number of retries and the wait between them, set `RetryRequestsConfig` when you create the client:
+
+```go
+client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
+	RetryRequestsConfig: &infisical.RetryRequestsConfig{
+		ExponentialBackoff: &infisical.ExponentialBackoffStrategy{
+			BaseDelay:  500 * time.Millisecond,
+			MaxDelay:   10 * time.Second,
+			MaxRetries: 5,
+		},
+	},
+})
+```
+
+**Parameters:**
+
+<ResponseField name="ExponentialBackoff" type="*infisical.ExponentialBackoffStrategy" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="BaseDelay" type="time.Duration" default="1 * time.Second">
+      How long to wait before the first retry. The SDK doubles the wait before each retry after that.
+    </ResponseField>
+    <ResponseField name="MaxDelay" type="time.Duration" default="30 * time.Second">
+      The longest the SDK waits before a retry.
+    </ResponseField>
+    <ResponseField name="MaxRetries" type="int" default="3">
+      The maximum number of retries.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+With `RetryRequestsConfig` set, the SDK retries network errors, status `429`, and status codes of `500` or more. It doesn't retry any other error response, such as a `404` for a secret that doesn't exist.
+
+The SDK sets no timeout on requests.

@@ -1,0 +1,76 @@
+---
+title: "Get a lease"
+description: "Fetch a dynamic secret lease with the Go SDK."
+---
+
+`client.DynamicSecrets().Leases().GetById()` fetches a lease with the dynamic secret that it belongs to. It doesn't return the lease's credentials, which Infisical returns only when it creates the lease.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.GetDynamicSecretLeaseByIdOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="LeaseId" type="string" required>
+      The ID of the lease.
+    </ResponseField>
+    <ResponseField name="ProjectSlug" type="string" required>
+      The slug of the project.
+    </ResponseField>
+    <ResponseField name="EnvironmentSlug" type="string" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="SecretPath" type="string" required>
+      The path of the folder that the dynamic secret is in, such as `/`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="lease" type="infisical.DynamicSecretLeaseWithDynamicSecret">
+  The lease, with the dynamic secret in `DynamicSecret`.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+lease, err := client.DynamicSecrets().Leases().GetById(infisical.GetDynamicSecretLeaseByIdOptions{
+	LeaseId:         "<lease-id>",
+	ProjectSlug:     "<project-slug>",
+	EnvironmentSlug: "dev",
+	SecretPath:      "/",
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+  "type": "",
+  "number": 0,
+  "externalEntityId": "inf_a8f3k2",
+  "expireAt": "2026-12-02T11:30:00Z",
+  "status": "",
+  "dynamicSecretId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "statusDetails": "",
+  "createdAt": "2026-12-02T11:00:00Z",
+  "updatedAt": "2026-12-02T11:00:00Z",
+  "dynamicSecret": {
+    "id": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+    "name": "postgres-readonly",
+    "type": "sql-database",
+    "number": 0,
+    "defaultTTL": "1h",
+    "maxTTL": "24h",
+    "folderId": "3a1f6c2e-9b4d-4e7a-8c5f-2d1e0b9a8c7f",
+    "status": "",
+    "statusDetails": "",
+    "createdAt": "2026-11-20T08:15:42Z",
+    "updatedAt": "2026-11-20T08:15:42Z"
+  }
+}
+```
+
+</ResponseExample>

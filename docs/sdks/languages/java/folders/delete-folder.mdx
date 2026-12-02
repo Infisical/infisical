@@ -1,0 +1,65 @@
+---
+title: "Delete a folder"
+description: "Delete a folder with the Java SDK."
+---
+
+`sdk.Folders().Delete()` deletes a folder, with the secrets and folders in it. The machine identity needs a [role](/documentation/platform/access-controls/role-based-access-controls#project-level-access-controls) in the project that can delete secrets, such as **Developer**.
+
+## Parameters
+
+<ResponseField name="input" type="DeleteFolderInput" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="folderId" type="String" required>
+      The ID of the folder.
+    </ResponseField>
+    <ResponseField name="projectId" type="String" required>
+      The ID of the project.
+    </ResponseField>
+    <ResponseField name="environmentSlug" type="String" required>
+      The slug of the environment, such as `dev`.
+    </ResponseField>
+    <ResponseField name="folderPath" type="String" default="/">
+      The path of the folder that the folder is in.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="folder" type="Folder">
+  The deleted folder, with the same properties as each folder that [`List`](/sdks/languages/java/folders/list-folders#returns) returns.
+</ResponseField>
+
+<RequestExample>
+
+```java Basic
+import com.infisical.sdk.models.DeleteFolderInput;
+
+Folder folder = sdk.Folders().Delete(
+    DeleteFolderInput.builder()
+        .folderId("<folder-id>")
+        .projectId("<project-id>")
+        .environmentSlug("dev")
+        .folderPath("/")
+        .build());
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "name": "api",
+  "version": "2",
+  "createdAt": "2026-12-02T12:30:00.000Z",
+  "updatedAt": "2026-12-02T12:36:15.000Z",
+  "envId": "4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a",
+  "parentId": "9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d",
+  "isReserved": false,
+  "description": "Secrets for the backend services"
+}
+```
+
+</ResponseExample>
