@@ -666,7 +666,9 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       });
     }
 
-    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId);
+    const test = await buildGatewayConnectionTest(accountType, connectionDetails, credentials, orgId, {
+      checkDefaultSchema: true
+    });
     if (!test) return false;
 
     const result = await testBuiltConnectionWithGateway(test, gatewayId, gatewayV2Service, CONNECTION_TEST_TIMEOUT_MS);

@@ -364,3 +364,54 @@ describe("CLOUD_CONNECTION_VALIDATORS: GCP service account", () => {
     ).rejects.toThrow('end with "11111111-1111"');
   });
 });
+
+describe("buildGatewayConnectionTest: Postgres default schema", () => {
+  const connectionDetails = {
+    host: "db.example.com",
+    port: 5432,
+    database: "warehouse",
+    sslEnabled: false,
+    sslRejectUnauthorized: true
+  };
+  const credentials = { authMethod: "password", username: "reader", password: "pw" };
+
+  test.each([PamAccountType.Postgres, PamAccountType.CockroachDB])(
+    "%s sends the default schema when the account is saved, so the gateway can check it exists",
+    async (accountType) => {
+      const result = await buildGatewayConnectionTest(
+        accountType,
+        { ...connectionDetails, schema: "Analytics" },
+        credentials,
+        ORG_ID,
+        { checkDefaultSchema: true }
+      );
+
+      expect(result?.request).toMatchObject({
+        mode: TestConnectionMode.SQL,
+        dialect: "postgres",
+        database: "warehouse",
+        schema: "Analytics"
+      });
+    }
+  );
+
+  test("scheduled checks leave the schema out, so a dropped schema is not read as a rejected credential", async () => {
+    const result = await buildGatewayConnectionTest(
+      PamAccountType.Postgres,
+      { ...connectionDetails, schema: "analytics" },
+      credentials,
+      ORG_ID,
+      { allowNewerGatewayTests: true }
+    );
+
+    expect(wireKeys(result!.request)).not.toContain("schema");
+  });
+
+  test("an account without a default schema sends none", async () => {
+    const result = await buildGatewayConnectionTest(PamAccountType.Postgres, connectionDetails, credentials, ORG_ID, {
+      checkDefaultSchema: true
+    });
+
+    expect(wireKeys(result!.request)).not.toContain("schema");
+  });
+});

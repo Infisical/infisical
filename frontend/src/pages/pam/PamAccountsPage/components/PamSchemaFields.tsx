@@ -77,6 +77,7 @@ const FieldTooltip = ({ text, label }: { text?: string; label: string }) => {
     <Tooltip>
       {/* Sized like the bare icon FieldLabel styles, but kept as a button so keyboard users can reach the help */}
       <TooltipTrigger
+        type="button"
         aria-label={`About ${label}`}
         className="inline-flex shrink-0 rounded-sm outline-0 focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-3"
       >
