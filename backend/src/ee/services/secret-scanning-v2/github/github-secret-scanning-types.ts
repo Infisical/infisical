@@ -41,7 +41,7 @@ export type TGitHubPullRequestScanPayload = {
   findingsUrl?: string;
   // The pull request's last completed check that scanned every commit it listed, so this one only scans the commits
   // since its head.
-  previousScan?: { headSha: string; scanSettingsDigest: string };
+  previousScan?: { baseSha: string; headSha: string; scanSettingsDigest: string; findingIds: string[] };
 };
 
 export type TGitHubPushScanPayload = PushEvent & {
@@ -67,8 +67,9 @@ export type TGitHubRealtimeScanDetails = {
   scannedCommitCount: number;
   totalCommitCount: number;
   skippedMergeCommitCount?: number;
-  // Commits of the pull request an earlier check already scanned, so this scan didn't.
-  coveredCommitShas?: string[];
+  // Commits of the pull request an earlier check already scanned, so this scan didn't, and the findings that check
+  // matched, the only ones carried over.
+  covered?: { commitShas: string[]; findingIds: string[] };
   oversizedFiles: TGitHubOversizedFile[];
   // Commits that change more files than GitHub lists, so only the listed files were scanned.
   truncatedCommitShas: string[];

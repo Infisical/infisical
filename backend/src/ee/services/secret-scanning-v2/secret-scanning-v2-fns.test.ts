@@ -344,16 +344,22 @@ describe("replaceNonChangesWithNewlines", () => {
 const counts = { locations: 3, findings: 2, unresolvedFindings: 2 };
 const dataSource = { id: "ds-1", projectId: "project-1" };
 
+type TLocation = { id: string; status: string; fingerprint: string; rule: string; details: unknown; isNew: boolean };
+
 const buildOutcome = ({
   closes = true,
   projectExists = true,
   createdUnresolved = 1,
-  reopened = 0
+  reopened = 0,
+  scannedLocations = [],
+  coveredLocations = []
 }: {
   closes?: boolean;
   projectExists?: boolean;
   createdUnresolved?: number;
   reopened?: number;
+  scannedLocations?: TLocation[];
+  coveredLocations?: TLocation[];
 } = {}) => {
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn("tx"));
   const emit = vi.fn<(events: { type: string; data: Record<string, unknown> }[]) => Promise<void>>(async () => {});
@@ -368,11 +374,14 @@ const buildOutcome = ({
       findings: {
         transaction,
         persistLocations: vi.fn(async () => ({
-          scannedLocations: [],
+          scannedLocations: [...scannedLocations],
           reopenedFindings: Array.from({ length: reopened }, (_, i) => ({ id: `reopened-${i}`, rule: "rule" }))
         })),
         countByScanId: vi.fn(async () => counts),
         countUnresolvedCreatedByScanId: vi.fn(async () => createdUnresolved)
+      },
+      locations: {
+        findScannedByCommits: vi.fn(async () => coveredLocations)
       }
     } as unknown as TScanOutcomeDeps["secretScanningV2DAL"],
     projectDAL: {
@@ -438,6 +447,55 @@ describe("completeDiffScan", () => {
     expect(result.counts).toBeNull();
     expect(result.reopenedFindings).toHaveLength(1);
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  test("counts the previous check's findings at covered commits as matched, in the result and its metadata", async () => {
+    const location = (id: string, fingerprint: string) => ({
+      id,
+      status: "unresolved",
+      fingerprint,
+      rule: "rule",
+      details: {},
+      isNew: false
+    });
+    const { deps } = buildOutcome({
+      scannedLocations: [location("f-new", "c:file:rule:1:1")],
+      coveredLocations: [location("f-old", "a:file:rule:1:1"), location("f-new", "c:file:rule:1:1")]
+    });
+    const getMetadata = vi.fn((locations: { id: string }[]) => ({ findingIds: locations.map(({ id }) => id) }));
+
+    const result = await completeDiffScan(deps, {
+      dataSource,
+      resourceId: "r-1",
+      scanId: "scan-1",
+      rows: [row],
+      covered: { commitShas: ["a", "c"], findingIds: ["f-old", "f-new"] },
+      getMetadata
+    });
+
+    expect(deps.secretScanningV2DAL.locations.findScannedByCommits).toHaveBeenCalledWith(
+      { resourceId: "r-1", commitShas: ["a", "c"], findingIds: ["f-old", "f-new"] },
+      "tx"
+    );
+    expect(result.scannedLocations.map(({ fingerprint }) => fingerprint)).toEqual([
+      "c:file:rule:1:1",
+      "a:file:rule:1:1"
+    ]);
+    expect(getMetadata).toHaveBeenCalledWith(result.scannedLocations);
+  });
+
+  test("carries nothing when the previous check matched no findings", async () => {
+    const { deps } = buildOutcome();
+
+    await completeDiffScan(deps, {
+      dataSource,
+      resourceId: "r-1",
+      scanId: "scan-1",
+      rows: [row],
+      covered: { commitShas: ["a"], findingIds: [] }
+    });
+
+    expect(deps.secretScanningV2DAL.locations.findScannedByCommits).not.toHaveBeenCalled();
   });
 });
 
