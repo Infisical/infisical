@@ -311,6 +311,9 @@ import { certRequestApprovalResourceFactory } from "@app/services/approval-polic
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
+import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
+import { approvalSlackDmResolutionConsumerFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-resolution-consumer";
+import { approvalSlackInteractionServiceFactory } from "@app/services/approval-policy/slack-direct-message/approval-slack-interaction-service";
 import { tokenDALFactory } from "@app/services/auth-token/auth-token-dal";
 import { tokenServiceFactory } from "@app/services/auth-token/auth-token-service";
 import { authDALFactory } from "@app/services/auth/auth-dal";
@@ -466,6 +469,7 @@ import { mfaSessionServiceFactory } from "@app/services/mfa-session/mfa-session-
 import { microsoftTeamsIntegrationDALFactory } from "@app/services/microsoft-teams/microsoft-teams-integration-dal";
 import { microsoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
 import { projectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
+import { oauthAuthorizationDALFactory } from "@app/services/oauth-client/oauth-authorization-dal";
 import { oauthClientDALFactory } from "@app/services/oauth-client/oauth-client-dal";
 import { oauthClientServiceFactory } from "@app/services/oauth-client/oauth-client-service";
 import { objectStorageServiceFactory } from "@app/services/object-storage/object-storage-service";
@@ -613,6 +617,8 @@ import { injectIdentity } from "../plugins/auth/inject-identity";
 import { injectPamProjectId } from "../plugins/inject-pam-project-id";
 import { injectRateLimits } from "../plugins/inject-rate-limits";
 import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
+import { secretReadConcurrencyLimit } from "../plugins/secret-read-concurrency-limit";
+import { secretsOrgBudget } from "../plugins/secrets-org-budget";
 
 export const registerRoutes = async (
   server: FastifyZodProvider,
@@ -913,6 +919,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientDAL = oauthClientDALFactory(db);
+  const oauthAuthorizationDAL = oauthAuthorizationDALFactory(db);
 
   const alertChannelRecipientDAL = alertChannelRecipientDALFactory(db);
 
@@ -1023,6 +1030,7 @@ export const registerRoutes = async (
   const alertChannelMembershipDAL = alertChannelMembershipDALFactory(db);
   const alertHistoryDAL = alertHistoryDALFactory(db);
   const alertSlackMessageDAL = alertSlackMessageDALFactory(db);
+  const approvalRequestSlackMessageDAL = approvalRequestSlackMessageDALFactory(db);
   const certManagerCertificateAlertDAL = certManagerCertificateAlertDALFactory(db);
   const certManagerProjectResolver = certManagerProjectResolverFactory({
     orgDAL,
@@ -1161,6 +1169,14 @@ export const registerRoutes = async (
     alertMessageResolutionConsumerFactory({
       alertProviderRegistry,
       alertMessageResolution
+    })
+  );
+  domains.events.registerConsumer(
+    approvalSlackDmResolutionConsumerFactory({
+      alertProviderRegistry,
+      approvalRequestSlackMessageDAL,
+      slackIntegrationDAL,
+      kmsDataKeyService
     })
   );
 
@@ -1327,6 +1343,7 @@ export const registerRoutes = async (
   });
 
   const oauthClientService = oauthClientServiceFactory({
+    oauthAuthorizationDAL,
     actorContextService,
     ssoSessionService,
     orgPermissionService,
@@ -2649,6 +2666,7 @@ export const registerRoutes = async (
     membershipIdentityDAL,
     membershipRoleDAL,
     membershipUserDAL,
+    actorGrantsService,
     roleDAL,
     groupDAL,
     projectAccessRequestDAL,
@@ -4140,8 +4158,23 @@ export const registerRoutes = async (
     groupDAL,
     slackIntegrationDAL,
     kmsDataKeyService,
+    slackDirectMessageStores: { approvalRequestSlackMessageDAL, orgDAL },
     eventEmitter,
     autoApprovalService,
+    resources: approvalResources
+  });
+  const approvalSlackInteractionService = approvalSlackInteractionServiceFactory({
+    instanceConfigService,
+    approvalRequestSlackMessageDAL,
+    approvalRequestDAL,
+    slackIntegrationDAL,
+    kmsDataKeyService,
+    userDAL,
+    orgDAL,
+    blocklistService: domains.blocklist.blocklistService,
+    actorContextService,
+    approvalPolicyService,
+    auditLogService,
     resources: approvalResources
   });
 
@@ -4450,7 +4483,11 @@ export const registerRoutes = async (
     pamFolderNotificationConfigDAL,
     workflowIntegrationDAL,
     approvalPolicyService,
-    pamAccessApprovalResource
+    pamAccessApprovalResource,
+    slackIntegrationDAL,
+    kmsDataKeyService,
+    slackService,
+    userGroupMembershipDAL
   });
 
   const pamFolderService = pamFolderServiceFactory({
@@ -4592,6 +4629,7 @@ export const registerRoutes = async (
     tokenService,
     pamSessionDAL,
     gatewayV2Service,
+    gatewayV2DAL,
     gatewayPoolService,
     kmsDataKeyService,
     userDAL,
@@ -5326,6 +5364,7 @@ export const registerRoutes = async (
     cmek: cmekService,
     orgAdmin: orgAdminService,
     slack: slackService,
+    approvalSlackInteraction: approvalSlackInteractionService,
     workflowIntegration: workflowIntegrationService,
     migration: migrationService,
     externalGroupOrgRoleMapping: externalGroupOrgRoleMappingService,
@@ -5427,6 +5466,8 @@ export const registerRoutes = async (
   await server.register(injectActorContext);
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
+  await server.register(secretsOrgBudget, { keyStore });
+  await server.register(secretReadConcurrencyLimit);
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);
 

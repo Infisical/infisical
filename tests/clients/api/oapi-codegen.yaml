@@ -525,6 +525,7 @@ output-options:
     - sendAccountRecoveryEmail
     - sendPasswordSetupEmail
     - setupPassword
+    - testAlertChannel
     - triggerGatewayHeartbeat
     - unlockUser
     - updateAlert
@@ -791,6 +792,7 @@ output-options:
     - updateCertificateInventoryView
     - deleteCertificateInventoryView
     - searchProjectCertificates
+    - searchCertificates
     - listProjectCertificateAuthorities
     - getCertificateDashboardStats
     - getCertificateActivityTrend
