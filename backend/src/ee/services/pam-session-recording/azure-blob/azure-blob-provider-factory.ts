@@ -142,7 +142,8 @@ const mintBlobSasUrl = async (
     containerName: container,
     blobName: objectKey,
     permissions: BlobSASPermissions.parse(permissions),
-    protocol: SASProtocol.Https,
+    // Only a development endpoint (Azurite) is plain HTTP
+    protocol: serviceClient.url?.startsWith("http:") ? SASProtocol.HttpsAndHttp : SASProtocol.Https,
     startsOn: new Date(now - SAS_CLOCK_SKEW_MS),
     expiresOn: new Date(now + PAM_RECORDING_PRESIGNED_URL_EXPIRY_SECONDS * 1000)
   };

@@ -1,6 +1,7 @@
 import { BlobServiceClient, RestError, StorageSharedKeyCredential } from "@azure/storage-blob";
 import { AxiosError } from "axios";
 
+import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
@@ -35,7 +36,12 @@ export const getAzureBlobStorageConnectionListItem = () => {
   };
 };
 
-const getAzureBlobStorageAccountUrl = (accountName: string) => `https://${accountName}.blob.core.windows.net`;
+const getAzureBlobStorageAccountUrl = (accountName: string) => {
+  const developmentEndpointUrl = getConfig().azureBlobStorageDevelopmentEndpointUrl;
+  return developmentEndpointUrl
+    ? `${developmentEndpointUrl}/${accountName}`
+    : `https://${accountName}.blob.core.windows.net`;
+};
 
 const createClientSecretTokenCredential = ({
   tenantId,
@@ -159,7 +165,7 @@ export const validateAzureBlobStorageConnectionCredentials = async (config: TAzu
         azureCallOptions()
       );
     } else {
-      await serviceClient.getAccountInfo(azureCallOptions());
+      await serviceClient.getProperties(azureCallOptions());
     }
   } catch (error) {
     logger.warn(
