@@ -275,6 +275,8 @@ func (e *env) password(t *testing.T, accountID uuid.UUID) string {
 	return body.Credentials.Password
 }
 
+func newPassword() string { return "pw_" + id.Nonce() }
+
 func jsonBody(t *testing.T, v any) *bytes.Reader {
 	t.Helper()
 	raw, err := json.Marshal(v)

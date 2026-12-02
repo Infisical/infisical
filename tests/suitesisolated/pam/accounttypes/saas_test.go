@@ -49,7 +49,7 @@ func TestPamAccountTypes_Snowflake(t *testing.T) {
 	t.Run("should save an account whose password logs in to Snowflake and runs a statement", func(t *testing.T) {
 		// Setup
 		e, account, connection := setup(t)
-		password := "pw-" + id.Short()
+		password := newPassword()
 		account.AddUser(t, "PAM_USER", snowflake.User{Password: password})
 
 		// Action
@@ -78,10 +78,10 @@ func TestPamAccountTypes_Snowflake(t *testing.T) {
 	t.Run("should give Snowflake's refusal when the password is wrong", func(t *testing.T) {
 		// Setup
 		e, account, connection := setup(t)
-		account.AddUser(t, "PAM_USER", snowflake.User{Password: "right"})
+		account.AddUser(t, "PAM_USER", snowflake.User{Password: newPassword()})
 
 		// Action
-		_, status, body := e.create(t, connection, map[string]any{"authMethod": "password", "username": "pam_user", "password": "wrong"})
+		_, status, body := e.create(t, connection, map[string]any{"authMethod": "password", "username": "pam_user", "password": newPassword()})
 
 		// Assert
 		requireRefusedConnectionTest(t, e, status, body, "Incorrect username or password was specified.")
@@ -90,13 +90,14 @@ func TestPamAccountTypes_Snowflake(t *testing.T) {
 	t.Run("should update the password and delete the account through its type's routes", func(t *testing.T) {
 		// Setup
 		e, account, connection := setup(t)
-		account.AddUser(t, "PAM_USER", snowflake.User{Password: "first"})
-		_, status, body := e.create(t, connection, map[string]any{"authMethod": "password", "username": "pam_user", "password": "first"})
+		first, second := newPassword(), newPassword()
+		account.AddUser(t, "PAM_USER", snowflake.User{Password: first})
+		_, status, body := e.create(t, connection, map[string]any{"authMethod": "password", "username": "pam_user", "password": first})
 		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
-		account.AddUser(t, "PAM_USER", snowflake.User{Password: "second"})
+		account.AddUser(t, "PAM_USER", snowflake.User{Password: second})
 
 		// Action and Assert
-		requireUpdatedAndDeleted(t, e, map[string]any{"credentials": map[string]any{"authMethod": "password", "username": "pam_user", "password": "second"}})
+		requireUpdatedAndDeleted(t, e, map[string]any{"credentials": map[string]any{"authMethod": "password", "username": "pam_user", "password": second}})
 	})
 }
 
@@ -165,7 +166,7 @@ func TestPamAccountTypes_WindowsAd(t *testing.T) {
 	t.Run("should save an account whose password binds to the domain controller", func(t *testing.T) {
 		// Setup
 		e, dc, connection := setup(t)
-		password := "pw-" + id.Short()
+		password := newPassword()
 		upn := addUser(t, dc, password)
 
 		// Action
@@ -179,10 +180,10 @@ func TestPamAccountTypes_WindowsAd(t *testing.T) {
 	t.Run("should give the directory's refusal when the password is wrong", func(t *testing.T) {
 		// Setup
 		e, dc, connection := setup(t)
-		upn := addUser(t, dc, "right")
+		upn := addUser(t, dc, newPassword())
 
 		// Action
-		_, status, body := e.create(t, connection, map[string]any{"username": upn, "password": "wrong"})
+		_, status, body := e.create(t, connection, map[string]any{"username": upn, "password": newPassword()})
 
 		// Assert
 		requireRefusedConnectionTest(t, e, status, body, "Invalid Credentials")
@@ -191,20 +192,21 @@ func TestPamAccountTypes_WindowsAd(t *testing.T) {
 	t.Run("should update the password and delete the account through its type's routes", func(t *testing.T) {
 		// Setup
 		e, dc, connection := setup(t)
-		upn := addUser(t, dc, "first")
-		second := addUser(t, dc, "second")
-		_, status, body := e.create(t, connection, map[string]any{"username": upn, "password": "first"})
+		first, second := newPassword(), newPassword()
+		upn := addUser(t, dc, first)
+		secondUPN := addUser(t, dc, second)
+		_, status, body := e.create(t, connection, map[string]any{"username": upn, "password": first})
 		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
 
 		// Action and Assert
-		requireUpdatedAndDeleted(t, e, map[string]any{"credentials": map[string]any{"username": second, "password": "second"}})
+		requireUpdatedAndDeleted(t, e, map[string]any{"credentials": map[string]any{"username": secondUPN, "password": second}})
 	})
 }
 
 // A Windows account's create check only opens the RDP port; WinRM rotation is out of scope here.
 func TestPamAccountTypes_Windows(t *testing.T) {
 	h := harness.From(t)
-	credentials := map[string]any{"username": "Administrator", "password": "pw-" + id.Short()}
+	credentials := map[string]any{"username": "Administrator", "password": newPassword()}
 
 	t.Run("should save an account whose RDP port accepts connections", func(t *testing.T) {
 		// Setup
@@ -237,7 +239,7 @@ func TestPamAccountTypes_Windows(t *testing.T) {
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"credentials": map[string]any{"username": "Administrator", "password": "pw2-" + id.Short()}}))
+			jsonBody(t, map[string]any{"credentials": map[string]any{"username": "Administrator", "password": newPassword()}}))
 		require.NoError(t, err)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
 		require.NoError(t, err)

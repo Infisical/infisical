@@ -268,11 +268,12 @@ func TestPamDiscovery_ActiveDirectory(t *testing.T) {
 		e := newServiceEnv(t, tn, pam.NewDirectGateway(t, tn).Gateway, "windows-ad")
 		dc := ldap.Open(t, fixture.FakenetAdmin(t, tn))
 		upn := "svc" + id.Short() + "@" + dc.Domain()
-		dc.AddUser(t, "svc"+id.Short(), "bind-pw", map[string][]string{"userPrincipalName": {upn}})
+		bindPassword := newPassword()
+		dc.AddUser(t, "svc"+id.Short(), bindPassword, map[string][]string{"userPrincipalName": {upn}})
 		cred, status, body := e.create(t, map[string]any{
 			"domain": dc.Domain(), "dcAddress": fakenet.IP, "hosts": "srv01." + dc.Domain(), "port": ldap.Port,
 			"rdpPort": 3389, "useLdaps": false, "ldapRejectUnauthorized": false,
-		}, map[string]any{"username": upn, "password": "bind-pw"})
+		}, map[string]any{"username": upn, "password": bindPassword})
 		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
 		d := discoveryEnv{tn: tn, gw: e.gw, routes: activeDirectorySource}
 		return d, dc, d.create(t, cred, map[string]any{"scanLocalAccounts": false, "discoverDependencies": false})

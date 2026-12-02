@@ -191,15 +191,16 @@ func TestPamAccountTypes_AzureCli(t *testing.T) {
 		e := newCloudEnv(t, h, "azure-cli")
 		tenantID, clientID := uuid.NewString(), uuid.NewString()
 		tenant := azure.Open(t, fixture.FakenetAdmin(t, e.tn), tenantID)
-		tenant.RegisterSecret(t, clientID, "first")
+		first, second := newPassword(), newPassword()
+		tenant.RegisterSecret(t, clientID, first)
 		accountID, status, body := e.create(t, map[string]any{"tenantId": tenantID},
-			map[string]any{"clientId": clientID, "clientSecret": "first"})
+			map[string]any{"clientId": clientID, "clientSecret": first})
 		require.Equalf(t, http.StatusOK, status, "body: %s", apierr.Body(body))
-		tenant.RegisterSecret(t, clientID, "second")
+		tenant.RegisterSecret(t, clientID, second)
 
 		// Action
 		updated, err := e.routes.update(t.Context(), e.tn.Admin.API, accountID,
-			jsonBody(t, map[string]any{"credentials": map[string]any{"clientId": clientID, "clientSecret": "second"}}))
+			jsonBody(t, map[string]any{"credentials": map[string]any{"clientId": clientID, "clientSecret": second}}))
 		require.NoError(t, err)
 		healthAfterUpdate := e.healthStatus(t, accountID)
 		deleted, err := e.routes.del(t.Context(), e.tn.Admin.API, accountID)
