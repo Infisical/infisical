@@ -8,6 +8,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Link } from "@tanstack/react-router";
+import { format } from "date-fns";
 import { ExternalLinkIcon } from "lucide-react";
 
 import {
@@ -75,6 +76,8 @@ const formatValidity = (ttl: string): string => {
   return `${value} ${unitMap[unit] || unit}`;
 };
 
+const formatValidityDate = (date: string): string => format(new Date(date), "MMM dd, yyyy HH:mm");
+
 export const CertificateDetailsSection = ({ request }: Props) => {
   const { currentOrg } = useOrganization();
   const requestData = request.requestData.requestData as CertRequestRequestData;
@@ -89,6 +92,12 @@ export const CertificateDetailsSection = ({ request }: Props) => {
 
   const isInternalCa = profile?.certificateAuthority && !profile.certificateAuthority.isExternal;
   const caId = profile?.certificateAuthority?.id;
+
+  // An external CA sets the validity from the TTL alone, so requested dates are not what it issues.
+  const isExternalCa = Boolean(profile?.certificateAuthority?.isExternal);
+  const notBefore = isExternalCa ? undefined : certRequest?.notBefore;
+  const notAfter = isExternalCa ? undefined : certRequest?.notAfter;
+  const ttl = certRequest?.validity?.ttl;
 
   const hasKeyUsages = certRequest?.keyUsages && certRequest.keyUsages.length > 0;
   const hasExtendedKeyUsages =
@@ -165,11 +174,27 @@ export const CertificateDetailsSection = ({ request }: Props) => {
                 <p className="mt-0.5 text-sm text-foreground">{certRequest.signatureAlgorithm}</p>
               </div>
             )}
-            {certRequest?.validity?.ttl && (
+            {ttl && !notBefore && !notAfter && (
               <div>
                 <p className="text-xs text-muted">Validity</p>
+                <p className="mt-0.5 text-sm text-foreground">{formatValidity(ttl)}</p>
+              </div>
+            )}
+            {(notBefore || notAfter) && (
+              <div>
+                <p className="text-xs text-muted">Valid From</p>
                 <p className="mt-0.5 text-sm text-foreground">
-                  {formatValidity(certRequest.validity.ttl)}
+                  {notBefore ? formatValidityDate(notBefore) : "When approved"}
+                </p>
+              </div>
+            )}
+            {(notAfter || (notBefore && ttl)) && (
+              <div>
+                <p className="text-xs text-muted">Valid Until</p>
+                <p className="mt-0.5 text-sm text-foreground">
+                  {notAfter
+                    ? formatValidityDate(notAfter)
+                    : ttl && `${formatValidity(ttl)} after approval`}
                 </p>
               </div>
             )}
