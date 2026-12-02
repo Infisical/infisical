@@ -230,17 +230,19 @@ export const useCertManagerProjectId = (orgId: string, options?: { enabled?: boo
 };
 
 export const useIsCertManagerAdmin = (projectId: string) => {
-  const { data, isPending } = useV4Adapter("certificates").useProjectPermission({ projectId });
+  const { data, isPending, error } = useV4Adapter("certificates").useProjectPermission({
+    projectId
+  });
   const isAdmin = data?.memberships.some((membership) =>
     membership.roles.some((role) => role.role === "admin")
   );
-  return { isAdmin: Boolean(isAdmin), isPending: Boolean(projectId) && isPending };
+  return { isAdmin: Boolean(isAdmin), isPending: Boolean(projectId) && isPending, error };
 };
 
 export const useHasCertManagerAdminNav = (orgId: string, enabled: boolean) => {
   const { projectId } = useCertManagerProjectId(orgId, { enabled });
-  const { isAdmin, isPending } = useIsCertManagerAdmin(enabled ? (projectId ?? "") : "");
-  return !projectId || isPending || isAdmin;
+  const { isAdmin, isPending, error } = useIsCertManagerAdmin(enabled ? (projectId ?? "") : "");
+  return !projectId || isPending || Boolean(error) || isAdmin;
 };
 
 export const useHasProjectCertificateSyncs = (orgId: string, enabled: boolean) => {

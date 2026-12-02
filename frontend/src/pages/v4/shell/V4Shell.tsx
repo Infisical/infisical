@@ -202,7 +202,10 @@ export const V4Shell = ({
       );
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, located.level === "pki");
-  const hasCertManagerAdminNav = useHasCertManagerAdminNav(orgId, located.level === "pki");
+  const hasCertManagerAdminNav = useHasCertManagerAdminNav(
+    orgId,
+    located.level === "pki" || paletteOpen
+  );
   const pkiHidden = [
     ...(hasCertificateSyncs ? [] : ["syncs"]),
     ...(hasCertManagerAdminNav ? [] : ["dashboard", "inventory", "discovery"])
@@ -397,6 +400,7 @@ export const V4Shell = ({
             orgId={orgId}
             projectId={at.projectId}
             hidden={agentVaultNav.hidden}
+            pkiHidden={pkiHidden}
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
           />

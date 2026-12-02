@@ -544,6 +544,14 @@ const InventoryGate = ({ orgId }: { orgId: string }) => {
   const admin = useIsCertManagerAdmin(projectId ?? "");
   if (isPending || admin.isPending) return <Loader size="page" label="Loading certificates" />;
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
+  if (admin.error)
+    return (
+      <EmptyState
+        icon="alert-c"
+        title="Couldn't load your access"
+        description={errorMessage(admin.error) ?? "Reload the page to try again."}
+      />
+    );
   if (!admin.isAdmin) return <AccessRestricted requirement="Cert Manager admin" />;
   return <Inventory orgId={orgId} projectId={projectId} />;
 };
