@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 
@@ -51,7 +52,11 @@ export class PrivilegeService implements TPrivilegeService {
     changes,
     ...scope
   }: TActorPrivilegeScope & { privilegeId: string; changes: TPrivilegeChanges }): Promise<Privilege> {
-    const privilege = await this.privilegeStore.findForActor({ ...scope, id: privilegeId });
+    // From the primary: save writes back every field, so a lagging replica's copy would undo a change just made.
+    const privilege = await this.privilegeStore.findForActor(
+      { ...scope, id: privilegeId },
+      { readFrom: ReadFrom.Primary }
+    );
     if (!privilege) throw notFoundById(privilegeId);
     return this.privilegeStore.save(privilege.change(changes));
   }

@@ -153,7 +153,8 @@ export class ProjectTemplateService implements TProjectTemplateService {
     changes: TUpdateProjectTemplateInput;
   }) {
     const plan = await this.assertPlan(actor, planRefusal("update"));
-    const template = await this.projectTemplateStore.findById(templateId);
+    // From the primary: save writes back every field, so a lagging replica's copy would undo a change just made.
+    const template = await this.projectTemplateStore.findById(templateId, { readFrom: ReadFrom.Primary });
     if (!template) throw new EntityNotFoundError({ message: `Could not find project template with ID ${templateId}` });
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: template.orgId });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });

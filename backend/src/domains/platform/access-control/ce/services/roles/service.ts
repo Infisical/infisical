@@ -1,3 +1,4 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
 import { Grant } from "../../models/grant";
@@ -86,7 +87,8 @@ export class RoleService implements TRoleService {
   }
 
   async updateRole({ owner, roleId, changes }: TUpdateRoleInput): Promise<Role> {
-    const role = await this.roleStore.findById(owner, roleId);
+    // From the primary: save writes back every field, so a lagging replica's copy would undo a change just made.
+    const role = await this.roleStore.findById(owner, roleId, { readFrom: ReadFrom.Primary });
     if (!role) throw roleNotFound(roleId);
     if (changes.slug) {
       const holder = await this.roleStore.findBySlug(owner, changes.slug);

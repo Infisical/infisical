@@ -1,14 +1,53 @@
 import { randomUUID } from "node:crypto";
 
 import { AccessScope } from "@app/db/schemas";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
+import { Role } from "../../models/role";
 import { buildAccessControl } from "../../testing/build-access-control";
+import { InMemoryGrantStore } from "../../testing/in-memory-grant-store";
+import { InMemoryRoleStore } from "../../testing/in-memory-role-store";
+import { TRoleOwner } from "../dependencies";
+import { RoleService } from "./service";
+
+// A replica that still serves a role as it was before a write, until the read asks for the primary.
+class LaggingReplicaRoleStore extends InMemoryRoleStore {
+  private readonly stale = new Map<string, Role>();
+
+  freeze(role: Role): void {
+    this.stale.set(role.id, Role.restore(structuredClone(role.toJSON())));
+  }
+
+  async findById(owner: TRoleOwner, id: string, options?: TReadOptions) {
+    const stale = this.stale.get(id);
+    if (stale && options?.readFrom !== ReadFrom.Primary) return Role.restore(structuredClone(stale.toJSON()));
+    return super.findById(owner, id);
+  }
+}
 
 const BUILT_IN = ["admin", "member"];
 const readSecrets = [{ subject: "secrets", action: ["read"] }];
 
 describe("RoleService custom role management", () => {
+  test("should keep rules a write just removed when a later rename reads a lagging replica", async () => {
+    // Setup
+    const grantStore = new InMemoryGrantStore();
+    const roleStore = new LaggingReplicaRoleStore(grantStore);
+    const roleService = new RoleService(grantStore, roleStore);
+    const owner = { orgId: randomUUID() };
+    const role = await roleService.createRole({ owner, name: "Biller", slug: "biller", rules: readSecrets });
+    roleStore.freeze(role);
+    await roleService.updateRole({ owner, roleId: role.id, changes: { rules: [] } });
+
+    // Action
+    const renamed = await roleService.updateRole({ owner, roleId: role.id, changes: { name: "Renamed" } });
+
+    // Assert
+    expect(renamed.unpackedRules()).toEqual([]);
+    expect(renamed.name).toBe("Renamed");
+  });
+
   test("should store a new role that resolves for its owner only, with its rules unpacked on the way out", async () => {
     // Setup
     const { roleService } = buildAccessControl();

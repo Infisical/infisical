@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { InMemoryTransactionRunner } from "@app/domains/lib/transactions/testing/in-memory-transaction-runner";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
@@ -14,9 +15,28 @@ import {
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildOrganizations } from "@app/domains/platform/organizations/ce/testing/build-organizations";
 
+import { ProjectTemplate } from "../../models/project-template";
 import { InMemoryProjectTemplateStore } from "../../testing/in-memory-project-template-store";
 import { TProjectManagementEeStores } from "../dependencies";
 import { ProjectTemplateService, TCreateProjectTemplateInput } from "./service";
+
+// A replica that still serves a template as it was before a write, until the read asks for the primary.
+class LaggingReplicaProjectTemplateStore extends InMemoryProjectTemplateStore {
+  private readonly stale = new Map<string, ProjectTemplate>();
+
+  async freeze(id: string): Promise<void> {
+    const template = await super.findById(id);
+    if (template) this.stale.set(id, template);
+  }
+
+  async findById(id: string, options?: TReadOptions) {
+    const stale = this.stale.get(id);
+    if (stale && options?.readFrom !== ReadFrom.Primary) {
+      return ProjectTemplate.restore(structuredClone(stale.toJSON()));
+    }
+    return super.findById(id);
+  }
+}
 
 const LEGACY_NAME = "legacy​bot";
 
@@ -27,7 +47,8 @@ const arrange = async ({
   projectTemplates = true,
   environmentLimit = null as number | null,
   isCloud = false,
-  templatesPerOrgLimit = null as number | null
+  templatesPerOrgLimit = null as number | null,
+  store = new InMemoryProjectTemplateStore()
 } = {}) => {
   const accessControl = buildAccessControl();
   const licenseService = new FakeLicenseService();
@@ -46,7 +67,6 @@ const arrange = async ({
     actor: { userId },
     roles: [{ role }]
   });
-  const store = new InMemoryProjectTemplateStore();
   const runner = new InMemoryTransactionRunner<TProjectManagementEeStores>(
     {
       snapshot: () => store.snapshot(),
@@ -359,6 +379,28 @@ describe("ProjectTemplateService.updateTemplate", () => {
 
     // Assert
     await expect(result).rejects.toThrow('Cannot remove role "reader" because it is assigned to 1 user');
+  });
+
+  test("should keep roles a write just changed when a later rename reads a lagging replica", async () => {
+    // Setup
+    const store = new LaggingReplicaProjectTemplateStore();
+    const ctx = await arrange({ store });
+    const created = await ctx.service.createTemplate({ actor: ctx.actor, template: ctx.template() });
+    await store.freeze(created.id);
+    const writer = { name: "Writer", slug: "writer", permissions: readSecrets };
+    await ctx.service.updateTemplate({ actor: ctx.actor, templateId: created.id, changes: { roles: [writer] } });
+
+    // Action
+    const renamed = await ctx.service.updateTemplate({
+      actor: ctx.actor,
+      templateId: created.id,
+      changes: { name: "renamed" }
+    });
+
+    // Assert
+    expect(renamed.name).toBe("renamed");
+    expect(renamed.roles.map((role) => role.slug)).toContain("writer");
+    expect(renamed.roles.map((role) => role.slug)).not.toContain("reader");
   });
 
   test("should replace the members of each kind given and keep the kinds left out", async () => {
