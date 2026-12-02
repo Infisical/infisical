@@ -1222,7 +1222,8 @@ If the export type is set to `otlp`, you will have to configure a value for `OTE
 >
   The header that carries the client certificate's intermediate certificates, if
   your proxy forwards them in a separate header in [RFC 9440](https://www.rfc-editor.org/rfc/rfc9440)
-  format.
+  format. Set it when client certificates are issued by an intermediate CA and your proxy sends the
+  leaf and its intermediates in separate headers; otherwise the certificate chain can't be validated.
 </ParamField>
 
 ## Environment variable overrides

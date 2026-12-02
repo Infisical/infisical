@@ -186,9 +186,12 @@ func TestTlsCertAuth_Login(t *testing.T) {
 		leaf := intermediate.issue(t, "allowed-workload")
 
 		// Action
+		withoutIntermediate := tlsLogin(t, tn, identityID, withRFC9440ClientCert(leaf.der))
 		res := tlsLogin(t, tn, identityID, withRFC9440ClientCert(leaf.der, intermediate.cert.Raw))
 
 		// Assert
+		requireStatus(t, http.StatusUnauthorized, withoutIntermediate.StatusCode(), withoutIntermediate.Body)
+		require.Contains(t, string(withoutIntermediate.Body), "No intermediate certificates were forwarded")
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		requireWorks(t, tn.Client(t, res.JSON200.AccessToken))
 	})
