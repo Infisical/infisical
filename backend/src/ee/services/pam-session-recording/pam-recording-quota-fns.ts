@@ -1,0 +1,51 @@
+import type { TActorOrg } from "@app/domains/lib/actor-context";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { BadRequestError } from "@app/lib/errors";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+
+import { TPamAccountDetail } from "../pam-account/pam-account-dal";
+import { isExternalRecordingBackend } from "./pam-recording-backends";
+import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
+import { getRecordingLocation, getTemplateRecordingBackend } from "./pam-recording-config-fns";
+
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+type TRecordingAccount = Pick<
+  TPamAccountDetail,
+  "templateSettings" | "settingsOverrides" | "recordingConnectionId" | "templateRecordingConnectionId"
+>;
+
+// Mirrors the chunk upload fallback: anything short of a complete external location records into Postgres.
+export const recordsToPostgres = (account: TRecordingAccount) => {
+  const backend = getTemplateRecordingBackend(account.templateSettings);
+  if (!isExternalRecordingBackend(backend)) return true;
+  const connectionId = account.recordingConnectionId ?? account.templateRecordingConnectionId;
+  return !connectionId || !getRecordingLocation(backend, account.settingsOverrides, account.templateSettings);
+};
+
+// Checked only when a session starts, so a running session is never cut short and its recording stays whole.
+export const assertPostgresRecordingQuota = async (
+  {
+    licenseService,
+    pamSessionEventChunkDAL
+  }: {
+    licenseService: Pick<TLicenseService, "getPlan">;
+    pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
+  },
+  account: TRecordingAccount,
+  org: Pick<TActorOrg, "id" | "rootOrgId">
+) => {
+  if (!recordsToPostgres(account)) return;
+
+  const resourceLimits = await getResourceLimits(licenseService, org.id);
+  const capGb = resourceLimits.max(ResourceLimit.PamPostgresRecordingStorageGbPerOrg);
+  if (capGb === null) return;
+
+  const usedBytes = await pamSessionEventChunkDAL.sumPostgresBytesInOrgTree(org.rootOrgId);
+  if (usedBytes >= capGb * BYTES_PER_GB) {
+    throw new BadRequestError({
+      name: "ResourceLimitExceeded",
+      message: `Your organization has used all ${capGb} GB of session recording storage included with Infisical. Set an external recording storage location (AWS S3 or Azure Blob Storage) on this account's template to start new sessions.`
+    });
+  }
+};

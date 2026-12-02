@@ -288,6 +288,12 @@ same change there as in the session viewer. Only a PAM product admin can create 
 that receives session activity (`assertCanStreamPamSessionActivity`), since org-level stream access
 would otherwise hand session content to people PAM never let view it.
 
+**Never cut a recording short.** Recordings stored in Postgres count against the org's
+`pamPostgresRecordingStorageGbPerOrgLimit`, which `assertPostgresRecordingQuota` checks only when a session
+starts (CLI access and the web access ticket). A running session's chunks are always accepted, so a
+session never continues unrecorded; the only per-session limit is the `PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION`
+backstop, far above any real session.
+
 ## Conventions
 
 - **DAL**: reads use `db.replicaNode()`, writes hit primary, all methods take an optional `tx`.

@@ -5,11 +5,12 @@ import { PamResourcePermissionActions } from "@app/domains/pam/pam/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ROTATION_STATUS } from "@app/ee/services/pam-account-rotation/pam-account-rotation-service";
 import {
-  PamAccountSettingsOverridesSchema,
+  PamAccountSettingsOverridesInputSchema,
   PamTemplateSettingsSchema
 } from "@app/ee/services/pam-account-template/pam-account-template-schemas";
 import {
   ACCOUNT_TYPE_CONFIGS,
+  boundAccountInput,
   buildPamAccountTypeMetadata,
   PamAccountAccessibilityIssue,
   PamAccountTypeMetadataSchema,
@@ -157,12 +158,12 @@ const registerPerTypeEndpoints = (
         description: z.string().trim().max(256).optional().describe("Optional description of the account"),
         folderId: z.string().uuid().describe("The ID of the folder to place the account in"),
         templateId: z.string().uuid().describe("The ID of the account template to use"),
-        connectionDetails: config.connectionDetails,
-        credentials: config.credentials,
+        connectionDetails: boundAccountInput(config.connectionDetails),
+        credentials: boundAccountInput(config.credentials),
         gatewayId: z.string().uuid().optional().describe("The ID of the gateway to use"),
         gatewayPoolId: z.string().uuid().optional().describe("The ID of the gateway pool to use"),
         recordingConnectionId: z.string().uuid().optional().describe("The ID of the recording connection to use"),
-        settingsOverrides: PamAccountSettingsOverridesSchema.nullable()
+        settingsOverrides: PamAccountSettingsOverridesInputSchema.nullable()
           .optional()
           .describe("Account-level template settings overrides")
       }),
@@ -234,8 +235,8 @@ const registerPerTypeEndpoints = (
         description: z.string().trim().max(256).nullable().optional().describe("Optional description of the account"),
         folderId: z.string().uuid().optional().describe("The ID of the folder to move the account to"),
         templateId: z.string().uuid().optional().describe("The ID of the account template to use"),
-        connectionDetails: config.connectionDetails.optional(),
-        credentials: config.credentials.optional(),
+        connectionDetails: boundAccountInput(config.connectionDetails).optional(),
+        credentials: boundAccountInput(config.credentials).optional(),
         gatewayId: z.string().uuid().nullable().optional().describe("The ID of the gateway to use"),
         gatewayPoolId: z.string().uuid().nullable().optional().describe("The ID of the gateway pool to use"),
         recordingConnectionId: z
@@ -244,7 +245,7 @@ const registerPerTypeEndpoints = (
           .nullable()
           .optional()
           .describe("The ID of the recording connection to use"),
-        settingsOverrides: PamAccountSettingsOverridesSchema.nullable()
+        settingsOverrides: PamAccountSettingsOverridesInputSchema.nullable()
           .optional()
           .describe("Account-level template settings overrides")
       }),

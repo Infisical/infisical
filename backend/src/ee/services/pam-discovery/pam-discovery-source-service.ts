@@ -5,6 +5,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
@@ -17,6 +18,7 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -50,6 +52,7 @@ import { TPamDiscoverySourceDALFactory } from "./pam-discovery-source-dal";
 import { TPamDiscoverySourceRunDALFactory } from "./pam-discovery-source-run-dal";
 import {
   TCreateDiscoverySourceDTO,
+  TDiscoveryMachineError,
   TDeleteDiscoverySourceDTO,
   TGetDiscoverySourceDTO,
   TImportDiscoveredDTO,
@@ -87,6 +90,7 @@ type TPamDiscoverySourceServiceFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   cronJob: TCronJobFactory;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 // hard ceiling on how long a single scan may run
@@ -98,6 +102,25 @@ const DISCOVERED_UPSERT_CONCURRENCY = 8;
 const IMPORT_ROTATION_CONCURRENCY = 5;
 
 export const MAX_ROTATIONS_PER_IMPORT = 50;
+
+const MAX_STORED_MACHINE_ERRORS = 500;
+const MAX_MACHINE_ERROR_LENGTH = 1000;
+
+// A scan over a large CIDR range can fail on tens of thousands of hosts; the run row keeps only the first few hundred.
+const boundMachineErrors = (machineErrors: TDiscoveryMachineError[]): TDiscoveryMachineError[] => {
+  const kept = machineErrors.slice(0, MAX_STORED_MACHINE_ERRORS).map(({ machine, error }) => ({
+    machine: machine.slice(0, 255),
+    error: error.slice(0, MAX_MACHINE_ERROR_LENGTH)
+  }));
+  const omitted = machineErrors.length - kept.length;
+  if (omitted > 0) {
+    kept.push({
+      machine: `${omitted} more machines`,
+      error: `Not shown. A scan keeps the first ${MAX_STORED_MACHINE_ERRORS} machine errors.`
+    });
+  }
+  return kept;
+};
 
 export const toResultMessage = (err: unknown, fallback: string, logMessage: string) => {
   if (
@@ -154,7 +177,8 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
     gatewayPoolService,
     queueService,
     cronJob,
-    auditLogService
+    auditLogService,
+    licenseService
   } = deps;
 
   const enqueueScan = (sourceId: string, triggeredBy: PamDiscoveryRunTrigger) =>
@@ -365,6 +389,16 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
   }: TCreateDiscoverySourceDTO) => {
     await verifyAdmin(projectId, ctx);
     getDiscoveryTypeConfig(discoveryType);
+
+    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+    if (resourceLimits.max(ResourceLimit.PamDiscoverySourcesPerOrg) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamDiscoverySourcesPerOrg,
+        used: await pamDiscoverySourceDAL.countInOrgTree(ctx.org.rootOrgId),
+        describe: (max) =>
+          `Your organization already has the maximum of ${max} PAM discovery sources. Delete discovery sources you no longer use before creating another.`
+      });
+    }
 
     if (!gatewayId && !gatewayPoolId) {
       throw new BadRequestError({ message: "A gateway or gateway pool is required" });
@@ -594,7 +628,7 @@ export const pamDiscoverySourceServiceFactory = (deps: TPamDiscoverySourceServic
         newCount,
         dependencyCount,
         newDependencyCount,
-        machineErrors: machineErrors.length ? JSON.stringify(machineErrors) : null,
+        machineErrors: machineErrors.length ? JSON.stringify(boundMachineErrors(machineErrors)) : null,
         completedAt: new Date()
       });
 

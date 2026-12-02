@@ -288,13 +288,14 @@ export const registerPamWebAccessRouter = async (server: FastifyZodProvider) => 
       description: "Access a PAM account by path and obtain gateway connection details",
       tags: [ApiDocsTags.PamSessions],
       body: z.object({
-        path: z.string().trim().min(3).describe("Account path in the format 'folderName/accountName'"),
+        path: z.string().trim().min(3).max(1024).describe("Account path in the format 'folderName/accountName'"),
         reason: auditSafeText(z.string().trim().max(1000), { allowMultiline: true })
           .optional()
           .describe("Optional reason for the session"),
         duration: z
           .string()
           .trim()
+          .max(32)
           .optional()
           .describe("Session duration (e.g. '1h', '30m'). Capped at the account's max session duration."),
         mfaSessionId: z.string().max(64).optional().describe("MFA session ID from a completed MFA verification"),

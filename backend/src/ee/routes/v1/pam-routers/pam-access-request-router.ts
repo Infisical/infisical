@@ -50,7 +50,7 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       body: z
         .object({
           accountId: z.string().uuid().optional(),
-          path: z.string().min(3).optional().describe("Account path in the format 'folderName/accountName'"),
+          path: z.string().min(3).max(1024).optional().describe("Account path in the format 'folderName/accountName'"),
           reason: auditSafeText(z.string().max(500), { allowMultiline: true }).optional(),
           duration: z
             .string()

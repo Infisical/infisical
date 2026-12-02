@@ -10,6 +10,7 @@ import {
 } from "@app/domains/pam/pam/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
@@ -18,6 +19,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { formatDuration, formatDurationSeconds, ms, toExactDurationString } from "@app/lib/ms";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
@@ -103,6 +105,7 @@ type TPamAccessApprovalResourceDep = {
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
   kmsDataKeyService: TKmsDataKeyService;
   pamFolderNotificationConfigDAL: Pick<TPamFolderNotificationConfigDALFactory, "findByFolderIdWithIntegration">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 type TPamRequestDecoration = {
@@ -164,7 +167,8 @@ export const pamAccessApprovalResourceFactory = ({
   userDAL,
   gatewayV2Service,
   kmsDataKeyService,
-  pamFolderNotificationConfigDAL
+  pamFolderNotificationConfigDAL,
+  licenseService
 }: TPamAccessApprovalResourceDep): TPamAccessApprovalResource => {
   const $assertFolderInProject = async (folderId: string, projectId: string) => {
     const folder = await pamFolderDAL.findById(folderId);
@@ -517,6 +521,14 @@ export const pamAccessApprovalResourceFactory = ({
           : "You already have a pending request for this account"
       });
     }
+
+    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PamPendingAccessRequestsPerUser,
+      used: pending.length,
+      describe: (max) =>
+        `You already have ${max} pending access requests, the maximum allowed. Wait for them to be reviewed before requesting more access.`
+    });
   };
 
   // The account's template opts it in with Allow Auto-Approval

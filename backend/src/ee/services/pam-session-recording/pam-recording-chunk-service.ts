@@ -21,7 +21,11 @@ import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permissi
 import { isExternalRecordingBackend, PAM_RECORDING_BACKEND_DETAILS } from "./pam-recording-backends";
 import { TPamSessionEventChunkDALFactory } from "./pam-recording-chunk-dal";
 import { buildExternalRecordingConfig, getRecordingLocation } from "./pam-recording-config-fns";
-import { PAM_RECORDING_MAX_CHUNK_BYTES, PAM_RECORDING_MAX_SERVER_READ_BYTES } from "./pam-recording-constants";
+import {
+  PAM_RECORDING_MAX_CHUNK_BYTES,
+  PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION,
+  PAM_RECORDING_MAX_SERVER_READ_BYTES
+} from "./pam-recording-constants";
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 import { decryptRecordingChunk, decryptSessionKey, verifyGatewayUploadToken } from "./pam-recording-secrets";
 import { PAM_RECORDING_STORAGE_FACTORY_MAP } from "./pam-recording-storage-factory";
@@ -251,6 +255,18 @@ export const pamSessionChunkServiceFactory = ({
       if (ciphertext.length !== ciphertextBytes) {
         throw new BadRequestError({
           message: `Declared ciphertextBytes does not match body length [declared=${ciphertextBytes}, actual=${ciphertext.length}]`
+        });
+      }
+
+      const isRetry = Boolean(await pamSessionEventChunkDAL.findByChunkIndex(sessionId, chunkIndex));
+      if (
+        !isRetry &&
+        (await pamSessionEventChunkDAL.sumPostgresBytesBySessionId(sessionId)) + ciphertextBytes >
+          PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION
+      ) {
+        throw new BadRequestError({
+          name: "PAM_RECORDING_SESSION_STORAGE_EXCEEDED",
+          message: `Session recording exceeds the ${PAM_RECORDING_MAX_POSTGRES_BYTES_PER_SESSION / 1024 ** 3} GB limit for recordings stored in Infisical [sessionId=${sessionId}]`
         });
       }
     }

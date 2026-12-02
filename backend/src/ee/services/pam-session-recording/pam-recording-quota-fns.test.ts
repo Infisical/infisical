@@ -1,0 +1,108 @@
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { BadRequestError } from "@app/lib/errors";
+
+import { PamRecordingStorageBackend } from "./pam-recording-enums";
+import { assertPostgresRecordingQuota, recordsToPostgres } from "./pam-recording-quota-fns";
+
+const config = { isCloud: true };
+
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => config
+}));
+
+const ORG = { id: "org-1", rootOrgId: "org-1" };
+const GB = 1024 * 1024 * 1024;
+
+const postgresAccount = {
+  templateSettings: { recordingStorageBackend: PamRecordingStorageBackend.Postgres },
+  settingsOverrides: null,
+  recordingConnectionId: null,
+  templateRecordingConnectionId: null
+};
+
+const s3Account = {
+  templateSettings: {
+    recordingStorageBackend: PamRecordingStorageBackend.AwsS3,
+    recordingS3Config: { bucket: "recordings", region: "us-east-1" }
+  },
+  settingsOverrides: null,
+  recordingConnectionId: null,
+  templateRecordingConnectionId: "connection-1"
+};
+
+const setup = (capGb: number | null | undefined, usedBytes: number) => {
+  const licenseService = new FakeLicenseService().setPlan(ORG.id, { pamPostgresRecordingStorageGbPerOrgLimit: capGb });
+  const sumPostgresBytesInOrgTree = vi.fn().mockResolvedValue(usedBytes);
+  return {
+    sumPostgresBytesInOrgTree,
+    check: (account: typeof postgresAccount | typeof s3Account) =>
+      assertPostgresRecordingQuota(
+        { licenseService, pamSessionEventChunkDAL: { sumPostgresBytesInOrgTree } },
+        account as never,
+        ORG
+      )
+  };
+};
+
+describe("recordsToPostgres", () => {
+  test("a Postgres template records into Postgres", () => {
+    expect(recordsToPostgres(postgresAccount as never)).toBe(true);
+  });
+
+  test("a template without settings records into Postgres", () => {
+    expect(recordsToPostgres({ ...postgresAccount, templateSettings: null } as never)).toBe(true);
+  });
+
+  test("a complete external location records outside Postgres", () => {
+    expect(recordsToPostgres(s3Account as never)).toBe(false);
+  });
+
+  test("an external backend without a connection falls back to Postgres", () => {
+    expect(recordsToPostgres({ ...s3Account, templateRecordingConnectionId: null } as never)).toBe(true);
+  });
+
+  test("an external backend without a location falls back to Postgres", () => {
+    expect(
+      recordsToPostgres({
+        ...s3Account,
+        templateSettings: { recordingStorageBackend: PamRecordingStorageBackend.AwsS3 }
+      } as never)
+    ).toBe(true);
+  });
+});
+
+describe("assertPostgresRecordingQuota", () => {
+  beforeEach(() => {
+    config.isCloud = true;
+  });
+
+  test("allows a session while the org is under its quota", async () => {
+    const { check } = setup(10, 9 * GB);
+    await expect(check(postgresAccount)).resolves.toBeUndefined();
+  });
+
+  test("refuses a new session once the org has used its quota", async () => {
+    const { check } = setup(10, 10 * GB);
+    await expect(check(postgresAccount)).rejects.toThrow(BadRequestError);
+    await expect(check(postgresAccount)).rejects.toThrow(/10 GB of session recording storage/);
+  });
+
+  test("never counts storage for an account recording to an external location", async () => {
+    const { check, sumPostgresBytesInOrgTree } = setup(10, 100 * GB);
+    await expect(check(s3Account)).resolves.toBeUndefined();
+    expect(sumPostgresBytesInOrgTree).not.toHaveBeenCalled();
+  });
+
+  test("a plan without the cap leaves the org uncapped and skips the sum", async () => {
+    const { check, sumPostgresBytesInOrgTree } = setup(undefined, 100 * GB);
+    await expect(check(postgresAccount)).resolves.toBeUndefined();
+    expect(sumPostgresBytesInOrgTree).not.toHaveBeenCalled();
+  });
+
+  test("self-hosted instances are never capped", async () => {
+    config.isCloud = false;
+    const { check, sumPostgresBytesInOrgTree } = setup(1, 100 * GB);
+    await expect(check(postgresAccount)).resolves.toBeUndefined();
+    expect(sumPostgresBytesInOrgTree).not.toHaveBeenCalled();
+  });
+});

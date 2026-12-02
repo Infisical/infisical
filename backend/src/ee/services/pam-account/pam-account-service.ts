@@ -21,6 +21,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { logger } from "@app/lib/logger";
+import { resourceLimitsForPlan, ResourceLimit } from "@app/lib/resource-limits";
 import { createSshKeyPair, SshCertKeyAlgorithm } from "@app/lib/ssh";
 import { TActorInput } from "@app/lib/types";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
@@ -113,7 +114,7 @@ import {
 
 type TPamAccountServiceFactoryDep = {
   pamAccountDAL: TPamAccountDALFactory;
-  pamFolderDAL: Pick<TPamFolderDALFactory, "findById">;
+  pamFolderDAL: Pick<TPamFolderDALFactory, "findById" | "countAccountsByFolderId">;
   pamAccountTemplateDAL: Pick<TPamAccountTemplateDALFactory, "findById">;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "delete" | "findResourceMembershipsForActor">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "delete" | "find">;
@@ -737,6 +738,16 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     const folder = await pamFolderDAL.findById(folderId);
     if (!folder || folder.projectId !== projectId) {
       throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+
+    const resourceLimits = resourceLimitsForPlan(plan);
+    if (resourceLimits.max(ResourceLimit.PamAccountsPerFolder) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamAccountsPerFolder,
+        used: await pamFolderDAL.countAccountsByFolderId(folderId),
+        describe: (max) =>
+          `Folder "${folder.name}" already has the maximum of ${max} accounts. Delete accounts you no longer use or create the account in another folder.`
+      });
     }
 
     const template = await pamAccountTemplateDAL.findById(templateId);

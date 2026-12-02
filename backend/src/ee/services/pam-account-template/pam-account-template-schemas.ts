@@ -54,9 +54,19 @@ export const PamRecordingAzureBlobConfigSchema = z.object({
     .optional()
 });
 
+// Input-only bounds: stored settings are re-parsed with PamRecordingS3ConfigSchema.
+const PamRecordingS3ConfigInputSchema = PamRecordingS3ConfigSchema.extend({
+  bucket: z.string().trim().min(1).max(63),
+  keyPrefix: z.string().trim().max(1024).optional()
+});
+
 export const PamAccountSettingsOverridesSchema = z.object({
   recordingS3Config: PamRecordingS3ConfigSchema.optional(),
   recordingAzureBlobConfig: PamRecordingAzureBlobConfigSchema.optional()
+});
+
+export const PamAccountSettingsOverridesInputSchema = PamAccountSettingsOverridesSchema.extend({
+  recordingS3Config: PamRecordingS3ConfigInputSchema.optional()
 });
 
 export const PamTemplateSettingsSchema = z.object({
@@ -72,6 +82,7 @@ export const PamTemplateSettingsSchema = z.object({
 });
 
 export const PamTemplateSettingsInputSchema = PamTemplateSettingsSchema.extend({
+  recordingS3Config: PamRecordingS3ConfigInputSchema.optional(),
   sessionLogMaskingPatterns: patternsStringSchema().optional(),
   sessionLogMaskingBuiltInDetection: z.boolean().optional()
 });

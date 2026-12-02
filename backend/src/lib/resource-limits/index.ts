@@ -15,7 +15,15 @@ export enum ResourceLimit {
   IntegrationAuthsPerProject = "integrationAuthsPerProject",
   ApprovalPoliciesPerEnvironment = "approvalPoliciesPerEnvironment",
   ProjectTemplatesPerOrg = "projectTemplatesPerOrg",
-  SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment"
+  SecretValidationRulesPerEnvironment = "secretValidationRulesPerEnvironment",
+  PamFoldersPerOrg = "pamFoldersPerOrg",
+  PamAccountsPerFolder = "pamAccountsPerFolder",
+  PamAccountTemplatesPerOrg = "pamAccountTemplatesPerOrg",
+  PamDiscoverySourcesPerOrg = "pamDiscoverySourcesPerOrg",
+  PamMembersPerFolder = "pamMembersPerFolder",
+  PamMembersPerAccount = "pamMembersPerAccount",
+  PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUser",
+  PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrg"
 }
 
 const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
@@ -29,7 +37,15 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.IntegrationAuthsPerProject]: PlanLimit.SecretsIntegrationAuthsPerProject,
   [ResourceLimit.ApprovalPoliciesPerEnvironment]: PlanLimit.SecretsApprovalPoliciesPerEnvironment,
   [ResourceLimit.ProjectTemplatesPerOrg]: PlanLimit.SecretsProjectTemplatesPerOrg,
-  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment
+  [ResourceLimit.SecretValidationRulesPerEnvironment]: PlanLimit.SecretsValidationRulesPerEnvironment,
+  [ResourceLimit.PamFoldersPerOrg]: PlanLimit.PamFoldersPerOrg,
+  [ResourceLimit.PamAccountsPerFolder]: PlanLimit.PamAccountsPerFolder,
+  [ResourceLimit.PamAccountTemplatesPerOrg]: PlanLimit.PamAccountTemplatesPerOrg,
+  [ResourceLimit.PamDiscoverySourcesPerOrg]: PlanLimit.PamDiscoverySourcesPerOrg,
+  [ResourceLimit.PamMembersPerFolder]: PlanLimit.PamMembersPerFolder,
+  [ResourceLimit.PamMembersPerAccount]: PlanLimit.PamMembersPerAccount,
+  [ResourceLimit.PamPendingAccessRequestsPerUser]: PlanLimit.PamPendingAccessRequestsPerUser,
+  [ResourceLimit.PamPostgresRecordingStorageGbPerOrg]: PlanLimit.PamPostgresRecordingStorageGbPerOrg
 };
 
 export type TResourceLimits = {

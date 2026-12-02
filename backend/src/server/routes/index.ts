@@ -2396,7 +2396,8 @@ export const registerRoutes = async (
     gatewayV2DAL,
     gatewayPoolService,
     appConnectionDAL,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   const pamSessionEventChunkDAL = pamSessionEventChunkDALFactory(db);
@@ -2421,7 +2422,8 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     identityDAL,
     gatewayV2Service,
-    usageMeteringService
+    usageMeteringService,
+    licenseService
   });
 
   const pamSessionExpirationService = pamSessionExpirationServiceFactory({
@@ -4097,7 +4099,8 @@ export const registerRoutes = async (
     membershipRoleDAL,
     userDAL,
     gatewayV2Service,
-    kmsDataKeyService
+    kmsDataKeyService,
+    licenseService
   });
 
   const approvalResources: TApprovalResourceRegistry = {
@@ -4498,7 +4501,8 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     smtpService,
-    alertService
+    alertService,
+    licenseService
   });
 
   const pamDiscoverySourceDAL = pamDiscoverySourceDALFactory(db);
@@ -4564,7 +4568,8 @@ export const registerRoutes = async (
     gatewayPoolService,
     queueService,
     cronJob,
-    auditLogService
+    auditLogService,
+    licenseService
   });
 
   const pamAccountHeartbeatService = pamAccountHeartbeatServiceFactory({
@@ -4595,7 +4600,9 @@ export const registerRoutes = async (
     mfaSessionService,
     userService,
     orgDAL,
-    telemetryService
+    telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL
   });
 
   const pamSessionChunkService = pamSessionChunkServiceFactory({
@@ -4633,7 +4640,9 @@ export const registerRoutes = async (
     userService,
     orgDAL,
     membershipDAL,
-    telemetryService
+    telemetryService,
+    licenseService,
+    pamSessionEventChunkDAL
   });
 
   const certificateV3Service = certificateV3ServiceFactory({

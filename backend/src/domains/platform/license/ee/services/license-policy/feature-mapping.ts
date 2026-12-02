@@ -389,7 +389,7 @@ const certManagerMappings: TFeatureMapping[] = [
   }
 ];
 
-// PAM: the product entitlement, its add-ons, and the account cap.
+// PAM: the product entitlement, its add-ons, the account cap, and the Cloud resource caps.
 const pamMappings: TFeatureMapping[] = [
   {
     v2Key: "pam",
@@ -408,6 +408,38 @@ const pamMappings: TFeatureMapping[] = [
     // Max PAM accounts allowed. null (v1 default) means uncapped.
     v2Key: "max_pam_accounts",
     v1Field: "maxPamAccounts"
+  },
+  {
+    v2Key: "pam_folders_per_org_limit",
+    v1Field: "pamFoldersPerOrgLimit"
+  },
+  {
+    v2Key: "pam_accounts_per_folder_limit",
+    v1Field: "pamAccountsPerFolderLimit"
+  },
+  {
+    v2Key: "pam_account_templates_per_org_limit",
+    v1Field: "pamAccountTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_discovery_sources_per_org_limit",
+    v1Field: "pamDiscoverySourcesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_members_per_folder_limit",
+    v1Field: "pamMembersPerFolderLimit"
+  },
+  {
+    v2Key: "pam_members_per_account_limit",
+    v1Field: "pamMembersPerAccountLimit"
+  },
+  {
+    v2Key: "pam_pending_access_requests_per_user_limit",
+    v1Field: "pamPendingAccessRequestsPerUserLimit"
+  },
+  {
+    v2Key: "pam_postgres_recording_storage_gb_per_org_limit",
+    v1Field: "pamPostgresRecordingStorageGbPerOrgLimit"
   }
 ];
 

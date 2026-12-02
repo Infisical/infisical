@@ -303,9 +303,22 @@ export const membershipDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countResourceMembers = async (scopeResourceType: string, scopeResourceId: string, tx?: Knex) => {
+    try {
+      const doc = await (tx || db)(TableName.Membership)
+        .where({ scope: RESOURCE_SCOPE, scopeResourceType, scopeResourceId })
+        .count({ count: "id" })
+        .first();
+      return Number(doc?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountResourceMembers" });
+    }
+  };
+
   return {
     ...orm,
     lockById,
+    countResourceMembers,
     findResourceMembershipsForActor,
     findResourceMembershipsForActors,
     findResourceMembershipsForGroup,
