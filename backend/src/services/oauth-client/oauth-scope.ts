@@ -28,6 +28,9 @@ type TOauthScopeDefinition = {
   // are granted only to tokens bound to the MCP endpoint; offering them to every OAuth application is a separate
   // decision.
   mcpOnly: boolean;
+  // A feature scope comes with one of its product's access levels, which is how the consent page offers it, so it
+  // can't be requested on its own.
+  requiresOneOf?: OauthScope[];
 };
 
 const scopeRules = (scope: OauthScope): TOauthScopeRule[] => [
@@ -55,6 +58,7 @@ export const OAUTH_SCOPE_DEFINITIONS: Record<OauthScope, TOauthScopeDefinition> 
   [OauthScope.SecretsInsightsRead]: {
     description: "See insights about secrets, such as which secrets are stale",
     mcpOnly: true,
+    requiresOneOf: [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite],
     rules: scopeRules(OauthScope.SecretsInsightsRead)
   }
 };

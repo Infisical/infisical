@@ -636,6 +636,15 @@ export const oauthClientServiceFactory = ({
       });
     }
 
+    granted.forEach((grantedScope) => {
+      const { requiresOneOf } = OAUTH_SCOPE_DEFINITIONS[grantedScope];
+      if (requiresOneOf && !requiresOneOf.some((required) => granted.includes(required))) {
+        throw new BadRequestError({
+          message: `The ${grantedScope} scope comes with an access level, so request it together with one of ${requiresOneOf.join(", ")}.`
+        });
+      }
+    });
+
     return granted;
   };
 

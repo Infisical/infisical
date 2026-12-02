@@ -432,3 +432,24 @@ describe("Organization MCP connections", () => {
     );
   });
 });
+
+describe("Requesting secrets:insights:read", () => {
+  const authorizeInfo = (scope: string) =>
+    createService({ mcpEnabled: true }).service.getAuthorizeInfo({
+      clientId: registeredClient.clientId,
+      redirectUri: REDIRECT_URI,
+      scope,
+      resource: MCP_RESOURCE
+    });
+
+  // No consent level offers it alone, so the request is refused with a reason instead of a page that can't authorize.
+  test("on its own is refused, naming the scopes it comes with", async () => {
+    await expect(authorizeInfo("secrets:insights:read")).rejects.toThrow(
+      "The secrets:insights:read scope comes with an access level, so request it together with one of secrets:describe, secrets:read, secrets:write."
+    );
+  });
+
+  test("with an access level is accepted", async () => {
+    await expect(authorizeInfo("secrets:describe secrets:insights:read")).resolves.toBeDefined();
+  });
+});
