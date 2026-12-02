@@ -234,6 +234,14 @@ export const pamSessionChunkServiceFactory = ({
     const config = session.accountId ? await resolveRecordingConfig(session.accountId) : null;
     const backend = config?.backend ?? PamRecordingStorageBackend.Postgres;
 
+    // A repeat of a committed chunk changes nothing, and checking it could delete the committed blob
+    const committedChunk = await pamSessionEventChunkDAL.transaction((tx) =>
+      pamSessionEventChunkDAL.findByChunkIndex(sessionId, chunkIndex, tx)
+    );
+    if (committedChunk) {
+      return { ok: true as const, projectId: session.projectId, accountId: session.accountId, storageBackend: backend };
+    }
+
     if (backend === PamRecordingStorageBackend.Postgres) {
       if (!ciphertext) {
         throw new BadRequestError({
