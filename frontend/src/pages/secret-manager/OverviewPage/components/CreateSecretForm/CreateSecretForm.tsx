@@ -69,7 +69,10 @@ import {
   overviewResponsePhase,
   useOverviewTelemetry
 } from "../../OverviewTelemetry";
-import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "../../useNotifyChangeRequestSubmitted";
 import {
   notifySecretsCreatedWithoutShare,
   TNotifySecretsCreated
@@ -460,7 +463,8 @@ export const CreateSecretForm = ({
       if (result.approval) {
         notifyChangeRequestSubmitted(
           [selectedEnv[0].slug],
-          "Requested changes have been sent for review"
+          "Requested changes have been sent for review",
+          [result.approval.id]
         );
       } else {
         notifySecretsCreated(
@@ -548,7 +552,10 @@ export const CreateSecretForm = ({
         forApprovalEnvs,
         `Change request submitted for ${
           forApprovalEnvs.length > 1 ? "environments" : "environment"
-        }: ${forApprovalEnvs.join(", ")}`
+        }: ${forApprovalEnvs.join(", ")}`,
+        results.map((result) =>
+          result.status === "fulfilled" ? getChangeRequestId(result.value) : undefined
+        )
       );
     }
 

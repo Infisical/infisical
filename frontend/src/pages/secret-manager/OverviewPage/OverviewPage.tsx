@@ -325,7 +325,10 @@ import {
   overviewResponsePhase,
   withOverviewTelemetry
 } from "./OverviewTelemetry";
-import { useNotifyChangeRequestSubmitted } from "./useNotifyChangeRequestSubmitted";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "./useNotifyChangeRequestSubmitted";
 import { useNotifySecretsCreated } from "./useNotifySecretsCreated";
 
 export enum EntryType {
@@ -2411,7 +2414,9 @@ const OverviewPageContent = () => {
     const result = await createSecretInEnvironment(env, key, value, type, comment, source);
 
     if ("approval" in result) {
-      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       notifySecretsCreated(1, type === SecretType.Shared ? [{ environment: env, key, value }] : []);
 
@@ -2463,7 +2468,10 @@ const OverviewPageContent = () => {
           ? "Requested change has been sent for review"
           : `Change request submitted for ${
               approvalEnvs.length > 1 ? "environments" : "environment"
-            }: ${approvalEnvs.join(", ")}`
+            }: ${approvalEnvs.join(", ")}`,
+        results.map((result) =>
+          result.status === "fulfilled" ? getChangeRequestId(result.value) : undefined
+        )
       );
     }
 
@@ -2629,7 +2637,9 @@ const OverviewPageContent = () => {
     );
 
     if ("approval" in result) {
-      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -2763,7 +2773,8 @@ const OverviewPageContent = () => {
       if (reviewEnvironmentNames.length > 0) {
         notifyChangeRequestSubmitted(
           reviewEnvironments,
-          `Change request opened for ${reviewEnvironmentNames.join(", ")}`
+          `Change request opened for ${reviewEnvironmentNames.join(", ")}`,
+          commits.map(({ commit }) => commit?.approval?.id)
         );
       }
       return failedEnvironments.length < commits.length;
@@ -2836,7 +2847,9 @@ const OverviewPageContent = () => {
       });
 
     if ("approval" in result) {
-      notifyChangeRequestSubmitted([env], "Requested change has been sent for review");
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -3167,6 +3180,7 @@ const OverviewPageContent = () => {
         });
 
         let isApprovalRequested = false;
+        let changeRequestId: string | undefined;
         let appliedSecrets: SecretV3Raw[] = [];
         try {
           if (!isSingleChange) {
@@ -3178,6 +3192,7 @@ const OverviewPageContent = () => {
               message
             });
             isApprovalRequested = Boolean(result.approval);
+            changeRequestId = result.approval?.id;
             appliedSecrets = [...result.secrets.created, ...result.secrets.updated];
           } else if (secretChange) {
             let result: object;
@@ -3222,6 +3237,7 @@ const OverviewPageContent = () => {
               });
             }
             isApprovalRequested = "approval" in result;
+            changeRequestId = getChangeRequestId(result);
             if (secretChange.type !== PendingAction.Delete && "secret" in result)
               appliedSecrets = [result.secret as SecretV3Raw];
           } else if (folderChange.type === PendingAction.Create) {
@@ -3283,7 +3299,8 @@ const OverviewPageContent = () => {
             [environment],
             isSingleChange
               ? "Requested change has been sent for review"
-              : "Requested changes have been sent for review"
+              : "Requested changes have been sent for review",
+            [changeRequestId]
           );
           return [];
         }

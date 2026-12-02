@@ -11,7 +11,10 @@ import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionCo
 import { useUpdateSecretV3 } from "@app/hooks/api";
 import { SecretType } from "@app/hooks/api/types";
 
-import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "../../useNotifyChangeRequestSubmitted";
 import { AnnotationPopoverHeader } from "./AnnotationPopoverHeader";
 
 const formSchema = z.object({
@@ -106,7 +109,9 @@ export const SecretCommentForm = ({
     });
 
     if ("approval" in result) {
-      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",

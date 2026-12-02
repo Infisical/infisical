@@ -17,7 +17,10 @@ import { useCreateWsTag, useGetWsTags, useUpdateSecretV3 } from "@app/hooks/api"
 import { SecretType, WsTag } from "@app/hooks/api/types";
 import { slugSchema } from "@app/lib/schemas";
 
-import { useNotifyChangeRequestSubmitted } from "../../useNotifyChangeRequestSubmitted";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "../../useNotifyChangeRequestSubmitted";
 import { AnnotationPopoverHeader } from "./AnnotationPopoverHeader";
 
 const formSchema = z.object({
@@ -133,7 +136,9 @@ export const SecretTagForm = ({
     });
 
     if ("approval" in result) {
-      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review");
+      notifyChangeRequestSubmitted([environment], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
