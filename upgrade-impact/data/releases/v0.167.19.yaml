@@ -1,0 +1,61 @@
+version: v0.167.19
+releasedAt: 2026-12-02T09:55:10-03:00
+sourceTag: v0.167.19
+previousTag: v0.167.18
+impactLevel: low
+summary: Startup runs three database migrations, including LDAP role backfill
+  and PKI CA delete protection. No config or deployment changes require operator
+  updates.
+requiresDbMigration: true
+breakingChanges: []
+dbSchemaChanges:
+  - title: LDAP delete permission backfill
+    description: Organization roles that can edit LDAP now get LDAP delete
+      permission during startup so existing LDAP admins keep working with the
+      new delete endpoint.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261127120000_backfill-org-ldap-delete-permission.ts
+        path: backend/src/db/migrations/20261127120000_backfill-org-ldap-delete-permission.ts
+        description: Backfills ldap delete permission for org roles
+      - type: file
+        ref: backend/src/ee/routes/v1/ldap-router.ts
+        path: backend/src/ee/routes/v1/ldap-router.ts
+        description: Adds LDAP config DELETE endpoint
+  - title: Alert Slack messages table
+    description: Startup creates a new alert_slack_messages table for stored Slack
+      alert message state used by alerting workflows.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261127193035_alert-slack-messages.ts
+        path: backend/src/db/migrations/20261127193035_alert-slack-messages.ts
+        description: Creates AlertSlackMessage table
+  - title: PKI CA delete protection
+    description: Startup adds a hasDeleteProtection column to certificate
+      authorities, defaulting existing rows to false.
+    action: No manual action required; Infisical runs this migration during startup.
+    confidence: high
+    evidence:
+      - type: file
+        ref: backend/src/db/migrations/20261201143217_add-ca-delete-protection.ts
+        path: backend/src/db/migrations/20261201143217_add-ca-delete-protection.ts
+        description: Adds hasDeleteProtection column
+      - type: file
+        ref: backend/src/db/schemas/certificate-authorities.ts
+        path: backend/src/db/schemas/certificate-authorities.ts
+        description: Schema includes hasDeleteProtection default false
+configChanges: []
+deploymentNotes: []
+knownIssues: []
+generatedBy:
+  generator: "@infisical/upgrade-impact"
+  generatorVersion: "1"
+  model: gpt-5.4
+  generatedAt: 2026-12-02T13:35:07.618Z
+  sourceRange:
+    from: v0.167.18
+    to: v0.167.19
