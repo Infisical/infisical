@@ -2,6 +2,7 @@ import { packRules } from "@casl/ability/extra";
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import {
   backfillPermissionV1SchemaToV2Schema,
@@ -14,7 +15,6 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchemaV1 } from "@app/server/routes/sanitizedSchemas";
 
-import { ProjectsEeTelemetryEvent } from "./audit";
 import { TProjectRoleRouterDeps } from "./project-role-router";
 
 export const registerDeprecatedProjectRoleRouter = async (
@@ -88,7 +88,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleCreated,
+        event: PostHogEventTypes.CustomRoleCreated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -175,7 +175,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleUpdated,
+        event: PostHogEventTypes.CustomRoleUpdated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -239,7 +239,7 @@ export const registerDeprecatedProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleDeleted,
+        event: PostHogEventTypes.CustomRoleDeleted,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { OrgMembershipRole, OrgRolesSchema } from "@app/db/schemas";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { OrgPermissionSchema } from "@app/domains/platform/organizations/ce/module";
 import { ApiDocsTags, ORG_ROLE } from "@app/lib/api-docs";
@@ -10,7 +11,6 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedOrgRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
-import { OrganizationsEeTelemetryEvent } from "./audit";
 import { TOrgRoleRouterDeps } from "./types";
 
 // Mounted at /api/v1/organization.
@@ -75,7 +75,7 @@ export const registerOrgRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.CustomRoleCreated,
+        event: PostHogEventTypes.CustomRoleCreated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -185,7 +185,7 @@ export const registerOrgRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.CustomRoleUpdated,
+        event: PostHogEventTypes.CustomRoleUpdated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -234,7 +234,7 @@ export const registerOrgRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.CustomRoleDeleted,
+        event: PostHogEventTypes.CustomRoleDeleted,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,

@@ -64,7 +64,7 @@ What every request and every domain needs about orgs.
   `orgMembershipService.within(tx).unlinkGroup`. Legacy writers that add an org member in their own transaction (the
   super-admin bootstrap, org create and join, the ghost user) use `orgMembershipService.within(tx).addMember`, which
   takes an invite status and address. Audit logs go through the Audit Log domain's
-  `auditLogRecorderService` on `req.actor` (`router/audit.ts`), with the catalog's `EventType`.
+  `auditLogRecorderService`, called directly in each route on `req.actor` with the catalog's `EventType`.
 - **Org roles:** `orgRoleService` (ce) decides an org's custom roles (the `Role` permission, `PlanFeature.Rbac`, the
   root-only subjects a sub-org's role can't grant, the external group mapping that blocks a delete) and lists the
   built-in roles from `OrgRoles.builtInRoles` with their fixed placeholder ids; Access Control stores custom roles. It
@@ -81,7 +81,8 @@ What every request and every domain needs about orgs.
     Sub-orgs are checked against the root org, so a request made inside a sub-org builds a root-org actor first.
 - **EE routers** (`ee/router/`): email domains, org roles and permissions, groups (POST, GET, GET /:id, PATCH) and
   sub-orgs (GET, PATCH, POST /:id/memberships). Mounted from `server/routes/v1/organizations-ee-routers.ts`, which passes the
-  audit log recorder and maps `OrganizationsEeTelemetryEvent` onto the telemetry catalog. Group delete, group members and
+  audit log recorder and a `TTelemetryRecorder` (`domains/lib/telemetry`) over the legacy telemetry service; routes send
+  `PostHogEventTypes` directly. Group delete, group members and
   sub-org create and delete stay in the legacy routers.
 - **Registers with License:** `domains.ts` passes `organizationsService` to `license.registerOrgDirectory` and the seat
   counters (`usageCounters`: `identities`, `user_identities`, built on `countBillableOrgActors`) to

@@ -2,6 +2,7 @@ import { packRules } from "@casl/ability/extra";
 import { z } from "zod";
 
 import { ProjectMembershipRole, ProjectRolesSchema } from "@app/db/schemas";
+import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import { EventType, TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import type { TProjectsService } from "@app/domains/platform/projects/ce/module";
@@ -14,13 +15,12 @@ import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { SanitizedRoleSchema } from "@app/server/routes/sanitizedSchemas";
 
 import type { TProjectRoleService } from "../../ce/services/project-roles/service";
-import { ProjectsEeTelemetryEvent, TProjectsEeTelemetry } from "./audit";
 
 export type TProjectRoleRouterDeps = {
   projectRoleService: TProjectRoleService;
   projectsService: TProjectsService;
   auditLogRecorderService: TAuditLogRecorderService;
-  telemetry: TProjectsEeTelemetry;
+  telemetry: TTelemetryRecorder;
 };
 
 export const registerProjectRoleRouter = async (
@@ -93,7 +93,7 @@ export const registerProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleCreated,
+        event: PostHogEventTypes.CustomRoleCreated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -178,7 +178,7 @@ export const registerProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleUpdated,
+        event: PostHogEventTypes.CustomRoleUpdated,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,
@@ -240,7 +240,7 @@ export const registerProjectRoleRouter = async (
       });
 
       telemetry.record(req, {
-        event: ProjectsEeTelemetryEvent.CustomRoleDeleted,
+        event: PostHogEventTypes.CustomRoleDeleted,
         organizationId: req.actor.orgId,
         properties: {
           roleId: role.id,

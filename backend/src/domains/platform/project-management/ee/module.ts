@@ -30,8 +30,6 @@ export type { TProjectPermissionsService } from "./services/project-permissions/
 export { registerProjectPermissionsRouter } from "./router/project-permissions-router";
 export { registerIdentityProjectPrivilegeV2Router } from "./router/identity-project-privilege-v2-router";
 export { registerUserProjectPrivilegeRouter } from "./router/user-project-privilege-router";
-export { ProjectsEeTelemetryEvent } from "./router/audit";
-export type { TProjectsEeTelemetry } from "./router/audit";
 export { registerDeprecatedProjectRoleRouter } from "./router/deprecated-project-role-router";
 export { registerDeprecatedProjectRoleV2Router } from "./router/deprecated-project-role-v2-router";
 export { registerProjectKmsRouter } from "./router/project-kms-router";

@@ -58,14 +58,14 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   `list-projects` tool reach it through `server.services.projectReads`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
   `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them; audit logs go
-  through the Audit Log domain's `auditLogRecorderService` on `req.actor` (`router/audit.ts`).
+  through the Audit Log domain's `auditLogRecorderService`, called directly in each route on `req.actor`.
 - **EE (`ee/module.ts`, `ProjectManagementEeModule`):** project templates (`projectTemplateService`) and the project's
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through
   `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy. The
   project KMS key and its backup go through KMS Core; backups need `PlanFeature.ExternalKms`. Their routers mount from
-  `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and maps `ProjectsEeTelemetryEvent`
-  onto the telemetry catalog. The template store also reads `users`, `groups` and `identities` to resolve the members a template names.
+  `server/routes/v1/projects-ee-routers.ts`, which passes the audit log recorder and a `TTelemetryRecorder`
+  (`domains/lib/telemetry`); routes send `PostHogEventTypes` directly. The template store also reads `users`, `groups` and `identities` to resolve the members a template names.
 - **Additional privileges (`projectPrivilegeService`, EE):** who may give, change, read and take a project user's or
   identity's additional privileges; Access Control's `privilegeService` stores them. Only projects with
   `isLegacyAdditionalPrivilegesEnabled` accept new ones. Checks read Projects Core's `getProjectPermission`. The

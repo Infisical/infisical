@@ -1,13 +1,13 @@
 import { z } from "zod";
 
 import { EmailDomainsSchema } from "@app/db/schemas";
+import { PostHogEventTypes } from "@app/domains/lib/telemetry";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { ApiDocsTags, EMAIL_DOMAINS } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { OrganizationsEeTelemetryEvent } from "./audit";
 import { TEmailDomainRouterDeps } from "./types";
 
 const EmailDomainResponseSchema = EmailDomainsSchema.omit({
@@ -64,7 +64,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.EmailDomainCreated,
+        event: PostHogEventTypes.EmailDomainCreated,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
@@ -113,7 +113,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.EmailDomainVerified,
+        event: PostHogEventTypes.EmailDomainVerified,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });
@@ -192,7 +192,7 @@ export const registerEmailDomainRouter = async (
       });
 
       telemetry.record(req, {
-        event: OrganizationsEeTelemetryEvent.EmailDomainDeleted,
+        event: PostHogEventTypes.EmailDomainDeleted,
         organizationId: req.actor.orgId,
         properties: { emailDomainId: emailDomain.id, domain: emailDomain.domain }
       });

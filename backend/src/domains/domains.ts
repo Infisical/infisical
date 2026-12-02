@@ -137,18 +137,16 @@ export const startStandaloneKmsCore = async ({
 
 // Organizations' EE routers, reached here since code outside a domain never imports ee/.
 export {
-  OrganizationsEeTelemetryEvent,
   registerEmailDomainRouter,
   registerOrgGroupRouter,
   registerOrgRoleRouter,
   registerSubOrgRouter,
   SubOrgOrderBy
 } from "./platform/organizations/ee/module";
-export type { TOrganizationsEeTelemetry, TSubOrgService } from "./platform/organizations/ee/module";
+export type { TSubOrgService } from "./platform/organizations/ee/module";
 
 // Project Management's EE routers, for the same reason.
 export {
-  ProjectsEeTelemetryEvent,
   registerDeprecatedProjectRoleRouter,
   registerDeprecatedProjectRoleV2Router,
   registerIdentityProjectPrivilegeV2Router,
@@ -158,11 +156,7 @@ export {
   registerProjectTemplateRouter,
   registerUserProjectPrivilegeRouter
 } from "./platform/project-management/ee/module";
-export type {
-  TProjectPrivilegeService,
-  TProjectsEeTelemetry,
-  TProjectTemplateService
-} from "./platform/project-management/ee/module";
+export type { TProjectPrivilegeService, TProjectTemplateService } from "./platform/project-management/ee/module";
 
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
