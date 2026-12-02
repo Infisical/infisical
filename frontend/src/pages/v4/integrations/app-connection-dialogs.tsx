@@ -97,6 +97,7 @@ import {
 import { rotateAtLocal, rotateAtOptions } from "../data/integrations/presets/shared";
 import { useUpgradeGate } from "../license";
 import { GatewayPicker, type GatewayPickerValue } from "../networking/gateway-picker";
+import { APP_CONNECTION_DESCRIPTIONS } from "./app-connection-descriptions";
 import {
   DatabricksScopesField,
   FederatedSetup,
@@ -216,8 +217,9 @@ const AppPicker = ({
       return {
         value: app,
         title: name,
-        eyebrow: category,
-        media: <ProviderIcon icon={image} alt="" size="md" />,
+        description: APP_CONNECTION_DESCRIPTIONS[app],
+        category,
+        media: <ProviderIcon icon={image} alt="" size="xl" />,
         popular: POPULAR_APP_CONNECTIONS.includes(app),
         keywords: [app, ...(aliases ?? [])]
       };
