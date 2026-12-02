@@ -361,6 +361,11 @@ export const certificateRequestServiceFactory = ({
       isCA: boolean;
       pathLength?: number;
     } | null;
+    const ownership = {
+      applicationId: certificateRequest.applicationId ?? null,
+      applicationName: await $resolveApplicationName(certificateRequest.applicationId),
+      profileName: certificateRequest.profileName
+    };
 
     // If no certificate is attached, return basic info
     if (!certificateRequest.certificate || certificateRequest.certificate.deletedAt) {
@@ -368,6 +373,7 @@ export const certificateRequestServiceFactory = ({
         certificateRequest: {
           status: certificateRequest.status as CertificateRequestStatus,
           certificate: null,
+          certificateChain: null,
           certificateId: certificateRequest.certificate?.id ?? null,
           privateKey: null,
           serialNumber: certificateRequest.certificate?.serialNumber ?? null,
@@ -384,6 +390,7 @@ export const certificateRequestServiceFactory = ({
           basicConstraints: parsedBasicConstraints,
           customExtensions: parsedCustomExtensions,
           metadata: requestMetadata,
+          ...ownership,
           createdAt: certificateRequest.createdAt,
           updatedAt: certificateRequest.updatedAt
         },
@@ -439,6 +446,7 @@ export const certificateRequestServiceFactory = ({
       certificateRequest: {
         status: certificateRequest.status as CertificateRequestStatus,
         certificate: certBody.certificate,
+        certificateChain: certBody.certificateChain ?? null,
         certificateId: certificateRequest.certificate.id,
         privateKey,
         serialNumber: certificateRequest.certificate.serialNumber,
@@ -454,12 +462,11 @@ export const certificateRequestServiceFactory = ({
         basicConstraints: parsedBasicConstraints,
         customExtensions: parsedCustomExtensions,
         metadata: requestMetadata,
+        ...ownership,
         createdAt: certificateRequest.createdAt,
         updatedAt: certificateRequest.updatedAt
       },
-      projectId: certificateRequest.projectId,
-      applicationId: certificateRequest.applicationId ?? null,
-      applicationName: await $resolveApplicationName(certificateRequest.applicationId)
+      projectId: certificateRequest.projectId
     };
   };
 
