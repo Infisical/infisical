@@ -163,6 +163,29 @@ func TestLDAPEnforcement(t *testing.T) {
 		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		require.False(t, authEnforced(t, tn))
 	})
+
+	t.Run("should refuse turning off enforcement when the actor cannot edit SSO settings", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		fixture.NewOrgRole(t, tn, "ldap-editor", fixture.Permission{Subject: "ldap", Action: []string{"read", "edit", "delete"}})
+		editor := tn.NewMachineIdentity(t, harness.OrgRole("ldap-editor"))
+		d := enforced(t, tn)
+
+		// Action
+		updated, err := editor.API.UpdateLdapConfigWithResponse(t.Context(), api.UpdateLdapConfigJSONRequestBody{
+			SearchBase: new(d.BaseDN),
+		})
+		require.NoError(t, err)
+		deleted, err := editor.API.DeleteLdapConfigWithResponse(t.Context())
+		require.NoError(t, err)
+
+		// Assert
+		requireStatus(t, http.StatusForbidden, updated.StatusCode(), updated.Body)
+		requireStatus(t, http.StatusForbidden, deleted.StatusCode(), deleted.Body)
+		require.True(t, authEnforced(t, tn))
+	})
 }
 
 func TestLDAPOrgAuthMethod(t *testing.T) {

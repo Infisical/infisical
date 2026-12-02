@@ -158,7 +158,7 @@ export const OrgGeneralAuthSection = ({
     if (!currentOrg?.id) return;
 
     if (type === EnforceAuthType.SAML) {
-      if (!subscription?.samlSSO) {
+      if (value && !subscription?.samlSSO) {
         handlePopUpOpen("upgradePlan", { featureName: "enforce SAML SSO", planName: "Pro" });
         return;
       }
@@ -178,9 +178,9 @@ export const OrgGeneralAuthSection = ({
       });
       return;
     }
-
+    // turning off sso enforcment can be supported without plan
     if (type === EnforceAuthType.GOOGLE) {
-      if (!subscription?.enforceGoogleSSO) {
+      if (value && !subscription?.enforceGoogleSSO) {
         handlePopUpOpen("upgradePlan", {
           featureName: "enforce Google OAuth",
           planName: "Advanced"
@@ -202,7 +202,7 @@ export const OrgGeneralAuthSection = ({
         type: "success"
       });
     } else if (type === EnforceAuthType.OIDC) {
-      if (!subscription?.oidcSSO) {
+      if (value && !subscription?.oidcSSO) {
         handlePopUpOpen("upgradePlan", { featureName: "OIDC SSO", planName: "Enterprise" });
         return;
       }
@@ -219,7 +219,7 @@ export const OrgGeneralAuthSection = ({
         window.close();
       }
     } else if (type === EnforceAuthType.LDAP) {
-      if (!subscription?.ldap) {
+      if (value && !subscription?.ldap) {
         handlePopUpOpen("upgradePlan", { featureName: "enforce LDAP", planName: "Enterprise" });
         return;
       }

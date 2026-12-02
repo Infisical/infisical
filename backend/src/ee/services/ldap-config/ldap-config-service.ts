@@ -19,6 +19,7 @@ import {
 } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
+  OrgPermissionSsoActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -467,6 +468,10 @@ export const ldapConfigServiceFactory = ({
     const isConnectionChanged = ldapConnectionConfigs.some(([next, current]) => isPatchValueChanged(next, current));
 
     const shouldDisableEnforcement = isConnectionChanged && currentCfg.isActive && Boolean(org.authEnforced);
+    // Turning enforcement off changes an SSO setting, so it needs the permission that guards that setting.
+    if (shouldDisableEnforcement) {
+      permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+    }
 
     const updateQuery: TLdapConfigsUpdate = {
       isActive,
@@ -537,6 +542,10 @@ export const ldapConfigServiceFactory = ({
     }
 
     const org = await requestMemoize(requestMemoKeys.orgFindOrgById(orgId), () => orgDAL.findOrgById(orgId));
+
+    if (ldapConfig.isActive && org.authEnforced) {
+      permission.assert({ action: OrgPermissionSsoActions.Edit, subject: OrgPermissionSubjects.Sso });
+    }
 
     const deletedCfg = await ldapConfigDAL.transaction(async (tx) => {
       const deleted = await ldapConfigDAL.deleteById(ldapConfig.id, tx);
