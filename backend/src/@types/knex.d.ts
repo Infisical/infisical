@@ -104,6 +104,12 @@ import {
   TAlertHistoryTargetInsert,
   TAlertHistoryTargetUpdate,
   TAlertHistoryUpdate,
+  TAlertSlackMessages,
+  TAlertSlackMessagesInsert,
+  TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -419,6 +425,9 @@ import {
   TMemberships,
   TMembershipsInsert,
   TMembershipsUpdate,
+  TOauthAuthorizations,
+  TOauthAuthorizationsInsert,
+  TOauthAuthorizationsUpdate,
   TOauthClients,
   TOauthClientsInsert,
   TOauthClientsUpdate,
@@ -1448,6 +1457,11 @@ declare module "knex/types/tables" {
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;
     [TableName.OauthClient]: KnexOriginal.CompositeTableType<TOauthClients, TOauthClientsInsert, TOauthClientsUpdate>;
+    [TableName.OauthAuthorization]: KnexOriginal.CompositeTableType<
+      TOauthAuthorizations,
+      TOauthAuthorizationsInsert,
+      TOauthAuthorizationsUpdate
+    >;
     [TableName.OidcConfig]: KnexOriginal.CompositeTableType<TOidcConfigs, TOidcConfigsInsert, TOidcConfigsUpdate>;
     [TableName.LdapConfig]: KnexOriginal.CompositeTableType<TLdapConfigs, TLdapConfigsInsert, TLdapConfigsUpdate>;
     [TableName.LdapGroupMap]: KnexOriginal.CompositeTableType<
@@ -1628,6 +1642,16 @@ declare module "knex/types/tables" {
       TAlertHistoryTarget,
       TAlertHistoryTargetInsert,
       TAlertHistoryTargetUpdate
+    >;
+    [TableName.AlertSlackMessage]: KnexOriginal.CompositeTableType<
+      TAlertSlackMessages,
+      TAlertSlackMessagesInsert,
+      TAlertSlackMessagesUpdate
+    >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,

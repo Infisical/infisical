@@ -57,7 +57,11 @@ export type TAutoApprovalConstraint<TConn, TFacts> = {
   test: (facts: TFacts, values: string[], ctx: TAutoApprovalContext) => TAutoApprovalTestResult;
   // How the condition's description shows its values, such as a schedule's name for its ID
   describeValues?: (facts: TFacts, values: string[]) => string[];
+  // Other checks on the same record that a rule must also use, with the short name and the reason shown when missing
+  requires?: TAutoApprovalRequiredCheck[];
 };
+
+export type TAutoApprovalRequiredCheck = { constraint: string; name: string; reason: string };
 
 export type TAutoApprovalSubjectInput<TConn> = {
   label: string;

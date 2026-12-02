@@ -54,6 +54,8 @@ export enum TableName {
   AlertChannelMembership = "alert_channel_memberships",
   AlertHistory = "alert_history",
   AlertHistoryTarget = "alert_history_target",
+  AlertSlackMessage = "alert_slack_messages",
+  ApprovalRequestSlackMessage = "approval_request_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",
@@ -366,6 +368,7 @@ export enum TableName {
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthClient = "oauth_clients",
+  OauthAuthorization = "oauth_authorizations",
 
   // Honey Tokens
   HoneyTokenConfig = "honey_token_configs",

@@ -165,6 +165,7 @@ export const registerCertificateAuthorityEndpoints = <
           metadata: {
             name: certificateAuthority.name,
             caId: certificateAuthority.id,
+            hasDeleteProtection: certificateAuthority.hasDeleteProtection,
             ...getCaKeySourceAuditMetadata(certificateAuthority.configuration),
             ...(typeof createdOcspSetting === "boolean" && { isOcspEnabled: createdOcspSetting }),
             ...(typeof createdCrlValidityDays === "number" && { crlValidityDays: createdCrlValidityDays })
@@ -233,6 +234,7 @@ export const registerCertificateAuthorityEndpoints = <
             name: certificateAuthority.name,
             caId: certificateAuthority.id,
             status: certificateAuthority.status,
+            hasDeleteProtection: certificateAuthority.hasDeleteProtection,
             ...(typeof updatedOcspSetting === "boolean" && { isOcspEnabled: updatedOcspSetting }),
             ...(typeof updatedCrlValidityDays === "number" && { crlValidityDays: updatedCrlValidityDays })
           }

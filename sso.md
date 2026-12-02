@@ -411,8 +411,9 @@ header from any API request in your browser's network tab. Then:
 
 ```bash
 JWT="<paste token>"
-ORG_ID="180870b7-f464-4740-8ffe-9d11c9245ea7"
 ```
+
+The config endpoints act on the organization the token belongs to, so no org ID goes in the request.
 
 **Create the OIDC config:**
 
@@ -420,7 +421,6 @@ ORG_ID="180870b7-f464-4740-8ffe-9d11c9245ea7"
 curl -X POST http://localhost:8080/api/v1/sso/oidc/config \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{
-    "organizationId": "'"$ORG_ID"'",
     "configurationType": "discoveryURL",
     "discoveryURL": "http://keycloak:8080/realms/infisical/.well-known/openid-configuration",
     "clientId": "infisical-dev",
@@ -432,11 +432,18 @@ curl -X POST http://localhost:8080/api/v1/sso/oidc/config \
 
 **Create the LDAP config:**
 
+An organization has one active SSO method at a time (SAML, OIDC or LDAP), so creating or activating a
+second one while another is active returns 409. Delete or deactivate the OIDC config first, or use
+another organization:
+
+```bash
+curl -X DELETE http://localhost:8080/api/v1/sso/oidc/config -H "Authorization: Bearer $JWT"
+```
+
 ```bash
 curl -X POST http://localhost:8080/api/v1/sso/ldap/config \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{
-    "organizationId": "'"$ORG_ID"'",
     "isActive": true,
     "url": "ldap://openldap:389",
     "bindDN": "cn=admin,dc=ldap,dc=com",
@@ -448,10 +455,16 @@ curl -X POST http://localhost:8080/api/v1/sso/ldap/config \
   }'
 ```
 
+**Delete the LDAP config** (its group mappings go with it):
+
+```bash
+curl -X DELETE http://localhost:8080/api/v1/sso/ldap/config -H "Authorization: Bearer $JWT"
+```
+
 **Test an LDAP bind** (the `ldapauth` strategy reads `username`/`password` from the body):
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/ldap/login \
+curl -X POST http://localhost:8080/api/v1/sso/ldap/login \
   -H "Content-Type: application/json" \
   -d '{ "organizationSlug": "ldap", "username": "john", "password": "password123!" }'
 ```

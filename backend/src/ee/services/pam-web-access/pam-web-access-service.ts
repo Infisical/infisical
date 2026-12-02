@@ -7,8 +7,14 @@ import { TGrantActor } from "@app/domains/platform/access-control/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
+import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TGatewayV2ConnectionDetails } from "@app/ee/services/gateway-v2/gateway-v2-types";
+import {
+  assertGatewaySupportsRecording,
+  combineGatewayOptions,
+  recordingGatewayOptions
+} from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
 import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
@@ -80,6 +86,7 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
   gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
   gatewayPoolService: Pick<
     TGatewayPoolServiceFactory,
     "resolveEffectiveGatewayId" | "runWithPoolFailover" | "assertGatewayBindingInOrg"
@@ -127,6 +134,7 @@ export const pamWebAccessServiceFactory = ({
   tokenService,
   pamSessionDAL,
   gatewayV2Service,
+  gatewayV2DAL,
   gatewayPoolService,
   kmsDataKeyService,
   userDAL,
@@ -248,6 +256,11 @@ export const pamWebAccessServiceFactory = ({
     }
 
     enforceRecordingConfig(account);
+
+    const directGatewayId = account.gatewayId ?? account.templateGatewayId;
+    if (directGatewayId) {
+      await assertGatewaySupportsRecording(gatewayV2DAL, directGatewayId, account);
+    }
 
     const connectionDetails = await decrypt(projectId, account.encryptedConnectionDetails);
 
@@ -535,7 +548,7 @@ export const pamWebAccessServiceFactory = ({
       const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-        ...outputMaskingGatewayOptions(account)
+        ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
       });
       if (!effectiveGatewayId) {
         throw new BadRequestError({ message: "Gateway not configured for this account" });
@@ -601,7 +614,7 @@ export const pamWebAccessServiceFactory = ({
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-          ...outputMaskingGatewayOptions(account)
+          ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
           const attemptGatewayDetails = await gatewayV2Service.getPAMConnectionDetails({

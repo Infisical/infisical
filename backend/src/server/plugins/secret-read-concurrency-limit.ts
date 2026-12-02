@@ -1,4 +1,5 @@
 import os from "node:os";
+import v8 from "node:v8";
 
 import { FastifyReply, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
@@ -9,6 +10,7 @@ import { ServerBusyError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import {
   recordSecretRateLimitExceededMetric,
+  recordSecretReadOversizedOrgShareMetric,
   recordSecretReadSizeMetric,
   registerSecretReadBudgetGauges,
   SecretRateLimitBucket,
@@ -29,9 +31,15 @@ const resolveMemoryLimit = () => {
   const containerLimit = process.constrainedMemory();
   const hostMemory = os.totalmem();
   const hasContainerLimit = containerLimit > 0 && containerLimit < hostMemory;
-  return hasContainerLimit
+  const processMemory = hasContainerLimit
     ? { bytes: containerLimit, name: "container memory limit", remedy: "Raise the container's memory limit" }
     : { bytes: hostMemory, name: "host memory", remedy: "Add memory to the host" };
+  // Secrets are decrypted into the V8 heap, so the heap limit binds even when the container has more memory, and the
+  // container limit binds even when the heap is larger, since response buffers and compression live outside the heap.
+  const heapLimit = v8.getHeapStatistics().heap_size_limit;
+  return heapLimit < processMemory.bytes
+    ? { bytes: heapLimit, name: "Node.js heap limit", remedy: "Raise --max-old-space-size" }
+    : processMemory;
 };
 
 const computeSecretReadBudget = (
@@ -135,25 +143,25 @@ export const secretReadConcurrencyLimit = fp(async (server) => {
 
   const refuseIfEnforced = (
     req: FastifyRequest,
-    reply: FastifyReply,
+    reply: FastifyReply | undefined,
     bucket: SecretRateLimitBucket,
     weight: number
   ) => {
     logNoRoom(req, bucket, weight);
-    recordSecretRateLimitExceededMetric({
-      bucket,
-      outcome: isEnforced ? SecretRateLimitOutcome.Refused : SecretRateLimitOutcome.WouldRefuse,
-      planSlug: req.rateLimitPlanSlug
-    });
+    const outcome = isEnforced ? SecretRateLimitOutcome.Refused : SecretRateLimitOutcome.WouldRefuse;
+    recordSecretRateLimitExceededMetric({ bucket, outcome, planSlug: req.rateLimitPlanSlug });
+    if (bucket === SecretRateLimitBucket.ReadBudgetOrgShare && weight > orgCapacity) {
+      recordSecretReadOversizedOrgShareMetric({ outcome, planSlug: req.rateLimitPlanSlug });
+    }
     if (isEnforced) {
-      void reply.header("Retry-After", 1);
+      void reply?.header("Retry-After", 1);
       throw new ServerBusyError({ message: REFUSAL_MESSAGE });
     }
   };
 
   server.decorate(
     "secretReadSlot",
-    (req: FastifyRequest, reply: FastifyReply): TConcurrencySlot =>
+    (req: FastifyRequest, reply?: FastifyReply): TConcurrencySlot =>
       async (work, opts) => {
         const sizeKey = opts?.sizeKey;
         const lastKnownSize = sizeKey ? lastKnownSizes.get(sizeKey) : undefined;

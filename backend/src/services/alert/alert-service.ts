@@ -43,6 +43,7 @@ import {
   TPrepareDefaultAlertDTO,
   TUpdateAlertDTO
 } from "./alert-service-types";
+import { TAlertSlackMessageDALFactory } from "./alert-slack-message-dal";
 import {
   AlertAuditAction,
   AlertPermissionAction,
@@ -73,6 +74,7 @@ export type TAlertServiceFactoryDep = {
     | "filterRecipientsInScope"
   >;
   kmsDataKeyService: TKmsDataKeyService;
+  alertSlackMessageDAL: Pick<TAlertSlackMessageDALFactory, "detachFromAlerts">;
   alertProviderRegistry: TAlertProviderRegistry;
   alertHistoryDAL: Pick<TAlertHistoryDALFactory, "findLatestByAlertIds">;
 };
@@ -139,7 +141,8 @@ export const alertServiceFactory = ({
   alertChannelService,
   kmsDataKeyService,
   alertProviderRegistry,
-  alertHistoryDAL
+  alertHistoryDAL,
+  alertSlackMessageDAL
 }: TAlertServiceFactoryDep) => {
   const $getProvider = (resourceType: string): IResourceAlertProvider => {
     const provider = alertProviderRegistry.get(resourceType);
@@ -797,8 +800,19 @@ export const alertServiceFactory = ({
     });
   };
 
-  const $deleteAlertsByFilter = async (filter: Parameters<typeof alertDAL.delete>[0], tx: Knex): Promise<number> => {
+  const $deleteAlertsByFilter = async (
+    filter: Parameters<typeof alertDAL.delete>[0],
+    tx: Knex,
+    { keepSlackMessages = false }: { keepSlackMessages?: boolean } = {}
+  ): Promise<number> => {
     const alerts = await alertDAL.find(filter, { tx });
+    // Deleting a resource closes its open requests, and their Slack messages still need that update.
+    if (keepSlackMessages) {
+      await alertSlackMessageDAL.detachFromAlerts(
+        alerts.map((alert) => alert.id),
+        tx
+      );
+    }
     const channels = await alertChannelDAL.findByAlertIds(
       alerts.map((alert) => alert.id),
       tx
@@ -858,7 +872,7 @@ export const alertServiceFactory = ({
     filter: { orgId?: string; projectId?: string; resourceType: string; resourceId: string },
     tx?: Knex
   ): Promise<number> => {
-    const run = (trx: Knex) => $deleteAlertsByFilter(filter, trx);
+    const run = (trx: Knex) => $deleteAlertsByFilter(filter, trx, { keepSlackMessages: true });
 
     return tx ? run(tx) : alertDAL.transaction(run);
   };
@@ -883,7 +897,8 @@ export const alertServiceFactory = ({
     tx?: Knex
   ): Promise<number> => {
     if (resourceIds.length === 0) return 0;
-    const run = (trx: Knex) => $deleteAlertsByFilter({ resourceType, $in: { resourceId: resourceIds } }, trx);
+    const run = (trx: Knex) =>
+      $deleteAlertsByFilter({ resourceType, $in: { resourceId: resourceIds } }, trx, { keepSlackMessages: true });
     return tx ? run(tx) : alertDAL.transaction(run);
   };
 

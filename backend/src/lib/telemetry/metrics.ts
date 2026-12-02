@@ -10,6 +10,7 @@ import type { Knex } from "knex";
 
 import { classifyError } from "@app/lib/errors/classify";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { SsoProvider } from "@app/lib/types";
 import { getAgentPoolStats } from "@app/lib/validator/agent-pool";
 
 import { getConfig } from "../config/env";
@@ -357,9 +358,9 @@ export const recordLocalRefreshRunMetric = (params: {
   });
 };
 
-// Audit log lifecycle metrics. Wired in audit-log-queue.ts: enqueued when an event is appended to
-// the Redis ingest stream, dropped when the request-path push fails, persist duration around the
-// batch insert in the unified consumer.
+// Audit log lifecycle metrics, wired in the audit log domain (domains/platform/audit-log): enqueued when
+// an event is appended to the Redis ingest stream, dropped when recording fails, persist duration around
+// the batch insert in ingestion.
 export const auditLogEnqueuedCounter = infisicalCoreMeter.createCounter("infisical.audit_log.enqueued.count", {
   description: "Audit log events appended to the ingest stream for persistence, by event type and actor type.",
   unit: "{event}"
@@ -600,6 +601,26 @@ export const recordSecretRateLimitExceededMetric = (params: {
   });
 };
 
+export const secretReadOversizedOrgShareCounter = infisicalCoreMeter.createCounter(
+  "infisical.secret.read_budget.org_share.oversized.count",
+  {
+    description:
+      "Secret list requests an organization's share of the read budget refused, or would have refused while the limit only observes, that are larger than the whole share, so they run only when their organization holds no other read on the instance, by plan and outcome.",
+    unit: "{request}"
+  }
+);
+
+export const recordSecretReadOversizedOrgShareMetric = (params: {
+  outcome: SecretRateLimitOutcome;
+  planSlug?: string | null;
+}) => {
+  if (!isTelemetryEnabled()) return;
+  secretReadOversizedOrgShareCounter.add(1, {
+    outcome: params.outcome,
+    "plan.slug": planSlugAttribute(params.planSlug)
+  });
+};
+
 export const secretOrgBudgetUsageHistogram = infisicalCoreMeter.createHistogram("infisical.secret.org_budget.usage", {
   description:
     "Credits an organization has spent from its secret read budget in the current window, recorded after each read that costs credits, by plan.",
@@ -772,12 +793,6 @@ export const recordScimOperationMetric = (params: {
 };
 
 // -- SSO config lifecycle (InfisicalCore meter) -----------------------------------------------------
-export enum SsoProvider {
-  Saml = "saml",
-  Oidc = "oidc",
-  Ldap = "ldap"
-}
-
 export enum SsoConfigAction {
   Create = "create",
   Update = "update",

@@ -12,21 +12,23 @@ A route that returns a list of secret values to API callers must charge the orga
 passes to the service (before `readSlot(work, opts)`), and call `orgBudget.charge(countReturnedSecrets({ secrets, imports }))`
 after the service returns. The service takes the slot only after its ETag check, so a 304 is never refused for a spent
 budget; a route whose service takes no slot calls `check()` before the read. A read costs one credit per
-`SECRETS_PER_BUDGET_CREDIT` secrets, rounded up, against `SECRET_READ_ORG_BUDGET` credits per root organization per minute, so
+`SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT` secrets (100 by default), rounded up, against `SECRET_READ_ORG_BUDGET` credits per root organization per minute, so
 the limit follows how much an organization reads rather than how often it asks. The check runs before the read and the
 charge after it, because the cost is unknown until the secrets are loaded: one read may overshoot the budget and it is the
 next one that is refused. Do not move the charge ahead of the read or skip it for a 304, which already costs nothing.
 `SECRET_READ_ORG_BUDGET_MODE` is `off` by default; set `observe` to count and record `would_refuse` while refusing nothing,
 or `enforce` to refuse with a 429 and `Retry-After`. It runs only where the rate limiter is registered (cloud production). A key store
-failure allows the read. The v3 and v4 routes that list secrets are charged, and so are the secret import routes that
-list imported secrets (`/secret-imports/secrets` and the dashboard's `/secret-imports`), which pass their result as
-`countReturnedSecrets({ secrets: [], imports })`.
+failure allows the read. The v3 and v4 routes that list secrets are charged, and so are the dashboard's
+`/secrets-by-keys`, the MCP `list-secrets` tool, and the secret import routes that list imported secrets
+(`/secret-imports/secrets` and the dashboard's `/secret-imports`), which pass their result as
+`countReturnedSecrets({ secrets: [], imports })`. An MCP tool has no reply, so it calls both decorators with `req`
+alone and a refusal reaches the client as a tool error without `Retry-After`.
 
-A route that returns a single secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`.
+A route or MCP tool (`get-secret`) that returns a single secret by name passes `secretImportSearchSlot(orgBudget, readSlot)` as `secretReadSlot`.
 `getSecretByName` takes it only when the secret is not in the folder and it has to load every imported secret to look
 for it, so a secret found in its own folder is never checked or charged. The helper charges the imported secrets the
-search loaded, not the one secret returned, and charges inside the slot whatever the outcome, because the search that
-loads the most is the one for a name that does not exist, which ends in a 404. The paginated dashboard routes
+search loaded, not the one secret returned, and only once the search completes: a search that fails or is refused
+charges nothing. The paginated dashboard routes
 (`secrets-details`, `secrets-overview`, `secrets-deep-search`) and `GET /secrets/id/:secretId` are left out, since none
 of them can load a large number of secrets.
 
@@ -44,10 +46,12 @@ A route that lists secrets must run its secret load inside `server.secretReadSlo
 `server/plugins/secret-read-concurrency-limit.ts` decorates. It keeps one number per instance: the secrets that list
 requests hold in memory right now, checked against a budget so a few very large lists cannot exhaust the memory for every
 organization. The budget is computed once at boot as `(memory limit - SECRET_READ_HEAP_BASELINE_BYTES -
-SECRET_READ_HEAP_RESERVE_BYTES) / SECRET_READ_PEAK_BYTES_PER_SECRET`, where the memory limit is the container's
-(`process.constrainedMemory()`), or `os.totalmem()` when the container has none. V8's `heap_size_limit` is left out on
-purpose: the image sets the heap flag, so it says nothing about the memory the instance really has, and
-`--max-old-space-size` has to be sized to the container for the budget to hold. A per-minute rate limit cannot do this
+SECRET_READ_HEAP_RESERVE_BYTES) / SECRET_READ_PEAK_BYTES_PER_SECRET`, where the memory limit is the lower of V8's
+`heap_size_limit` and the container's limit (`process.constrainedMemory()`, or `os.totalmem()` when the container has
+none). Keep both: decrypted secrets live in the heap, so dropping the heap limit lets the budget admit more than the heap
+can hold, and response buffers and compression live outside it, so dropping the container limit lets the process grow
+past its cgroup. The images pin `--max-old-space-size`, so a larger container raises the budget only when the heap
+flag is raised with it. A per-minute rate limit cannot do this
 job, because it lets a burst through in its first second.
 
 `SECRET_READ_CONCURRENCY_LIMIT_MODE` picks the behaviour:
@@ -95,7 +99,9 @@ service takes no slot. A route that does neither is outside the budget. The slot
 - A read larger than the whole budget is admitted only when the instance holds nothing, so it runs alone.
 
 A refusal records `infisical.secret.rate_limit.exceeded.count` with bucket `read_budget`, or `read_budget_org_share`
-when the organization's share is what had no room. The instance also reports
+when the organization's share is what had no room. A `read_budget_org_share` refusal of a read larger than the whole
+share also records `infisical.secret.read_budget.org_share.oversized.count`, so a large read kept out by its own
+organization's smaller reads can be told apart from a share that is simply full. The instance also reports
 `infisical.secret.read_budget.capacity`, `.used` and `.peak_used` (gauges; `.peak_used` is the highest `used` since the last export and resets on each read, so never read it from anywhere but the exporter), and once per read `infisical.secret.read.size` (by
 `estimate.source`) and `infisical.secret.read.estimate.error`. Do not label any of them with the organization: a histogram per
 organization is one set of bucket series per customer per instance, which the `InfisicalCore` rules in `backend/AGENTS.md` forbid. The

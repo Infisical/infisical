@@ -12,6 +12,7 @@ import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TRequestActor } from "@app/lib/types";
 
+import { ADCS_KERBEROS_GATEWAY_POOL_FILTER, ADCSConnectionMethod } from "./adcs";
 import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
 
@@ -47,8 +48,9 @@ const actor = {
 class PermissionReached extends Error {}
 
 const buildService = (
-  connection: { orgId: string; projectId: string | null; app?: AppConnection },
-  abilities: { org?: unknown; project?: unknown } = {}
+  connection: { orgId: string; projectId: string | null; app?: AppConnection } & Record<string, unknown>,
+  abilities: { org?: unknown; project?: unknown } = {},
+  extraDeps: Record<string, unknown> = {}
 ) => {
   const orgPermissionService = {
     getOrgPermission: vi.fn(async () => {
@@ -63,15 +65,26 @@ const buildService = (
     })
   };
 
+  const connectionRowLock = vi.fn();
+  const connectionRowTx = { raw: vi.fn() };
+
+  const appConnectionDAL = {
+    findById: vi.fn(async () => ({
+      id: CONNECTION_ID,
+      app: AppConnection.AWS,
+      encryptedCredentials: Buffer.from("{}"),
+      ...connection
+    })),
+    deleteById: vi.fn(),
+    lockByIdForUpdate: vi.fn(async () => {
+      connectionRowLock();
+      return { id: CONNECTION_ID };
+    }),
+    transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(connectionRowTx))
+  };
+
   const overrides: Record<string, unknown> = {
-    appConnectionDAL: {
-      findById: vi.fn(async () => ({
-        id: CONNECTION_ID,
-        app: AppConnection.AWS,
-        encryptedCredentials: Buffer.from("{}"),
-        ...connection
-      }))
-    },
+    appConnectionDAL,
     projectDAL: { findProjectById: vi.fn(async (id: string) => ({ id, type: "cert-manager" })) },
     kmsDataKeyService: {
       createCipherPairWithDataKey: vi.fn(async () => ({
@@ -80,7 +93,8 @@ const buildService = (
     },
     orgPermissionService,
     projectPermissionService,
-    licenseService: new FakeLicenseService()
+    licenseService: new FakeLicenseService(),
+    ...extraDeps
   };
 
   const deps = new Proxy(overrides, {
@@ -88,7 +102,14 @@ const buildService = (
   });
 
   const service = appConnectionServiceFactory(deps as unknown as Parameters<typeof appConnectionServiceFactory>[0]);
-  return { service, orgPermissionService, projectPermissionService };
+  return {
+    service,
+    orgPermissionService,
+    projectPermissionService,
+    appConnectionDAL,
+    connectionRowLock,
+    connectionRowTx
+  };
 };
 
 type TService = ReturnType<typeof buildService>["service"];
@@ -230,5 +251,183 @@ describe("validateAppConnectionUsageById refuses connections the caller cannot u
         actor
       )
     ).rejects.toThrow(BadRequestError);
+  });
+});
+
+describe("pool validation runs only on members that support the connection's method", () => {
+  const POOL_ID = "8f0c3a8e-5b1d-4d6e-9c2a-1e7f4b6d2a90";
+  const KERBEROS_CREDENTIALS = {
+    host: "ca01.corp.example.com",
+    username: "svc-pki",
+    password: "s3cret-pass",
+    realm: "CORP.EXAMPLE.COM"
+  };
+  const canManageOrgConnections = Permission.fromRules({
+    rules: [
+      { action: OrgPermissionAppConnectionActions.Create, subject: OrgPermissionSubjects.AppConnections },
+      { action: OrgPermissionAppConnectionActions.Edit, subject: OrgPermissionSubjects.AppConnections }
+    ]
+  });
+
+  // Stands in for the gateway call, so a test can stop once validation has picked its pool filter.
+  const validationReached = new Error("validation reached");
+
+  const buildPoolService = (connection: Record<string, unknown> = {}) => {
+    const runWithPoolFailover = vi.fn(async () => {
+      throw validationReached;
+    });
+    const { service } = buildService(
+      {
+        orgId: ACTOR_ORG_ID,
+        projectId: null,
+        gatewayPoolId: POOL_ID,
+        isPlatformManagedCredentials: false,
+        ...connection
+      },
+      { org: canManageOrgConnections },
+      { gatewayPoolService: { resolveAttachableGatewayFromPool: vi.fn(), runWithPoolFailover } }
+    );
+    return { service, runWithPoolFailover };
+  };
+
+  const createOnPool = (service: TService, app: AppConnection, method: string, credentials: unknown) =>
+    service.createAppConnection(
+      { name: "conn", app, method, credentials, gatewayPoolId: POOL_ID } as unknown as Parameters<
+        TService["createAppConnection"]
+      >[0],
+      actor
+    );
+
+  test("create: ADCS Kerberos passes the Kerberos filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService();
+
+    await expect(
+      createOnPool(service, AppConnection.ADCS, ADCSConnectionMethod.Kerberos, KERBEROS_CREDENTIALS)
+    ).rejects.toBe(validationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith(
+      { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
+      expect.any(Function)
+    );
+  });
+
+  test.each([
+    [AppConnection.ADCS, ADCSConnectionMethod.UsernamePassword],
+    [AppConnection.LDAP, "simple-bind"]
+  ])("create: %s %s passes no filter", async (app, method) => {
+    const { service, runWithPoolFailover } = buildPoolService();
+
+    await expect(createOnPool(service, app, method, {})).rejects.toBe(validationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
+  });
+
+  test("update: ADCS Kerberos passes the Kerberos filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService({
+      app: AppConnection.ADCS,
+      method: ADCSConnectionMethod.Kerberos
+    });
+
+    await expect(
+      service.updateAppConnection(
+        AppConnection.ADCS,
+        { connectionId: CONNECTION_ID, credentials: KERBEROS_CREDENTIALS } as Parameters<
+          TService["updateAppConnection"]
+        >[1],
+        actor
+      )
+    ).rejects.toBe(validationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith(
+      { poolId: POOL_ID, ...ADCS_KERBEROS_GATEWAY_POOL_FILTER },
+      expect.any(Function)
+    );
+  });
+
+  test("update: ADCS NTLM passes no filter", async () => {
+    const { service, runWithPoolFailover } = buildPoolService({
+      app: AppConnection.ADCS,
+      method: ADCSConnectionMethod.UsernamePassword
+    });
+
+    await expect(
+      service.updateAppConnection(
+        AppConnection.ADCS,
+        {
+          connectionId: CONNECTION_ID,
+          credentials: { host: "ca01.corp.example.com", username: "CORP\\svc-pki", password: "s3cret-pass" }
+        } as Parameters<TService["updateAppConnection"]>[1],
+        actor
+      )
+    ).rejects.toBe(validationReached);
+    expect(runWithPoolFailover).toHaveBeenCalledWith({ poolId: POOL_ID }, expect.any(Function));
+  });
+});
+
+describe("deleteAppConnection", () => {
+  test("refuses to delete a connection a DigiCert CA validates domains through", async () => {
+    const { service, appConnectionDAL } = buildService(
+      { orgId: ACTOR_ORG_ID, projectId: null },
+      {
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
+        })
+      },
+      {
+        externalCertificateAuthorityDAL: {
+          hasDigiCertCaLinkingDnsZoneConnection: vi.fn(async () => true)
+        }
+      }
+    );
+
+    await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor)).rejects.toThrow(BadRequestError);
+    expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
+  });
+
+  test("checks for linked DigiCert DNS zones under the connection row lock and checks deferred keys before the delete returns", async () => {
+    const callOrder: string[] = [];
+    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async () => {
+      callOrder.push("guard");
+      return false;
+    });
+    const { service, appConnectionDAL, connectionRowLock, connectionRowTx } = buildService(
+      { orgId: ACTOR_ORG_ID, projectId: null },
+      {
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
+        })
+      },
+      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+    );
+    connectionRowLock.mockImplementation(() => callOrder.push("lock"));
+    connectionRowTx.raw.mockImplementation(async (sql: string) => {
+      callOrder.push(sql);
+    });
+    appConnectionDAL.deleteById.mockImplementation(async () => {
+      callOrder.push("delete");
+      return { id: CONNECTION_ID, app: AppConnection.AWS, encryptedCredentials: Buffer.from("{}") };
+    });
+
+    await service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID, actor).catch(() => undefined);
+
+    expect(callOrder).toEqual(["lock", "guard", "SET CONSTRAINTS ALL IMMEDIATE", "delete"]);
+    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+    expect(appConnectionDAL.deleteById).toHaveBeenCalledWith(CONNECTION_ID, connectionRowTx);
+  });
+
+  test("checks DigiCert DNS zones by the stored connection ID, not the spelling in the request", async () => {
+    const hasDigiCertCaLinkingDnsZoneConnection = vi.fn(async (id: string) => id === CONNECTION_ID);
+    const { service, appConnectionDAL } = buildService(
+      { orgId: ACTOR_ORG_ID, projectId: null },
+      {
+        org: Permission.fromRules({
+          rules: [{ action: OrgPermissionAppConnectionActions.Delete, subject: OrgPermissionSubjects.AppConnections }]
+        })
+      },
+      { externalCertificateAuthorityDAL: { hasDigiCertCaLinkingDnsZoneConnection } }
+    );
+
+    await expect(service.deleteAppConnection(AppConnection.AWS, CONNECTION_ID.toUpperCase(), actor)).rejects.toThrow(
+      BadRequestError
+    );
+    expect(hasDigiCertCaLinkingDnsZoneConnection).toHaveBeenCalledWith(CONNECTION_ID, expect.anything());
+    expect(appConnectionDAL.deleteById).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,9 @@ export const PamFoldersSchema = z.object({
   description: z.string().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
-  emailApproversOnRequest: z.boolean().default(true)
+  emailApproversOnRequest: z.boolean().default(true),
+  slackApproversWorkflowIntegrationId: z.string().uuid().nullable().optional(),
+  slackApproversAllowDecisions: z.boolean().default(false)
 });
 
 export type TPamFolders = z.infer<typeof PamFoldersSchema>;

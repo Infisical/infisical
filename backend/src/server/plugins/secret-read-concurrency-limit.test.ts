@@ -1,4 +1,5 @@
 import os from "node:os";
+import v8 from "node:v8";
 
 import ratelimiter from "@fastify/rate-limit";
 import Fastify from "fastify";
@@ -8,6 +9,7 @@ import { ServerBusyError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import {
   recordSecretRateLimitExceededMetric,
+  recordSecretReadOversizedOrgShareMetric,
   recordSecretReadSizeMetric,
   registerSecretReadBudgetGauges
 } from "@app/lib/telemetry/metrics";
@@ -23,9 +25,14 @@ const config = vi.hoisted(() => ({
 }));
 
 const HOST_MEMORY_BYTES = 1_000_000;
+const v8Statistics = v8.getHeapStatistics();
 
 const constrainedMemory = vi.spyOn(process, "constrainedMemory").mockReturnValue(0);
 const hostMemory = vi.spyOn(os, "totalmem").mockReturnValue(HOST_MEMORY_BYTES);
+const heapLimit = vi.fn(() => HOST_MEMORY_BYTES);
+vi.spyOn(v8, "getHeapStatistics").mockImplementation(
+  () => ({ ...v8Statistics, heap_size_limit: heapLimit() }) as ReturnType<typeof v8.getHeapStatistics>
+);
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -38,6 +45,7 @@ vi.mock("@app/lib/logger", () => ({
 vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
   recordSecretRateLimitExceededMetric: vi.fn(),
+  recordSecretReadOversizedOrgShareMetric: vi.fn(),
   recordSecretReadSizeMetric: vi.fn(),
   registerSecretReadBudgetGauges: vi.fn()
 }));
@@ -96,7 +104,8 @@ const buildServer = async ({
   app.get("/secrets", async (req, reply) => {
     if (req.headers["x-not-modified"]) return { ok: true };
     const sizeKey = req.headers["x-size-key"] as string | undefined;
-    return app.secretReadSlot(req, reply)(holdUntilReleased, sizeKey ? { sizeKey } : undefined);
+    const slot = req.headers["x-without-reply"] ? app.secretReadSlot(req) : app.secretReadSlot(req, reply);
+    return slot(holdUntilReleased, sizeKey ? { sizeKey } : undefined);
   });
   app.get("/folders", () => holdUntilReleased());
 
@@ -123,11 +132,13 @@ describe("secretReadConcurrencyLimit", () => {
   afterEach(() => {
     Object.assign(config, defaults);
     vi.mocked(recordSecretRateLimitExceededMetric).mockClear();
+    vi.mocked(recordSecretReadOversizedOrgShareMetric).mockClear();
     vi.mocked(recordSecretReadSizeMetric).mockClear();
     vi.mocked(registerSecretReadBudgetGauges).mockClear();
     vi.mocked(logger.warn).mockClear();
     constrainedMemory.mockReturnValue(0);
     hostMemory.mockReturnValue(HOST_MEMORY_BYTES);
+    heapLimit.mockReturnValue(HOST_MEMORY_BYTES);
   });
 
   test("sizes the instance budget from the container memory limit and registers its gauges", async () => {
@@ -148,6 +159,23 @@ describe("secretReadConcurrencyLimit", () => {
 
     const [gauges] = vi.mocked(registerSecretReadBudgetGauges).mock.calls.at(-1) ?? [];
     expect(gauges?.getCapacity()).toBe(40);
+  });
+
+  test("sizes the instance budget from the heap limit when it is lower than the container memory limit", async () => {
+    heapLimit.mockReturnValue(memoryLimitForBudget(25));
+    const { gauges } = await buildServer({ budget: 1234 });
+
+    expect(gauges?.getCapacity()).toBe(25);
+  });
+
+  test("refuses to start when the heap limit leaves no room for the budget", async () => {
+    heapLimit.mockReturnValue(config.SECRET_READ_HEAP_BASELINE_BYTES + config.SECRET_READ_HEAP_RESERVE_BYTES);
+    constrainedMemory.mockReturnValue(memoryLimitForBudget(1234));
+    const app = Fastify({ logger: false });
+
+    await expect(app.register(secretReadConcurrencyLimit).ready()).rejects.toThrow(
+      /the Node.js heap limit \(5000 bytes\) leaves no room for secret list requests.*Raise --max-old-space-size/
+    );
   });
 
   test("refuses to start when the container memory limit leaves no room for the budget", async () => {
@@ -190,6 +218,24 @@ describe("secretReadConcurrencyLimit", () => {
     expect(held).toHaveLength(2);
     held[1].finish();
     expect((await next).statusCode).toBe(200);
+  });
+
+  test("refuses a caller that has no reply without setting Retry-After", async () => {
+    const { app, held, list } = await buildServer({ budget: 150 });
+
+    const first = list("org-a");
+    await flush();
+    const refused = await app.inject({
+      method: "GET",
+      url: "/secrets",
+      headers: { "x-org-id": "org-b", "x-without-reply": "true" }
+    });
+
+    expect(refused.statusCode).toBe(503);
+    expect(refused.headers["retry-after"]).toBeUndefined();
+
+    held[0].finish();
+    expect((await first).statusCode).toBe(200);
   });
 
   test("runs several requests from one organization together while they fit", async () => {
@@ -516,6 +562,10 @@ describe("secretReadConcurrencyLimit", () => {
       expect([firstRefused, secondRefused].map((res) => res.headers["retry-after"])).toEqual(["1", "1"]);
       expect(gauges?.getUsed()).toBe(10_000);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal], [orgShareRefusal]]);
+      expect(vi.mocked(recordSecretReadOversizedOrgShareMetric).mock.calls).toEqual([
+        [{ outcome: "refused", planSlug: "pro" }],
+        [{ outcome: "refused", planSlug: "pro" }]
+      ]);
 
       const other = list("org-b");
       await flush();
@@ -540,6 +590,7 @@ describe("secretReadConcurrencyLimit", () => {
       held[3].reportSize(2000);
       expect((await requests[3]).statusCode).toBe(503);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal]]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       held.slice(0, 3).forEach((request) => request.finish());
       expect((await Promise.all(requests.slice(0, 3))).map((res) => res.statusCode)).toEqual([200, 200, 200]);
@@ -561,6 +612,7 @@ describe("secretReadConcurrencyLimit", () => {
 
       expect((await list("org-a")).statusCode).toBe(503);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([[orgShareRefusal]]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       const other = list("org-b");
       await flush();
@@ -589,6 +641,7 @@ describe("secretReadConcurrencyLimit", () => {
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
         [{ bucket: "read_budget", outcome: "refused", planSlug: "pro" }]
       ]);
+      expect(recordSecretReadOversizedOrgShareMetric).not.toHaveBeenCalled();
 
       held.forEach((request) => request.finish());
       expect((await Promise.all(requests)).map((res) => res.statusCode)).toEqual([200, 200, 200, 200]);
@@ -622,6 +675,25 @@ describe("secretReadConcurrencyLimit", () => {
       expect(gauges?.getUsed()).toBe(200);
       expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
         [{ bucket: "read_budget_org_share", outcome: "would_refuse", planSlug: "pro" }]
+      ]);
+
+      held.forEach((request) => request.finish());
+      expect((await Promise.all(requests)).map((res) => res.statusCode)).toEqual([200, 200]);
+    });
+
+    test("reports a read larger than the share that its organization's other reads keep out, in observe mode", async () => {
+      config.SECRET_READ_CONCURRENCY_LIMIT_MODE = "observe";
+      const { held, list } = await buildServer({ budget: 30_000, withRateLimiter: true });
+
+      const requests = [list("org-a", "project-1"), list("org-a", "project-2")];
+      await flush();
+      held[1].reportSize(10_000);
+
+      expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
+        [{ bucket: "read_budget_org_share", outcome: "would_refuse", planSlug: "pro" }]
+      ]);
+      expect(vi.mocked(recordSecretReadOversizedOrgShareMetric).mock.calls).toEqual([
+        [{ outcome: "would_refuse", planSlug: "pro" }]
       ]);
 
       held.forEach((request) => request.finish());

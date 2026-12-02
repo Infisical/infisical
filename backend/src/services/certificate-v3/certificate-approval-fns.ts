@@ -45,6 +45,7 @@ import {
   ISSUER_NAMED_ENROLLMENT_TYPES,
   IssuerType
 } from "@app/services/certificate-profile/certificate-profile-types";
+import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import {
   CertificateApplicationAlertEvent,
   TCertificateAlertEventEmitter,
@@ -52,14 +53,19 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { linkRenewedCertificate } from "@app/services/certificate/certificate-fns";
+import { assertCertificateNotDeleted, assertCertificateNotRevoked } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "@app/services/resource-metadata/resource-metadata-fns";
@@ -111,8 +117,20 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
-  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById" | "transaction" | "create">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    "findById" | "findByIdForUpdate" | "updateById" | "transaction" | "create" | "primaryNode"
+  >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  certificateSyncDAL: Pick<
+    TCertificateSyncDALFactory,
+    | "findPkiSyncIdsByCertificateId"
+    | "addCertificates"
+    | "findByPkiSyncAndCertificate"
+    | "updateSyncMetadata"
+    | "primaryNode"
+  >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -132,7 +150,10 @@ export type TIssueCertificateFromApprovedRequestDeps = {
 };
 
 export type TCertificateApprovalService = {
-  issueCertificate: (certificateRequestId: string) => Promise<TCertificateIssuanceResponse>;
+  issueCertificate: (
+    certificateRequestId: string,
+    renewalOfCertificateId?: string
+  ) => Promise<TCertificateIssuanceResponse>;
 };
 
 const buildRevalidationRequest = ({
@@ -252,6 +273,8 @@ export const certificateApprovalServiceFactory = (
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL,
     pkiSyncQueue,
+    pkiSyncDAL,
+    certificateSyncDAL,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     enrollmentPreSignHooks
@@ -354,7 +377,8 @@ export const certificateApprovalServiceFactory = (
     certRequest: NonNullable<Awaited<ReturnType<TCertificateRequestDALFactory["findById"]>>>,
     certificateRequestId: string,
     profileId: string,
-    ttl: string
+    ttl: string,
+    renewalOfCertificateId?: string
   ): Promise<TCertificateIssuanceResponse> => {
     const { csr } = certRequest;
 
@@ -497,6 +521,7 @@ export const certificateApprovalServiceFactory = (
       apiEnrollmentConfigDAL
     });
 
+    let replacedCertificateId: string | null = null;
     const certResult = await internalCaService.signCertFromCa({
       isInternal: true,
       caId: ca.id,
@@ -526,25 +551,14 @@ export const certificateApprovalServiceFactory = (
           new Date(newCert.notAfter)
         );
 
-        const updateData: {
-          profileId: string;
-          renewBeforeDays?: number;
-          applicationId?: string;
-          renewedFromCertificateId?: string;
-        } = { profileId };
+        const updateData: { profileId: string; renewBeforeDays?: number; applicationId?: string } = { profileId };
         if (finalRenewBeforeDays !== undefined) {
           updateData.renewBeforeDays = finalRenewBeforeDays;
         }
         if (certRequest.applicationId) {
           updateData.applicationId = certRequest.applicationId;
         }
-        if (certRequest.renewedFromCertificateId) {
-          updateData.renewedFromCertificateId = certRequest.renewedFromCertificateId;
-        }
         await certificateDAL.updateById(newCert.id, updateData, tx);
-        if (certRequest.renewedFromCertificateId) {
-          await linkRenewedCertificate(certificateDAL, certRequest.renewedFromCertificateId, newCert.id, tx);
-        }
 
         await certificateRequestDAL.updateById(
           certificateRequestId,
@@ -561,6 +575,21 @@ export const certificateApprovalServiceFactory = (
           certificateId: newCert.id,
           tx
         });
+
+        if (renewalOfCertificateId) {
+          // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
+          const original = await certificateDAL.findByIdForUpdate(renewalOfCertificateId, tx);
+          if (original) {
+            assertCertificateNotDeleted(original);
+            assertCertificateNotRevoked(original);
+          }
+          replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+            { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+            renewalOfCertificateId,
+            newCert.id,
+            tx
+          );
+        }
 
         await $emitIssuanceAlert(
           {
@@ -580,6 +609,17 @@ export const certificateApprovalServiceFactory = (
 
     if (certResult.certificateId && certRequest.applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, certRequest.applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        {
+          renewedCertificateId: certResult.certificateId,
+          replacedCertificateId,
+          applicationId: certRequest.applicationId
+        },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     const certificateString = extractCertificateFromBuffer(certificate as unknown as Buffer);
@@ -606,7 +646,8 @@ export const certificateApprovalServiceFactory = (
     certificateRequestId: string,
     profile: NonNullable<Awaited<ReturnType<TCertificateProfileDALFactory["findByIdWithConfigs"]>>>,
     altNames: TAltNameEntry[] | null,
-    ttl?: string
+    ttl?: string,
+    renewalOfCertificateId?: string
   ): Promise<TCertificateIssuanceResponse | null> => {
     if (!profile.caId) {
       return null;
@@ -728,7 +769,8 @@ export const certificateApprovalServiceFactory = (
       locality: mappedReconstructedRequest.locality || undefined,
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: revalidationResult.resolvedCustomExtensions,
-      ...(certRequest.applicationId && { applicationId: certRequest.applicationId })
+      ...(certRequest.applicationId && { applicationId: certRequest.applicationId }),
+      ...(renewalOfCertificateId && { isRenewal: true, originalCertificateId: renewalOfCertificateId })
     });
 
     return {
@@ -1039,8 +1081,13 @@ export const certificateApprovalServiceFactory = (
     };
   };
 
-  const issueCertificate = async (certificateRequestId: string): Promise<TCertificateIssuanceResponse> => {
-    const certRequest = await certificateRequestDAL.findById(certificateRequestId);
+  const issueCertificate = async (
+    certificateRequestId: string,
+    approvedRenewalOfCertificateId?: string
+  ): Promise<TCertificateIssuanceResponse> => {
+    // Approval sets the request PENDING just before this runs, and a lagging replica would still show it awaiting
+    // approval.
+    const certRequest = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
     if (!certRequest) {
       throw new NotFoundError({ message: `Certificate request with ID '${certificateRequestId}' not found` });
     }
@@ -1057,12 +1104,24 @@ export const certificateApprovalServiceFactory = (
     }
     const { ttl } = certRequest;
     const altNames = certRequest.altNames as TAltNameEntry[] | null;
+    // A Microsoft Autoenrollment renewal held before its approval request named the renewed certificate names it only
+    // on the certificate request.
+    const renewalOfCertificateId = approvedRenewalOfCertificateId ?? certRequest.renewedFromCertificateId ?? undefined;
 
     await certificateRequestDAL.updateById(certificateRequestId, {
       status: CertificateRequestStatus.PENDING
     });
 
     try {
+      // Deleting or revoking a certificate doesn't cancel a re-enrollment of it waiting for approval.
+      if (renewalOfCertificateId) {
+        const original = await certificateDAL.findById(renewalOfCertificateId, certificateDAL.primaryNode());
+        if (original) {
+          assertCertificateNotDeleted(original);
+          assertCertificateNotRevoked(original);
+        }
+      }
+
       const enrollmentType = (certRequest.enrollmentType as EnrollmentType) || EnrollmentType.API;
       const targetProfile = await $getProfile(profileId);
 
@@ -1073,7 +1132,8 @@ export const certificateApprovalServiceFactory = (
         certificateRequestId,
         targetProfile,
         altNames,
-        ttl || undefined
+        ttl || undefined,
+        renewalOfCertificateId
       );
       if (externalCaResult) {
         return externalCaResult;
@@ -1084,7 +1144,13 @@ export const certificateApprovalServiceFactory = (
       }
 
       if (certRequest.csr) {
-        return await $processCSRSigningRequest(certRequest, certificateRequestId, profileId, ttl);
+        return await $processCSRSigningRequest(
+          certRequest,
+          certificateRequestId,
+          profileId,
+          ttl,
+          renewalOfCertificateId
+        );
       }
 
       const basicConstraints = certRequest.basicConstraints as { isCA: boolean; pathLength?: number } | null;

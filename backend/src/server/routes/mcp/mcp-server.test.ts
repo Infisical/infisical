@@ -1,5 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
+import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
+import { ServerBusyError } from "@app/lib/errors";
 import { OauthScope } from "@app/services/oauth-client/oauth-scope";
 
 import { createMcpServer } from "./mcp-server";
@@ -14,9 +16,17 @@ const callMcp = async <T>(
   scopes: OauthScope[],
   method: string,
   params?: Record<string, unknown>,
-  services: Record<string, unknown> = {}
+  services: Record<string, unknown> = {},
+  readLimits: {
+    secretReadSlot?: TConcurrencySlot;
+    secretsOrgBudget?: { check: () => Promise<void>; charge: () => void };
+  } = {}
 ) => {
+  const secretReadSlot: TConcurrencySlot = readLimits.secretReadSlot ?? ((work) => work(() => {}));
+  const secretsOrgBudget = readLimits.secretsOrgBudget ?? { check: vi.fn(), charge: vi.fn() };
   const server = {
+    secretReadSlot: () => secretReadSlot,
+    secretsOrgBudget: () => secretsOrgBudget,
     services: {
       auditLog: {
         recordPermissionDenied: vi.fn().mockResolvedValue(undefined),
@@ -24,6 +34,7 @@ const callMcp = async <T>(
       },
       telemetry: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) },
       orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({}) },
+      oauthClient: { assertOrgMcpAccess: vi.fn().mockResolvedValue(undefined) },
       ...services
     }
   };
@@ -152,5 +163,91 @@ describe("MCP tools", () => {
     };
     expect(output.secrets[0]).toMatchObject({ secretKey: "DB_PASSWORD", secretValueHidden: true });
     expect(output.imports[0].secrets[0]).toMatchObject({ secretValueHidden: true });
+  });
+
+  const describedSecret = {
+    id: "secret-id",
+    secretKey: "DB_PASSWORD",
+    type: "shared",
+    secretValue: "",
+    secretValueHidden: true,
+    secretComment: "",
+    secretPath: "/",
+    version: 1
+  };
+
+  test("list-secrets checks the organization's read budget inside the read slot and charges every secret returned", async () => {
+    const steps: string[] = [];
+    const secretsOrgBudget = {
+      check: vi.fn(async () => {
+        steps.push("check");
+      }),
+      charge: vi.fn()
+    };
+    const getSecretsRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) =>
+      secretReadSlot(async () => {
+        steps.push("load");
+        return {
+          secrets: [describedSecret, describedSecret],
+          imports: [{ environment: "dev", secretPath: "/shared", secrets: [describedSecret] }]
+        };
+      })
+    );
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { secret: { getSecretsRaw } },
+      { secretsOrgBudget }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(steps).toEqual(["check", "load"]);
+    expect(secretsOrgBudget.charge).toHaveBeenCalledWith(3);
+  });
+
+  test("list-secrets reports a read the instance has no room for as a retryable tool error", async () => {
+    const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
+    const getSecretsRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) =>
+      secretReadSlot(async () => ({ secrets: [describedSecret], imports: [] }))
+    );
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { secret: { getSecretsRaw } },
+      {
+        secretsOrgBudget,
+        secretReadSlot: async () => {
+          throw new ServerBusyError({ message: "This request could not be completed. Please retry" });
+        }
+      }
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe("This request could not be completed. Please retry");
+    expect(secretsOrgBudget.charge).not.toHaveBeenCalled();
+  });
+
+  test("get-secret charges the organization's read budget for the imported secrets its search loads", async () => {
+    const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
+    const getSecretByNameRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) => {
+      await secretReadSlot(async (reportSize) => reportSize(40));
+      return describedSecret;
+    });
+
+    const result = await callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "get-secret", arguments: { projectId: "project-id", environmentSlug: "dev", secretName: "DB_PASSWORD" } },
+      { secret: { getSecretByNameRaw } },
+      { secretsOrgBudget }
+    );
+
+    expect(result.isError).toBeUndefined();
+    expect(secretsOrgBudget.check).toHaveBeenCalledOnce();
+    expect(secretsOrgBudget.charge).toHaveBeenCalledWith(40);
   });
 });

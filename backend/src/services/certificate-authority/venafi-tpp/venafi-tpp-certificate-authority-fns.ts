@@ -329,6 +329,7 @@ export const castDbEntryToVenafiTppCertificateAuthority = (
     id: ca.id,
     type: CaType.VENAFI_TPP,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     credentials: ca.externalCa.credentials,
@@ -377,8 +378,10 @@ export const VenafiTppCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -412,6 +415,7 @@ export const VenafiTppCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -453,8 +457,10 @@ export const VenafiTppCertificateAuthorityFns = ({
     configuration,
     actor,
     status,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     configuration?: TUpdateVenafiTppCertificateAuthorityDTO["configuration"];
     actor: TActorContext;
@@ -505,12 +511,13 @@ export const VenafiTppCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );

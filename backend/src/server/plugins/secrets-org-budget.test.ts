@@ -21,7 +21,11 @@ import {
 
 const BUDGET = 3;
 
-const config = vi.hoisted(() => ({ SECRET_READ_ORG_BUDGET_MODE: "enforce", SECRET_READ_ORG_BUDGET: 3 }));
+const config = vi.hoisted(() => ({
+  SECRET_READ_ORG_BUDGET_MODE: "enforce",
+  SECRET_READ_ORG_BUDGET: 3,
+  SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: 100
+}));
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -109,6 +113,13 @@ const buildServer = async ({ withRateLimiter = true }: { withRateLimiter?: boole
     return { ok: true };
   });
 
+  app.get("/secrets-without-reply", { config: { rateLimit: secretsLimit } }, async (req) => {
+    const orgBudget = app.secretsOrgBudget(req);
+    await orgBudget.check();
+    orgBudget.charge(Number(req.headers["x-secret-count"] ?? 1));
+    return { ok: true };
+  });
+
   app.get("/not-modified", { config: { rateLimit: secretsLimit } }, async (req, reply) => {
     app.secretsOrgBudget(req, reply);
     return { ok: true };
@@ -142,7 +153,17 @@ describe("secrets org budget cost", () => {
     [1000, 10],
     [10_000, 100]
   ])("%i secrets cost %i credits", (secretCount, cost) => {
-    expect(secretsOrgBudgetCost(secretCount)).toBe(cost);
+    expect(secretsOrgBudgetCost(secretCount, 100)).toBe(cost);
+  });
+
+  test.each([
+    [0, 0],
+    [1, 1],
+    [50, 1],
+    [51, 2],
+    [101, 3]
+  ])("%i secrets cost %i credits at 50 secrets per credit", (secretCount, cost) => {
+    expect(secretsOrgBudgetCost(secretCount, 50)).toBe(cost);
   });
 
   test("counts the secrets of every import along with the folder's own", () => {
@@ -205,7 +226,7 @@ describe("secret import search slot", () => {
     expect(charge).toHaveBeenCalledExactlyOnceWith(400);
   });
 
-  test("charges a search that loaded the imports and then failed to find the secret", async () => {
+  test("charges nothing when the search fails after loading the imports", async () => {
     const { slot, charge } = setup();
 
     await expect(
@@ -214,7 +235,18 @@ describe("secret import search slot", () => {
         throw new Error("not found");
       })
     ).rejects.toThrow("not found");
-    expect(charge).toHaveBeenCalledExactlyOnceWith(300);
+    expect(charge).not.toHaveBeenCalled();
+  });
+
+  test("charges nothing when the read slot refuses the search", async () => {
+    const charge = vi.fn();
+    const readSlot: TConcurrencySlot = async () => {
+      throw new RateLimitError({ message: "busy" });
+    };
+    const slot = secretImportSearchSlot({ check: async () => {}, charge }, readSlot);
+
+    await expect(slot(vi.fn())).rejects.toThrow(RateLimitError);
+    expect(charge).not.toHaveBeenCalled();
   });
 
   test("passes the size key on to the read slot", async () => {
@@ -237,7 +269,11 @@ describe("secrets org budget", () => {
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    Object.assign(config, { SECRET_READ_ORG_BUDGET_MODE: "enforce", SECRET_READ_ORG_BUDGET: BUDGET });
+    Object.assign(config, {
+      SECRET_READ_ORG_BUDGET_MODE: "enforce",
+      SECRET_READ_ORG_BUDGET: BUDGET,
+      SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: 100
+    });
     vi.mocked(recordSecretRateLimitExceededMetric).mockClear();
     vi.mocked(recordSecretOrgBudgetUsageMetric).mockClear();
     vi.mocked(recordSecretOrgBudgetExceededMetric).mockClear();
@@ -261,6 +297,21 @@ describe("secrets org budget", () => {
     expect(vi.mocked(recordSecretRateLimitExceededMetric).mock.calls).toEqual([
       [{ bucket: "org_budget", outcome: "refused", planSlug: "pro" }]
     ]);
+  });
+
+  test("refuses a caller that has no reply without setting Retry-After", async () => {
+    const built = await buildServer();
+    app = built.app;
+
+    await read(built.app, BUDGET * 100);
+
+    const refused = await built.app.inject({
+      method: "GET",
+      url: "/secrets-without-reply",
+      headers: { "x-org-id": "org-a" }
+    });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers["retry-after"]).toBeUndefined();
   });
 
   test("refuses nothing until the route checks the budget", async () => {
@@ -294,6 +345,16 @@ describe("secrets org budget", () => {
 
     expect(await statusesOf(BUDGET + 2, () => read(server, 0))).toEqual(allOk(BUDGET + 2));
     expect(built.keyStore.incrementByWithFixedExpiry).not.toHaveBeenCalled();
+  });
+
+  test("charges by the configured secrets per credit", async () => {
+    config.SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT = 10;
+    const built = await buildServer();
+    app = built.app;
+
+    expect((await read(built.app, 25)).statusCode).toBe(200);
+
+    expect(built.keyStore.incrementByWithFixedExpiry).toHaveBeenCalledWith(expect.any(String), 3, 60);
   });
 
   test("does not charge a read it refused", async () => {

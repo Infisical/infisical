@@ -43,6 +43,7 @@ import {
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
+import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
@@ -57,35 +58,7 @@ const PRODUCT_ACCESS = [
   {
     key: "secrets-management",
     product: "Secrets Management",
-    levels: [
-      {
-        level: "describe",
-        title: "Describe Only",
-        badge: { label: "Metadata", variant: "neutral" },
-        requires: "secrets:describe",
-        scopes: ["secrets:describe"],
-        description:
-          "See projects, environments, folders, and metadata about secrets. Secret values are never readable."
-      },
-      {
-        level: "read",
-        title: "Read Only",
-        badge: { label: "Read Values", variant: "info" },
-        requires: "secrets:read",
-        scopes: ["secrets:read"],
-        description:
-          "Everything in Describe Only, plus the ability to read secrets, including their values."
-      },
-      {
-        level: "full",
-        title: "Full Access",
-        badge: { label: "Read + Write", variant: "warning" },
-        requires: "secrets:write",
-        scopes: ["secrets:describe", "secrets:read", "secrets:write"],
-        description:
-          "Everything in Read Only, plus create, change and delete secrets, create folders, and create projects."
-      }
-    ],
+    levels: SECRETS_MANAGEMENT_ACCESS_LEVELS,
     // A capability is granted when any one of its scopes is. The MCP tools accept read in place of describe.
     capabilities: [
       {
@@ -156,6 +129,8 @@ export const OauthConsentPage = () => {
     isPublicClient &&
     Boolean(organization?.rootOrgId) &&
     organization?.id !== organization?.rootOrgId;
+  // A public client can only be granted the MCP server, which the backend refuses while the organization has it off.
+  const isMcpTurnedOff = isPublicClient && organization?.mcpEnabled === false;
   const { data: userOrganizations } = useGetOrganizationsWithSubOrgs();
   const switchableOrganizations = (userOrganizations ?? []).filter(
     ({ id }) => id !== organizationId
@@ -486,11 +461,11 @@ export const OauthConsentPage = () => {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-page px-4 py-10">
+    <div className="flex h-dvh flex-col items-center overflow-y-auto bg-page px-4 py-10">
       <PageTitle title="Authorize Application" />
       <link rel="icon" href="/infisical.ico" />
 
-      <Card className="w-full max-w-md gap-5 p-6 pt-7">
+      <Card className="my-auto w-full max-w-md shrink-0 gap-5 p-6 pt-7">
         {renderHeader()}
         {renderDetails()}
 
@@ -528,6 +503,14 @@ export const OauthConsentPage = () => {
             </AlertDescription>
           </Alert>
         )}
+        {isRequestValidated && isMcpTurnedOff && (
+          <Alert variant="danger">
+            <AlertDescription>
+              MCP access is turned off for {organization?.name}. An organization admin can turn it
+              back on in Organization Settings.
+            </AlertDescription>
+          </Alert>
+        )}
         {isRequestValidated && isPkceMissing && (
           <Alert variant="danger">
             <AlertDescription>
@@ -558,7 +541,8 @@ export const OauthConsentPage = () => {
                 !isRequestValidated ||
                 isPkceMissing ||
                 isNothingGranted ||
-                isSubOrganizationSession
+                isSubOrganizationSession ||
+                isMcpTurnedOff
               }
             >
               <span className="truncate">

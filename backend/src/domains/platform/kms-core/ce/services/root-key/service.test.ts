@@ -59,7 +59,6 @@ const buildCleanup = async ({
     memory.stores,
     RootKey.generate(),
     rootKeyTestEnv({ KMS_ROOT_KEY_RETENTION_DAYS: RETENTION_DAYS }),
-    () => false,
     rootKeyWrappingsFor(rootKeyTestEnv())
   );
   return { service, isRetained: async () => Boolean(await memory.rootKeyConfigStore.findById(RETAINED_ID)) };
@@ -170,6 +169,28 @@ describe("KmsRootKeyService.updateEncryptionStrategy", () => {
     expect(rebooted.decrypt(blob).toString()).toBe("kept");
   });
 
+  test("should clear the key name when switching to HSM and restore it from history when returning to software", async () => {
+    // Setup
+    const configured = { value: false };
+    const { service } = await bootRootKeyService({
+      rootKeyWrapper: fakeHsm({ entitled: true, configured })
+    });
+    configured.value = true;
+    const { active } = await service.getRootKey();
+    await service.updateKeyName({ label: active.label as string, name: "Primary Key" });
+
+    // Action
+    await service.updateEncryptionStrategy(RootKeyEncryptionStrategy.HSM);
+    const hsmStatus = await service.getRootKey();
+    await service.updateEncryptionStrategy(RootKeyEncryptionStrategy.Software);
+    const softwareStatus = await service.getRootKey();
+
+    // Assert
+    expect(hsmStatus.active.name).toBeNull();
+    expect(softwareStatus.active.label).toBe(active.label);
+    expect(softwareStatus.active.name).toBe("Primary Key");
+  });
+
   test("should do nothing when the strategy is already the requested one", async () => {
     // Setup
     const { service, memory } = await bootRootKeyService();
@@ -248,7 +269,6 @@ describe("KmsRootKeyService.listEncryptionStrategies", () => {
       memory.stores,
       RootKey.generate(),
       rootKeyTestEnv(),
-      () => false,
       rootKeyWrappingsFor(rootKeyTestEnv())
     );
 
@@ -291,7 +311,7 @@ describe("KmsRootKeyService.createRotation", () => {
 
     // Assert
     const status = await service.getRootKey();
-    expect(created.key).toHaveLength(32);
+    expect(created.key).toHaveLength(44);
     expect(status.staged?.label).toBe(created.label);
     expect((await memory.rootKeyConfigStore.findById(KMS_ROOT_CONFIG_UUID))?.toJSON()).toEqual(before?.toJSON());
   });
@@ -310,7 +330,7 @@ describe("KmsRootKeyService.createRotation", () => {
     expect(Buffer.from(created.key, "base64")).toHaveLength(32);
   });
 
-  test("should generate a distinct 32 character hex value each time off FIPS", async () => {
+  test("should generate a distinct base64 256-bit value each time off FIPS", async () => {
     // Setup
     const { service } = await bootRootKeyService();
 
@@ -323,7 +343,8 @@ describe("KmsRootKeyService.createRotation", () => {
 
     // Assert
     expect(new Set(keys).size).toBe(20);
-    expect(keys.every((key) => /^[0-9a-f]{32}$/.test(key))).toBe(true);
+    expect(keys.every((key) => /^[A-Za-z0-9+/]{43}=$/.test(key))).toBe(true);
+    expect(keys.every((key) => Buffer.from(key, "base64").length === 32)).toBe(true);
   });
 
   test("should refuse a second rotation while one is staged, and keep the first", async () => {
@@ -377,7 +398,7 @@ describe("KmsRootKeyService.createRotation", () => {
     const created = await service.createRotation({});
 
     // Assert
-    expect(created.removesExpiringKey).toEqual({ label: "a".repeat(32), lastResolvedAt: null });
+    expect(created.removesExpiringKey).toEqual({ label: "a".repeat(32), name: null, lastResolvedAt: null });
   });
 });
 
@@ -434,6 +455,7 @@ describe("KmsRootKeyService.getRootKey and listRotations", () => {
     expect(status.encryptionStrategy).toBe(RootKeyEncryptionStrategy.Software);
     expect(status.expiring).toEqual({
       label: "a".repeat(32),
+      name: null,
       supersededAt,
       lastResolvedAt: null,
       expiresAt: new Date(supersededAt.getTime() + 30 * DAY_MS)
@@ -635,5 +657,112 @@ describe("KmsRootKeyService.deleteExpiringKey", () => {
     // Assert
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
     await expect(result).rejects.toThrow("There is no previous encryption key to remove.");
+  });
+});
+
+describe("KmsRootKeyService.updateKeyName", () => {
+  test("should rename a staged key and preserve the name once promoted", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService();
+    const created = await service.createRotation({});
+
+    // Action
+    const updated = await service.updateKeyName({ label: created.label, name: "  Q4 2026 Key  " });
+    const stagedBefore = (await service.getRootKey()).staged;
+    await loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env: rootKeyTestEnv({ ENCRYPTION_KEY: created.key }),
+      rootKeyWrappings: rootKeyWrappingsFor(rootKeyTestEnv({ ENCRYPTION_KEY: created.key }))
+    });
+    const statusAfter = await service.getRootKey();
+    const historyAfter = await service.listRotations({ offset: 0, limit: 5 });
+
+    // Assert
+    expect(updated).toEqual({ label: created.label, name: "Q4 2026 Key" });
+    expect(stagedBefore?.name).toBe("Q4 2026 Key");
+    expect(statusAfter.active.name).toBe("Q4 2026 Key");
+    expect(historyAfter.rotations.find((entry) => entry.label === created.label)).toMatchObject({
+      label: created.label,
+      name: "Q4 2026 Key"
+    });
+  });
+
+  test("should rename the expiring key after a first rotation on a freshly bootstrapped instance", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService();
+    const initialLabel = (await service.getRootKey()).active.label as string;
+    const created = await service.createRotation({});
+    await loadRootKeyWith({
+      transactionRunner: memory.transactionRunner,
+      stores: memory.stores,
+      env: rootKeyTestEnv({ ENCRYPTION_KEY: created.key }),
+      rootKeyWrappings: rootKeyWrappingsFor(rootKeyTestEnv({ ENCRYPTION_KEY: created.key }))
+    });
+
+    // Action
+    await service.updateKeyName({ label: initialLabel, name: "Previous Key" });
+    const status = await service.getRootKey();
+    const { rotations } = await service.listRotations({ offset: 0, limit: 5 });
+
+    // Assert
+    expect(status.expiring).toMatchObject({ label: initialLabel, name: "Previous Key" });
+    expect(rotations.find((entry) => entry.label === initialLabel)).toMatchObject({
+      label: initialLabel,
+      name: "Previous Key"
+    });
+  });
+
+  test("should rename and clear the name of an active key in both root config and history", async () => {
+    // Setup
+    const { service } = await bootRootKeyService();
+    const activeLabel = (await service.getRootKey()).active.label as string;
+
+    // Action
+    await service.updateKeyName({ label: activeLabel, name: "Initial Key" });
+    const namedStatus = await service.getRootKey();
+    const namedHistory = await service.listRotations({ offset: 0, limit: 5 });
+    await service.updateKeyName({ label: activeLabel, name: null });
+    const clearedStatus = await service.getRootKey();
+    const clearedHistory = await service.listRotations({ offset: 0, limit: 5 });
+
+    // Assert
+    expect(namedStatus.active.name).toBe("Initial Key");
+    expect(namedHistory.rotations[0].name).toBe("Initial Key");
+    expect(clearedStatus.active.name).toBeNull();
+    expect(clearedHistory.rotations[0].name).toBeNull();
+  });
+
+  test("should rename a retired historical key even after its root config row is deleted", async () => {
+    // Setup
+    const { service, memory } = await bootRootKeyService();
+    const retired = KekHistoryEntry.create({
+      kekLabel: "c".repeat(32),
+      activatedAt: new Date("2025-01-01T00:00:00.000Z")
+    });
+    retired.supersede(new Date("2025-06-01T00:00:00.000Z"));
+    retired.retire(new Date("2025-06-10T00:00:00.000Z"));
+    await memory.kekHistoryStore.insert(retired);
+    await memory.kekHistoryStore.save(retired);
+
+    // Action
+    const updated = await service.updateKeyName({ label: "c".repeat(32), name: "2025 Archived Key" });
+    const { rotations } = await service.listRotations({ offset: 0, limit: 10 });
+
+    // Assert
+    expect(updated).toEqual({ label: "c".repeat(32), name: "2025 Archived Key" });
+    expect(rotations.find((entry) => entry.label === "c".repeat(32))?.name).toBe("2025 Archived Key");
+  });
+
+  test("should report an unknown label as not found", async () => {
+    // Setup
+    const { service } = await bootRootKeyService();
+
+    // Action
+    const result = service.updateKeyName({ label: "f".repeat(32), name: "Missing" });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
+    await expect(result).rejects.toThrow(`Encryption key with label '${"f".repeat(32)}' not found.`);
   });
 });

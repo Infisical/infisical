@@ -1,157 +1,241 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { Permission } from "@app/domains/platform/access-control/ce/module";
-import {
-  actorContext,
-  actorOrg,
-  userPrincipal
-} from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
-import {
-  ProjectPermissionActions,
-  ProjectPermissionSecretActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
+import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
-import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
+import { ActorType } from "@app/lib/auth/actor-types";
 
 import { secretImportServiceFactory } from "./secret-import-service";
 
-type TDeps = Parameters<typeof secretImportServiceFactory>[0];
-type TSlotOptions = Parameters<TConcurrencySlot>[1];
+vi.mock("@app/lib/config/env", () => ({
+  getConfig: () => ({ isCloud: false })
+}));
 
-const ability = (rules: unknown[]) => Permission.fromRules({ rules: rules as never });
+const PROJECT_ID = "project-1";
+const ORG_ID = "org-1";
+const TX = { name: "import-transaction" };
+const actor = { principal: { type: ActorType.USER, id: "user-1" }, org: { id: ORG_ID } };
+const destination = { id: "folder-app", path: "/app", environment: { id: "env-dev", slug: "dev", name: "Dev" } };
 
-const readsImportedSecrets = ability([
-  { action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.SecretImports },
-  { action: ProjectPermissionSecretActions.ReadValue, subject: ProjectPermissionSub.Secrets }
-]);
+type TStoredImport = {
+  id: string;
+  importEnv: string;
+  importPath: string;
+  isReserved?: boolean;
+  isReplication?: boolean;
+};
 
-const makeService = ({ permission = readsImportedSecrets }: { permission?: ReturnType<typeof ability> } = {}) => {
-  const decrypt = vi.fn(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob);
-  const findSecrets = vi.fn().mockResolvedValue(
-    ["A", "B"].map((key) => ({
-      id: key,
-      key,
-      version: 1,
-      type: "shared",
-      folderId: "shared-folder",
-      createdAt: new Date(0),
-      updatedAt: new Date(0),
-      encryptedValue: Buffer.from(`value-${key}`),
-      encryptedComment: null,
-      skipMultilineEncoding: false,
-      tags: [],
-      secretMetadata: []
-    }))
-  );
-
-  const deps = {
+const createService = (stored: TStoredImport[]) => {
+  const secretImportDAL = {
+    findIncludingExpired: vi.fn(async () => stored),
+    findOne: vi.fn(async ({ id }: { id?: string }) => stored.find((imp) => imp.id === id)),
+    transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX)),
+    countByFolderId: vi.fn(async () => stored.length),
+    findLastImportPosition: vi.fn(async () => stored.length),
+    create: vi.fn(async (row: object) => ({ id: "new-import", ...row })),
+    update: vi.fn(async (_filter: object, row: object) => [{ id: "import-2", ...row }]),
+    updateAllPosition: vi.fn()
+  };
+  const folderDAL = {
+    findBySecretPath: vi.fn(async (_projectId: string, env: string, secretPath: string) =>
+      env === "dev" && secretPath === "/app" ? destination : undefined
+    ),
+    lockFoldersForUpdate: vi.fn(),
+    findSecretPathByFolderIds: vi.fn(async () => [{ path: "/app" }])
+  };
+  const envOf = (slug: string) => ({ id: `env-${slug}`, slug, name: slug, projectId: PROJECT_ID });
+  const service = secretImportServiceFactory({
+    secretImportDAL,
+    folderDAL,
     secretsPermissionService: {
-      getSecretsPermission: vi.fn().mockResolvedValue({ permission, folderGrants: FolderGrants.none() })
+      getSecretsPermission: vi.fn(async () => ({
+        permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }),
+        folderGrants: FolderGrants.none()
+      }))
     },
-    folderDAL: {
-      findBySecretPath: vi.fn().mockResolvedValue({ id: "root-folder" }),
-      findByManySecretPath: vi.fn().mockResolvedValue([{ id: "shared-folder", envId: "env", path: "/shared" }])
+    projectDAL: { checkProjectUpgradeStatus: vi.fn() },
+    projectEnvDAL: {
+      findBySlugs: vi.fn(async (_projectId: string, slugs: string[]) => slugs.map(envOf)),
+      findById: vi.fn(async (id: string) => envOf(id.replace("env-", "")))
     },
-    secretImportDAL: {
-      find: vi.fn().mockResolvedValue([
-        {
-          id: "import",
-          folderId: "root-folder",
-          importPath: "/shared",
-          importEnv: { id: "env", slug: "dev", name: "Development", projectId: "project" },
-          position: 1,
-          version: 1,
-          isReplication: false,
-          isReserved: false,
-          createdAt: new Date(0),
-          updatedAt: new Date(0)
-        }
-      ]),
-      findByFolderIds: vi.fn().mockResolvedValue([]),
-      findByIds: vi.fn().mockResolvedValue([])
-    },
-    secretV2BridgeDAL: { find: findSecrets },
-    projectBotService: { getBotKey: vi.fn().mockResolvedValue({ shouldUseSecretV2Bridge: true }) },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn().mockResolvedValue({ decryptor: decrypt }) },
-    orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: false }) }
-  };
-
-  return { service: secretImportServiceFactory(deps as unknown as TDeps), decrypt, findSecrets };
+    secretChangePolicyService: { getSecretApprovalPolicy: vi.fn(async () => null) },
+    eventEmitter: { emit: vi.fn() },
+    secretQueueService: { syncSecrets: vi.fn(), replicateSecrets: vi.fn() },
+    secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
+    licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval: true })
+  } as never);
+  return { service, secretImportDAL, folderDAL };
 };
 
-const request = ({ actorId = "user-1", ...overrides }: { path?: string; actorId?: string } = {}) => ({
-  projectId: "project",
-  environment: "dev",
-  path: "/app",
-  ...overrides,
-  actor: actorContext({ principal: userPrincipal({ id: actorId }), org: actorOrg({ id: "org" }) })
-});
+const create = (
+  service: ReturnType<typeof createService>["service"],
+  environment: string,
+  sourcePath: string,
+  isReplication = false
+) =>
+  service.createImport({
+    actor: actor as never,
+    projectId: PROJECT_ID,
+    environment: "dev",
+    path: "/app",
+    isReplication,
+    data: { environment, path: sourcePath }
+  });
 
-const recordingSlot = () => {
-  const reported: number[] = [];
-  const sizeKeys: (string | undefined)[] = [];
-  const slot: TConcurrencySlot = (work, opts?: TSlotOptions) => {
-    sizeKeys.push(opts?.sizeKey);
-    return work((secretCount) => reported.push(secretCount));
-  };
-  return { slot, reported, sizeKeys };
-};
-
-describe("getRawSecretsFromImports", () => {
-  it("returns the imported secrets when it is given no read slot", async () => {
-    const { service } = makeService();
-
-    const imports = await service.getRawSecretsFromImports(request());
-
-    expect(imports.map((folder) => folder.secrets.map((secret) => secret.secretValue))).toEqual([
-      ["value-A", "value-B"]
+describe("one import per source in a folder", () => {
+  test("refuses a second import of the same environment and path with 409", async () => {
+    // Setup
+    const { service, secretImportDAL, folderDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" }
     ]);
+
+    // Action
+    const result = create(service, "staging", "/shared");
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "Conflict",
+      message:
+        "Folder '/app' already imports secrets from '/shared' in environment 'staging'. Use the existing import instead of adding another."
+    });
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith([destination.id], TX);
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
   });
 
-  it("loads the secrets inside the read slot and reports them", async () => {
-    const { service } = makeService();
-    const { slot, reported } = recordingSlot();
+  test("matches a stored path that was saved before paths were canonicalized", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared/" }
+    ]);
 
-    const imports = await service.getRawSecretsFromImports({ ...request(), secretReadSlot: slot });
+    // Action
+    const result = create(service, "staging", "/shared");
 
-    expect(imports[0].secrets).toHaveLength(2);
-    expect(reported).toEqual([2, 2]);
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "Conflict" });
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
   });
 
-  it("decrypts nothing when the read slot refuses the rows it loaded", async () => {
-    const { service, decrypt, findSecrets } = makeService();
-    const refusingSlot: TConcurrencySlot = (work) =>
-      work(() => {
-        throw new Error("refused");
-      });
+  test("accepts the same path from another environment, and ignores reserved replication rows", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" },
+      { id: "reserved-1", importEnv: "env-prod", importPath: "/shared", isReserved: true }
+    ]);
 
-    await expect(service.getRawSecretsFromImports({ ...request(), secretReadSlot: refusingSlot })).rejects.toThrow(
-      "refused"
+    // Action
+    await create(service, "prod", "/shared");
+
+    // Assert
+    expect(secretImportDAL.create).toHaveBeenCalledWith(
+      expect.objectContaining({ importEnv: "env-prod", importPath: "/shared" }),
+      TX
     );
-    expect(findSecrets).toHaveBeenCalledTimes(1);
-    expect(decrypt).not.toHaveBeenCalled();
   });
 
-  it("takes no read slot for a caller who cannot read the imports", async () => {
-    const { service } = makeService({ permission: ability([]) });
-    const { slot, sizeKeys } = recordingSlot();
+  test("accepts a replicated import of a source the folder imports directly, the step that replaces it", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" }
+    ]);
 
-    await expect(service.getRawSecretsFromImports({ ...request(), secretReadSlot: slot })).rejects.toThrow();
-    expect(sizeKeys).toEqual([]);
+    // Action
+    await create(service, "staging", "/shared", true);
+
+    // Assert
+    expect(secretImportDAL.create).toHaveBeenCalledWith(
+      expect.objectContaining({ importEnv: "env-staging", importPath: "/shared", isReplication: true }),
+      TX
+    );
   });
 
-  it("remembers a read's size per project, environment and path, whoever the caller is", async () => {
-    const { service } = makeService();
-    const { slot, sizeKeys } = recordingSlot();
+  test("refuses a second replicated import of the same source", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true }
+    ]);
 
-    await service.getRawSecretsFromImports({ ...request(), secretReadSlot: slot });
-    await service.getRawSecretsFromImports({ ...request({ actorId: "user-2" }), secretReadSlot: slot });
-    await service.getRawSecretsFromImports({ ...request({ path: "/other" }), secretReadSlot: slot });
+    // Action
+    const result = create(service, "staging", "/shared", true);
 
-    const [first, sameReadByAnotherCaller, anotherPath] = sizeKeys;
-    expect(first).toMatch(/^project:/);
-    expect(sameReadByAnotherCaller).toBe(first);
-    expect(anotherPath).not.toBe(first);
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "Conflict",
+      message:
+        "Folder '/app' already replicates secrets from '/shared' in environment 'staging'. Use the existing import instead of adding another."
+    });
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("refuses repointing an import onto a source the folder already imports", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" },
+      { id: "import-2", importEnv: "env-staging", importPath: "/other" }
+    ]);
+
+    // Action
+    const result = service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-2",
+      data: { path: "/shared" }
+    });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "Conflict" });
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+  });
+
+  test("checks the source the update will save, read inside the transaction, not a stale first read", async () => {
+    // Setup
+    const fresh = { id: "import-2", importEnv: "env-prod", importPath: "/other" };
+    const stale = { id: "import-2", importEnv: "env-dev", importPath: "/other" };
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-prod", importPath: "/shared" },
+      fresh
+    ]);
+    secretImportDAL.findOne.mockImplementation(async (_filter: object, tx?: unknown) => (tx ? fresh : stale));
+
+    // Action
+    const result = service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-2",
+      data: { path: "/shared" }
+    });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: "Conflict",
+      message:
+        "Folder '/app' already imports secrets from '/shared' in environment 'prod'. Use the existing import instead of adding another."
+    });
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+  });
+
+  test("keeps an older duplicate editable when its source does not change", async () => {
+    // Setup
+    const { service, secretImportDAL } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared" },
+      { id: "import-2", importEnv: "env-staging", importPath: "/shared" }
+    ]);
+
+    // Action
+    await service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-2",
+      data: { path: "/shared", position: 1 }
+    });
+
+    // Assert
+    expect(secretImportDAL.update).toHaveBeenCalled();
   });
 });

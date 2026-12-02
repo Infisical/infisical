@@ -14,8 +14,6 @@ import {
   SecretRateLimitOutcome
 } from "@app/lib/telemetry/metrics";
 
-export const SECRETS_PER_BUDGET_CREDIT = 100;
-
 const BUDGET_WINDOW_IN_SECONDS = 60;
 const FAILURE_LOG_INTERVAL_MS = 10_000;
 
@@ -38,7 +36,8 @@ export const countReturnedSecrets = ({
   imports?: { secrets: unknown[] }[];
 }) => imports.reduce((count, { secrets: importedSecrets }) => count + importedSecrets.length, secrets.length);
 
-export const secretsOrgBudgetCost = (secretCount: number) => Math.ceil(secretCount / SECRETS_PER_BUDGET_CREDIT);
+export const secretsOrgBudgetCost = (secretCount: number, secretsPerCredit: number) =>
+  Math.ceil(secretCount / secretsPerCredit);
 
 const noBudget: TSecretsOrgBudget = { check: async () => {}, charge: () => {} };
 
@@ -47,22 +46,24 @@ export const secretImportSearchSlot =
   async (work, opts) => {
     await orgBudget.check();
     let loadedSecretCount = 0;
-    try {
-      return await readSlot(
-        (reportSize) =>
-          work((secretCount) => {
-            loadedSecretCount = Math.max(loadedSecretCount, secretCount);
-            reportSize(secretCount);
-          }),
-        opts
-      );
-    } finally {
-      orgBudget.charge(loadedSecretCount);
-    }
+    const result = await readSlot(
+      (reportSize) =>
+        work((secretCount) => {
+          loadedSecretCount = Math.max(loadedSecretCount, secretCount);
+          reportSize(secretCount);
+        }),
+      opts
+    );
+    orgBudget.charge(loadedSecretCount);
+    return result;
   };
 
 export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { keyStore }) => {
-  const { SECRET_READ_ORG_BUDGET_MODE: mode, SECRET_READ_ORG_BUDGET: budget } = getConfig();
+  const {
+    SECRET_READ_ORG_BUDGET_MODE: mode,
+    SECRET_READ_ORG_BUDGET: budget,
+    SECRET_READ_ORG_BUDGET_SECRETS_PER_CREDIT: secretsPerCredit
+  } = getConfig();
   if (mode === "off" || !server.hasDecorator("createRateLimit")) {
     server.decorate("secretsOrgBudget", () => noBudget);
     return;
@@ -75,7 +76,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
     logger.warn(error, `secretsOrgBudget: failed to ${step} the secret read budget [orgId=${orgId}]`);
   };
 
-  server.decorate("secretsOrgBudget", (req: FastifyRequest, reply: FastifyReply): TSecretsOrgBudget => {
+  server.decorate("secretsOrgBudget", (req: FastifyRequest, reply?: FastifyReply): TSecretsOrgBudget => {
     const orgId = req.auth?.rootOrgId;
     if (!orgId) return noBudget;
 
@@ -101,7 +102,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
         });
         const ttl = await keyStore.ttl(key).catch(() => 0);
         const retryAfterInSeconds = ttl > 0 ? ttl : 1;
-        void reply.header("Retry-After", retryAfterInSeconds);
+        void reply?.header("Retry-After", retryAfterInSeconds);
         throw new RateLimitError({
           message: `Your organization read more secrets in the last minute than its limit allows. Please try again in ${retryAfterInSeconds} seconds`
         });
@@ -114,7 +115,7 @@ export const secretsOrgBudget = fp<TSecretsOrgBudgetOptions>(async (server, { ke
     };
 
     const charge: TChargeSecretsOrgBudget = (secretCount) => {
-      const cost = secretsOrgBudgetCost(secretCount);
+      const cost = secretsOrgBudgetCost(secretCount, secretsPerCredit);
       if (cost <= 0) return;
       void keyStore
         .incrementByWithFixedExpiry(key, cost, BUDGET_WINDOW_IN_SECONDS)

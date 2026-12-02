@@ -4,11 +4,11 @@ import { TApprovalPolicies, TApprovalRequestGrants, TApprovalRequests } from "@a
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TEventInput } from "@app/domains/platform/events/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { Event } from "@app/ee/services/audit-log/audit-log-types";
 import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { TNotification } from "@app/lib/workflow-integrations/types";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
@@ -18,6 +18,7 @@ import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
+  ApprovalRequestClosure,
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
@@ -68,6 +69,7 @@ import {
   TSecretAccessRequest,
   TSecretAccessRequestData
 } from "./secret-access/secret-access-policy-types";
+import { TApprovalSlackDirectMessage } from "./slack-direct-message/approval-slack-dm-fns";
 
 export type TApprovalActor = Pick<OrgServiceActor, "id" | "type" | "authMethod" | "orgId">;
 
@@ -219,6 +221,7 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; notification: TNotification }[];
+  slackDirectMessage?: TApprovalSlackDirectMessage;
 };
 
 // The one extension point: a policy type implements this and registers it at wiring time. Only the
@@ -231,6 +234,13 @@ export type TApprovalResource<
   matchPolicy: (projectId: string, inputs: I) => Promise<P | null>;
   canAccess: (projectId: string, actorId: string, inputs: I) => Promise<TApprovalRequestGrants | null>;
   validateConstraints: (policy: P, requestData: R) => { valid: boolean; errors?: string[] };
+
+  // The constraints an update stores, from the stored ones and the ones the caller sent. Without it, an update
+  // replaces the stored constraints with the ones it sent.
+  updateConstraints?: (
+    stored: TApprovalPolicy["constraints"]["constraints"] | undefined,
+    update: TApprovalPolicy["constraints"]["constraints"]
+  ) => TApprovalPolicy["constraints"]["constraints"];
 
   // Whatever the approval entitles the requester to goes in the Tx variant, which commits with the
   // approval; anything reaching outside the database goes in postApprovalRoutine, after the commit. Each
@@ -310,7 +320,12 @@ export type TApprovalResource<
     failureReason?: string;
   }) => Promise<TApprovalNotification | null>;
   // The domain event a lifecycle event owes; called inside the transaction, so it must not touch the database.
-  buildEvent?: (args: { event: ApprovalNotificationEvent; request: TApprovalRequests }) => TEventInput | null;
+  buildEvent?: (args: {
+    event: ApprovalNotificationEvent | ApprovalRequestClosure;
+    request: TApprovalRequests;
+  }) => TEventInput | null;
+  // Checked on every click, so turning decisions off also disables buttons already posted.
+  allowsSlackDecisions?: (request: TApprovalRequests, workflowIntegrationId: string) => Promise<boolean>;
   // Narrows the notified approvers to those still eligible, for a type where an approver row can
   // outlive the membership behind it.
   filterActiveApprovers?: (
@@ -408,6 +423,7 @@ export type TApprovalResourceRegistry = Partial<Record<ApprovalPolicyType, TAppr
 export type TApprovalRequestSubjectMetadata = {
   certificateRequestId?: string;
   certificateId?: string;
+  certificateName?: string;
   commonName?: string;
   profileName?: string;
   signerId?: string;

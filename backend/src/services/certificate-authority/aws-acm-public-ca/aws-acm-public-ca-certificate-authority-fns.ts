@@ -134,6 +134,7 @@ export const castDbEntryToAwsAcmPublicCaCertificateAuthority = (
     id: ca.id,
     type: CaType.AWS_ACM_PUBLIC_CA,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     configuration: {
@@ -287,8 +288,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -317,6 +320,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -359,8 +363,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAwsAcmPublicCaCertificateAuthorityDTO["configuration"];
@@ -406,12 +412,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );
@@ -614,7 +621,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         const renewalComplete = Boolean(newSerial && storedSerial && newSerial !== storedSerial);
         if (!renewalComplete) {
           throw new AcmPendingError(
-            `AWS ACM renewal for ${certificateArn} has not completed yet (status=${renewStatus ?? "unknown"}) — will retry`
+            `AWS ACM renewal for ${certificateArn} has not completed yet (status=${renewStatus ?? "unknown"})`
           );
         }
       }
@@ -681,7 +688,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       }
 
       if (detail.Status === CertificateStatus.PENDING_VALIDATION) {
-        throw new AcmPendingError(`AWS ACM certificate ${certificateArn} is still pending DNS validation — will retry`);
+        throw new AcmPendingError(`AWS ACM certificate ${certificateArn} is still pending DNS validation`);
       }
       if (
         detail.Status === CertificateStatus.FAILED ||
@@ -707,9 +714,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       // relation for the renewed cert body yet and returns "must have at least one relation of type
       // EXPORT". This is transient — let the queue retry loop handle it.
       if (error instanceof Error && new RE2("relation of type EXPORT", "i").test(error.message)) {
-        throw new AcmPendingError(
-          `AWS ACM export not yet available for ${certificateArn} (${error.message}) — will retry`
-        );
+        throw new AcmPendingError(`AWS ACM export not yet available for ${certificateArn} (${error.message})`);
       }
       throw error;
     }

@@ -7,11 +7,14 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { OrganizationActionScope } from "@app/db/schemas";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { AuthMode } from "@app/lib/auth/actor-types";
 import {
   BadRequestError,
   ConflictError,
   ForbiddenRequestError,
   NotFoundError,
+  RateLimitError,
+  ServerBusyError,
   UnauthorizedError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -43,7 +46,9 @@ const $getToolErrorMessage = (error: unknown, toolName: string, actorId: string)
     error instanceof NotFoundError ||
     error instanceof ForbiddenRequestError ||
     error instanceof UnauthorizedError ||
-    error instanceof ConflictError
+    error instanceof ConflictError ||
+    error instanceof RateLimitError ||
+    error instanceof ServerBusyError
   ) {
     return error.message;
   }
@@ -72,12 +77,37 @@ export const createMcpToolContext = (
     }
   };
 
+  // Feeds Last Used on the organization's MCP connections list, so it runs only once the user is known to still be a
+  // member: a removed member's refused calls must not make the connection look active. Bookkeeping must never fail or
+  // slow a tool call.
+  const markConnectionUsed = () => {
+    if (req.auth.authMode !== AuthMode.OAUTH) return;
+    const { tokenVersionId, sessionLastUsed } = req.auth;
+    if (!sessionLastUsed) return;
+    void server.services.authToken.markSessionUsed(tokenVersionId, sessionLastUsed).catch((error) => {
+      logger.error(error, `Failed to record MCP connection use [actorId=${req.actor.id}]`);
+    });
+  };
+
   const registerTool = <T extends z.ZodTypeAny>(
     name: string,
     config: { description: string; inputSchema: T; annotations: ToolAnnotations },
     run: (args: z.output<T>) => Promise<unknown>
   ) => {
     mcpServer.registerTool(name, { ...config, inputSchema: $toToolInput(config.inputSchema) }, async (args) => {
+      const toToolError = (error: unknown) => ({
+        content: [{ type: "text" as const, text: $getToolErrorMessage(error, name, req.actor.id) }],
+        isError: true
+      });
+
+      // Checked on every call because turning MCP access off keeps existing connections. It is the org's setting, not
+      // a refusal of this user, so it isn't recorded as a permission denial.
+      try {
+        await server.services.oauthClient.assertOrgMcpAccess(req.actor.orgId);
+      } catch (error) {
+        return toToolError(error);
+      }
+
       try {
         // Scopes narrow a delegated token through the request context. Refuse rather than run unnarrowed if a
         // change in how the SDK dispatches tools ever loses it.
@@ -91,6 +121,7 @@ export const createMcpToolContext = (
           actor: req.actor,
           scope: OrganizationActionScope.ParentOrganization
         });
+        markConnectionUsed();
 
         return { content: [{ type: "text" as const, text: JSON.stringify(await run(args)) }] };
       } catch (error) {
@@ -109,10 +140,7 @@ export const createMcpToolContext = (
           });
         }
 
-        return {
-          content: [{ type: "text" as const, text: $getToolErrorMessage(error, name, req.actor.id) }],
-          isError: true
-        };
+        return toToolError(error);
       }
     });
   };

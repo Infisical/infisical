@@ -1,5 +1,5 @@
 import { TDbClient } from "@app/db";
-import { ActorContextMemo } from "@app/domains/lib/actor-context";
+import { ActorContextMemo, type TActorContextBase } from "@app/domains/lib/actor-context";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TActorGrantsService, TRoleService } from "@app/domains/platform/access-control/ce/module";
@@ -25,7 +25,13 @@ export type {
   TOrgRolePermission
 } from "./services/org-permission/service";
 export type { TSsoSessionService } from "./services/sso-session/service";
-export type { TIdentityOwnership, TOrganization } from "./services/dependencies";
+export type {
+  TIdentityOwnership,
+  TListRootOrganizationsQuery,
+  TOrganization,
+  TOrganizationName,
+  TOrganizationPage
+} from "./services/dependencies";
 export type { TOrganizationsTransaction } from "./services/organizations/organizations-transaction";
 export type { TOrganizationsService } from "./services/organizations/service";
 
@@ -44,7 +50,8 @@ export class OrganizationsModule {
 
   readonly ssoSessionService: TSsoSessionService;
 
-  readonly actorContextService: TActorContextService;
+  // Builds the principal and org only; the top level adds the audit configuration (server/lib/actor-context-builder.ts).
+  readonly actorContextService: TActorContextService<TActorContextBase>;
 
   constructor({ db, actorGrantsService, roleService, actorOrgCacheTtlSeconds }: TOrganizationsDeps) {
     const connection = poolStoreConnection(db);

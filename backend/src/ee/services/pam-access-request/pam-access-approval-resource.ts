@@ -8,6 +8,7 @@ import {
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -54,7 +55,6 @@ import {
 } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -79,7 +79,7 @@ import {
 import { checkAccountAccess, checkFolderPermission, verifyProductMembership } from "../pam/pam-permission";
 import { resolveAccessControls } from "../pam/pam-policies";
 import { buildPamAccessRequestEvent } from "./pam-access-request-events";
-import { escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
+import { buildPamAccessRequestSlackMessage, escapeMarkdown, getSlackSendTargets } from "./pam-access-request-fns";
 import { TPamAccessRequestData } from "./pam-access-request-types";
 import { TPamFolderNotificationConfigDALFactory } from "./pam-folder-notification-config-dal";
 
@@ -828,6 +828,21 @@ export const pamAccessApprovalResourceFactory = ({
                   approvalUrl
                 }
               },
+        slackDirectMessage: folder?.slackApproversWorkflowIntegrationId
+          ? {
+              workflowIntegrationId: folder.slackApproversWorkflowIntegrationId,
+              allowDecisions: folder.slackApproversAllowDecisions,
+              message: buildPamAccessRequestSlackMessage({
+                requesterName,
+                accountName,
+                folderName,
+                accessType: inputs.accessType,
+                duration: $requestedDurationLabel(inputs.duration),
+                reason: inputs.reason,
+                approvalUrl
+              })
+            }
+          : undefined,
         chat: (await $chatDeliveries(PamNotificationEvent.AccessRequested, inputs.folderId)).map((target) => ({
           ...target,
           notification: {
@@ -1190,9 +1205,22 @@ export const pamAccessApprovalResourceFactory = ({
     return { revoked, sendCancellationSignals: await onGrantRevoked({ grant, actorId, tx }) };
   };
 
+  const allowsSlackDecisions: NonNullable<TPamAccessApprovalResource["allowsSlackDecisions"]> = async (
+    request,
+    workflowIntegrationId
+  ) => {
+    const folderId = requestDataOf(request)?.folderId;
+    if (!folderId) return false;
+    const folder = await pamFolderDAL.findById(folderId);
+    return Boolean(
+      folder?.slackApproversAllowDecisions && folder.slackApproversWorkflowIntegrationId === workflowIntegrationId
+    );
+  };
+
   return {
     matchPolicy,
     canAccess,
+    allowsSlackDecisions,
     matchesInputs,
     buildNotification,
     buildEvent,

@@ -94,12 +94,14 @@ export const APP_CONNECTION_NAME_MAP: Record<AppConnection, string> = {
   [AppConnection.MicrosoftIntune]: "Microsoft Intune",
   [AppConnection.Stripe]: "Stripe",
   [AppConnection.Keeper]: "Keeper",
-  [AppConnection.HpeIloRedFish]: "HPE iLO",
+  [AppConnection.Redfish]: "Redfish",
   [AppConnection.ServiceNow]: "ServiceNow",
   [AppConnection.S3Compatible]: "S3-Compatible Storage",
+  [AppConnection.AzureBlobStorage]: "Azure Blob Storage",
   [AppConnection.Jira]: "Jira",
   [AppConnection.ClickHouse]: "ClickHouse",
   [AppConnection.IncidentIo]: "incident.io",
+  [AppConnection.Linear]: "Linear",
   [AppConnection.Rfc2136]: "DNS Server (RFC 2136)"
 };
 
@@ -197,11 +199,13 @@ export const APP_CONNECTION_PLAN_MAP: Record<AppConnection, AppConnectionPlanTyp
   [AppConnection.MicrosoftIntune]: AppConnectionPlanType.Enterprise,
   [AppConnection.Stripe]: AppConnectionPlanType.Regular,
   [AppConnection.Keeper]: AppConnectionPlanType.Regular,
-  [AppConnection.HpeIloRedFish]: AppConnectionPlanType.Regular,
+  [AppConnection.Redfish]: AppConnectionPlanType.Regular,
   [AppConnection.ServiceNow]: AppConnectionPlanType.Enterprise,
   [AppConnection.S3Compatible]: AppConnectionPlanType.Regular,
+  [AppConnection.AzureBlobStorage]: AppConnectionPlanType.Regular,
   [AppConnection.Jira]: AppConnectionPlanType.Regular,
   [AppConnection.ClickHouse]: AppConnectionPlanType.Regular,
   [AppConnection.IncidentIo]: AppConnectionPlanType.Regular,
+  [AppConnection.Linear]: AppConnectionPlanType.Regular,
   [AppConnection.Rfc2136]: AppConnectionPlanType.Regular
 };

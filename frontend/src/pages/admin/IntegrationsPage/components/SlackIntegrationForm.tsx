@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { BsSlack } from "react-icons/bs";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Info } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
@@ -10,8 +11,12 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
   Field,
+  FieldDescription,
   FieldError,
   FieldLabel,
   Input,
@@ -19,6 +24,17 @@ import {
 } from "@app/components/v3";
 import { useUpdateServerConfig } from "@app/hooks/api";
 import { AdminIntegrationsConfig } from "@app/hooks/api/admin/types";
+
+const SLACK_CHANNEL_BOT_SCOPES = [
+  "chat:write.public",
+  "chat:write",
+  "channels:read",
+  "groups:read"
+];
+const SLACK_DIRECT_MESSAGE_BOT_SCOPES = ["im:write", "users:read", "users:read.email"];
+
+const getSlackInteractivityUrl = () =>
+  `${window.origin}/api/v1/workflow-integrations/slack/interactions`;
 
 const getCustomSlackAppCreationUrl = () =>
   `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(
@@ -37,7 +53,7 @@ const getCustomSlackAppCreationUrl = () =>
       features: {
         app_home: {
           home_tab_enabled: false,
-          messages_tab_enabled: false,
+          messages_tab_enabled: true,
           messages_tab_read_only_enabled: true
         },
         bot_user: {
@@ -48,10 +64,14 @@ const getCustomSlackAppCreationUrl = () =>
       oauth_config: {
         redirect_urls: [`${window.origin}/api/v1/workflow-integrations/slack/oauth_redirect`],
         scopes: {
-          bot: ["chat:write.public", "chat:write", "channels:read", "groups:read"]
+          bot: [...SLACK_CHANNEL_BOT_SCOPES, ...SLACK_DIRECT_MESSAGE_BOT_SCOPES]
         }
       },
       settings: {
+        interactivity: {
+          is_enabled: true,
+          request_url: getSlackInteractivityUrl()
+        },
         org_deploy_enabled: false,
         socket_mode_enabled: false,
         token_rotation_enabled: false
@@ -61,7 +81,8 @@ const getCustomSlackAppCreationUrl = () =>
 
 const slackFormSchema = z.object({
   clientId: z.string(),
-  clientSecret: z.string()
+  clientSecret: z.string(),
+  signingSecret: z.string().trim().max(256)
 });
 
 type TSlackForm = z.infer<typeof slackFormSchema>;
@@ -84,7 +105,8 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
   const onSubmit = async (data: TSlackForm) => {
     await updateAdminServerConfig({
       slackClientId: data.clientId,
-      slackClientSecret: data.clientSecret
+      slackClientSecret: data.clientSecret,
+      slackSigningSecret: data.signingSecret || undefined
     });
 
     createNotification({
@@ -97,6 +119,7 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
     if (adminIntegrationsConfig) {
       setValue("clientId", adminIntegrationsConfig.slack.clientId);
       setValue("clientSecret", adminIntegrationsConfig.slack.clientSecret);
+      setValue("signingSecret", adminIntegrationsConfig.slack.signingSecret);
     }
   }, [adminIntegrationsConfig]);
 
@@ -112,6 +135,20 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
           </AccordionTrigger>
           <AccordionContent className="p-6">
             <div className="flex w-full flex-col gap-4">
+              <Alert variant="info">
+                <Info />
+                <AlertTitle>Slack apps created before approver DMs</AlertTitle>
+                <AlertDescription>
+                  <span>
+                    To let PAM DM approvers, update the app on api.slack.com: add the bot scopes{" "}
+                    {SLACK_DIRECT_MESSAGE_BOT_SCOPES.join(", ")}, turn on the App Home Messages Tab,
+                    turn on Interactivity with the Request URL{" "}
+                    <span className="break-all">{getSlackInteractivityUrl()}</span>, and paste its
+                    signing secret below. Organization admins then reconnect their Slack
+                    integrations.
+                  </span>
+                </AlertDescription>
+              </Alert>
               <div className="max-w-lg text-sm text-label">
                 Step 1: Create your Infisical Slack App
               </div>
@@ -125,7 +162,8 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
               </div>
               <div className="max-w-lg text-sm text-label">
                 Step 2: Configure your instance-wide settings to enable integration with Slack. Copy
-                the values from the App Credentials page of your custom Slack App.
+                the values from the App Credentials section of your Slack app&apos;s Basic
+                Information page.
               </div>
               <Controller
                 control={control}
@@ -156,6 +194,26 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                       value={field.value || ""}
                       onChange={(e) => field.onChange(e.target.value)}
                     />
+                    <FieldError>{error?.message}</FieldError>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="signingSecret"
+                render={({ field, fieldState: { error } }) => (
+                  <Field className="max-w-96">
+                    <FieldLabel htmlFor="slack-signing-secret">Signing secret</FieldLabel>
+                    <SecretInput
+                      id="slack-signing-secret"
+                      {...field}
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(e.target.value)}
+                    />
+                    <FieldDescription>
+                      Lets PAM DM approvers and lets them approve from Slack. Once set, it can be
+                      changed but not cleared.
+                    </FieldDescription>
                     <FieldError>{error?.message}</FieldError>
                   </Field>
                 )}

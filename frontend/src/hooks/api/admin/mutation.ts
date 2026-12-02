@@ -20,6 +20,7 @@ import {
   TInvalidateCacheDTO,
   TResendOrgInviteDTO,
   TServerConfig,
+  TUpdateEncryptionKeyNameDTO,
   TUpdateServerConfigDTO,
   TUsageReportResponse
 } from "./types";
@@ -202,16 +203,36 @@ export const useUpdateServerEncryptionStrategy = () => {
 export const useCreateEncryptionKeyRotation = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ replaceStaged }: { replaceStaged?: boolean } = {}) => {
+    mutationFn: async ({
+      replaceStaged,
+      name
+    }: { replaceStaged?: boolean; name?: string | null } = {}) => {
       const { data } = await apiRequest.post<{ rotation: TCreatedEncryptionKeyRotation }>(
         "/api/v1/admin/encryption/root-key/rotations",
-        { replaceStaged: Boolean(replaceStaged) }
+        { replaceStaged: Boolean(replaceStaged), ...(name !== undefined ? { name } : {}) }
       );
 
       return data.rotation;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.getEncryptionRootKey() });
+    }
+  });
+};
+
+export const useUpdateEncryptionKeyName = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ label, name }: TUpdateEncryptionKeyNameDTO) => {
+      const { data } = await apiRequest.patch<{
+        rotation: { label: string; name: string | null };
+      }>(`/api/v1/admin/encryption/root-key/rotations/${encodeURIComponent(label)}`, { name });
+
+      return data.rotation;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminQueryKeys.getEncryptionRootKey() });
+      queryClient.invalidateQueries({ queryKey: ["server-encryption-key-rotations"] });
     }
   });
 };
