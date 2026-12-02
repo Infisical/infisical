@@ -292,7 +292,7 @@ kubectl apply -f infisical-auth.yaml
   <Accordion title="GCP ID Token Auth">
 Authenticates using GCP ID tokens. By default, the operator logs in as its own Google service account, so it can only be used within GCP environments.
 
-To log in as a Google service account linked to a Kubernetes service account you choose, set `workloadIdentity`. This lets each team use its own Google service account, and also works outside GCP, such as on fleet clusters or clusters registered with your own workload identity pool. See **Authenticate as a Kubernetes service account** below.
+To [log in as a Google service account linked to a Kubernetes service account](#authenticate-as-a-kubernetes-service-account) you choose, set `workloadIdentity`. This lets each team use its own Google service account, and also works outside GCP, such as on fleet clusters or clusters registered with your own workload identity pool.
 
 [Read more about GCP ID Token Auth](/documentation/platform/identities/gcp-auth).
 
@@ -341,7 +341,7 @@ With `workloadIdentity`, the operator creates a short-lived token for the Kubern
 The operator's own service account needs no Google permissions for this. Google only issues the ID token if the Google service account allows the Kubernetes service account to use it.
 
 <Steps>
-  <Step title="Link the Kubernetes service account to a Google service account">
+  <Step>
     Create the Google service account, if you don't have one, and allow the Kubernetes service account to use it by granting it the `roles/iam.workloadIdentityUser` role:
 
     ```bash
@@ -365,14 +365,14 @@ The operator's own service account needs no Google permissions for this. Google 
       iam.gke.io/gcp-service-account=<gsa-name>@<gsa-project>.iam.gserviceaccount.com
     ```
   </Step>
-  <Step title="Configure the machine identity in Infisical">
+  <Step>
     Add GCP Auth to the machine identity with the **Type** set to **GCP ID Token Auth**, and add the Google service account's email to **Allowed Service Account Emails**.
 
     <Note>
       Use **Allowed Service Account Emails**. **Allowed Projects** and **Allowed Zones** only work for Compute Engine instances, and the ID tokens issued through Workload Identity don't include that information.
     </Note>
   </Step>
-  <Step title="Create the InfisicalAuth resource">
+  <Step>
     Create the secret containing the machine identity ID in the namespace that `identityIdRef` references:
 
     ```bash
@@ -402,17 +402,9 @@ The operator's own service account needs no Google permissions for this. Google 
           serviceAccountRef:
             name: <ksa-name>
             namespace: team-a
-          # Not needed on GKE when the cluster uses its own project's workload pool, see below
+          # Not needed on GKE when the cluster uses its own project's workload pool
           audience: <audience>
     ```
-
-    Set `audience` based on where your cluster runs:
-
-    | Cluster                                   | `audience`                                                                                                     |
-    | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-    | GKE with Workload Identity                | Leave it unset. The operator reads the cluster's project, location, and name from the GKE metadata server and uses the pool `<cluster-project>.svc.id.goog`. If the cluster's workload pool is in another project, such as a fleet host project, set it to `identitynamespace:<pool>:https://container.googleapis.com/v1/projects/<cluster-project>/locations/<location>/clusters/<cluster>`. |
-    | Fleet cluster (Fleet Workload Identity)   | `identitynamespace:<workload-identity-pool>:<identity-provider>`, with the values from the command below.       |
-    | Cluster registered with your own pool     | `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` |
 
     For fleet clusters, get the workload identity pool and identity provider from the cluster's fleet membership:
 
@@ -423,11 +415,21 @@ The operator's own service account needs no Google permissions for this. Google 
       --format="value(authority.workloadIdentityPool,authority.identityProvider)"
     ```
 
+    Set `audience` based on where your cluster runs:
+
+    | Cluster                                   | `audience`                                                                                                     |
+    | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+    | GKE with Workload Identity                | Leave it unset. The operator reads the cluster's project, location, and name from the GKE metadata server and uses the pool `<cluster-project>.svc.id.goog`. If the cluster's workload pool is in another project, such as a fleet host project, set it to `identitynamespace:<pool>:https://container.googleapis.com/v1/projects/<cluster-project>/locations/<location>/clusters/<cluster>`. |
+    | Fleet cluster (Fleet Workload Identity)   | `identitynamespace:<workload-identity-pool>:<identity-provider>`, with the values from the cluster's fleet membership. |
+    | Cluster registered with your own pool     | `//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` |
+
     <Tip>
       The `audience` is the same value as the `audience` field of a Google credential configuration file, such as the one in a `GOOGLE_APPLICATION_CREDENTIALS` ConfigMap from Google's Fleet Workload Identity Federation setup.
     </Tip>
   </Step>
-  <Step title="Apply the resource">
+  <Step>
+    Apply the resource:
+
     ```bash
     kubectl apply -f infisical-auth.yaml
     ```
