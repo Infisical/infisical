@@ -422,7 +422,9 @@ export const OidcSection = ({ onSwitchProvider }: SectionProps) => {
     }
   };
 
-  const oidcHost = hostOf(data?.discoveryURL || data?.issuer);
+  const oidcHost = hostOf(
+    data?.configurationType === "custom" ? data.issuer : data?.discoveryURL || data?.issuer
+  );
 
   return (
     <>
