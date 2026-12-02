@@ -98,12 +98,14 @@ export const describeRootKeyConfigStoreContract = (name: string, setup: TSetup) 
 
       // Action
       active.labelWith("from-env");
+      active.rename("Primary Key");
       retained.recordResolution(resolvedAt);
       await store.save(active);
       await store.save(retained);
 
       // Assert
       expect((await store.findById(active.id))?.kekLabel).toBe("from-env");
+      expect((await store.findById(active.id))?.kekName).toBe("Primary Key");
       expect((await store.findById(retained.id))?.lastResolvedAt).toEqual(resolvedAt);
     });
 
