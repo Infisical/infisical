@@ -1,5 +1,6 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 
+import { ProjectType } from "@app/db/schemas";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { TConcurrencySlot } from "@app/lib/concurrency/concurrency-limiter";
 import { BadRequestError, ServerBusyError } from "@app/lib/errors";
@@ -418,5 +419,112 @@ describe("list-stale-secrets", () => {
     const result = await callListStaleSecrets(getSummary);
 
     expect(result).toEqual({ content: [{ type: "text", text: planMessage }], isError: true });
+  });
+});
+
+describe("list-audit-logs", () => {
+  const callListAuditLogs = (
+    args: Record<string, unknown>,
+    {
+      projectType = ProjectType.SecretManager,
+      listAuditLogs = vi.fn().mockResolvedValue([]),
+      createAuditLog = vi.fn()
+    }: {
+      projectType?: ProjectType;
+      listAuditLogs?: ReturnType<typeof vi.fn>;
+      createAuditLog?: ReturnType<typeof vi.fn>;
+    }
+  ) =>
+    callMcp<TToolResult>(
+      [OauthScope.SecretsDescribe],
+      "tools/call",
+      { name: "list-audit-logs", arguments: { projectId: "project-id", ...args } },
+      {
+        project: { getAProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
+        auditLog: { recordPermissionDenied: vi.fn(), createAuditLog, listAuditLogs }
+      }
+    );
+
+  test("lists the project's audit logs with the filters given and records the view", async () => {
+    const createdAt = new Date("2026-06-01T00:00:00Z");
+    const listAuditLogs = vi.fn().mockResolvedValue([
+      {
+        id: "log-id",
+        createdAt,
+        event: { type: EventType.UPDATE_SECRET, class: "management", metadata: { secretKey: "DB_PASSWORD" } },
+        actor: { type: "user", metadata: { email: "user@example.com" } },
+        ipAddress: "127.0.0.1",
+        userAgent: "agent",
+        userAgentType: "mcp",
+        projectName: "Project"
+      }
+    ]);
+    const createAuditLog = vi.fn();
+
+    const result = await callListAuditLogs(
+      {
+        environmentSlug: "prod",
+        secretPath: "app/",
+        secretKey: "DB_PASSWORD",
+        eventTypes: [EventType.UPDATE_SECRET],
+        startDate: "2026-05-01T00:00:00Z",
+        endDate: "2026-06-02T00:00:00Z"
+      },
+      { listAuditLogs, createAuditLog }
+    );
+
+    expect((listAuditLogs.mock.calls[0][0] as { filter: unknown }).filter).toEqual({
+      projectId: "project-id",
+      environment: "prod",
+      secretPath: "/app",
+      secretKey: "DB_PASSWORD",
+      eventType: [EventType.UPDATE_SECRET],
+      startDate: "2026-05-01T00:00:00Z",
+      endDate: "2026-06-02T00:00:00Z",
+      offset: 0,
+      limit: 20
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual([
+      {
+        id: "log-id",
+        createdAt: createdAt.toISOString(),
+        event: { type: EventType.UPDATE_SECRET, metadata: { secretKey: "DB_PASSWORD" } },
+        actor: { type: "user", metadata: { email: "user@example.com" } },
+        ipAddress: "127.0.0.1",
+        userAgent: "agent",
+        userAgentType: "mcp"
+      }
+    ]);
+    expect(createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", event: { type: EventType.VIEW_AUDIT_LOGS, metadata: {} } })
+    );
+  });
+
+  test("records the view only for the first page", async () => {
+    const createAuditLog = vi.fn();
+
+    await callListAuditLogs({ offset: 20 }, { createAuditLog });
+
+    expect(createAuditLog).not.toHaveBeenCalled();
+  });
+
+  test.each([ProjectType.PAM, ProjectType.KMS])("refuses a %s project", async (projectType) => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs({}, { projectType, listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("only reads the audit logs of Secrets Management projects");
+    expect(listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  test("refuses an event type that doesn't exist", async () => {
+    const listAuditLogs = vi.fn();
+
+    const result = await callListAuditLogs({ eventTypes: ["not-an-event"] }, { listAuditLogs });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not-an-event is not an audit log event type");
+    expect(listAuditLogs).not.toHaveBeenCalled();
   });
 });
