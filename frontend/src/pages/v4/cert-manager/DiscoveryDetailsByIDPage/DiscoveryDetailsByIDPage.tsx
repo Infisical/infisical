@@ -518,7 +518,7 @@ const Page = () => {
 
 export const DiscoveryDetailsByIDPage = () => (
   <TooltipProvider>
-    <PageTitle title="Discovery Job Details" />
+    <PageTitle title="Discovery job" />
     <Page />
   </TooltipProvider>
 );

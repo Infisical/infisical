@@ -21,6 +21,7 @@ import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
 import FileSaver from "file-saver";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
@@ -33,7 +34,8 @@ import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/com
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
-import { RESTRICTED } from "../../access/ui";
+import { errorMessage } from "../../access/toast";
+import { AccessRestricted, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
@@ -43,7 +45,8 @@ import {
   ExpiryBadge,
   shortDate,
   CertManagerNotSetUp,
-  useCertManagerProjectId
+  useCertManagerProjectId,
+  useIsCertManagerAdmin
 } from "../components/certificate";
 import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
 import {
@@ -356,7 +359,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   );
   const [action, setAction] = useState<CertificateRowAction>();
 
-  const { data, isPending } = certificates.useCertificates({
+  const { data, isPending, error } = certificates.useCertificates({
     projectId,
     offset: (page - 1) * pageSize,
     limit: pageSize,
@@ -459,7 +462,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
           filtered
           label="Certificates"
           rows={rows}
-          loading={isPending}
+          loading={isPending && !error}
           columns={inventoryColumns(orgId, go).filter((column) => !hiddenSet.has(column.id))}
           getRowId={(r) => r.id}
           rowLabel={(r) => certificateName(r)}
@@ -480,16 +483,25 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
             setPage(1);
           }}
           empty={
-            <EmptyState
-              size="sm"
-              icon="search"
-              title="No certificates match"
-              actions={
-                <Button variant="link" onClick={clear}>
-                  Clear filters
-                </Button>
-              }
-            />
+            error ? (
+              <EmptyState
+                size="sm"
+                icon="alert-c"
+                title="Couldn't load certificates"
+                description={errorMessage(error) ?? "Reload the page to try again."}
+              />
+            ) : (
+              <EmptyState
+                size="sm"
+                icon="search"
+                title="No certificates match"
+                actions={
+                  <Button variant="link" onClick={clear}>
+                    Clear filters
+                  </Button>
+                }
+              />
+            )
           }
           persistentStatus={
             filtered
@@ -527,10 +539,29 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   );
 };
 
+const InventoryGate = ({ orgId }: { orgId: string }) => {
+  const { projectId, isPending } = useCertManagerProjectId(orgId);
+  const admin = useIsCertManagerAdmin(projectId ?? "");
+  if (isPending || admin.isPending) return <Loader size="page" label="Loading certificates" />;
+  if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
+  if (admin.error)
+    return (
+      <EmptyState
+        icon="alert-c"
+        title="Couldn't load your access"
+        description={errorMessage(admin.error) ?? "Reload the page to try again."}
+      />
+    );
+  if (!admin.isAdmin) return <AccessRestricted requirement="Cert Manager admin" />;
+  return <Inventory orgId={orgId} projectId={projectId} />;
+};
+
 export const InventoryPage = () => {
   const { orgId } = useParams({ from: routeId });
-  const { projectId, isPending } = useCertManagerProjectId(orgId);
-  if (isPending) return <Loader size="page" label="Loading certificates" />;
-  if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
-  return <Inventory orgId={orgId} projectId={projectId} />;
+  return (
+    <>
+      <PageTitle title="Inventory" />
+      <InventoryGate orgId={orgId} />
+    </>
+  );
 };

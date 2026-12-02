@@ -459,7 +459,7 @@ export const CertAuthDetailsByIDPage = () => {
   const ca = data?.type === CaType.INTERNAL ? data : undefined;
   return (
     <>
-      <PageTitle title={ca?.name ?? "Certificate Authority"} />
+      <PageTitle title={ca?.name ?? "Certificate authority"} />
       <CaDetailScreen
         orgId={orgId}
         ca={ca}

@@ -231,7 +231,7 @@ const Page = () => {
 
 export const CodeSigningPage = () => (
   <TooltipProvider>
-    <PageTitle title="Code Signing" />
+    <PageTitle title="Code signing" />
     <Page />
   </TooltipProvider>
 );

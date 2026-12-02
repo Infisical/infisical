@@ -14,6 +14,7 @@ import { Heading } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { Navigate, useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
@@ -217,7 +218,7 @@ const BreakdownSection = ({ stats, projectId }: { stats: TDashboardStats; projec
   );
 };
 
-export const DashboardPage = () => {
+const Dashboard = () => {
   const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/overview" });
   const adapter = useV4Adapter("certificates");
   const { projectId, isPending: isProjectPending } = useCertManagerProjectId(orgId);
@@ -318,3 +319,10 @@ export const DashboardPage = () => {
     </TooltipProvider>
   );
 };
+
+export const DashboardPage = () => (
+  <>
+    <PageTitle title="Certificate dashboard" />
+    <Dashboard />
+  </>
+);

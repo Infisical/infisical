@@ -273,7 +273,7 @@ const Page = () => {
 
 export const CertificateProfilesPage = () => (
   <>
-    <PageTitle title="Certificate Profiles" />
+    <PageTitle title="Certificate profiles" />
     <Page />
   </>
 );

@@ -336,7 +336,11 @@ const CreateSyncForm = ({
             if (index >= 0) setStep(index + offset);
             throw new Error("Some settings are invalid. Fix them and try again.");
           }
-          const { connection: picked, destinationConfig, ...data } = values;
+          const {
+            connection: picked,
+            destinationConfig,
+            ...data
+          } = PkiSyncFormSchema.parse(values);
           const created: TPkiSync = await create
             .mutateAsync({
               ...removeUnusedKeystoreOptions(data),

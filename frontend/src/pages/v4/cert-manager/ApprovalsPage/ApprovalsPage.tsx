@@ -5,6 +5,8 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
+
 import { v4Path } from "../../links";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 import { PoliciesTab } from "./policies-tab";
@@ -12,7 +14,7 @@ import { RequestsTab } from "./requests-tab";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/approvals/");
 
-export const ApprovalsPage = () => {
+const Approvals = () => {
   const { orgId } = useParams({ from: routeId });
   const { selectedTab } = useSearch({ from: routeId });
   const navigate = useNavigate();
@@ -53,3 +55,10 @@ export const ApprovalsPage = () => {
     </TooltipProvider>
   );
 };
+
+export const ApprovalsPage = () => (
+  <>
+    <PageTitle title="Certificate approvals" />
+    <Approvals />
+  </>
+);

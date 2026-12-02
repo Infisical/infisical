@@ -452,7 +452,7 @@ const Page = () => {
 
 export const CertificatePolicyDetailsByIDPage = () => (
   <>
-    <PageTitle title="Certificate Policy" />
+    <PageTitle title="Certificate policy" />
     <Page />
   </>
 );

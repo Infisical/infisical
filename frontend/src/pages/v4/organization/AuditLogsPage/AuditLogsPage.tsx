@@ -258,7 +258,7 @@ const makeColumns = (
   }
 ];
 
-const LogDetails = ({
+export const LogDetails = ({
   log,
   timezone,
   onClose

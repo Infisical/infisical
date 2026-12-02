@@ -383,7 +383,7 @@ const Page = () => {
 
 export const InstallationDetailsByIDPage = () => (
   <TooltipProvider>
-    <PageTitle title="Installation Details" />
+    <PageTitle title="Installation" />
     <Page />
   </TooltipProvider>
 );

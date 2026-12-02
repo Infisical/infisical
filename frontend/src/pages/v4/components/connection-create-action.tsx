@@ -26,7 +26,7 @@ export type ConnectionCreateRedirect = {
 };
 
 type Options = {
-  app: AppConnection | undefined;
+  app: AppConnection | readonly AppConnection[] | undefined;
   onCreated: (connection: TAppConnection) => void;
   /** Scopes the app's server options, such as the GitHub App a project type installs. */
   projectType?: ProjectType;
@@ -40,25 +40,37 @@ const useCreateAction = (
   projectId?: string
 ) => {
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<AppConnection>();
   const [created, setCreated] = useState<TAppConnection[]>([]);
   const href = useRouterState({ select: (state) => state.location.href });
-  const preset = app ? CONNECTION_PRESETS[app] : undefined;
-  const hasMethod = Boolean(redirect || preset?.methods.some((method) => !method.redirect));
-  if (!app || !preset || !hasMethod || !canCreate)
-    return { footer: undefined, sheet: null, created };
-  const label = `Create ${preset.name} connection`;
+  const apps = (Array.isArray(app) ? app : [app]) as (AppConnection | undefined)[];
+  const creatable = apps.flatMap((entry) => {
+    const preset = entry ? CONNECTION_PRESETS[entry] : undefined;
+    if (!entry || !preset) return [];
+    if (!redirect && !preset.methods.some((method) => !method.redirect)) return [];
+    return [{ app: entry, name: preset.name }];
+  });
+  const sheetApp = picked ?? creatable[0]?.app;
+  if (!sheetApp || !canCreate) return { footer: undefined, sheet: null, created };
   return {
-    footer: (
-      <ComboboxFooterAction icon="plus" onClick={() => setOpen(true)}>
-        {label}
+    footer: creatable.map((entry) => (
+      <ComboboxFooterAction
+        key={entry.app}
+        icon="plus"
+        onClick={() => {
+          setPicked(entry.app);
+          setOpen(true);
+        }}
+      >
+        {`Create ${entry.name} connection`}
       </ComboboxFooterAction>
-    ),
+    )),
     sheet: (
       <AddConnectionSheet
-        key={app}
+        key={sheetApp}
         open={open}
         onOpenChange={setOpen}
-        app={app}
+        app={sheetApp}
         projectId={projectId}
         projectType={projectType}
         returnTo={redirect ? (redirect.returnTo ?? href) : undefined}

@@ -42,6 +42,7 @@ export const CommandPalette = ({
   orgId,
   projectId,
   hidden,
+  pkiHidden,
   open,
   onOpenChange
 }: {
@@ -49,6 +50,8 @@ export const CommandPalette = ({
   projectId?: string;
   /** Project nav items the sidebar hides from this person, by id. */
   hidden: readonly string[];
+  /** Certificate Manager nav items the sidebar hides from this person, by id. */
+  pkiHidden: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -104,7 +107,8 @@ export const CommandPalette = ({
       return type === ProjectType.KMS ? kmsSections(projectPath) : projectSections(projectPath);
     };
     const productPages = (product: (typeof products)[number]) => {
-      if (product.type === ProjectType.CertificateManager) return pkiSections;
+      if (product.type === ProjectType.CertificateManager)
+        return withoutNavItems(pkiSections, pkiHidden);
       if (product.type === ProjectType.SecretScanning) return scanningSections;
       if (product.type === ProjectType.PAM) return pamSections;
       if (
@@ -226,7 +230,19 @@ export const CommandPalette = ({
       ]
     });
     return result;
-  }, [base, blocked, groupData, project, hidden, session, orgId, navigate, resolve, setTheme]);
+  }, [
+    base,
+    blocked,
+    groupData,
+    project,
+    hidden,
+    pkiHidden,
+    session,
+    orgId,
+    navigate,
+    resolve,
+    setTheme
+  ]);
 
   return (
     <CommandMenu

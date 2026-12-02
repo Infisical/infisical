@@ -22,6 +22,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
+  useHasCertManagerAdminNav,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -200,14 +201,20 @@ export const V4Shell = ({
         session.organization.isSubOrganization
       );
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
-  const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, located.level === "pki");
+  const needsPkiNav = located.level === "pki" || paletteOpen;
+  const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
+  const hasCertManagerAdminNav = useHasCertManagerAdminNav(orgId, needsPkiNav);
+  const pkiHidden = [
+    ...(hasCertificateSyncs ? [] : ["syncs"]),
+    ...(hasCertManagerAdminNav ? [] : ["dashboard", "inventory", "discovery"])
+  ];
   const agentVaultNav = useAgentVaultNav(
     orgId,
     located.level === "agent-vault" ? located.projectId : undefined
   );
-  const at = agentVaultNav.hidden.reduce(
+  const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
     (shown, itemId) => withoutNavItem(shown, itemId),
-    located.level === "pki" && !hasCertificateSyncs ? withoutNavItem(located, "syncs") : located
+    located
   );
   const go = (href: string) => navigate({ href: resolve(href) });
   const product = at.product ? productOf(at.product) : undefined;
@@ -391,6 +398,7 @@ export const V4Shell = ({
             orgId={orgId}
             projectId={at.projectId}
             hidden={agentVaultNav.hidden}
+            pkiHidden={pkiHidden}
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
           />
