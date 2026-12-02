@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
@@ -18,8 +19,6 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { findProjectAdminUserIds } from "@app/services/alert/alert-principal-scope-fns";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -37,7 +36,7 @@ type TSecretRotationV2QueueServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findMembership" | "findActorsWithActiveOrgAccess">;
   userDAL: Pick<TUserDALFactory, "find">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
 };
 
 export const secretRotationV2QueueServiceFactory = async ({
@@ -49,7 +48,7 @@ export const secretRotationV2QueueServiceFactory = async ({
   orgDAL,
   userDAL,
   projectDAL,
-  notificationService
+  inAppNotificationService
 }: TSecretRotationV2QueueServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -149,7 +148,7 @@ export const secretRotationV2QueueServiceFactory = async ({
 
         const rotationPath = `/organizations/${project.orgId}/projects/secret-management/${projectId}/overview`;
 
-        await notificationService.createUserNotifications(
+        await inAppNotificationService.createUserNotifications(
           [...adminUserIds].map((userId) => ({
             userId,
             orgId: project.orgId,

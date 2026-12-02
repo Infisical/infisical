@@ -2,6 +2,7 @@ import { Knex } from "knex";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TApprovalRequestApprovals, TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { EnforcementLevel } from "@app/lib/types";
@@ -12,7 +13,6 @@ import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ChangeRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
@@ -196,7 +196,7 @@ const buildFns = ({
     projectMicrosoftTeamsConfigDAL: { getIntegrationDetailsByProject: vi.fn() },
     microsoftTeamsService: { sendNotification: vi.fn() },
     smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) },
-    notificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
+    inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
     telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) }
   };
@@ -340,7 +340,7 @@ describe("runSecretChangeRequestSideEffects", () => {
     );
 
     expect(deps.userDAL.find).toHaveBeenCalledWith({ $in: { id: ["user-2", "user-3"] } }, { tx: undefined });
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalledWith([
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "user-2", type: NotificationType.SECRET_CHANGE_REQUEST }),
       expect.objectContaining({ userId: "user-3", type: NotificationType.SECRET_CHANGE_REQUEST })
     ]);
@@ -465,7 +465,7 @@ describe("runSecretChangeRequestSideEffects", () => {
     expect(deps.smtpService.sendMail).toHaveBeenLastCalledWith(
       expect.objectContaining({ recipients: ["eve@example.com"] })
     );
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalled();
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalled();
     expect(deps.queueService.queue).toHaveBeenCalledWith(
       QueueName.SecretWebhook,
       QueueJobs.SecWebhook,

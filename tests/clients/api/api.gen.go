@@ -2349,27 +2349,43 @@ const (
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124App.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections124App = "rfc2136"
-)
-
-// Defines values for ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm.
-const (
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha1"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha224"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha256"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha384"
-	ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm = "hmac-sha512"
+	ListAppConnections200JSONResponseBodyAppConnections124AppLinear ListAppConnections200JSONResponseBodyAppConnections124App = "linear"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124Method.
 const (
-	ListAppConnections200JSONResponseBodyAppConnections124MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections124Method = "tsig-key"
+	ListAppConnections200JSONResponseBodyAppConnections124MethodApiKey ListAppConnections200JSONResponseBodyAppConnections124Method = "api-key"
 )
 
 // Defines values for ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus.
 const (
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "failed"
 	ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus = "success"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125App.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125AppRfc2136 ListAppConnections200JSONResponseBodyAppConnections125App = "rfc2136"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha1   ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha1"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha224 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha224"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha256 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha256"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha384 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha384"
+	ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithmHmacSha512 ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm = "hmac-sha512"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125Method.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125MethodTsigKey ListAppConnections200JSONResponseBodyAppConnections125Method = "tsig-key"
+)
+
+// Defines values for ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus.
+const (
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusFailed  ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "failed"
+	ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatusSuccess ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus = "success"
 )
 
 // Defines values for ListAwsAppConnections200JSONResponseBodyAppConnections0App.
@@ -4056,6 +4072,12 @@ const (
 	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersionN1 ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion = 1
 )
 
+// Defines values for ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation.
+const (
+	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperationIssuance ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation = "issuance"
+	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperationRenewal  ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation = "renewal"
+)
+
 // Defines values for ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion.
 const (
 	ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersionN1 ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion = 1
@@ -4081,6 +4103,12 @@ const (
 // Defines values for CreateCertRequestApprovalPolicyJSONBodyBypassers1Type.
 const (
 	CreateCertRequestApprovalPolicyJSONBodyBypassers1TypeGroup CreateCertRequestApprovalPolicyJSONBodyBypassers1Type = "group"
+)
+
+// Defines values for CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation.
+const (
+	CreateCertRequestApprovalPolicyJSONBodyConstraintsOperationIssuance CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "issuance"
+	CreateCertRequestApprovalPolicyJSONBodyConstraintsOperationRenewal  CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "renewal"
 )
 
 // Defines values for CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel.
@@ -4116,6 +4144,12 @@ const (
 // Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
 const (
 	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
 )
 
 // Defines values for CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
@@ -4770,6 +4804,12 @@ const (
 	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
 )
 
+// Defines values for GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
+)
+
 // Defines values for GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
 const (
 	GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersionN1 GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion = 1
@@ -4797,6 +4837,12 @@ const (
 	UpdateCertRequestApprovalPolicyJSONBodyBypassers1TypeGroup UpdateCertRequestApprovalPolicyJSONBodyBypassers1Type = "group"
 )
 
+// Defines values for UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation.
+const (
+	UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperationIssuance UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "issuance"
+	UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperationRenewal  UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation = "renewal"
+)
+
 // Defines values for UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel.
 const (
 	UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevelHard UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel = "hard"
@@ -4822,6 +4868,12 @@ const (
 // Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion.
 const (
 	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersionN1 UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion = 1
+)
+
+// Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation.
+const (
+	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationIssuance UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "issuance"
+	UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperationRenewal  UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation = "renewal"
 )
 
 // Defines values for UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion.
@@ -9245,6 +9297,7 @@ const (
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppKempLoadmaster        ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "kemp-loadmaster"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLaravelForge          ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "laravel-forge"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLdap                  ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "ldap"
+	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLinear                ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "linear"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppLitellm               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "litellm"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppMicrosoftIntune       ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "microsoft-intune"
 	ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsAppMongodb               ListPkiDiscoveries200JSONResponseBodyDiscoveriesConnectionsApp = "mongodb"
@@ -9365,6 +9418,7 @@ const (
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppKempLoadmaster        GetPkiDiscovery200JSONResponseBodyConnectionsApp = "kemp-loadmaster"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLaravelForge          GetPkiDiscovery200JSONResponseBodyConnectionsApp = "laravel-forge"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLdap                  GetPkiDiscovery200JSONResponseBodyConnectionsApp = "ldap"
+	GetPkiDiscovery200JSONResponseBodyConnectionsAppLinear                GetPkiDiscovery200JSONResponseBodyConnectionsApp = "linear"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppLitellm               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "litellm"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppMicrosoftIntune       GetPkiDiscovery200JSONResponseBodyConnectionsApp = "microsoft-intune"
 	GetPkiDiscovery200JSONResponseBodyConnectionsAppMongodb               GetPkiDiscovery200JSONResponseBodyConnectionsApp = "mongodb"
@@ -10622,6 +10676,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "kemp-loadmaster"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "ldap"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "linear"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsLitellm               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "litellm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsMicrosoftIntune       ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "microsoft-intune"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnectionsMongodb               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsAdditionalConnections = "mongodb"
@@ -10726,6 +10781,7 @@ const (
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionKempLoadmaster        ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "kemp-loadmaster"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLaravelForge          ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "laravel-forge"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLdap                  ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "ldap"
+	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLinear                ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "linear"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionLitellm               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "litellm"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionMicrosoftIntune       ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "microsoft-intune"
 	ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnectionMongodb               ListPkiSyncOptions200JSONResponseBodyPkiSyncOptionsConnection = "mongodb"
@@ -16310,7 +16366,10 @@ type CreateAccessApprovalPolicyJSONBody struct {
 	Name                  *string                                             `json:"name,omitempty"`
 	ProjectSlug           string                                              `json:"projectSlug"`
 	RequestExpirationTime *string                                             `json:"requestExpirationTime,omitempty"`
-	SecretPath            string                                              `json:"secretPath"`
+
+	// RequireJustification Refuse access requests that do not include a note explaining why access is needed. Defaults to false.
+	RequireJustification *bool  `json:"requireJustification,omitempty"`
+	SecretPath           string `json:"secretPath"`
 }
 
 // CreateAccessApprovalPolicyJSONBodyApprovers0 defines parameters for CreateAccessApprovalPolicy.
@@ -16411,7 +16470,10 @@ type UpdateAccessApprovalPolicyJSONBody struct {
 	MaxTimePeriod         *string                                             `json:"maxTimePeriod,omitempty"`
 	Name                  *string                                             `json:"name,omitempty"`
 	RequestExpirationTime *string                                             `json:"requestExpirationTime,omitempty"`
-	SecretPath            *string                                             `json:"secretPath,omitempty"`
+
+	// RequireJustification Refuse access requests that do not include a note explaining why access is needed. Leave out to keep the current setting.
+	RequireJustification *bool   `json:"requireJustification,omitempty"`
+	SecretPath           *string `json:"secretPath,omitempty"`
 }
 
 // UpdateAccessApprovalPolicyJSONBodyApprovers0 defines parameters for UpdateAccessApprovalPolicy.
@@ -24766,21 +24828,9 @@ type ListAppConnections200JSONResponseBodyAppConnections123RotationRotationStatu
 
 // ListAppConnections200JSONResponseBodyAppConnections124 defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124 struct {
-	App         ListAppConnections200JSONResponseBodyAppConnections124App `json:"app"`
-	CreatedAt   time.Time                                                 `json:"createdAt"`
-	Credentials struct {
-		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
-		Host string `json:"host"`
-
-		// Port The TCP port the DNS server listens on, usually 53.
-		Port int `json:"port"`
-
-		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
-		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
-
-		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
-		TsigKeyName string `json:"tsigKeyName"`
-	} `json:"credentials"`
+	App                          ListAppConnections200JSONResponseBodyAppConnections124App    `json:"app"`
+	CreatedAt                    time.Time                                                    `json:"createdAt"`
+	Credentials                  map[string]interface{}                                       `json:"credentials"`
 	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
 	Description                  *string                                                      `json:"description,omitempty"`
 	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
@@ -24829,14 +24879,85 @@ type ListAppConnections200JSONResponseBodyAppConnections124 struct {
 // ListAppConnections200JSONResponseBodyAppConnections124App defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124App string
 
-// ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm defines parameters for ListAppConnections.
-type ListAppConnections200JSONResponseBodyAppConnections124CredentialsTsigAlgorithm string
-
 // ListAppConnections200JSONResponseBodyAppConnections124Method defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124Method string
 
 // ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBodyAppConnections124RotationRotationStatus string
+
+// ListAppConnections200JSONResponseBodyAppConnections125 defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125 struct {
+	App         ListAppConnections200JSONResponseBodyAppConnections125App `json:"app"`
+	CreatedAt   time.Time                                                 `json:"createdAt"`
+	Credentials struct {
+		// Host The hostname or IP address of the primary DNS server that accepts dynamic updates.
+		Host string `json:"host"`
+
+		// Port The TCP port the DNS server listens on, usually 53.
+		Port int `json:"port"`
+
+		// TsigAlgorithm The algorithm of the TSIG key. hmac-sha256 is recommended.
+		TsigAlgorithm ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm `json:"tsigAlgorithm"`
+
+		// TsigKeyName The name of the TSIG key, as configured on the DNS server.
+		TsigKeyName string `json:"tsigKeyName"`
+	} `json:"credentials"`
+	CredentialsHash              *string                                                      `json:"credentialsHash,omitempty"`
+	Description                  *string                                                      `json:"description,omitempty"`
+	GatewayId                    *openapi_types.UUID                                          `json:"gatewayId,omitempty"`
+	GatewayPoolId                *openapi_types.UUID                                          `json:"gatewayPoolId,omitempty"`
+	Id                           openapi_types.UUID                                           `json:"id"`
+	IsAutoRotationEnabled        *bool                                                        `json:"isAutoRotationEnabled,omitempty"`
+	IsPlatformManagedCredentials *bool                                                        `json:"isPlatformManagedCredentials,omitempty"`
+	Method                       ListAppConnections200JSONResponseBodyAppConnections125Method `json:"method"`
+	Name                         string                                                       `json:"name"`
+	OrgId                        openapi_types.UUID                                           `json:"orgId"`
+	Project                      *struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Type string `json:"type"`
+	} `json:"project,omitempty"`
+	ProjectId *string `json:"projectId,omitempty"`
+
+	// Rotation The credential rotation configuration, if configured.
+	Rotation *struct {
+		// LastRotationMessage The message from the last rotation attempt.
+		LastRotationMessage *string `json:"lastRotationMessage,omitempty"`
+
+		// NextRotationAt The next scheduled rotation time.
+		NextRotationAt *time.Time `json:"nextRotationAt,omitempty"`
+
+		// RotateAtUtc The UTC time of day at which rotation should occur.
+		RotateAtUtc struct {
+			// Hours The hour (0-23) at which to rotate.
+			Hours float32 `json:"hours"`
+
+			// Minutes The minute (0-59) at which to rotate.
+			Minutes float32 `json:"minutes"`
+		} `json:"rotateAtUtc"`
+
+		// RotationInterval The interval in days between credential rotations.
+		RotationInterval float32 `json:"rotationInterval"`
+
+		// RotationStatus The status of the last rotation attempt.
+		RotationStatus ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus `json:"rotationStatus"`
+	} `json:"rotation,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   *float32  `json:"version,omitempty"`
+}
+
+// ListAppConnections200JSONResponseBodyAppConnections125App defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125App string
+
+// ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125CredentialsTsigAlgorithm string
+
+// ListAppConnections200JSONResponseBodyAppConnections125Method defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125Method string
+
+// ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus defines parameters for ListAppConnections.
+type ListAppConnections200JSONResponseBodyAppConnections125RotationRotationStatus string
 
 // ListAppConnections200JSONResponseBody_AppConnections_Item defines parameters for ListAppConnections.
 type ListAppConnections200JSONResponseBody_AppConnections_Item struct {
@@ -31755,6 +31876,9 @@ type ListCertRequestApprovalPolicies200JSONResponseBody_Policies_Bypassers_Item 
 // ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion defines parameters for ListCertRequestApprovalPolicies.
 type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion float32
 
+// ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation defines parameters for ListCertRequestApprovalPolicies.
+type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation string
+
 // ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion defines parameters for ListCertRequestApprovalPolicies.
 type ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion float32
 
@@ -31809,7 +31933,10 @@ type CreateCertRequestApprovalPolicyJSONBody struct {
 	Conditions                 []struct {
 		ProfileNames []string `json:"profileNames"`
 	} `json:"conditions"`
-	Constraints      *map[string]interface{}                                  `json:"constraints,omitempty"`
+	Constraints *struct {
+		// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+		Operation *CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+	} `json:"constraints,omitempty"`
 	EnforcementLevel *CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
 	MaxRequestTtl    *string                                                  `json:"maxRequestTtl,omitempty"`
 	Name             string                                                   `json:"name"`
@@ -31849,6 +31976,9 @@ type CreateCertRequestApprovalPolicyJSONBody_Bypassers_Item struct {
 	union json.RawMessage
 }
 
+// CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation defines parameters for CreateCertRequestApprovalPolicy.
+type CreateCertRequestApprovalPolicyJSONBodyConstraintsOperation string
+
 // CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicyJSONBodyEnforcementLevel string
 
@@ -31883,6 +32013,9 @@ type CreateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item st
 
 // CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for CreateCertRequestApprovalPolicy.
+type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
 
 // CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for CreateCertRequestApprovalPolicy.
 type CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
@@ -32087,6 +32220,9 @@ type GetCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item struc
 // GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for GetCertRequestApprovalPolicy.
 type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
 
+// GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for GetCertRequestApprovalPolicy.
+type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
+
 // GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for GetCertRequestApprovalPolicy.
 type GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
 
@@ -32141,7 +32277,10 @@ type UpdateCertRequestApprovalPolicyJSONBody struct {
 	Conditions                 *[]struct {
 		ProfileNames []string `json:"profileNames"`
 	} `json:"conditions,omitempty"`
-	Constraints      *map[string]interface{}                                  `json:"constraints,omitempty"`
+	Constraints *struct {
+		// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. It's set when the policy is created and can't be changed. Omitted, the policy keeps its current value. Sending the current value changes nothing, and sending the other value is refused.
+		Operation *UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation `json:"operation,omitempty"`
+	} `json:"constraints,omitempty"`
 	EnforcementLevel *UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel `json:"enforcementLevel,omitempty"`
 	MaxRequestTtl    *string                                                  `json:"maxRequestTtl,omitempty"`
 	Name             *string                                                  `json:"name,omitempty"`
@@ -32179,6 +32318,9 @@ type UpdateCertRequestApprovalPolicyJSONBody_Bypassers_Item struct {
 	union json.RawMessage
 }
 
+// UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation defines parameters for UpdateCertRequestApprovalPolicy.
+type UpdateCertRequestApprovalPolicyJSONBodyConstraintsOperation string
+
 // UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicyJSONBodyEnforcementLevel string
 
@@ -32210,6 +32352,9 @@ type UpdateCertRequestApprovalPolicy200JSONResponseBody_Policy_Bypassers_Item st
 
 // UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion float32
+
+// UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation defines parameters for UpdateCertRequestApprovalPolicy.
+type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation string
 
 // UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion defines parameters for UpdateCertRequestApprovalPolicy.
 type UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion float32
@@ -34193,6 +34338,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities0ConfigurationType `json:"type"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34244,6 +34390,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		EabKid *string `json:"eabKid,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34267,6 +34414,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34290,6 +34438,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		CaName *string `json:"caName,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34316,6 +34465,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities4ConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34381,6 +34531,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34410,6 +34561,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		ProductType ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities6ConfigurationProductType `json:"productType"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34442,6 +34594,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		Region ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities7ConfigurationRegion `json:"region"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34468,6 +34621,7 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 		PolicyDN string `json:"policyDN"`
 	} `json:"configuration"`
 	EnableDirectIssuance *bool                                                                               `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                               `json:"hasDeleteProtection,omitempty"`
 	Id                   openapi_types.UUID                                                                  `json:"id"`
 	Name                 string                                                                              `json:"name"`
 	ProjectId            string                                                                              `json:"projectId"`
@@ -34516,6 +34670,9 @@ type CreateAcmeCertificateAuthorityV1JSONBody struct {
 		EabKid *string `json:"eabKid,omitempty"`
 	} `json:"configuration"`
 
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
 	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
@@ -34555,6 +34712,9 @@ type CreateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		// Region The AWS region to use for the ACM API calls.
 		Region CreateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34605,6 +34765,9 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsAcmPublicCaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -34640,6 +34803,9 @@ type CreateAwsPcaCertificateAuthorityV1JSONBody struct {
 		// Region The AWS region where the Private Certificate Authority is located.
 		Region CreateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34687,6 +34853,9 @@ type UpdateAwsPcaCertificateAuthorityV1JSONBody struct {
 		Region UpdateAwsPcaCertificateAuthorityV1JSONBodyConfigurationRegion `json:"region"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -34716,6 +34885,9 @@ type CreateAzureAdCsCertificateAuthorityV1JSONBody struct {
 		// AzureAdcsConnectionId Azure ADCS Connection ID
 		AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34785,6 +34957,9 @@ type CreateDigicertCertificateAuthorityV1JSONBody struct {
 			Telephone string `json:"telephone"`
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -34886,6 +35061,9 @@ type UpdateDigicertCertificateAuthorityV1JSONBody struct {
 		} `json:"verifiedContact,omitempty"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -34924,6 +35102,9 @@ type CreateGodaddyCertificateAuthorityV1JSONBody struct {
 		// ProductType The GoDaddy DV product used for issuance (DV_SSL for a single domain)
 		ProductType CreateGodaddyCertificateAuthorityV1JSONBodyConfigurationProductType `json:"productType"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -35060,6 +35241,9 @@ type CreateInternalCertificateAuthorityV1JSONBody struct {
 		// Type The type of CA to create: root for a self-signed root CA, or intermediate for a CA whose certificate another CA signs.
 		Type CreateInternalCertificateAuthorityV1JSONBodyConfigurationType `json:"type"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -35330,6 +35514,9 @@ type UpdateInternalCertificateAuthorityV1JSONBody struct {
 		IsOcspEnabled *bool `json:"isOcspEnabled,omitempty"`
 	} `json:"configuration,omitempty"`
 
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
 	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name *string `json:"name,omitempty"`
 
@@ -35368,6 +35555,9 @@ type CreateVenafiTppCertificateAuthorityV1JSONBody struct {
 		// PolicyDN The policy folder DN in Venafi TPP (e.g., '\\VED\\Policy\\Certificates').
 		PolicyDN string `json:"policyDN"`
 	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
 
 	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
 	Name      string              `json:"name"`
@@ -44646,7 +44836,7 @@ type GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust string
 
 // UpdateOrganizationSsoSettingsJSONBody defines parameters for UpdateOrganizationSsoSettings.
 type UpdateOrganizationSsoSettingsJSONBody struct {
-	// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+	// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 	AuthEnforced *bool `json:"authEnforced,omitempty"`
 
 	// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -57404,6 +57594,32 @@ func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppC
 
 // MergeListAppConnections200JSONResponseBodyAppConnections124 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections124
 func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections124(v ListAppConnections200JSONResponseBodyAppConnections124) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListAppConnections200JSONResponseBodyAppConnections125 returns the union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as a ListAppConnections200JSONResponseBodyAppConnections125
+func (t ListAppConnections200JSONResponseBody_AppConnections_Item) AsListAppConnections200JSONResponseBodyAppConnections125() (ListAppConnections200JSONResponseBodyAppConnections125, error) {
+	var body ListAppConnections200JSONResponseBodyAppConnections125
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListAppConnections200JSONResponseBodyAppConnections125 overwrites any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item as the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) FromListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListAppConnections200JSONResponseBodyAppConnections125 performs a merge with any union data inside the ListAppConnections200JSONResponseBody_AppConnections_Item, using the provided ListAppConnections200JSONResponseBodyAppConnections125
+func (t *ListAppConnections200JSONResponseBody_AppConnections_Item) MergeListAppConnections200JSONResponseBodyAppConnections125(v ListAppConnections200JSONResponseBodyAppConnections125) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -86996,6 +87212,7 @@ type ListAccessApprovalPoliciesResponse struct {
 			Name                  string             `json:"name"`
 			ProjectId             string             `json:"projectId"`
 			RequestExpirationTime *string            `json:"requestExpirationTime,omitempty"`
+			RequireJustification  *bool              `json:"requireJustification,omitempty"`
 			SecretPath            string             `json:"secretPath"`
 			UpdatedAt             time.Time          `json:"updatedAt"`
 		} `json:"approvals,omitempty"`
@@ -87041,11 +87258,12 @@ type CreateAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87092,11 +87310,12 @@ type DeleteAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87155,6 +87374,7 @@ type GetAccessApprovalPolicyResponse struct {
 			Name                  string             `json:"name"`
 			ProjectId             string             `json:"projectId"`
 			RequestExpirationTime *string            `json:"requestExpirationTime,omitempty"`
+			RequireJustification  *bool              `json:"requireJustification,omitempty"`
 			SecretPath            string             `json:"secretPath"`
 			UpdatedAt             time.Time          `json:"updatedAt"`
 		} `json:"approval"`
@@ -87198,11 +87418,12 @@ type UpdateAccessApprovalPolicyResponse struct {
 				Name string `json:"name"`
 				Slug string `json:"slug"`
 			} `json:"environments"`
-			Id         openapi_types.UUID `json:"id"`
-			Name       string             `json:"name"`
-			ProjectId  string             `json:"projectId"`
-			SecretPath string             `json:"secretPath"`
-			UpdatedAt  time.Time          `json:"updatedAt"`
+			Id                   openapi_types.UUID `json:"id"`
+			Name                 string             `json:"name"`
+			ProjectId            string             `json:"projectId"`
+			RequireJustification *bool              `json:"requireJustification,omitempty"`
+			SecretPath           string             `json:"secretPath"`
+			UpdatedAt            time.Time          `json:"updatedAt"`
 		} `json:"approval"`
 	}
 }
@@ -87279,6 +87500,7 @@ type ListAccessApprovalRequestsResponse struct {
 				MaxTimePeriod         *string    `json:"maxTimePeriod,omitempty"`
 				Name                  string     `json:"name"`
 				RequestExpirationTime *string    `json:"requestExpirationTime,omitempty"`
+				RequireJustification  *bool      `json:"requireJustification,omitempty"`
 				SecretPath            *string    `json:"secretPath,omitempty"`
 			} `json:"policy"`
 			PolicyId  *openapi_types.UUID `json:"policyId"`
@@ -89154,8 +89376,11 @@ type ListCertRequestApprovalPoliciesResponse struct {
 				Version ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                       `json:"constraints"`
-				Version     ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                   `json:"createdAt"`
 			EnforcementLevel *ListCertRequestApprovalPolicies200JSONResponseBodyPoliciesEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -89227,8 +89452,11 @@ type CreateCertRequestApprovalPolicyResponse struct {
 				Version CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                     `json:"constraints"`
-				Version     CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                 `json:"createdAt"`
 			EnforcementLevel *CreateCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -89390,12 +89618,16 @@ type ListCertRequestApprovalRequestsResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version ListCertRequestApprovalRequests200JSONResponseBodyRequestsRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -89567,12 +89799,16 @@ type GetCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version GetCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -89741,12 +89977,16 @@ type ApproveCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                    `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version ApproveCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -89921,12 +90161,16 @@ type BreakGlassCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                       `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version BreakGlassCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -90101,12 +90345,16 @@ type CancelCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version CancelCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -90275,12 +90523,16 @@ type RejectCertRequestApprovalRequestResponse struct {
 						} `json:"attributes,omitempty"`
 						CaId                  *openapi_types.UUID `json:"caId,omitempty"`
 						CertificateId         openapi_types.UUID  `json:"certificateId"`
+						CertificateName       *string             `json:"certificateName,omitempty"`
 						Csr                   *string             `json:"csr,omitempty"`
 						ExternalConfiguration *struct {
 							Reissue *bool `json:"reissue,omitempty"`
 						} `json:"externalConfiguration,omitempty"`
-						RenewalKeySource RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
+						RaisedByAutoRenewal *bool                                                                                                   `json:"raisedByAutoRenewal,omitempty"`
+						RenewalKeySource    RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataRequestDataRenewalRenewalKeySource `json:"renewalKeySource"`
 					} `json:"renewal,omitempty"`
+					RenewalOfCertificateId   *openapi_types.UUID `json:"renewalOfCertificateId,omitempty"`
+					RenewalOfCertificateName *string             `json:"renewalOfCertificateName,omitempty"`
 				} `json:"requestData"`
 				Version RejectCertRequestApprovalRequest200JSONResponseBodyRequestRequestDataVersion `json:"version"`
 			} `json:"requestData"`
@@ -90383,8 +90635,11 @@ type GetCertRequestApprovalPolicyResponse struct {
 				Version GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                  `json:"constraints"`
-				Version     GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version GetCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                              `json:"createdAt"`
 			EnforcementLevel *GetCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -90453,8 +90708,11 @@ type UpdateCertRequestApprovalPolicyResponse struct {
 				Version UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConditionsVersion `json:"version"`
 			} `json:"conditions"`
 			Constraints struct {
-				Constraints map[string]interface{}                                                     `json:"constraints"`
-				Version     UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
+				Constraints struct {
+					// Operation Which certificate requests the policy holds for approval. 'issuance' holds new certificates, and renewals that change the certificate, come with a CSR, or renew an imported or discovered certificate. 'renewal' holds every renewal, including automatic renewals, EST re-enrollments with a certificate from the same Application and profile, SCEP renewal requests that a device signs with its existing certificate, and Microsoft Autoenrollment renewals. When both kinds of policy cover a profile, its renewals go to the 'renewal' policy. If the 'renewal' policy lets machine identities bypass approval, a machine identity's renewal that the 'issuance' policy would hold goes to the 'issuance' policy instead. Omitted, the policy is an 'issuance' policy.
+					Operation *UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsConstraintsOperation `json:"operation,omitempty"`
+				} `json:"constraints"`
+				Version UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyConstraintsVersion `json:"version"`
 			} `json:"constraints"`
 			CreatedAt        time.Time                                                                 `json:"createdAt"`
 			EnforcementLevel *UpdateCertRequestApprovalPolicy200JSONResponseBodyPolicyEnforcementLevel `json:"enforcementLevel,omitempty"`
@@ -94249,6 +94507,7 @@ type CreateAcmeCertificateAuthorityV1Response struct {
 			EabKid *string `json:"eabKid,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                     `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                     `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                        `json:"id"`
 		Name                 string                                                    `json:"name"`
 		ProjectId            string                                                    `json:"projectId"`
@@ -94288,6 +94547,7 @@ type CreateAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region CreateAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                               `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                               `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                                  `json:"id"`
 		Name                 string                                                              `json:"name"`
 		ProjectId            string                                                              `json:"projectId"`
@@ -94327,6 +94587,7 @@ type GetAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region GetAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                            `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                            `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                               `json:"id"`
 		Name                 string                                                           `json:"name"`
 		ProjectId            string                                                           `json:"projectId"`
@@ -94361,6 +94622,7 @@ type UpdateAwsAcmPublicCaCertificateAuthorityV1Response struct {
 			Region UpdateAwsAcmPublicCaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                               `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                               `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                                  `json:"id"`
 		Name                 string                                                              `json:"name"`
 		ProjectId            string                                                              `json:"projectId"`
@@ -94398,6 +94660,7 @@ type CreateAwsPcaCertificateAuthorityV1Response struct {
 			Region CreateAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                          `json:"id"`
 		Name                 string                                                      `json:"name"`
 		ProjectId            string                                                      `json:"projectId"`
@@ -94434,6 +94697,7 @@ type GetAwsPcaCertificateAuthorityV1Response struct {
 			Region GetAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                    `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                    `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                       `json:"id"`
 		Name                 string                                                   `json:"name"`
 		ProjectId            string                                                   `json:"projectId"`
@@ -94465,6 +94729,7 @@ type UpdateAwsPcaCertificateAuthorityV1Response struct {
 			Region UpdateAwsPcaCertificateAuthorityV1200JSONResponseBodyConfigurationRegion `json:"region"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                          `json:"id"`
 		Name                 string                                                      `json:"name"`
 		ProjectId            string                                                      `json:"projectId"`
@@ -94496,6 +94761,7 @@ type CreateAzureAdCsCertificateAuthorityV1Response struct {
 			AzureAdcsConnectionId openapi_types.UUID `json:"azureAdcsConnectionId"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                          `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                          `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                             `json:"id"`
 		Name                 string                                                         `json:"name"`
 		ProjectId            string                                                         `json:"projectId"`
@@ -94596,6 +94862,7 @@ type CreateDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -94668,6 +94935,7 @@ type DeleteDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -94735,6 +95003,7 @@ type GetDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                      `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                         `json:"id"`
 		Name                 string                                                     `json:"name"`
 		ProjectId            string                                                     `json:"projectId"`
@@ -94802,6 +95071,7 @@ type UpdateDigicertCertificateAuthorityV1Response struct {
 			} `json:"verifiedContact,omitempty"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -94836,6 +95106,7 @@ type CreateGodaddyCertificateAuthorityV1Response struct {
 			ProductType CreateGodaddyCertificateAuthorityV1200JSONResponseBodyConfigurationProductType `json:"productType"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                        `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                        `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                           `json:"id"`
 		Name                 string                                                       `json:"name"`
 		ProjectId            string                                                       `json:"projectId"`
@@ -94948,6 +95219,7 @@ type ListInternalCertificateAuthoritiesV1Response struct {
 			Type ListInternalCertificateAuthoritiesV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95057,6 +95329,7 @@ type CreateInternalCertificateAuthorityV1Response struct {
 			Type CreateInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95741,6 +96014,7 @@ type DeleteInternalCertificateAuthorityV1Response struct {
 			Type DeleteInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -95848,6 +96122,7 @@ type GetInternalCertificateAuthorityV1Response struct {
 			Type GetInternalCertificateAuthorityV1200JSONResponseBodyConfigurationType `json:"type"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                      `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                      `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                         `json:"id"`
 		Name                 string                                                     `json:"name"`
 		ProjectId            string                                                     `json:"projectId"`
@@ -95958,6 +96233,7 @@ type UpdateInternalCertificateAuthorityV1Response struct {
 		// CrlWarning Set when the CRL validity was changed but the CRL could not be regenerated. Contains the reason.
 		CrlWarning           *string                                                       `json:"crlWarning,omitempty"`
 		EnableDirectIssuance *bool                                                         `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                         `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                            `json:"id"`
 		Name                 string                                                        `json:"name"`
 		ProjectId            string                                                        `json:"projectId"`
@@ -96020,6 +96296,7 @@ type CreateVenafiTppCertificateAuthorityV1Response struct {
 			PolicyDN string `json:"policyDN"`
 		} `json:"configuration"`
 		EnableDirectIssuance *bool                                                          `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                          `json:"hasDeleteProtection,omitempty"`
 		Id                   openapi_types.UUID                                             `json:"id"`
 		Name                 string                                                         `json:"name"`
 		ProjectId            string                                                         `json:"projectId"`
@@ -105415,7 +105692,7 @@ type DeleteUserNotificationResponse struct {
 }
 
 // DeleteUserNotificationWithResponse calls DELETE /api/v1/notifications/user/{notificationId}.
-func (c *ClientWithResponses) DeleteUserNotificationWithResponse(ctx context.Context, notificationId string, reqEditors ...RequestEditorFn) (*DeleteUserNotificationResponse, error) {
+func (c *ClientWithResponses) DeleteUserNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteUserNotificationResponse, error) {
 	req := c.newRequest(http.MethodDelete, "/api/v1/notifications/user/{notificationId}")
 	req.pathParam("notificationId", notificationId)
 	res := new(DeleteUserNotificationResponse)
@@ -105442,12 +105719,12 @@ type UpdateUserNotificationResponse struct {
 }
 
 // UpdateUserNotificationWithResponse calls PATCH /api/v1/notifications/user/{notificationId} with a typed body.
-func (c *ClientWithResponses) UpdateUserNotificationWithResponse(ctx context.Context, notificationId string, body UpdateUserNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
+func (c *ClientWithResponses) UpdateUserNotificationWithResponse(ctx context.Context, notificationId openapi_types.UUID, body UpdateUserNotificationJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
 	return c.UpdateUserNotificationWithBodyWithResponse(ctx, notificationId, "application/json", jsonBody(body), reqEditors...)
 }
 
 // UpdateUserNotificationWithBodyWithResponse calls PATCH /api/v1/notifications/user/{notificationId}.
-func (c *ClientWithResponses) UpdateUserNotificationWithBodyWithResponse(ctx context.Context, notificationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
+func (c *ClientWithResponses) UpdateUserNotificationWithBodyWithResponse(ctx context.Context, notificationId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserNotificationResponse, error) {
 	req := c.newRequest(http.MethodPatch, "/api/v1/notifications/user/{notificationId}")
 	req.pathParam("notificationId", notificationId)
 	req.setBody(contentType, body)
@@ -106012,7 +106289,7 @@ type GetOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -106042,7 +106319,7 @@ type UpdateOrganizationSsoSettingsResponse struct {
 	Response
 	JSON200 *struct {
 		SsoSettings struct {
-			// AuthEnforced Whether members must sign in through the organization's SAML or OIDC provider. Can only be turned on after someone has signed in through the active SAML or OIDC configuration.
+			// AuthEnforced Whether members must sign in through the organization's SAML, OIDC or LDAP provider. Can only be turned on after someone has signed in through the active SAML, OIDC or LDAP configuration.
 			AuthEnforced bool `json:"authEnforced"`
 
 			// BypassOrgAuthEnabled Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.
@@ -108146,6 +108423,7 @@ type ListProjectCertificateAuthoritiesResponse struct {
 			Dn                                    string              `json:"dn"`
 			EnableDirectIssuance                  *bool               `json:"enableDirectIssuance,omitempty"`
 			FriendlyName                          string              `json:"friendlyName"`
+			HasDeleteProtection                   *bool               `json:"hasDeleteProtection,omitempty"`
 			Id                                    openapi_types.UUID  `json:"id"`
 			IsOcspEnabled                         *bool               `json:"isOcspEnabled,omitempty"`
 			KeyAlgorithm                          string              `json:"keyAlgorithm"`

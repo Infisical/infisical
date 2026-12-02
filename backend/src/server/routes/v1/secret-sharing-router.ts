@@ -212,7 +212,7 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
       operationId: "createPublicSharedSecret",
       body: z
         .object({
-          secretValue: z.string().max(10_000),
+          secretValue: z.string().max(12_000),
           password: z.string().optional(),
           expiresIn: z.string(),
           maxViews: z.number().min(1).optional()
@@ -296,7 +296,7 @@ export const registerSecretSharingRouter = async (server: FastifyZodProvider) =>
         .object({
           name: z.string().max(50).optional().describe(SECRET_SHARING.CREATE.name),
           password: z.string().optional().describe(SECRET_SHARING.CREATE.password),
-          secretValue: z.string().max(10_000).describe(SECRET_SHARING.CREATE.secretValue),
+          secretValue: z.string().max(12_000).describe(SECRET_SHARING.CREATE.secretValue),
           expiresIn: z.string().default("30d").describe(SECRET_SHARING.CREATE.expiresIn),
           maxViews: z.number().min(1).optional().describe(SECRET_SHARING.CREATE.maxViews),
           accessType: z

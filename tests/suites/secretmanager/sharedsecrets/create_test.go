@@ -48,7 +48,7 @@ func TestSharedSecret_Create(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		cases := map[string]api.CreateSharedSecretJSONRequestBody{
-			"value over 10,000 characters": {SecretValue: strings.Repeat("v", 10_001)},
+			"value over 12,000 characters": {SecretValue: strings.Repeat("v", 12_001)},
 			"name over 50 characters":      {SecretValue: "value", Name: new(strings.Repeat("n", 51))},
 			"maxViews under 1":             {SecretValue: "value", MaxViews: new(float32(0))},
 		}

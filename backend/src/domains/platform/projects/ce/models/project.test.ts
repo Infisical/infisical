@@ -60,3 +60,31 @@ describe("Project.assertUsableBy", () => {
     expect(result).not.toThrow();
   });
 });
+
+describe("Project.auditLogsRetentionDays", () => {
+  test("should read null when the project keeps its plan's retention", () => {
+    // Action
+    const retention = project().auditLogsRetentionDays;
+
+    // Assert
+    expect(retention).toBeNull();
+  });
+
+  test("should read the project's own retention", () => {
+    // Setup
+    const payments = Project.restore({
+      id: randomUUID(),
+      name: "payments",
+      slug: "payments",
+      orgId: "org-a",
+      type: ProjectType.SecretManager,
+      auditLogsRetentionDays: 7
+    });
+
+    // Action
+    const retention = payments.auditLogsRetentionDays;
+
+    // Assert
+    expect(retention).toBe(7);
+  });
+});

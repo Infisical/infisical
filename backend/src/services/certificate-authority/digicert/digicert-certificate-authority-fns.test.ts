@@ -141,6 +141,54 @@ const reissue = (fns: ReturnType<typeof buildFns>) =>
     ttl: "90d"
   });
 
+describe("DigiCert orderCertificate for a renewal", () => {
+  const NEW_ORDER_ID = 7002;
+  const order = (fns: ReturnType<typeof buildFns>) =>
+    fns.orderCertificate({ caId: CA_ID, commonName: "example.com", csr: CSR, ttl: "90d", renewalOfOrderId: ORDER_ID });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("links the new order to the order it renews", async () => {
+    client.placeOrder.mockResolvedValue({ id: NEW_ORDER_ID });
+
+    const result = await order(buildFns(CURRENT_CERTIFICATE_ID));
+
+    expect(client.placeOrder).toHaveBeenCalledTimes(1);
+    expect(client.placeOrder).toHaveBeenCalledWith(
+      "ssl_basic",
+      expect.objectContaining({ renewal_of_order_id: ORDER_ID })
+    );
+    expect(result.orderId).toBe(NEW_ORDER_ID);
+  });
+
+  test.each(["order_renewed_already", "order_not_eligible_for_renewal"])(
+    "places a fresh order when DigiCert refuses the renewal link with %s",
+    async (code) => {
+      client.placeOrder
+        .mockRejectedValueOnce(new Error(`DigiCert refused the order. (${code})`))
+        .mockResolvedValueOnce({ id: NEW_ORDER_ID });
+
+      const result = await order(buildFns(CURRENT_CERTIFICATE_ID));
+
+      expect(client.placeOrder).toHaveBeenCalledTimes(2);
+      expect(client.placeOrder).toHaveBeenLastCalledWith(
+        "ssl_basic",
+        expect.not.objectContaining({ renewal_of_order_id: expect.anything() as number })
+      );
+      expect(result.orderId).toBe(NEW_ORDER_ID);
+    }
+  );
+
+  test("doesn't retry an order DigiCert refuses for another reason", async () => {
+    client.placeOrder.mockRejectedValue(new Error("The organization isn't validated. (organization_not_validated)"));
+
+    await expect(order(buildFns(CURRENT_CERTIFICATE_ID))).rejects.toThrow("organization_not_validated");
+    expect(client.placeOrder).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("DigiCert reissueCertificate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
