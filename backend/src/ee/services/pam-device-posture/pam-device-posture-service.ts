@@ -149,7 +149,6 @@ export enum PamDeviceVerificationMismatch {
   Expired = "expired"
 }
 
-// Whether a completed device check can authorize this user's action on this account
 export const getDeviceVerificationMismatch = (
   row: TVerificationRow | undefined | null,
   { userId, accountId, accessType }: { userId: string; accountId: string; accessType: PamAccessType }

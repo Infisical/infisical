@@ -252,7 +252,7 @@ const ConditionRow = ({
           </TooltipContent>
         </Tooltip>
       </>,
-      rule.conditions.length === 1 ? (
+      !rule.conditions.some(isRequesterCheck) ? (
         <p className="px-1.5 text-xs text-warning">
           A user who knows a compliant company device&apos;s serial number and ID could pass this
           check. Add a condition the requester can&apos;t control, such as Requester is.
