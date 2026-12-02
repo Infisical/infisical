@@ -60,10 +60,5 @@ export type TSecretsActivationStores = {
 // Pylon, where in-app wishes are filed.
 export type TUserEngagementClient = {
   isConfigured(): boolean;
-  fileWish(wish: {
-    title: string;
-    bodyHtml: string;
-    requesterEmail: string | null;
-    requesterName: string;
-  }): Promise<void>;
+  fileWish(wish: { title: string; bodyHtml: string; requesterEmail?: string; requesterName: string }): Promise<void>;
 };

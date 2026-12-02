@@ -21,7 +21,10 @@ describe("UserStore", () => {
         if (keyMaterial) await h.db(TableName.UserEncryptionKey).insert({ userId: user.id, ...keyMaterial });
         return user.id;
       },
-      newOrg: async () => (await h.factories.organization()).id
+      newOrg: async () => (await h.factories.organization()).id,
+      setPassword: async (userId, hashedPassword) => {
+        await h.db(TableName.Users).where("id", userId).update({ hashedPassword });
+      }
     };
   });
 

@@ -57,6 +57,58 @@ describe("Access Control locks", () => {
 describe("MembershipService on Postgres", () => {
   const h = setupIntegration();
 
+  test("should save only projects the user is a direct member of as favorites, and read them back", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    await h.factories.orgMembership({ orgId: org.id, userId: user.id, role: OrgMembershipRole.Member });
+    const [joined, other] = await Promise.all([
+      h.factories.project({ orgId: org.id, environments: [] }),
+      h.factories.project({ orgId: org.id, environments: [] })
+    ]);
+    await h.factories.projectMembership({ orgId: org.id, projectId: joined.project.id, userId: user.id });
+
+    // Action
+    const saved = await membershipService.setProjectFavorites({
+      orgId: org.id,
+      userId: user.id,
+      projectIds: [other.project.id, joined.project.id, joined.project.id, randomUUID()]
+    });
+
+    // Assert
+    expect(saved).toEqual([joined.project.id]);
+    expect(await membershipService.getProjectFavorites({ orgId: org.id, userId: user.id })).toEqual([
+      joined.project.id
+    ]);
+  });
+
+  test("should refuse favorites to a user who reaches the org only through a group", async () => {
+    // Setup
+    const { membershipService } = accessControlServices(h.db);
+    const org = await h.factories.organization();
+    const user = await h.factories.user();
+    const [group] = await h
+      .db(TableName.Groups)
+      .insert({ orgId: org.id, name: `group-${randomUUID()}`, slug: `group-${randomUUID()}` })
+      .returning("*");
+    await h.db(TableName.UserGroupMembership).insert({ groupId: group.id, userId: user.id, isPending: false });
+    const [groupMembership] = await h
+      .db(TableName.Membership)
+      .insert({ scope: AccessScope.Organization, scopeOrgId: org.id, actorGroupId: group.id, isActive: true })
+      .returning("*");
+    await h.db(TableName.MembershipRole).insert({ membershipId: groupMembership.id, role: OrgMembershipRole.Member });
+
+    // Action
+    const result = membershipService.setProjectFavorites({ orgId: org.id, userId: user.id, projectIds: [] });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      "Project favorites can only be updated when you have direct membership in the organization."
+    );
+    expect(await membershipService.getProjectFavorites({ orgId: org.id, userId: user.id })).toEqual([]);
+  });
+
   test("should leave one admin when the org's two admins are removed at once", async () => {
     // Setup
     const { membershipService } = accessControlServices(h.db);

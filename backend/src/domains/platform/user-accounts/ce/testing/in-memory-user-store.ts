@@ -44,6 +44,10 @@ export class InMemoryUserStore implements TUserStore {
     return row;
   }
 
+  setPassword(userId: string, hashedPassword: string): void {
+    this.rows.set(userId, { ...(this.rows.get(userId) as TUsers), hashedPassword });
+  }
+
   row(userId: string): TUsers | undefined {
     const row = this.rows.get(userId);
     return row ? { ...row } : undefined;
@@ -89,8 +93,9 @@ export class InMemoryUserStore implements TUserStore {
   }
 
   async saveAuthMethods(user: User): Promise<User> {
-    const { id, authMethods, hashedPassword } = user.toJSON();
-    return this.update(id, { authMethods, hashedPassword });
+    const { id, authMethods } = user.toJSON();
+    const changes = user.isPasswordCleared ? { authMethods, hashedPassword: null } : { authMethods };
+    return this.update(id, changes);
   }
 
   private update(id: string, changes: Partial<TUsers>): User {

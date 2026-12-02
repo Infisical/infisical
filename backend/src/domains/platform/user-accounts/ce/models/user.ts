@@ -7,6 +7,8 @@ export type TUserRecord = TUsers;
 
 // A person's account. The row is global: every org the user joins shares it.
 export class User {
+  private passwordCleared = false;
+
   private constructor(private record: TUserRecord) {}
 
   // No validation. Dates can come back as strings from a cache.
@@ -42,6 +44,11 @@ export class User {
     return Boolean(this.record.hashedPassword);
   }
 
+  // The password is written back only when a change cleared it, so a stale read never restores an old hash.
+  get isPasswordCleared(): boolean {
+    return this.passwordCleared;
+  }
+
   rename({ firstName, lastName }: { firstName: string; lastName: string }): void {
     this.record = { ...this.record, firstName, lastName };
   }
@@ -54,6 +61,7 @@ export class User {
     }
     const dropsEmail = this.authMethods.includes(AuthMethod.EMAIL) && !authMethods.includes(AuthMethod.EMAIL);
     this.record = { ...this.record, authMethods, ...(dropsEmail ? { hashedPassword: null } : {}) };
+    this.passwordCleared = this.passwordCleared || dropsEmail;
   }
 
   toJSON(): TUserRecord {

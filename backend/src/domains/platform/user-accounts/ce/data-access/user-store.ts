@@ -94,8 +94,9 @@ export class UserStore implements TUserStore {
   }
 
   async saveAuthMethods(user: User): Promise<User> {
-    const { id, authMethods, hashedPassword } = user.toJSON();
-    return this.update(id, { authMethods, hashedPassword }, "Save user auth methods");
+    const { id, authMethods } = user.toJSON();
+    const changes = user.isPasswordCleared ? { authMethods, hashedPassword: null } : { authMethods };
+    return this.update(id, changes, "Save user auth methods");
   }
 
   private async update(id: string, changes: Partial<TUsers>, name: string): Promise<User> {

@@ -323,7 +323,8 @@ export const registerUserActionRouter = async (
     onRequest: verifyAuth([AuthMode.JWT]),
     handler: async (req) => {
       const userAction = await userService.findAction({ userId: req.actor.id, action: req.query.action });
-      return { userAction };
+      // No record leaves the key out, as clients have always received it.
+      return { userAction: userAction ?? undefined };
     }
   });
 };

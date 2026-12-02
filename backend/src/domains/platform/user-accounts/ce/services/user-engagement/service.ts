@@ -1,4 +1,4 @@
-import { ExternalSystemError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, ExternalSystemError } from "@app/domains/lib/errors";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 
 import { TUserEngagementClient, TUserStore } from "../dependencies";
@@ -20,15 +20,17 @@ export class UserEngagementService implements TUserEngagementService {
       this.userStore.findById(userId),
       this.organizationsService.findOrganization(orgId)
     ]);
+    if (!user) throw new EntityNotFoundError({ message: `User with ID '${userId}' not found` });
+    if (!org) throw new EntityNotFoundError({ message: `Organization with ID '${orgId}' not found` });
     if (!this.engagementClient.isConfigured()) {
       throw new ExternalSystemError({ message: "Pylon is not configured." });
     }
 
-    const requesterName = `${user?.firstName} ${user?.lastName} (${org?.name})`;
+    const requesterName = `${user.firstName} ${user.lastName} (${org.name})`;
     await this.engagementClient.fileWish({
       title: `New Wish From: ${requesterName}`,
       bodyHtml: text,
-      requesterEmail: user?.email ?? null,
+      requesterEmail: user.email ?? undefined,
       requesterName
     });
   }

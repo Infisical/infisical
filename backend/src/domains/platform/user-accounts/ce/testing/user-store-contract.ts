@@ -18,6 +18,8 @@ export type TUserAccountsStoreFixture = {
   secretsActivationStore: TSecretsActivationStore;
   newUser: (overrides?: Partial<TUsersInsert>, keyMaterial?: TUserKeyMaterial) => Promise<string>;
   newOrg: () => Promise<string>;
+  // A legacy writer changing the password outside the store.
+  setPassword: (userId: string, hashedPassword: string) => Promise<void>;
 };
 
 export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsStoreFixture> => {
@@ -27,7 +29,8 @@ export const inMemoryUserAccountsStoreFixture = async (): Promise<TUserAccountsS
     userActionStore: new InMemoryUserActionStore(),
     secretsActivationStore: new InMemorySecretsActivationStore(),
     newUser: async (overrides, keyMaterial) => userStore.add(overrides, keyMaterial).id,
-    newOrg: async () => randomUUID()
+    newOrg: async () => randomUUID(),
+    setPassword: async (userId, hashedPassword) => userStore.setPassword(userId, hashedPassword)
   };
 };
 
@@ -98,6 +101,24 @@ export const describeUserAccountsStoreContract = (name: string, setup: () => Pro
       expect(saved.authMethods).toEqual([AuthMethod.GOOGLE]);
       expect(saved.hasPassword).toBe(false);
       expect((await userStore.findById(userId))!.toJSON().hashedPassword).toBeNull();
+    });
+
+    test("should keep a password set after the read when email sign-in stays", async () => {
+      // Setup
+      const { userStore, newUser, setPassword } = await setup();
+      const userId = await newUser({ hashedPassword: "old", authMethods: [AuthMethod.EMAIL] });
+      const user = await userStore.findById(userId);
+      user!.changeAuthMethods([AuthMethod.EMAIL, AuthMethod.GITHUB]);
+
+      // Action
+      await setPassword(userId, "new");
+      await userStore.saveAuthMethods(user!);
+
+      // Assert
+      expect((await userStore.findById(userId))!.toJSON()).toMatchObject({
+        hashedPassword: "new",
+        authMethods: [AuthMethod.EMAIL, AuthMethod.GITHUB]
+      });
     });
   });
 

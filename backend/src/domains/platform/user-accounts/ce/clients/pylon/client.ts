@@ -19,7 +19,7 @@ export class PylonClient implements TUserEngagementClient {
   }: {
     title: string;
     bodyHtml: string;
-    requesterEmail: string | null;
+    requesterEmail?: string;
     requesterName: string;
   }): Promise<void> {
     await axios.post(

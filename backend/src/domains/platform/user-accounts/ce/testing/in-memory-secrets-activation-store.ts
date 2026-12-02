@@ -32,6 +32,7 @@ export class InMemorySecretsActivationStore implements TSecretsActivationStore {
   }
 
   async save(activation: SecretsActivation): Promise<SecretsActivation> {
+    if (!this.rows.has(key(activation.toJSON()))) throw new Error("Saving an activation that was never inserted");
     const record = { ...activation.toJSON(), updatedAt: new Date() };
     this.rows.set(key(record), record);
     return SecretsActivation.restore(record);

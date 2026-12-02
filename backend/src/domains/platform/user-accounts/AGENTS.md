@@ -11,8 +11,8 @@ credentials, sign-in, signup and invites move here in later phases; until then t
   LDAP and password rules live on the `User` model), the accounts sharing the user's email, user actions (find, then
   insert in one transaction, so a repeat returns the first record), and the user's groups in the actor's org. Project
   favorites live on the org membership row, so `getProjectFavorites` / `setProjectFavorites` call Access Control's
-  `membershipService`; don't read `memberships` here. Legacy routes that still need the profile reach it through
-  `server.services.userService`.
+  `membershipService`; don't read `memberships` here. The legacy MFA routes (`mfa-step-up-fns.ts`, the v2 MFA
+  activation) reach the profile through `server.services.userService` until they move here; nothing else should.
 - **`secretsActivationService.checkStatus`** decides the member-invite banner: the actor needs `Member` create, and
   an org older than `SECRETS_ACTIVATION_ORG_MAX_AGE_MONTHS` with at least `SECRETS_ACTIVATION_ORG_MAX_MEMBERS` members
   gets nothing (`organizationsService.findAgeAndMemberCount`). Each call moves the user along the stages on the
@@ -29,5 +29,5 @@ credentials, sign-in, signup and invites move here in later phases; until then t
   Organizations' `organization-store` and `billable-actor-store`.
 - **Deferred legacy writers of `users`:** `services/user/user-service.ts` (MFA, email change, unlock, duplicate
   account removal, deletion), `user-dal.ts` callers in auth, signup, invites, SSO, SCIM and super-admin, and
-  `announcement-service` (`lastSeenAnnouncementId`). Each moves with its phase; `user-dal.ts` keeps only methods with a
-  legacy caller.
+  `announcement-service` (`lastSeenAnnouncementId`). Each moves with its phase, and its `user-dal.ts` methods go with
+  its last caller.

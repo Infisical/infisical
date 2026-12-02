@@ -25,10 +25,10 @@ What every request and every domain needs about orgs.
   request's call it for that org.
 - **Billing reads:** root-org lookup (`findRootOrgId`, `resolveRootOrgId`), the org's name and slug
   (`findOrganization`), and the billable actor count (`countBillableOrgActors`) with its billing portal breakdown.
-  `findAgeAndMemberCount` (creation time and accepted, active, non-ghost direct user members) serves User Accounts'
-  activation banner.
   Identity create calls `within(tx).lockAndCountBillableOrgActors` with the scope from
   `licenseService.getSeatCountScope`; see "Sharing a transaction" in `../../AGENTS.md`.
+- **Org age and size:** `findAgeAndMemberCount` (creation time, and accepted, active, non-ghost direct user members)
+  for User Accounts' activation banner.
 - **Org membership management is owned here, for every kind of member.** `orgMembershipService` decides who may
   change an org's members (the org permission for that kind: `Member`, `Identity` or `Groups`, see
   `ORG_MEMBER_PERMISSIONS` in `models/permissions/org-permission-set.ts`), checks the privilege boundary and applies
