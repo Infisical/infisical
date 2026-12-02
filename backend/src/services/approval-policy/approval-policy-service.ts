@@ -2524,15 +2524,19 @@ export const approvalPolicyServiceFactory = ({
     policyType: ApprovalPolicyType,
     projectId: string,
     actor: TApprovalSubjectActor,
-    inputs: TApprovalPolicyInputs
+    inputs: TApprovalPolicyInputs,
+    tx?: Knex
   ) => {
     const resource = $resource(policyType);
-    const grants = await approvalRequestGrantsDAL.find({
-      ...$actorGrantFilter(actor),
-      type: policyType,
-      status: ApprovalRequestGrantStatus.Active,
-      projectId
-    });
+    const grants = await approvalRequestGrantsDAL.find(
+      {
+        ...$actorGrantFilter(actor),
+        type: policyType,
+        status: ApprovalRequestGrantStatus.Active,
+        projectId
+      },
+      { tx }
+    );
 
     return grants.filter((grant) => resource.matchesInputs?.(grant.attributes, inputs));
   };
@@ -2549,16 +2553,18 @@ export const approvalPolicyServiceFactory = ({
     return matched.find((grant) => !grant.expiresAt || new Date(grant.expiresAt) > now) ?? matched[0] ?? null;
   };
 
+  // Reads the primary: a lagging replica could miss a device-bound grant and drop its device restriction
   const getActiveGrants = async (
     policyType: ApprovalPolicyType,
     projectId: string,
     actor: TApprovalSubjectActor,
     inputs: TApprovalPolicyInputs
   ) => {
-    const now = new Date();
-    return (await $matchingGrants(policyType, projectId, actor, inputs)).filter(
-      (grant) => !grant.expiresAt || new Date(grant.expiresAt) > now
+    const grants = await approvalRequestGrantsDAL.transaction((tx) =>
+      $matchingGrants(policyType, projectId, actor, inputs, tx)
     );
+    const now = new Date();
+    return grants.filter((grant) => !grant.expiresAt || new Date(grant.expiresAt) > now);
   };
 
   const getAccessStatuses = async (
