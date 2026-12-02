@@ -484,7 +484,7 @@ export const readClientCertificateHeader = (headers: IncomingHttpHeaders): strin
     IDENTITY_TLS_CERT_AUTH_CLIENT_CERTIFICATE_CHAIN_HEADER_KEY: chainHeaderKey
   } = getConfig();
 
-  const leaf = headers[leafHeaderKey.toLowerCase()];
+  const leaf = leafHeaderKey ? headers[leafHeaderKey.toLowerCase()] : undefined;
   if (typeof leaf !== "string") return undefined;
   if (!leaf.startsWith(":")) return leaf;
 
