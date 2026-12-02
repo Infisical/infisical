@@ -10,7 +10,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 
 import { PostQuantumCertificatesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
@@ -301,6 +301,7 @@ const RootValidityFields = ({ draft, errors, set }: StepProps) => (
       <DatePicker
         width="sm"
         value={draft.notAfter ? parseISO(draft.notAfter) : undefined}
+        disabled={{ before: addDays(new Date(), 1) }}
         onValueChange={(date) => set("notAfter", date ? format(date, "yyyy-MM-dd") : "")}
       />
     </Field>

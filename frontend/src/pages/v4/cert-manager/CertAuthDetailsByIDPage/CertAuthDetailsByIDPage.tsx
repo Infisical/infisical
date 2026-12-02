@@ -284,7 +284,6 @@ const IssuerUrlCard = ({ ca }: { ca: TInternalCertificateAuthority }) => {
     >
       <Snippet
         label="CA issuer URL"
-        copyLabel="Copy CA issuer URL"
         value={`${window.origin}/api/v1/cert-manager/ca/internal/${ca.id}/certificates/${activeCaCertId}/der`}
         maxLines={3}
         size="sm"
