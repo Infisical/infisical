@@ -11641,6 +11641,73 @@ const (
 	ListProjectSecretsDetails200JSONResponseBodySecretRotations30TypeClickhouseCredentials ListProjectSecretsDetails200JSONResponseBodySecretRotations30Type = "clickhouse-credentials"
 )
 
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionApp.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionAppGitlab ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionApp = "gitlab"
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesAiFeatures           ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "ai_features"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesApi                  ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "api"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesCreateRunner         ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "create_runner"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesK8sProxy             ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "k8s_proxy"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesManageRunner         ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "manage_runner"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesReadApi              ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "read_api"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesReadRegistry         ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "read_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesReadRepository       ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "read_repository"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesReadUser             ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "read_user"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesReadVirtualRegistry  ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "read_virtual_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesSelfRotate           ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "self_rotate"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesWriteRegistry        ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "write_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesWriteRepository      ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "write_repository"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopesWriteVirtualRegistry ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes = "write_virtual_registry"
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations31Type.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations31TypeGitlabServiceAccountToken ListProjectSecretsDetails200JSONResponseBodySecretRotations31Type = "gitlab-service-account-token"
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionApp.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionAppGitlab ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionApp = "gitlab"
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN10 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 10
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN15 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 15
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN20 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 20
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN25 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 25
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN30 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 30
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN40 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 40
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevelN50 ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel = 50
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesAiFeatures           ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "ai_features"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesApi                  ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "api"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesCreateRunner         ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "create_runner"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesK8sProxy             ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "k8s_proxy"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesManageRunner         ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "manage_runner"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesReadApi              ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "read_api"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesReadRegistry         ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "read_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesReadRepository       ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "read_repository"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesReadUser             ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "read_user"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesReadVirtualRegistry  ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "read_virtual_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesSelfRotate           ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "self_rotate"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesWriteRegistry        ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "write_registry"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesWriteRepository      ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "write_repository"
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopesWriteVirtualRegistry ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes = "write_virtual_registry"
+)
+
+// Defines values for ListProjectSecretsDetails200JSONResponseBodySecretRotations32Type.
+const (
+	ListProjectSecretsDetails200JSONResponseBodySecretRotations32TypeGitlabGroupAccessToken ListProjectSecretsDetails200JSONResponseBodySecretRotations32Type = "gitlab-group-access-token"
+)
+
 // Defines values for HandleDelegatedApprovalCallbackJSONBodyEvent.
 const (
 	HandleDelegatedApprovalCallbackJSONBodyEventSecretsManagementAccessRequest HandleDelegatedApprovalCallbackJSONBodyEvent = "secrets_management.access_request"
@@ -41708,6 +41775,155 @@ type ListProjectSecretsDetails200JSONResponseBodySecretRotations30ConnectionApp 
 
 // ListProjectSecretsDetails200JSONResponseBodySecretRotations30Type defines parameters for ListProjectSecretsDetails.
 type ListProjectSecretsDetails200JSONResponseBodySecretRotations30Type string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations31 defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations31 struct {
+	ActiveIndex *float32 `json:"activeIndex,omitempty"`
+	Connection  struct {
+		App  ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionApp `json:"app"`
+		Id   openapi_types.UUID                                                         `json:"id"`
+		Name string                                                                     `json:"name"`
+	} `json:"connection"`
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	Description  *string            `json:"description,omitempty"`
+	Environment  struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+		Slug string             `json:"slug"`
+	} `json:"environment"`
+	Folder struct {
+		Id   string `json:"id"`
+		Path string `json:"path"`
+	} `json:"folder"`
+	FolderId                openapi_types.UUID `json:"folderId"`
+	Id                      openapi_types.UUID `json:"id"`
+	IsAutoRotationEnabled   *bool              `json:"isAutoRotationEnabled,omitempty"`
+	IsLastRotationManual    *bool              `json:"isLastRotationManual,omitempty"`
+	LastRotatedAt           time.Time          `json:"lastRotatedAt"`
+	LastRotationAttemptedAt time.Time          `json:"lastRotationAttemptedAt"`
+	LastRotationJobId       *string            `json:"lastRotationJobId,omitempty"`
+	LastRotationMessage     *string            `json:"lastRotationMessage,omitempty"`
+	Name                    string             `json:"name"`
+	NextRotationAt          *time.Time         `json:"nextRotationAt,omitempty"`
+	Parameters              struct {
+		// Description An optional description for the generated GitLab token.
+		Description *string `json:"description,omitempty"`
+
+		// GroupId The ID of the GitLab group that owns the service account.
+		GroupId string `json:"groupId"`
+
+		// Name The name for the generated GitLab token. Infisical appends a timestamp so each rotated token is distinct.
+		Name string `json:"name"`
+
+		// Scopes The scopes to grant the generated GitLab token, for example 'api', 'read_api', or 'read_repository'.
+		Scopes []ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes `json:"scopes"`
+
+		// ServiceAccountId The user ID of the GitLab service account to create tokens for.
+		ServiceAccountId string `json:"serviceAccountId"`
+	} `json:"parameters"`
+	ProjectId   string `json:"projectId"`
+	RotateAtUtc struct {
+		Hours   float32 `json:"hours"`
+		Minutes float32 `json:"minutes"`
+	} `json:"rotateAtUtc"`
+	RotationInterval float32 `json:"rotationInterval"`
+	RotationStatus   string  `json:"rotationStatus"`
+	SecretsMapping   struct {
+		// Token The name of the secret that the rotated GitLab token value will be mapped to.
+		Token string `json:"token"`
+
+		// TokenId The name of the secret that the rotated GitLab token ID will be mapped to.
+		TokenId string `json:"tokenId"`
+	} `json:"secretsMapping"`
+	Type      ListProjectSecretsDetails200JSONResponseBodySecretRotations31Type `json:"type"`
+	UpdatedAt time.Time                                                         `json:"updatedAt"`
+}
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionApp defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations31ConnectionApp string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations31ParametersScopes string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations31Type defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations31Type string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations32 defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations32 struct {
+	ActiveIndex *float32 `json:"activeIndex,omitempty"`
+	Connection  struct {
+		App  ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionApp `json:"app"`
+		Id   openapi_types.UUID                                                         `json:"id"`
+		Name string                                                                     `json:"name"`
+	} `json:"connection"`
+	ConnectionId openapi_types.UUID `json:"connectionId"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	Description  *string            `json:"description,omitempty"`
+	Environment  struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+		Slug string             `json:"slug"`
+	} `json:"environment"`
+	Folder struct {
+		Id   string `json:"id"`
+		Path string `json:"path"`
+	} `json:"folder"`
+	FolderId                openapi_types.UUID `json:"folderId"`
+	Id                      openapi_types.UUID `json:"id"`
+	IsAutoRotationEnabled   *bool              `json:"isAutoRotationEnabled,omitempty"`
+	IsLastRotationManual    *bool              `json:"isLastRotationManual,omitempty"`
+	LastRotatedAt           time.Time          `json:"lastRotatedAt"`
+	LastRotationAttemptedAt time.Time          `json:"lastRotationAttemptedAt"`
+	LastRotationJobId       *string            `json:"lastRotationJobId,omitempty"`
+	LastRotationMessage     *string            `json:"lastRotationMessage,omitempty"`
+	Name                    string             `json:"name"`
+	NextRotationAt          *time.Time         `json:"nextRotationAt,omitempty"`
+	Parameters              struct {
+		// AccessLevel The role of the generated group access token in the group: 10 (Guest), 15 (Planner), 20 (Reporter), 25 (Security Manager), 30 (Developer), or 40 (Maintainer). The Owner role isn't allowed. Defaults to 40.
+		AccessLevel *ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel `json:"accessLevel,omitempty"`
+
+		// Description An optional description for the generated group access token.
+		Description *string `json:"description,omitempty"`
+
+		// GroupId The ID of the GitLab group to create group access tokens for.
+		GroupId string `json:"groupId"`
+
+		// Name The name for the generated group access token. Infisical appends a timestamp so each rotated token is distinct.
+		Name string `json:"name"`
+
+		// Scopes The scopes to grant the generated group access token, for example 'api', 'read_api', or 'read_repository'. The 'read_user' scope is not available to group access tokens.
+		Scopes []ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes `json:"scopes"`
+	} `json:"parameters"`
+	ProjectId   string `json:"projectId"`
+	RotateAtUtc struct {
+		Hours   float32 `json:"hours"`
+		Minutes float32 `json:"minutes"`
+	} `json:"rotateAtUtc"`
+	RotationInterval float32 `json:"rotationInterval"`
+	RotationStatus   string  `json:"rotationStatus"`
+	SecretsMapping   struct {
+		// Token The name of the secret that the rotated group access token value will be mapped to.
+		Token string `json:"token"`
+
+		// TokenId The name of the secret that the rotated group access token ID will be mapped to.
+		TokenId string `json:"tokenId"`
+	} `json:"secretsMapping"`
+	Type      ListProjectSecretsDetails200JSONResponseBodySecretRotations32Type `json:"type"`
+	UpdatedAt time.Time                                                         `json:"updatedAt"`
+}
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionApp defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations32ConnectionApp string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersAccessLevel float32
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations32ParametersScopes string
+
+// ListProjectSecretsDetails200JSONResponseBodySecretRotations32Type defines parameters for ListProjectSecretsDetails.
+type ListProjectSecretsDetails200JSONResponseBodySecretRotations32Type string
 
 // ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item defines parameters for ListProjectSecretsDetails.
 type ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item struct {
@@ -74412,6 +74628,58 @@ func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) From
 
 // MergeListProjectSecretsDetails200JSONResponseBodySecretRotations30 performs a merge with any union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item, using the provided ListProjectSecretsDetails200JSONResponseBodySecretRotations30
 func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) MergeListProjectSecretsDetails200JSONResponseBodySecretRotations30(v ListProjectSecretsDetails200JSONResponseBodySecretRotations30) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListProjectSecretsDetails200JSONResponseBodySecretRotations31 returns the union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item as a ListProjectSecretsDetails200JSONResponseBodySecretRotations31
+func (t ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) AsListProjectSecretsDetails200JSONResponseBodySecretRotations31() (ListProjectSecretsDetails200JSONResponseBodySecretRotations31, error) {
+	var body ListProjectSecretsDetails200JSONResponseBodySecretRotations31
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListProjectSecretsDetails200JSONResponseBodySecretRotations31 overwrites any union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item as the provided ListProjectSecretsDetails200JSONResponseBodySecretRotations31
+func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) FromListProjectSecretsDetails200JSONResponseBodySecretRotations31(v ListProjectSecretsDetails200JSONResponseBodySecretRotations31) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListProjectSecretsDetails200JSONResponseBodySecretRotations31 performs a merge with any union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item, using the provided ListProjectSecretsDetails200JSONResponseBodySecretRotations31
+func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) MergeListProjectSecretsDetails200JSONResponseBodySecretRotations31(v ListProjectSecretsDetails200JSONResponseBodySecretRotations31) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsListProjectSecretsDetails200JSONResponseBodySecretRotations32 returns the union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item as a ListProjectSecretsDetails200JSONResponseBodySecretRotations32
+func (t ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) AsListProjectSecretsDetails200JSONResponseBodySecretRotations32() (ListProjectSecretsDetails200JSONResponseBodySecretRotations32, error) {
+	var body ListProjectSecretsDetails200JSONResponseBodySecretRotations32
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListProjectSecretsDetails200JSONResponseBodySecretRotations32 overwrites any union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item as the provided ListProjectSecretsDetails200JSONResponseBodySecretRotations32
+func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) FromListProjectSecretsDetails200JSONResponseBodySecretRotations32(v ListProjectSecretsDetails200JSONResponseBodySecretRotations32) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListProjectSecretsDetails200JSONResponseBodySecretRotations32 performs a merge with any union data inside the ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item, using the provided ListProjectSecretsDetails200JSONResponseBodySecretRotations32
+func (t *ListProjectSecretsDetails200JSONResponseBody_SecretRotations_Item) MergeListProjectSecretsDetails200JSONResponseBodySecretRotations32(v ListProjectSecretsDetails200JSONResponseBodySecretRotations32) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
