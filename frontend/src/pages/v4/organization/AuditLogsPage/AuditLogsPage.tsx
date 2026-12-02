@@ -187,7 +187,7 @@ const makeColumns = (
 ): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
-    header: `Time (${timezone === Timezone.UTC ? "UTC" : "local"})`,
+    header: "Time",
     width: 184,
     mono: true,
     render: (row) => formatTime(row.createdAt, timezone)
