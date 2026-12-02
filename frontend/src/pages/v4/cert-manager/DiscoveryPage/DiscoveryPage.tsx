@@ -86,7 +86,7 @@ const Page = () => {
 
 export const DiscoveryPage = () => (
   <TooltipProvider>
-    <PageTitle title="Certificate Discovery" />
+    <PageTitle title="Certificate discovery" />
     <Page />
   </TooltipProvider>
 );

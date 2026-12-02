@@ -521,7 +521,7 @@ const CertificateAuthoritiesScreen = () => {
 
 export const CertificateAuthoritiesPage = () => (
   <>
-    <PageTitle title="Certificate Authorities" />
+    <PageTitle title="Certificate authorities" />
     <CertificateAuthoritiesScreen />
   </>
 );

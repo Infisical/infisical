@@ -18,6 +18,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -642,7 +643,7 @@ const CertificateDetail = ({
   );
 };
 
-export const CertificateDetailsByIDPage = () => {
+const CertificateDetails = () => {
   const { orgId, certificateId, applicationName } = useParams({ strict: false }) as {
     orgId: string;
     certificateId: string;
@@ -679,3 +680,10 @@ export const CertificateDetailsByIDPage = () => {
     />
   );
 };
+
+export const CertificateDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Certificate" />
+    <CertificateDetails />
+  </>
+);

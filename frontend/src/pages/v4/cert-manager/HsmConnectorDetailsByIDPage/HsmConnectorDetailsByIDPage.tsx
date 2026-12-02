@@ -423,7 +423,7 @@ const Page = () => {
 
 export const HsmConnectorDetailsByIDPage = () => (
   <>
-    <PageTitle title="HSM Connector" />
+    <PageTitle title="HSM connector" />
     <Page />
   </>
 );

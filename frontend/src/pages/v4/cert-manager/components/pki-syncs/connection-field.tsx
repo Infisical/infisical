@@ -40,7 +40,7 @@ export function PkiSyncConnectionField({ onChange }: { onChange?: () => void }) 
   };
 
   const create = useConnectionCreateAction(projectId, {
-    app,
+    app: apps,
     redirect: returnTo
       ? {
           returnTo,
@@ -57,8 +57,12 @@ export function PkiSyncConnectionField({ onChange }: { onChange?: () => void }) 
 
   const options = [
     ...connections,
-    ...create.created
-      .filter((entry) => !connections.some((connection) => connection.id === entry.id))
+    ...[...create.created, ...(field.value ? [field.value] : [])]
+      .filter(
+        (entry, index, list) =>
+          !connections.some((connection) => connection.id === entry.id) &&
+          list.findIndex((other) => other.id === entry.id) === index
+      )
       .map(({ id, name, app: createdApp }) => ({ id, name, app: createdApp }))
   ];
   const appNames = apps.map((accepted) => APP_CONNECTION_MAP[accepted].name).join(" or ");

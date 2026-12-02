@@ -34,6 +34,7 @@ import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
 import { format } from "date-fns";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
@@ -493,7 +494,7 @@ const RequestDetail = ({
   );
 };
 
-export const ApprovalRequestDetailPage = () => {
+const ApprovalRequestDetail = () => {
   const { orgId, approvalRequestId } = useParams({ from: routeId });
   const { policyType, applicationName, signerId, from } = useSearch({ from: routeId });
   const { projectId, isPending: isResolving } = useCertManagerProjectId(orgId);
@@ -525,3 +526,10 @@ export const ApprovalRequestDetailPage = () => {
     />
   );
 };
+
+export const ApprovalRequestDetailPage = () => (
+  <>
+    <PageTitle title="Approval request" />
+    <ApprovalRequestDetail />
+  </>
+);

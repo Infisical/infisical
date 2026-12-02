@@ -225,7 +225,7 @@ const Page = () => {
 
 export const CertificatePoliciesPage = () => (
   <>
-    <PageTitle title="Certificate Policies" />
+    <PageTitle title="Certificate policies" />
     <Page />
   </>
 );

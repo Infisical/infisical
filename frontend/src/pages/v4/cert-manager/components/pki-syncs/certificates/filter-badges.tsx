@@ -118,7 +118,7 @@ export const buildPkiSyncFilterSummary = ({
       kind: "metadata",
       label: "Metadata",
       value: metadataPairs.length ? (
-        <PkiSyncFilterCountLabel count={metadataPairs.length} names={metadataPairs} />
+        <PkiSyncFilterValueBadges values={metadataPairs} />
       ) : (
         emptyOrAny("metadata")
       )

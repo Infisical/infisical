@@ -37,6 +37,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, useGo, v4Path } from "../../links";
 import { TruncatedValue } from "../../networking/truncated-value";
+import { LogDetails } from "../../organization/AuditLogsPage/AuditLogsPage";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";
 import { EditPkiSyncSheet, type PkiSyncEditSection } from "../components/pki-syncs/edit-sync-sheet";
 import { notifyUnhandledHostCommandError } from "../components/pki-syncs/options/host-command-errors";
@@ -113,6 +114,7 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
   const { organization } = useV4Session();
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
+  const [opened, setOpened] = useState<AuditLog | null>(null);
   const [range] = useState(() => {
     const endDate = new Date();
     return { endDate, startDate: new Date(endDate.getTime() - days * 24 * 3600 * 1000) };
@@ -163,6 +165,7 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
         loading={logs.isPending && !logs.error}
         loadingRows={3}
         getRowId={(log) => log.id}
+        onRowActivate={setOpened}
         rowLabel={(log) => `${log.event.type} at ${formatDateTime(log.createdAt)}`}
         empty={
           logs.error ? (
@@ -182,6 +185,7 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
           )
         }
       />
+      <LogDetails log={opened} onClose={() => setOpened(null)} />
     </Card>
   );
 };

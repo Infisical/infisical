@@ -22,6 +22,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
+  useHasCertManagerAdminNav,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -201,13 +202,18 @@ export const V4Shell = ({
       );
   const chrome = useShellChrome(located.level === "agent-vault" ? located.projectId : undefined);
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, located.level === "pki");
+  const hasCertManagerAdminNav = useHasCertManagerAdminNav(orgId, located.level === "pki");
+  const pkiHidden = [
+    ...(hasCertificateSyncs ? [] : ["syncs"]),
+    ...(hasCertManagerAdminNav ? [] : ["dashboard", "inventory", "discovery"])
+  ];
   const agentVaultNav = useAgentVaultNav(
     orgId,
     located.level === "agent-vault" ? located.projectId : undefined
   );
-  const at = agentVaultNav.hidden.reduce(
+  const at = [...agentVaultNav.hidden, ...(located.level === "pki" ? pkiHidden : [])].reduce(
     (shown, itemId) => withoutNavItem(shown, itemId),
-    located.level === "pki" && !hasCertificateSyncs ? withoutNavItem(located, "syncs") : located
+    located
   );
   const go = (href: string) => navigate({ href: resolve(href) });
   const product = at.product ? productOf(at.product) : undefined;

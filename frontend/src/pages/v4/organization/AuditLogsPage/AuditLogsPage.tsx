@@ -217,7 +217,7 @@ const makeColumns = (
   }
 ];
 
-const LogDetails = ({ log, onClose }: { log: AuditLog | null; onClose: () => void }) => (
+export const LogDetails = ({ log, onClose }: { log: AuditLog | null; onClose: () => void }) => (
   <Sheet open={Boolean(log)} onOpenChange={(open) => !open && onClose()}>
     <SheetContent size="lg">
       {log && (

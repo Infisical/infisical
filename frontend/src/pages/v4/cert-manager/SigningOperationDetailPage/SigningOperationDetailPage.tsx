@@ -131,7 +131,7 @@ export const SigningOperationDetailPage = () => {
   return (
     <TooltipProvider>
       <PageTitle
-        title={data?.signerName ? `Signing Operation: ${data.signerName}` : "Signing Operation"}
+        title={data?.signerName ? `Signing operation: ${data.signerName}` : "Signing operation"}
       />
       <Page />
     </TooltipProvider>

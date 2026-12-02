@@ -404,7 +404,7 @@ const Page = () => {
 
 export const CertificateProfileDetailsByIDPage = () => (
   <>
-    <PageTitle title="Certificate Profile" />
+    <PageTitle title="Certificate profile" />
     <Page />
   </>
 );
