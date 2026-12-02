@@ -13,7 +13,7 @@ import { domainTelemetryRecorder } from "@app/server/lib/telemetry";
 
 // Mounts Projects' EE routers under /api/v1, recording audit logs through the Audit Log domain and sending telemetry through the legacy telemetry service.
 export const registerProjectsEeRouters = async (server: FastifyZodProvider, domains: TDomains) => {
-  const telemetry = domainTelemetryRecorder(server.services.telemetry);
+  const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
   const { projectsService } = domains.projects;
   const { projectRoleService } = domains.projectManagement;
@@ -60,7 +60,7 @@ export const registerProjectsEeRouters = async (server: FastifyZodProvider, doma
 
 // The deprecated /api/v2/workspace role routes, which answer like /api/v1/projects.
 export const registerProjectsEeV2Routers = async (server: FastifyZodProvider, domains: TDomains) => {
-  const telemetry = domainTelemetryRecorder(server.services.telemetry);
+  const telemetry = domainTelemetryRecorder(() => server.services.telemetry);
   const { auditLogRecorderService } = domains.auditLog;
   const { projectsService } = domains.projects;
   const { projectRoleService } = domains.projectManagement;
