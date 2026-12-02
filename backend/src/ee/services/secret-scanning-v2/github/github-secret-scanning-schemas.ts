@@ -78,5 +78,7 @@ export const GitHubPullRequestScanMetadataSchema = z.object({
   // Set when the scan completes, for a later check deciding whether it can skip the commits this one scanned: a scan
   // with no digest, or one that stopped at a GitHub API limit, is never built on.
   scanSettingsDigest: z.string().optional(),
-  isComplete: z.boolean().optional()
+  isComplete: z.boolean().optional(),
+  // The locations the scan matched, which a later check carries for the commits it skips.
+  fingerprints: z.string().array().optional()
 });

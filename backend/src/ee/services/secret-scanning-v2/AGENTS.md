@@ -18,12 +18,13 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   `MISSING_PATCH_MAX_FILE_BYTES`) is skipped and listed on the check instead, which concludes `neutral` when nothing
   else fails it, because re-running never changes those.
 - A PR check skips the commits its pull request's last completed check listed (`previousScan` on the payload, found
-  by `findPreviousPullRequestScan` before the check run is created), and `completeDiffScan` adds that check's saved
-  findings at them (`covered`) to what the scan matched, so the check and its `findingIds` still cover the whole pull
-  request. Decide coverage from the previous check's own list (`previousBase...previousHead`), never from what the
-  previous head reaches: a commit that was on the old base joins the pull request when its base changes, unscanned.
-  Carry only the previous check's `findingIds`, never every location saved at a covered commit, or a value allowlisted
-  since comes back. It builds on a check only if that one scanned every commit it listed (`isComplete`) with the same
+  by `findPreviousPullRequestScan` before the check run is created), and `completeDiffScan` adds the locations that
+  check matched in them (`covered`, from the `fingerprints` it saved) to what the scan matched, so the check and its
+  `findingIds` still cover the whole pull request. Decide coverage from the previous check's own list
+  (`previousBase...previousHead`), never from what the previous head reaches: a commit that was on the old base joins
+  the pull request when its base changes, unscanned. Carry only the locations the previous check matched, never every
+  location saved at a covered commit, or a value allowlisted since comes back. It builds on a check only if that one
+  scanned every commit it listed (`isComplete`) with the same
   scanner version, merge commit setting and scan config (`scanSettingsDigest`); otherwise, or when GitHub can't list
   the previous check's commits, it scans the whole pull request. Anything new that changes a scan's result belongs in
   that digest. A rebase or force push needs no special case: rewritten commits have new SHAs, so they're scanned.

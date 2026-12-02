@@ -723,10 +723,12 @@ describe("scanGitHubPullRequest", () => {
     pullRequest: { number: 7, baseSha: sha("e"), headSha: sha("c") },
     checkRunId: 1
   };
-  type TPreviousScan = { baseSha: string; headSha: string; scanSettingsDigest: string; findingIds: string[] };
+  type TPreviousScan = { baseSha: string; headSha: string; scanSettingsDigest: string; fingerprints: string[] };
   const scan = (scanPayload: typeof payload & { previousScan?: TPreviousScan }, skipMergeCommits = true) =>
     scanGitHubPullRequest({ payload: scanPayload, resourceName: "acme/api", skipMergeCommits, instanceConfigService });
-  // The previous check listed a and b; its digest is the one a scan with the same settings saves.
+  const fingerprintAt = (commit: string) => `${sha(commit)}:config.js:github-pat:2:17`;
+  // The previous check listed a and b and matched a location in a; its digest is the one a scan with the same settings
+  // saves. Its location in z, a commit no longer in the pull request, must never be carried.
   const getPreviousScan = async (): Promise<TPreviousScan> => {
     const { details } = await scan(payload);
     reposGetCommit.mockClear();
@@ -735,7 +737,7 @@ describe("scanGitHubPullRequest", () => {
       baseSha: sha("e"),
       headSha: sha("b"),
       scanSettingsDigest: details!.scanSettingsDigest!,
-      findingIds: ["f"]
+      fingerprints: [fingerprintAt("a"), fingerprintAt("z")]
     };
   };
   const comparePullRequestOr = (comparePreviousCheck: () => Promise<unknown>) =>
@@ -757,7 +759,7 @@ describe("scanGitHubPullRequest", () => {
     scannerVersion.mockResolvedValue("infisical version 1.0.0");
   });
 
-  test("scans only the commits the previous check didn't list and carries its findings for the rest", async () => {
+  test("scans only the commits the previous check didn't list and carries its locations in the rest", async () => {
     const { details } = await scan({ ...payload, previousScan: await getPreviousScan() });
 
     expect(reposCompareCommitsWithBasehead).toHaveBeenCalledWith(
@@ -768,7 +770,7 @@ describe("scanGitHubPullRequest", () => {
       expect.objectContaining({
         scannedCommitCount: 1,
         totalCommitCount: 3,
-        covered: { commitShas: [sha("a"), sha("b")], findingIds: ["f"] }
+        covered: { commitShas: [sha("a"), sha("b")], fingerprints: [fingerprintAt("a")] }
       })
     );
   });
@@ -781,7 +783,8 @@ describe("scanGitHubPullRequest", () => {
     const { details } = await scan({ ...payload, previousScan });
 
     expect(reposGetCommit.mock.calls.map(([{ ref }]) => ref)).toEqual([sha("a"), sha("c")]);
-    expect(details?.covered?.commitShas).toEqual([sha("b")]);
+    // a is scanned again, so its location isn't carried either.
+    expect(details?.covered).toEqual({ commitShas: [sha("b")], fingerprints: [] });
   });
 
   test("scans the whole pull request when the previous check's commits can't be listed", async () => {

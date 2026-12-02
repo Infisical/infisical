@@ -553,11 +553,17 @@ export const scanGitHubPullRequest = async ({
   const commits = previousCheckCommits
     ? commitsToScan.filter(({ sha }) => !previousCheckCommits.has(sha))
     : commitsToScan;
+  const coveredCommitShas = previousCheckCommits
+    ? commitsToScan.filter(({ sha }) => previousCheckCommits.has(sha)).map(({ sha }) => sha)
+    : [];
+  // A fingerprint starts with the commit its location was found in.
   const covered =
     previousScan && previousCheckCommits
       ? {
-          commitShas: commitsToScan.filter(({ sha }) => previousCheckCommits.has(sha)).map(({ sha }) => sha),
-          findingIds: previousScan.findingIds
+          commitShas: coveredCommitShas,
+          fingerprints: previousScan.fingerprints.filter((fingerprint) =>
+            coveredCommitShas.includes(fingerprint.split(":")[0])
+          )
         }
       : undefined;
 
@@ -1053,6 +1059,7 @@ export const createPullRequestScanReport = ({
         findingIds: [...new Set(findings.map((finding) => finding.id))],
         ...(details?.scanSettingsDigest && {
           scanSettingsDigest: details.scanSettingsDigest,
+          fingerprints: findings.map(({ fingerprint }) => fingerprint),
           // A later check skips this one's commits only if it scanned all of them in full.
           isComplete:
             !details.truncatedCommitShas.length &&
@@ -1088,6 +1095,7 @@ export const createPullRequestScanReport = ({
 };
 
 // A check builds only on the pull request's latest completed check, and only if that one scanned every commit it listed.
+// A check saved before it recorded the locations it matched isn't built on.
 const findPreviousPullRequestScan = async (
   secretScanningV2DAL: Pick<TSecretScanningV2DALFactory, "scans">,
   { resourceId, pullRequestNumber }: { resourceId: string; pullRequestNumber: number }
@@ -1095,13 +1103,20 @@ const findPreviousPullRequestScan = async (
   const scan = await secretScanningV2DAL.scans.findLatestCompletedPullRequest({ resourceId, pullRequestNumber });
   const metadata = GitHubPullRequestScanMetadataSchema.safeParse(scan?.metadata);
 
-  if (!metadata.success || !metadata.data.isComplete || !metadata.data.scanSettingsDigest) return undefined;
+  if (
+    !metadata.success ||
+    !metadata.data.isComplete ||
+    !metadata.data.scanSettingsDigest ||
+    !metadata.data.fingerprints
+  ) {
+    return undefined;
+  }
 
   return {
     baseSha: metadata.data.baseSha,
     headSha: metadata.data.headSha,
     scanSettingsDigest: metadata.data.scanSettingsDigest,
-    findingIds: metadata.data.findingIds ?? []
+    fingerprints: metadata.data.fingerprints
   };
 };
 

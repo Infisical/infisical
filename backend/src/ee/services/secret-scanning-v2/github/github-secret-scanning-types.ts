@@ -40,8 +40,8 @@ export type TGitHubPullRequestScanPayload = {
   // The data source's findings page for the repository, linked from the check's summary.
   findingsUrl?: string;
   // The pull request's last completed check that scanned every commit it listed, so this one skips the commits it listed
-  // and carries the findings it matched.
-  previousScan?: { baseSha: string; headSha: string; scanSettingsDigest: string; findingIds: string[] };
+  // and carries the locations it matched there.
+  previousScan?: { baseSha: string; headSha: string; scanSettingsDigest: string; fingerprints: string[] };
 };
 
 export type TQueueGitHubResourceDiffScan = {
@@ -61,9 +61,9 @@ export type TGitHubRealtimeScanDetails = {
   scannedCommitCount: number;
   totalCommitCount: number;
   skippedMergeCommitCount?: number;
-  // Commits of the pull request an earlier check already scanned, so this scan didn't, and the findings that check
-  // matched, the only ones carried over.
-  covered?: { commitShas: string[]; findingIds: string[] };
+  // Commits of the pull request an earlier check already scanned, so this scan didn't, and the locations that check
+  // matched in them, which count as matched by this one.
+  covered?: { commitShas: string[]; fingerprints: string[] };
   oversizedFiles: TGitHubOversizedFile[];
   // Commits that change more files than GitHub lists, so only the listed files were scanned.
   truncatedCommitShas: string[];

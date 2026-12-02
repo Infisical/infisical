@@ -1685,16 +1685,14 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // Found through the findings, whose index keeps this to their locations rather than every location of the resource. A
-  // fingerprint starts with the commit its location was found in.
-  const findScannedLocationsByCommits = async (
-    { resourceId, commitShas, findingIds }: { resourceId: string; commitShas: string[]; findingIds: string[] },
+  const findScannedLocationsByFingerprints = async (
+    { resourceId, fingerprints }: { resourceId: string; fingerprints: string[] },
     tx?: Knex
   ): Promise<TSecretScanningScannedLocation[]> => {
     try {
       const locations: TSecretScanningScannedLocation[] = [];
 
-      for (const chunk of chunkArray(findingIds, FINDINGS_UPSERT_CHUNK_SIZE)) {
+      for (const chunk of chunkArray(fingerprints, FINDINGS_UPSERT_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
         const rows = await (tx || db)(TableName.SecretScanningFindingLocation)
           .join(
@@ -1702,12 +1700,8 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
             `${TableName.SecretScanningFinding}.id`,
             `${TableName.SecretScanningFindingLocation}.findingId`
           )
-          .whereIn(`${TableName.SecretScanningFindingLocation}.findingId`, chunk)
           .where(`${TableName.SecretScanningFindingLocation}.resourceId`, resourceId)
-          .whereRaw(`split_part(??, ':', 1) = ANY(?)`, [
-            `${TableName.SecretScanningFindingLocation}.fingerprint`,
-            commitShas
-          ])
+          .whereIn(`${TableName.SecretScanningFindingLocation}.fingerprint`, chunk)
           .select(
             db.ref("id").withSchema(TableName.SecretScanningFinding),
             db.ref("status").withSchema(TableName.SecretScanningFinding),
@@ -1721,7 +1715,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
 
       return locations;
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find Scanned By Commits - Secret Scanning Finding Location" });
+      throw new DatabaseError({ error, name: "Find Scanned By Fingerprints - Secret Scanning Finding Location" });
     }
   };
 
@@ -1811,7 +1805,7 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     },
     locations: {
       findByFindingId: findLocationsByFindingId,
-      findScannedByCommits: findScannedLocationsByCommits,
+      findScannedByFingerprints: findScannedLocationsByFingerprints,
       findResourcesByFindingIds: findLocationResourcesByFindingIds
     },
     configs: configOrm

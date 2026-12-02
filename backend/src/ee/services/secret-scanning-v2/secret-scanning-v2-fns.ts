@@ -715,8 +715,8 @@ export const completeDiffScan = async (
     resourceId: string;
     scanId: string;
     rows: TFindingLocationRow[];
-    // Commits an earlier scan of the resource already scanned, so this one didn't. Their saved locations of the findings
-    // that scan matched count as matched by this one; other saved locations, such as of a value since allowlisted, don't.
+    // Commits an earlier scan of the resource already scanned, so this one didn't. The locations that scan matched in them
+    // count as matched by this one; other locations saved there, such as of a value since allowlisted, don't.
     covered?: TSecretScanningCoveredCommits;
     getMetadata?: (scannedLocations: TSecretScanningScannedLocation[]) => unknown;
   }
@@ -731,12 +731,17 @@ export const completeDiffScan = async (
         )
       : { scannedLocations: [], reopenedFindings: [] };
 
-    if (covered?.commitShas.length && covered.findingIds.length) {
-      const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
-      const coveredLocations = await secretScanningV2DAL.locations.findScannedByCommits({ resourceId, ...covered }, tx);
+    const scannedFingerprints = new Set(persisted.scannedLocations.map(({ fingerprint }) => fingerprint));
+    const coveredFingerprints = (covered?.fingerprints ?? []).filter(
+      (fingerprint) => !scannedFingerprints.has(fingerprint)
+    );
 
+    if (coveredFingerprints.length) {
       persisted.scannedLocations.push(
-        ...coveredLocations.filter(({ fingerprint }) => !scannedFingerprints.has(fingerprint))
+        ...(await secretScanningV2DAL.locations.findScannedByFingerprints(
+          { resourceId, fingerprints: coveredFingerprints },
+          tx
+        ))
       );
     }
 

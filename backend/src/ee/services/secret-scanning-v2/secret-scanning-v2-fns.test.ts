@@ -383,7 +383,7 @@ const buildOutcome = ({
         countNewUnresolvedByScanId: vi.fn(async () => createdUnresolved)
       },
       locations: {
-        findScannedByCommits: vi.fn(async () => coveredLocations)
+        findScannedByFingerprints: vi.fn(async () => coveredLocations)
       }
     } as unknown as TScanOutcomeDeps["secretScanningV2DAL"],
     projectDAL: {
@@ -451,7 +451,7 @@ describe("completeDiffScan", () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
-  test("counts the previous check's findings at covered commits as matched, in the result and its metadata", async () => {
+  test("counts the locations the previous check matched at covered commits as matched, in the result and its metadata", async () => {
     const location = (id: string, fingerprint: string) => ({
       id,
       status: "unresolved",
@@ -462,7 +462,7 @@ describe("completeDiffScan", () => {
     });
     const { deps } = buildOutcome({
       scannedLocations: [location("f-new", "c:file:rule:1:1")],
-      coveredLocations: [location("f-old", "a:file:rule:1:1"), location("f-new", "c:file:rule:1:1")]
+      coveredLocations: [location("f-old", "a:file:rule:1:1")]
     });
     const getMetadata = vi.fn((locations: { id: string }[]) => ({ findingIds: locations.map(({ id }) => id) }));
 
@@ -471,12 +471,13 @@ describe("completeDiffScan", () => {
       resourceId: "r-1",
       scanId: "scan-1",
       rows: [row],
-      covered: { commitShas: ["a", "c"], findingIds: ["f-old", "f-new"] },
+      covered: { commitShas: ["a", "c"], fingerprints: ["a:file:rule:1:1", "c:file:rule:1:1"] },
       getMetadata
     });
 
-    expect(deps.secretScanningV2DAL.locations.findScannedByCommits).toHaveBeenCalledWith(
-      { resourceId: "r-1", commitShas: ["a", "c"], findingIds: ["f-old", "f-new"] },
+    // The scan matched c's location itself, so only a's is loaded.
+    expect(deps.secretScanningV2DAL.locations.findScannedByFingerprints).toHaveBeenCalledWith(
+      { resourceId: "r-1", fingerprints: ["a:file:rule:1:1"] },
       "tx"
     );
     expect(result.scannedLocations.map(({ fingerprint }) => fingerprint)).toEqual([
@@ -512,7 +513,7 @@ describe("completeDiffScan", () => {
         resourceId: "r-1",
         scanId: "scan-2",
         rows: [],
-        covered: { commitShas: ["a"], findingIds: ["f-old"] },
+        covered: { commitShas: ["a"], fingerprints: ["a:config.js:github-pat:2:17"] },
         getMetadata
       });
 
@@ -541,7 +542,7 @@ describe("completeDiffScan", () => {
     });
   });
 
-  test("carries nothing when the previous check matched no findings", async () => {
+  test("carries nothing when the previous check matched nothing in the covered commits", async () => {
     const { deps } = buildOutcome();
 
     await completeDiffScan(deps, {
@@ -549,10 +550,10 @@ describe("completeDiffScan", () => {
       resourceId: "r-1",
       scanId: "scan-1",
       rows: [row],
-      covered: { commitShas: ["a"], findingIds: [] }
+      covered: { commitShas: ["a"], fingerprints: [] }
     });
 
-    expect(deps.secretScanningV2DAL.locations.findScannedByCommits).not.toHaveBeenCalled();
+    expect(deps.secretScanningV2DAL.locations.findScannedByFingerprints).not.toHaveBeenCalled();
   });
 });
 
