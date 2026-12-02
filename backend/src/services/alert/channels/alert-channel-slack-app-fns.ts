@@ -147,7 +147,8 @@ export const updateSlackAppMessage = async (
     message: ChatMessage.slack(message),
     limits: SLACK_LIMITS
   });
-  if (update.integrationMissing) return { result: SlackMessageUpdateResult.Gone, error: SLACK_INTEGRATION_MISSING_MESSAGE };
+  if (update.integrationMissing)
+    return { result: SlackMessageUpdateResult.Gone, error: SLACK_INTEGRATION_MISSING_MESSAGE };
   if (update.updated) return { result: SlackMessageUpdateResult.Updated };
 
   const retryable =
@@ -181,7 +182,11 @@ export const sendSlackAppNotification = async (ctx: TAlertChannelSendContext): P
       if (outcome.message?.messageId) await rememberMessage(outcome.message.channelId, outcome.message.messageId);
     } else {
       errors.push(
-        describeSlackPostError(outcome.failure, outcome.providerError, nameOf.get(outcome.channelId) ?? outcome.channelId)
+        describeSlackPostError(
+          outcome.failure,
+          outcome.providerError,
+          nameOf.get(outcome.channelId) ?? outcome.channelId
+        )
       );
     }
   }

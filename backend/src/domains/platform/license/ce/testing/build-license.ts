@@ -44,7 +44,7 @@ export const productCounters = (counters: TUsageCounter[]): TProductUsageCounter
       .map((meter) => [meter.key, zeroCounter])
   );
   counters.forEach((counter) => {
-    all[counter.meter.key] = { count: counter.count, breakdown: counter.breakdown };
+    all[counter.meter.key] = { count: (orgId) => counter.count(orgId), breakdown: (orgId) => counter.breakdown(orgId) };
   });
   return all as TProductUsageCounters;
 };

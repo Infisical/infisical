@@ -270,7 +270,12 @@ describe("sendSlackAppNotification message tracking", () => {
   test("stores nothing when the payload has no resolvable target", async () => {
     const create = vi.fn(async () => ({}));
 
-    await sendSlackAppNotification({ channelId: "chan-1", config, payload: payload(), deps: trackingDeps(create).deps });
+    await sendSlackAppNotification({
+      channelId: "chan-1",
+      config,
+      payload: payload(),
+      deps: trackingDeps(create).deps
+    });
 
     expect(create).not.toHaveBeenCalled();
   });
@@ -327,7 +332,8 @@ describe("updateSlackAppMessage", () => {
 
     const result = await updateSlackAppMessage(setup.deps, target);
 
-    expect(result).toEqual({ result: SlackMessageUpdateResult.Gone, error: expect.stringMatching(/no longer exists/) });
+    expect(result.result).toBe(SlackMessageUpdateResult.Gone);
+    expect(result.error).toMatch(/no longer exists/);
     expect(setup.chatDeliveryService.updates).toHaveLength(0);
   });
 

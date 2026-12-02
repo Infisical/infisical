@@ -125,7 +125,8 @@ export const alertEngineFactory = ({
       kmsDataKeyService,
       workflowIntegrationService,
       chatDeliveryService,
-      alertSlackMessageDAL };
+      alertSlackMessageDAL
+    };
 
     const sendLimit = pLimit(ALERT_DELIVERY_CONCURRENCY);
 

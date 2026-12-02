@@ -69,7 +69,6 @@ export type TDomainDeps = {
     | "DISABLE_AUDIT_LOG_GENERATION"
     | "CLICKHOUSE_AUDIT_LOG_TABLE_NAME"
     | "CLICKHOUSE_AUDIT_LOG_INSERT_SETTINGS"
-    | "SITE_URL"
     | "AUTH_SECRET"
   > &
     TKmsCoreEnvConfig;
