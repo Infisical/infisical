@@ -87,19 +87,22 @@ describe("CertificateRequestService", () => {
   const mockCertificateAuthorityDAL = { findById: vi.fn(), findByIdWithAssociatedCa: vi.fn() };
   const mockAuditLogService = { createCollapsedAuditLog: vi.fn(), createAuditLog: vi.fn() };
   const mockDigicertFns = { cancelPendingRequest: vi.fn() };
+  const mockPkiApplicationDAL = { findById: vi.fn() };
   const mockApprovalRequestDAL = { findById: vi.fn() };
   const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
   const mockApprovalPolicyService = { notifyApprovedActionFailed: vi.fn() };
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     mockQueueService.cancelActiveJob.mockReturnValue(true);
     (mockCertificateDAL.primaryNode as any).mockReturnValue("primary");
     mockApprovalPolicyDAL.primaryNode.mockReturnValue("primary");
+    mockPkiApplicationDAL.findById.mockResolvedValue(undefined);
     service = certificateRequestServiceFactory({
       certificateRequestDAL: mockCertificateRequestDAL as TCertificateRequestDALFactory,
       certificateDAL: mockCertificateDAL,
-      pkiApplicationDAL: { findById: vi.fn().mockResolvedValue(undefined) } as never,
+      pkiApplicationDAL: mockPkiApplicationDAL as never,
       certificateService: mockCertificateService,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
@@ -297,11 +300,13 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
       const mockCertBody = {
-        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----"
+        certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----"
       };
       const mockPrivateKey = {
         certPrivateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----"
@@ -329,6 +334,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440006",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: "-----BEGIN CERTIFICATE-----\nMOCK_CA_PEM\n-----END CERTIFICATE-----",
         privateKey: "-----BEGIN PRIVATE KEY-----\nMOCK_KEY_PEM\n-----END PRIVATE KEY-----",
         serialNumber: "123456",
         errorMessage: null,
@@ -343,6 +349,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -368,6 +377,7 @@ describe("CertificateRequestService", () => {
           deletedAt: new Date("2026-10-20T14:38:27.000Z")
         },
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -401,13 +411,19 @@ describe("CertificateRequestService", () => {
         projectId: "550e8400-e29b-41d4-a716-446655440003",
         status: CertificateRequestStatus.PENDING,
         certificate: null,
+        applicationId: "550e8400-e29b-41d4-a716-446655440300",
         errorMessage: null,
+        profileName: "web-servers",
         createdAt: new Date(),
         updatedAt: new Date()
       };
 
       (mockProjectPermissionService.getProjectPermission as any).mockResolvedValue(asPermission(mockPermission));
       (mockCertificateRequestDAL.findByIdWithCertificate as any).mockResolvedValue(mockRequestWithoutCert);
+      mockPkiApplicationDAL.findById.mockResolvedValue({
+        id: mockRequestWithoutCert.applicationId,
+        name: "payments-api"
+      });
 
       const { certificateRequest, projectId } = await service.getCertificateFromRequest(mockGetData);
 
@@ -415,6 +431,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.PENDING,
         certificateId: null,
         certificate: null,
+        certificateChain: null,
         privateKey: null,
         serialNumber: null,
         certificateDeletedAt: null,
@@ -430,6 +447,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: mockRequestWithoutCert.applicationId,
+        applicationName: "payments-api",
+        profileName: "web-servers",
         createdAt: mockRequestWithoutCert.createdAt,
         updatedAt: mockRequestWithoutCert.updatedAt
       });
@@ -456,6 +476,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -481,6 +502,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440008",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -495,6 +517,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -525,6 +550,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificate: mockCertificate,
         errorMessage: null,
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -554,6 +580,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.ISSUED,
         certificateId: "550e8400-e29b-41d4-a716-446655440009",
         certificate: "-----BEGIN CERTIFICATE-----\nMOCK_CERT_PEM\n-----END CERTIFICATE-----",
+        certificateChain: null,
         privateKey: null,
         serialNumber: "123456",
         errorMessage: null,
@@ -568,6 +595,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockRequestWithCert.createdAt,
         updatedAt: mockRequestWithCert.updatedAt
       });
@@ -589,6 +619,7 @@ describe("CertificateRequestService", () => {
         status: CertificateRequestStatus.FAILED,
         certificate: null,
         errorMessage: "Certificate issuance failed",
+        profileName: null,
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -601,6 +632,7 @@ describe("CertificateRequestService", () => {
       expect(certificateRequest).toEqual({
         status: CertificateRequestStatus.FAILED,
         certificate: null,
+        certificateChain: null,
         certificateId: null,
         privateKey: null,
         serialNumber: null,
@@ -617,6 +649,9 @@ describe("CertificateRequestService", () => {
         basicConstraints: undefined,
         customExtensions: null,
         metadata: [],
+        applicationId: null,
+        applicationName: null,
+        profileName: null,
         createdAt: mockFailedRequest.createdAt,
         updatedAt: mockFailedRequest.updatedAt
       });
