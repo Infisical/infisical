@@ -1,7 +1,6 @@
 package teams_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -16,7 +15,6 @@ import (
 )
 
 const (
-	teamsBase     = "/api/v1/workflow-integrations/microsoft-teams"
 	teamsAppID    = "6f0e9a4c-2b7d-4c3e-8a51-0d9c1b2e3f40"
 	teamsBotID    = "a3c1f7d2-5e84-4b69-9f10-7c2d8e4b6a11"
 	catalogAppID  = "b8d2e6f1-3a47-4d95-8c20-1e5f9a7b3c62"
@@ -51,7 +49,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		res := completeTeams(t, tn, tenant.id, slug, "code-"+id.Short())
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		listed, err := tn.Admin.API.ListMicrosoftTeamsIntegrationsWithResponse(t.Context())
 		require.NoError(t, err)
 		requireStatus(t, http.StatusOK, listed.StatusCode(), listed.Body)
@@ -73,7 +71,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		res := completeTeams(t, tn, tenant.id, slug, "code-"+id.Short())
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
 		require.NotNil(t, created)
 		require.Equal(t, "installed", string(created.Status))
@@ -84,20 +82,22 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		tenant := newTeamsTenant(t, tn)
 		slug := "teams-" + id.Short()
-		require.Equal(t, http.StatusOK, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()).Status)
+		requireComplete(t, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()))
 		created := fixture.WorkflowIntegrationBySlug(t, tn, slug)
 		require.NotNil(t, created)
 		require.Equal(t, "pending", created.Status)
-		before := fixture.RawCall(t, tn.Admin.API, http.MethodPost, teamsBase+"/"+created.ID+"/installation-status", nil)
+		before, err := tn.Admin.API.CheckMicrosoftTeamsInstallationStatusWithResponse(t.Context(), uuid.MustParse(created.ID))
+		require.NoError(t, err)
 		tenant.graph.Seed(t, azure.WithApp(catalogAppID, teamsBotID))
 
 		// Action
-		after := fixture.RawCall(t, tn.Admin.API, http.MethodPost, teamsBase+"/"+created.ID+"/installation-status", nil)
+		after, err := tn.Admin.API.CheckMicrosoftTeamsInstallationStatusWithResponse(t.Context(), uuid.MustParse(created.ID))
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, before.Status, apierr.Body(before.Body))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusBadRequest, before.StatusCode(), before.Body)
 		require.Contains(t, string(before.Body), "Microsoft Teams bot is not installed in the configured Microsoft Teams Tenant")
-		require.Equal(t, http.StatusOK, after.Status, apierr.Body(after.Body))
+		requireStatus(t, http.StatusOK, after.StatusCode(), after.Body)
 		require.Equal(t, "installed", fixture.WorkflowIntegrationBySlug(t, tn, slug).Status)
 		listed, err := tn.Admin.API.ListMicrosoftTeamsIntegrationsWithResponse(t.Context())
 		require.NoError(t, err)
@@ -112,8 +112,8 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		installed.graph.Seed(t, azure.WithApp(catalogAppID, teamsBotID))
 		waiting := newTeamsTenant(t, tn)
 		installedSlug, pendingSlug := "teams-a-"+id.Short(), "teams-b-"+id.Short()
-		require.Equal(t, http.StatusOK, completeTeams(t, tn, installed.id, installedSlug, "code-"+id.Short()).Status)
-		require.Equal(t, http.StatusOK, completeTeams(t, tn, waiting.id, pendingSlug, "code-"+id.Short()).Status)
+		requireComplete(t, completeTeams(t, tn, installed.id, installedSlug, "code-"+id.Short()))
+		requireComplete(t, completeTeams(t, tn, waiting.id, pendingSlug, "code-"+id.Short()))
 
 		// Action
 		listed, err := tn.Admin.API.ListMicrosoftTeamsIntegrationsWithResponse(t.Context())
@@ -136,7 +136,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		res := completeTeams(t, tn, tenant.id, "teams-"+id.Short(), "code-"+id.Short())
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "Unable to verify tenant, please ensure that you have granted admin consent.")
 		require.Empty(t, fixture.WorkflowIntegrations(t, tn))
 	})
@@ -153,7 +153,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		res := completeTeams(t, tn, tenant.id, "teams-"+id.Short(), code)
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "Invalid authorization token tenant ID. Expected "+tenant.id+", got "+foreign)
 		require.Empty(t, fixture.WorkflowIntegrations(t, tn))
 	})
@@ -169,7 +169,7 @@ func TestMicrosoftTeamsIntegration_Create(t *testing.T) {
 		res := completeTeams(t, tn, tenant.id, "teams-"+id.Short(), "code-"+id.Short())
 
 		// Assert
-		require.Equal(t, http.StatusBadRequest, res.Status, apierr.Body(res.Body))
+		requireStatus(t, http.StatusBadRequest, res.StatusCode(), res.Body)
 		require.Contains(t, string(res.Body), "Invalid application token tenant ID. Expected "+tenant.id+", got "+foreign)
 		require.Empty(t, fixture.WorkflowIntegrations(t, tn))
 	})
@@ -198,25 +198,32 @@ func TestMicrosoftTeamsIntegration_ListTeams(t *testing.T) {
 			}),
 		)
 		slug := "teams-" + id.Short()
-		require.Equal(t, http.StatusOK, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()).Status)
-		integrationID := fixture.WorkflowIntegrationBySlug(t, tn, slug).ID
+		requireComplete(t, completeTeams(t, tn, tenant.id, slug, "code-"+id.Short()))
+		integrationID := uuid.MustParse(fixture.WorkflowIntegrationBySlug(t, tn, slug).ID)
 
 		// Action
-		res := fixture.RawCall(t, tn.Admin.API, http.MethodGet, teamsBase+"/"+integrationID+"/teams", nil)
+		res, err := tn.Admin.API.ListMicrosoftTeamsIntegrationTeamsWithResponse(t.Context(), integrationID)
 
 		// Assert
-		require.Equal(t, http.StatusOK, res.Status, apierr.Body(res.Body))
+		require.NoError(t, err)
+		requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 		type channel struct {
-			ChannelName string `json:"channelName"`
-			ChannelID   string `json:"channelId"`
+			ChannelName string
+			ChannelID   string
 		}
 		type team struct {
-			TeamID   string    `json:"teamId"`
-			TeamName string    `json:"teamName"`
-			Channels []channel `json:"channels"`
+			TeamID   string
+			TeamName string
+			Channels []channel
 		}
 		var teams []team
-		require.NoError(t, json.Unmarshal(res.Body, &teams))
+		for _, got := range *res.JSON200 {
+			channels := []channel{}
+			for _, c := range got.Channels {
+				channels = append(channels, channel{ChannelName: c.ChannelName, ChannelID: c.ChannelId})
+			}
+			teams = append(teams, team{TeamID: got.TeamId, TeamName: got.TeamName, Channels: channels})
+		}
 		require.Equal(t, []team{{
 			TeamID: "team-eng", TeamName: "Engineering",
 			Channels: []channel{
@@ -255,14 +262,21 @@ func configureTeams(t *testing.T, h *harness.Stack) {
 }
 
 // completeTeams is the admin finishing the consent flow for the tenant.
-func completeTeams(t *testing.T, tn *harness.Tenant, tenantID, slug, code string) fixture.RawResponse {
+func completeTeams(t *testing.T, tn *harness.Tenant, tenantID, slug, code string) *api.CompleteMicrosoftTeamsIntegrationResponse {
 	t.Helper()
-	return fixture.RawCall(t, tn.Admin.API, http.MethodPost, teamsBase, map[string]any{
-		"redirectUri": teamsRedirect,
-		"tenantId":    tenantID,
-		"slug":        slug,
-		"code":        code,
+	res, err := tn.Admin.API.CompleteMicrosoftTeamsIntegrationWithResponse(t.Context(), api.CompleteMicrosoftTeamsIntegrationJSONRequestBody{
+		RedirectUri: teamsRedirect,
+		TenantId:    uuid.MustParse(tenantID),
+		Slug:        slug,
+		Code:        code,
 	})
+	require.NoError(t, err)
+	return res
+}
+
+func requireComplete(t *testing.T, res *api.CompleteMicrosoftTeamsIntegrationResponse) {
+	t.Helper()
+	requireStatus(t, http.StatusOK, res.StatusCode(), res.Body)
 }
 
 func requireStatus(t *testing.T, want, got int, body []byte) {
