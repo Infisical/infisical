@@ -322,7 +322,7 @@ export const registerPkiApplicationRouter = async (server: FastifyZodProvider) =
       hide: false,
       operationId: "deletePkiApplication",
       description:
-        "Delete an application. Certificate Manager alerts whose Applications filter lists no other existing application are deleted too. Alerts whose Applications filter also lists another existing application are kept.",
+        "Delete an application. Certificate Manager alerts that target only this application are deleted with it.",
       tags: [ApiDocsTags.PkiApplications],
       params: ApplicationIdParamsSchema,
       response: { 200: z.object({ application: PkiApplicationsSchema }) }

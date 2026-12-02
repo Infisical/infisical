@@ -28,6 +28,37 @@ describe("getZoneRelativeAcmeChallengeName", () => {
   });
 });
 
+describe("getZoneRelativeAcmeChallengeName with CNAME delegation", () => {
+  test.each([
+    { target: "_acme-challenge.validation.example.net", expected: "_acme-challenge" },
+    { target: "www.validation.example.net.", expected: "www" },
+    { target: "_acme-challenge.www.example.com", expected: "_acme-challenge.www" }
+  ])("writes a challenge delegated to $target in that zone as $expected", ({ target, expected }) => {
+    const zone = target.includes("validation") ? "validation.example.net" : "example.com";
+    expect(getZoneRelativeAcmeChallengeName("www.example.com", zone, target)).toBe(expected);
+  });
+
+  test.each([
+    { target: "lb.vendor.net", identifier: "www.example.com", expected: "_acme-challenge.www" },
+    { target: "lb.vendor.net", identifier: "*.example.com", expected: "_acme-challenge" },
+    { target: "example.com", identifier: "www.example.com", expected: "_acme-challenge.www" }
+  ])(
+    "writes $identifier at its own challenge name when the CNAME points to $target",
+    ({ target, identifier, expected }) => {
+      expect(getZoneRelativeAcmeChallengeName(identifier, "example.com", target)).toBe(expected);
+    }
+  );
+
+  test.each(["lb.vendor.net", "example.com"])(
+    "names the CNAME target when an identifier outside the zone points to %s",
+    (target) => {
+      expect(() => getZoneRelativeAcmeChallengeName("www.other.com", "example.com", target)).toThrow(
+        `'_acme-challenge.www.other.com' points to '${target}', which is not below zone 'example.com', so its challenge record can't be created there. Point the CNAME at a name below 'example.com', or order 'www.other.com' from a certificate authority whose DNS zone contains '${target}'.`
+      );
+    }
+  );
+});
+
 describe("toAcmeErrorLogFields", () => {
   const directoryUrl = "https://acme.example.com/acct/s3cr3t-token/directory?key=abc123";
 

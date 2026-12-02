@@ -160,10 +160,9 @@ export const alertServiceFactory = ({
     const notFound = new NotFoundError({ message: `Alert with ID '${alertId}' not found` });
     const alert = await alertDAL.findActiveById(alertId, options);
     if (!alert) throw notFound;
-    const provider = $getProvider(alert.resourceType);
     // An alert in another org answers exactly like an unknown one, so a caller can't tell that the ID exists.
-    if (provider.notFoundOutsideOrg && alert.orgId !== actor.org.id) throw notFound;
-    return { alert, provider };
+    if (alert.orgId !== actor.org.id) throw notFound;
+    return { alert, provider: $getProvider(alert.resourceType) };
   };
 
   const $assertAlertPermission = (

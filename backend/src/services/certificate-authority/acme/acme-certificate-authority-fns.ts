@@ -315,16 +315,28 @@ export const validateDnsProviderAppConnection = (
   }
 };
 
-export const getZoneRelativeAcmeChallengeName = (identifierValue: string, zone: string) => {
-  const identifier = normalizeDnsName(identifierValue.startsWith("*.") ? identifierValue.slice(2) : identifierValue);
+const toAcmeChallengeName = (identifierValue: string) =>
+  `_acme-challenge.${normalizeDnsName(identifierValue.startsWith("*.") ? identifierValue.slice(2) : identifierValue)}`;
+
+// delegatedTo is where a CNAME on the challenge name points. A target inside the configured zone is CNAME delegation,
+// so the record is written there. Any other target (a wildcard CNAME to a load balancer, a leftover record) falls back
+// to the challenge name itself, where a TXT record overrides a wildcard.
+export const getZoneRelativeAcmeChallengeName = (identifierValue: string, zone: string, delegatedTo?: string) => {
+  const challengeName = toAcmeChallengeName(identifierValue);
   const normalizedZone = normalizeDnsName(zone);
-  if (!isDnsNameInZone(identifier, normalizedZone)) {
+  const isInZone = (name: string) => name !== normalizedZone && isDnsNameInZone(name, normalizedZone);
+  const target = delegatedTo ? normalizeDnsName(delegatedTo) : undefined;
+  const owner = target && isInZone(target) ? target : challengeName;
+  if (!isInZone(owner)) {
+    const identifier = challengeName.slice("_acme-challenge.".length);
     throw new BadRequestError({
-      message: `'${identifier}' is not inside zone '${normalizedZone}', so its challenge record can't be created there. Order '${identifierValue}' from a certificate authority whose DNS zone contains it.`
+      message:
+        target && target !== challengeName
+          ? `'${challengeName}' points to '${target}', which is not below zone '${normalizedZone}', so its challenge record can't be created there. Point the CNAME at a name below '${normalizedZone}', or order '${identifierValue}' from a certificate authority whose DNS zone contains '${target}'.`
+          : `'${identifier}' is not inside zone '${normalizedZone}', so its challenge record can't be created there. Order '${identifierValue}' from a certificate authority whose DNS zone contains it.`
     });
   }
-  if (identifier === normalizedZone) return "_acme-challenge";
-  return `_acme-challenge.${identifier.slice(0, identifier.length - normalizedZone.length - 1)}`;
+  return owner.slice(0, owner.length - normalizedZone.length - 1);
 };
 
 const getDnsMadeEasyZoneName = async (connection: TDNSMadeEasyConnection, hostedZoneId: string) => {
@@ -344,7 +356,11 @@ const getAcmeChallengeRecord = async (
 ): Promise<{ recordName: string; recordValue: string }> => {
   let recordName: string;
   if (zoneName !== undefined) {
-    recordName = getZoneRelativeAcmeChallengeName(identifierValue, zoneName);
+    recordName = getZoneRelativeAcmeChallengeName(
+      identifierValue,
+      zoneName,
+      await resolveAcmeChallengeCname(toAcmeChallengeName(identifierValue))
+    );
   } else {
     recordName = await resolveAcmeChallengeCname(`_acme-challenge.${identifierValue}`); // e.g., "_acme-challenge.example.com"
   }

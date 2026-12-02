@@ -249,10 +249,6 @@ export interface IResourceAlertProvider<TTarget = unknown> {
 
   supportsScopeWideAlerts?: boolean;
 
-  // Answer an alert another org owns with the same 404 as a missing one on get, update and delete, so its ID
-  // reveals nothing. Opt-in until every provider sets it; without it a foreign alert fails assertPermission.
-  notFoundOutsideOrg?: boolean;
-
   assertConditionInScope?(input: {
     projectId?: string | null;
     resourceId?: string | null;

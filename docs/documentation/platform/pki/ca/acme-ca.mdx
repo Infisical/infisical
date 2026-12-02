@@ -296,10 +296,6 @@ In the following steps, we explore how to connect Infisical to an ACME-compatibl
   <Accordion title="How do I use DNS CNAME delegation for ACME challenges?">
     CNAME delegation lets you redirect ACME DNS-01 challenge records to a separate DNS zone. Instead of granting Infisical write access to your main domain zone, you point `_acme-challenge` via a CNAME to a dedicated zone where Infisical creates the TXT records.
 
-    <Note>
-      If your ACME CA uses Azure DNS or DNS Made Easy, Infisical doesn't follow the CNAME. It creates the TXT record at `_acme-challenge.{your-domain}` in the configured zone, so your domain has to be inside that zone.
-    </Note>
-
     **How it works:** If you have a CNAME record pointing `_acme-challenge.example.com` to another domain (e.g., `_acme-challenge.ssl.example.com`), configure Infisical to manage the target zone. During validation, the ACME CA queries `_acme-challenge.example.com`, follows the CNAME, and finds the TXT record at the delegated location.
 
     **To set up CNAME delegation:**

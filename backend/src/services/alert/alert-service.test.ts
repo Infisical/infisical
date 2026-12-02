@@ -15,7 +15,6 @@ import { alertProviderRegistryFactory } from "./alert-provider-registry";
 import { alertServiceFactory, TAlertServiceFactoryDep } from "./alert-service";
 import {
   AlertAuditAction,
-  AlertPermissionAction,
   AlertPrincipalType,
   AlertTriggerType,
   IResourceAlertProvider,
@@ -44,7 +43,6 @@ const buildService = (opts?: {
   resolvedProjectId?: string;
   supportsScopeWideAlerts?: boolean;
   atOrgScope?: boolean;
-  notFoundOutsideOrg?: boolean;
 }) => {
   const permissionCalls: TAlertPermissionInput[] = [];
   const gatedChannelTypeCalls: string[][] = [];
@@ -87,7 +85,6 @@ const buildService = (opts?: {
     },
     ...(opts?.resolvedProjectId ? { resolveProjectId: async () => opts.resolvedProjectId as string } : {}),
     supportsScopeWideAlerts: opts?.supportsScopeWideAlerts,
-    notFoundOutsideOrg: opts?.notFoundOutsideOrg,
     assertConditionInScope: async ({ projectId, resourceId, condition, previousCondition }) => {
       conditionScopeCalls.push({ projectId, resourceId, condition, previousCondition });
     }
@@ -814,8 +811,8 @@ describe("an alert another org owns", () => {
   };
   const notFound = "Alert with ID 'alert-1' not found";
 
-  test("answers 404 on get, update and delete when its provider sets notFoundOutsideOrg", async () => {
-    const { service, permissionCalls, alerts } = buildService({ notFoundOutsideOrg: true });
+  test("answers 404 on get, update and delete, before any permission check", async () => {
+    const { service, permissionCalls, alerts } = buildService();
     await service.createAlert(validCreate);
     permissionCalls.length = 0;
 
@@ -829,18 +826,8 @@ describe("an alert another org owns", () => {
     expect(alerts.get("alert-1")?.name).toBe("test-alert");
   });
 
-  test("still reaches the permission check when its provider does not set notFoundOutsideOrg", async () => {
-    const { service, permissionCalls } = buildService();
-    await service.createAlert(validCreate);
-    permissionCalls.length = 0;
-
-    await service.getAlertById({ alertId: "alert-1", ...otherOrgActor });
-
-    expect(permissionCalls.map((call) => call.action)).toEqual([AlertPermissionAction.Read]);
-  });
-
-  test("is read as usual by its own org when the provider sets notFoundOutsideOrg", async () => {
-    const { service } = buildService({ notFoundOutsideOrg: true });
+  test("is read as usual by its own org", async () => {
+    const { service } = buildService();
     await service.createAlert(validCreate);
 
     await expect(service.getAlertById({ alertId: "alert-1", ...actor })).resolves.toMatchObject({ id: "alert-1" });
