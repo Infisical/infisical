@@ -5077,6 +5077,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "aws"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-adcs"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureBlobStorage      GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-blob-storage"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-client-secrets"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-devops"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "azure-dns"
@@ -5113,7 +5114,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hashicorp-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hasura-cloud"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "heroku"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "hpe-ilo"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "humanitec"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "imperva"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "incident-io"
@@ -5148,6 +5148,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "powerdns"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "qovery"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedfish               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redfish"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "redis"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "render"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyAiContextApps = "rfc2136"
@@ -5182,6 +5183,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "aws"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-adcs"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureBlobStorage      GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-blob-storage"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-client-secrets"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-devops"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "azure-dns"
@@ -5218,7 +5220,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hashicorp-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hasura-cloud"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "heroku"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "hpe-ilo"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "humanitec"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "imperva"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "incident-io"
@@ -5253,6 +5254,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "powerdns"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "qovery"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRedfish               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "redfish"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "redis"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "render"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyApps = "rfc2136"
@@ -5294,6 +5296,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "aws"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-adcs"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureBlobStorage      GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-blob-storage"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-client-secrets"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-devops"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "azure-dns"
@@ -5330,7 +5333,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hashicorp-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hasura-cloud"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "heroku"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "hpe-ilo"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "humanitec"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "imperva"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "incident-io"
@@ -5365,6 +5367,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "powerdns"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "qovery"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRedfish               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "redfish"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "redis"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "render"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyFieldApps = "rfc2136"
@@ -5399,6 +5402,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAws                   GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "aws"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAdcs             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-adcs"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureAppConfiguration GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-app-configuration"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureBlobStorage      GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-blob-storage"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureClientSecrets    GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-client-secrets"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDevops           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-devops"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsAzureDns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "azure-dns"
@@ -5435,7 +5439,6 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHashicorpVault        GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hashicorp-vault"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHasuraCloud           GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hasura-cloud"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHeroku                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "heroku"
-	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHpeIlo                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "hpe-ilo"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsHumanitec             GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "humanitec"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsImperva               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "imperva"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsIncidentIo            GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "incident-io"
@@ -5470,6 +5473,7 @@ const (
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsPowerdns              GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "powerdns"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsQovery                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "qovery"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRailway               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "railway"
+	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedfish               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redfish"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRedis                 GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "redis"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRender                GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "render"
 	GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterAppsRfc2136               GetPamAccessAutoApprovalCatalog200JSONResponseBodyRequesterApps = "rfc2136"
@@ -13998,8 +14002,9 @@ const (
 
 // Defines values for CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend.
 const (
-	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3    CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
-	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
+	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3     CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
+	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAzureBlob CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "azure-blob"
+	CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres  CreatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for CreatePamAccountTemplateJSONBodyType.
@@ -14057,8 +14062,9 @@ const (
 
 // Defines values for UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend.
 const (
-	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3    UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
-	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAwsS3     UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "aws-s3"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendAzureBlob UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "azure-blob"
+	UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackendPostgres  UpdatePamAccountTemplateJSONBodySettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for ListPamAccountsParamsAccountType.
@@ -15497,8 +15503,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount0TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount1AccessibilityIssues.
@@ -15549,8 +15556,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount1TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount2AccessibilityIssues.
@@ -15601,8 +15609,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount2TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount3AccessibilityIssues.
@@ -15653,8 +15662,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount3TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount4AccessibilityIssues.
@@ -15705,8 +15715,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount4TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount5AccessibilityIssues.
@@ -15757,8 +15768,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount5TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount6AccessibilityIssues.
@@ -15809,8 +15821,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount6TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount7AccessibilityIssues.
@@ -15861,8 +15874,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount7TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount8AccessibilityIssues.
@@ -15913,8 +15927,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount8TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount9AccessibilityIssues.
@@ -15965,8 +15980,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount9TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount10AccessibilityIssues.
@@ -16017,8 +16033,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount10TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount11AccessibilityIssues.
@@ -16069,8 +16086,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount11TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount12AccessibilityIssues.
@@ -16121,8 +16139,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount12TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount13AccessibilityIssues.
@@ -16173,8 +16192,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount13TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount14AccessibilityIssues.
@@ -16225,8 +16245,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount14TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount15AccessibilityIssues.
@@ -16277,8 +16298,9 @@ const (
 
 // Defines values for GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend.
 const (
-	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendAwsS3    GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "aws-s3"
-	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendPostgres GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "postgres"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendAwsS3     GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "aws-s3"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendAzureBlob GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "azure-blob"
+	GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackendPostgres  GetPamAccount200JSONResponseBodyAccount15TemplateSettingsRecordingStorageBackend = "postgres"
 )
 
 // Defines values for GetPamAccountCredentials200JSONResponseBody0AccountType.
@@ -16850,14 +16872,16 @@ const (
 
 // Defines values for GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend.
 const (
-	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendAwsS3    GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "aws-s3"
-	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendPostgres GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "postgres"
+	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendAwsS3     GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "aws-s3"
+	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendAzureBlob GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "azure-blob"
+	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendPostgres  GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "postgres"
 )
 
 // Defines values for PamSessionPlayback200JSONResponseBodyChunksStorageBackend.
 const (
-	PamSessionPlayback200JSONResponseBodyChunksStorageBackendAwsS3    PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "aws-s3"
-	PamSessionPlayback200JSONResponseBodyChunksStorageBackendPostgres PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "postgres"
+	PamSessionPlayback200JSONResponseBodyChunksStorageBackendAwsS3     PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "aws-s3"
+	PamSessionPlayback200JSONResponseBodyChunksStorageBackendAzureBlob PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "azure-blob"
+	PamSessionPlayback200JSONResponseBodyChunksStorageBackendPostgres  PamSessionPlayback200JSONResponseBodyChunksStorageBackend = "postgres"
 )
 
 // Defines values for ListFolderCommitsParamsSort.
@@ -50232,6 +50256,10 @@ type CreatePamAccountTemplateJSONBody struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                           `json:"bucket"`
@@ -50308,6 +50336,10 @@ type UpdatePamAccountTemplateJSONBody struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                           `json:"bucket"`
@@ -50447,6 +50479,10 @@ type CreateAwsIamPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                  `json:"bucket"`
 			KeyPrefix *string                                                                 `json:"keyPrefix,omitempty"`
@@ -50488,6 +50524,10 @@ type UpdateAwsIamPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                  `json:"bucket"`
 			KeyPrefix *string                                                                 `json:"keyPrefix,omitempty"`
@@ -50533,6 +50573,10 @@ type CreateAzureCliPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -50578,6 +50622,10 @@ type UpdateAzureCliPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -50628,6 +50676,10 @@ type CreateClickhousePamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                      `json:"bucket"`
 			KeyPrefix *string                                                                     `json:"keyPrefix,omitempty"`
@@ -50678,6 +50730,10 @@ type UpdateClickhousePamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                      `json:"bucket"`
 			KeyPrefix *string                                                                     `json:"keyPrefix,omitempty"`
@@ -50698,6 +50754,7 @@ type CreateCockroachdbPamAccountJSONBody struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  int     `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -50727,6 +50784,10 @@ type CreateCockroachdbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                       `json:"bucket"`
 			KeyPrefix *string                                                                      `json:"keyPrefix,omitempty"`
@@ -50747,6 +50808,7 @@ type UpdateCockroachdbPamAccountJSONBody struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  int     `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -50776,6 +50838,10 @@ type UpdateCockroachdbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                       `json:"bucket"`
 			KeyPrefix *string                                                                      `json:"keyPrefix,omitempty"`
@@ -50817,6 +50883,10 @@ type CreateGcpServiceAccountPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                             `json:"bucket"`
 			KeyPrefix *string                                                                            `json:"keyPrefix,omitempty"`
@@ -50880,6 +50950,10 @@ type UpdateGcpServiceAccountPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                             `json:"bucket"`
 			KeyPrefix *string                                                                            `json:"keyPrefix,omitempty"`
@@ -50945,6 +51019,10 @@ type CreateKubernetesPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                      `json:"bucket"`
 			KeyPrefix *string                                                                     `json:"keyPrefix,omitempty"`
@@ -51012,6 +51090,10 @@ type UpdateKubernetesPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                      `json:"bucket"`
 			KeyPrefix *string                                                                     `json:"keyPrefix,omitempty"`
@@ -51084,6 +51166,10 @@ type CreateMongodbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                   `json:"bucket"`
 			KeyPrefix *string                                                                  `json:"keyPrefix,omitempty"`
@@ -51132,6 +51218,10 @@ type UpdateMongodbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                   `json:"bucket"`
 			KeyPrefix *string                                                                  `json:"keyPrefix,omitempty"`
@@ -51178,6 +51268,10 @@ type CreateMssqlPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51263,6 +51357,10 @@ type UpdateMssqlPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51351,6 +51449,10 @@ type CreateMysqlPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51400,6 +51502,10 @@ type UpdateMysqlPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51449,6 +51555,10 @@ type CreateOracledbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -51498,6 +51608,10 @@ type UpdateOracledbPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -51518,6 +51632,7 @@ type CreatePostgresPamAccountJSONBody struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  float32 `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -51544,6 +51659,10 @@ type CreatePostgresPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -51590,6 +51709,7 @@ type UpdatePostgresPamAccountJSONBody struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  float32 `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -51616,6 +51736,10 @@ type UpdatePostgresPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                    `json:"bucket"`
 			KeyPrefix *string                                                                   `json:"keyPrefix,omitempty"`
@@ -51690,6 +51814,10 @@ type CreateRedisPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51738,6 +51866,10 @@ type UpdateRedisPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                 `json:"bucket"`
 			KeyPrefix *string                                                                `json:"keyPrefix,omitempty"`
@@ -51783,6 +51915,10 @@ type CreateSnowflakePamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                     `json:"bucket"`
 			KeyPrefix *string                                                                    `json:"keyPrefix,omitempty"`
@@ -51864,6 +52000,10 @@ type UpdateSnowflakePamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                     `json:"bucket"`
 			KeyPrefix *string                                                                    `json:"keyPrefix,omitempty"`
@@ -51942,6 +52082,10 @@ type CreateSshPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                               `json:"bucket"`
 			KeyPrefix *string                                                              `json:"keyPrefix,omitempty"`
@@ -52018,6 +52162,10 @@ type UpdateSshPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                               `json:"bucket"`
 			KeyPrefix *string                                                              `json:"keyPrefix,omitempty"`
@@ -52235,6 +52383,10 @@ type CreateWindowsPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                   `json:"bucket"`
 			KeyPrefix *string                                                                  `json:"keyPrefix,omitempty"`
@@ -52291,6 +52443,10 @@ type CreateWindowsAdPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                     `json:"bucket"`
 			KeyPrefix *string                                                                    `json:"keyPrefix,omitempty"`
@@ -52347,6 +52503,10 @@ type UpdateWindowsAdPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                     `json:"bucket"`
 			KeyPrefix *string                                                                    `json:"keyPrefix,omitempty"`
@@ -52396,6 +52556,10 @@ type UpdateWindowsPamAccountJSONBody struct {
 
 	// SettingsOverrides Account-level template settings overrides
 	SettingsOverrides *struct {
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                   `json:"bucket"`
 			KeyPrefix *string                                                                  `json:"keyPrefix,omitempty"`
@@ -52419,6 +52583,7 @@ type GetPamAccount200JSONResponseBodyAccount0 struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  float32 `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -52475,6 +52640,10 @@ type GetPamAccount200JSONResponseBodyAccount0 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -52516,6 +52685,7 @@ type GetPamAccount200JSONResponseBodyAccount1 struct {
 		Database              string  `json:"database"`
 		Host                  string  `json:"host"`
 		Port                  int     `json:"port"`
+		Schema                *string `json:"schema,omitempty"`
 		SslCertificate        *string `json:"sslCertificate,omitempty"`
 		SslEnabled            bool    `json:"sslEnabled"`
 		SslRejectUnauthorized bool    `json:"sslRejectUnauthorized"`
@@ -52569,6 +52739,10 @@ type GetPamAccount200JSONResponseBodyAccount1 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -52663,6 +52837,10 @@ type GetPamAccount200JSONResponseBodyAccount2 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -52762,6 +52940,10 @@ type GetPamAccount200JSONResponseBodyAccount3 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -52856,6 +53038,10 @@ type GetPamAccount200JSONResponseBodyAccount4 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -52949,6 +53135,10 @@ type GetPamAccount200JSONResponseBodyAccount5 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -53042,6 +53232,10 @@ type GetPamAccount200JSONResponseBodyAccount6 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -53136,6 +53330,10 @@ type GetPamAccount200JSONResponseBodyAccount7 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -53231,6 +53429,10 @@ type GetPamAccount200JSONResponseBodyAccount8 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -53322,6 +53524,10 @@ type GetPamAccount200JSONResponseBodyAccount9 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                           `json:"bucket"`
@@ -53415,6 +53621,10 @@ type GetPamAccount200JSONResponseBodyAccount10 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -53504,6 +53714,10 @@ type GetPamAccount200JSONResponseBodyAccount11 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -53598,6 +53812,10 @@ type GetPamAccount200JSONResponseBodyAccount12 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -53699,6 +53917,10 @@ type GetPamAccount200JSONResponseBodyAccount13 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -53786,6 +54008,10 @@ type GetPamAccount200JSONResponseBodyAccount14 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -53876,6 +54102,10 @@ type GetPamAccount200JSONResponseBodyAccount15 struct {
 				Uppercase float32 `json:"uppercase"`
 			} `json:"required"`
 		} `json:"passwordRequirements,omitempty"`
+		RecordingAzureBlobConfig *struct {
+			Container string  `json:"container"`
+			KeyPrefix *string `json:"keyPrefix,omitempty"`
+		} `json:"recordingAzureBlobConfig,omitempty"`
 		RecordingEnabled  *bool `json:"recordingEnabled,omitempty"`
 		RecordingS3Config *struct {
 			Bucket    string                                                                            `json:"bucket"`
@@ -54613,6 +54843,15 @@ type UpdatePamFolderApprovalConfigurationJSONBody struct {
 		Events                []UpdatePamFolderApprovalConfigurationJSONBodyNotificationConfigsEvents `json:"events"`
 		WorkflowIntegrationId openapi_types.UUID                                                      `json:"workflowIntegrationId"`
 	} `json:"notificationConfigs,omitempty"`
+
+	// SlackApprovers Slack DMs to approvers about new requests. Omitted leaves the stored settings unchanged.
+	SlackApprovers *struct {
+		// AllowDecisions Whether approvers can approve or deny from the DM. Off, the DM only links to the request in Infisical.
+		AllowDecisions bool `json:"allowDecisions"`
+
+		// WorkflowIntegrationId The Slack integration that DMs approvers about new requests. Null turns Slack DMs off.
+		WorkflowIntegrationId *openapi_types.UUID `json:"workflowIntegrationId"`
+	} `json:"slackApprovers,omitempty"`
 	Steps []struct {
 		Approvers []struct {
 			Id   openapi_types.UUID                                             `json:"id"`
@@ -125591,6 +125830,16 @@ type GetPamFolderApprovalConfigurationResponse struct {
 			IntegrationSlug       string                                                                          `json:"integrationSlug"`
 			WorkflowIntegrationId openapi_types.UUID                                                              `json:"workflowIntegrationId"`
 		} `json:"notificationConfigs"`
+		SlackApprovers struct {
+			// AllowDecisions Whether approvers can approve or deny from the DM. Off, the DM only links to the request in Infisical.
+			AllowDecisions bool `json:"allowDecisions"`
+
+			// IntegrationSlug The Slack integration's slug, for display.
+			IntegrationSlug *string `json:"integrationSlug"`
+
+			// WorkflowIntegrationId The Slack integration that DMs approvers about new requests. Null turns Slack DMs off.
+			WorkflowIntegrationId *openapi_types.UUID `json:"workflowIntegrationId"`
+		} `json:"slackApprovers"`
 		Steps []struct {
 			Approvers []struct {
 				Id   openapi_types.UUID                                                     `json:"id"`
@@ -126494,6 +126743,7 @@ type PamSessionChunkPresignedPutResponse struct {
 	Response
 	JSON200 *struct {
 		ExpiresInSeconds float32                                              `json:"expiresInSeconds"`
+		Headers          *map[string]string                                   `json:"headers,omitempty"`
 		Method           PamSessionChunkPresignedPut200JSONResponseBodyMethod `json:"method"`
 		ObjectKey        string                                               `json:"objectKey"`
 		Url              string                                               `json:"url"`
@@ -126596,10 +126846,11 @@ type PamSessionPlaybackResponse struct {
 			StartElapsedMs         float32                                                   `json:"startElapsedMs"`
 			StorageBackend         PamSessionPlayback200JSONResponseBodyChunksStorageBackend `json:"storageBackend"`
 		} `json:"chunks"`
-		ProjectId       string `json:"projectId"`
-		SessionComplete bool   `json:"sessionComplete"`
-		SessionKey      string `json:"sessionKey"`
-		StorageBackend  string `json:"storageBackend"`
+		PlaybackLinkError *string `json:"playbackLinkError"`
+		ProjectId         string  `json:"projectId"`
+		SessionComplete   bool    `json:"sessionComplete"`
+		SessionKey        string  `json:"sessionKey"`
+		StorageBackend    string  `json:"storageBackend"`
 	}
 }
 
